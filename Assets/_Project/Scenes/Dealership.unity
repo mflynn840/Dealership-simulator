@@ -1274,6 +1274,7 @@ GameObject:
   - component: {fileID: 278235524}
   - component: {fileID: 278235523}
   - component: {fileID: 278235522}
+  - component: {fileID: 278235526}
   m_Layer: 0
   m_Name: HUDCanvas
   m_TagString: Untagged
@@ -1370,6 +1371,25 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0, y: 0}
+--- !u!114 &278235526
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 278235521}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1ec28df1ccfce473d8bfd84e2caea6bc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  economy: {fileID: 0}
+  popupRoot: {fileID: 0}
+  titleText: {fileID: 0}
+  revenueText: {fileID: 0}
+  expensesText: {fileID: 0}
+  profitText: {fileID: 0}
+  continueButton: {fileID: 0}
 --- !u!1 &308997582
 GameObject:
   m_ObjectHideFlags: 0
