@@ -43,3 +43,9 @@ _TBD until demo works._
 - CustomerArchetypeDef ScriptableObject + 5 archetype assets (Practical Family, Budget Commuter, Outdoors Enthusiast, Contractor, Luxury Shopper) with budgets, classes, needs, trust, patience; CustomerSpawner picks weighted-random; CustomerService applies def stats (verified all 5 spawn with correct budget/class).
 - PricingEngine.cs: MarketValue (condition/mileage/age/market mult), RecommendedListPrice, MinAcceptablePrice, SuggestedProfitMargin, WillingnessToPay (budget fit + class bonus + trust), AcceptanceChance (patience-scaled decay). Verified live: STK-001 market=22673 rec=23807 min=17100; WTP=24487; accept 0.95/0.95/0.69 at 90/100/125%.
 - VehicleController: SteerSpeed now used (speed-scaled steering).
+
+## M3 Negotiation Loop (done, verified E2E)
+- DealDesk.AttemptSale now uses PricingEngine.AcceptanceChance + patience-based threshold instead of flat budget check. Verified: fair price $10,759 accepted; steep $16,988 rejected with "Customer balks (acceptance 31%)"; cash updated 80,759 after sale.
+- EconomyManager.MarketMultiplier public property added.
+- Archetype assets populated with needs[] and patience variety (family 1.2, commuter 0.8, etc.).
+- Committed as "M3 progress: archetype-driven customers, PricingEngine, day summary E2E verified".

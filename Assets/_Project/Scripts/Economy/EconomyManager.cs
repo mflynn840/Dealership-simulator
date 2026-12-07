@@ -12,6 +12,7 @@ namespace PineRidge.Economy
         [SerializeField] private float marketMultiplier = 1f;
 
         public int LastDayProfit { get; private set; }
+        public float MarketMultiplier => marketMultiplier;
 
         private void Awake()
         {

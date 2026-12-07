@@ -13,8 +13,15 @@ namespace PineRidge.Sales
             if (customer == null) return Result<bool>.Fail("No customer selected");
             if (vehicle.status != VehicleSaleStatus.ReadyForSale && vehicle.status != VehicleSaleStatus.Reserved)
                 return Result<bool>.Fail("Vehicle is not ready for sale");
-            if (agreedPrice > customer.budgetMax * 1.3f)
-                return Result<bool>.Fail("Price is well above the customer budget");
+
+            // M3: use PricingEngine acceptance model instead of flat budget check
+            float market = 1f;
+            if (Economy.EconomyManager.Instance != null)
+                market = Economy.EconomyManager.Instance.MarketMultiplier;
+            float chance = Inventory.PricingEngine.AcceptanceChance(vehicle, customer, agreedPrice, market);
+            float threshold = 0.5f - customer.patience * 0.15f;
+            if (chance < threshold)
+                return Result<bool>.Fail("Customer balks at $" + agreedPrice + " (acceptance " + Mathf.RoundToInt(chance * 100f) + "%)");
 
             vehicle.status = VehicleSaleStatus.SoldAwaitingPickup;
             if (Inventory.InventoryService.Instance != null)
