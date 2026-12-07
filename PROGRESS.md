@@ -36,3 +36,10 @@ tags: []
 
 ## How to Play
 _TBD until demo works._
+
+## M3 Management Core (in progress)
+- Day summary popup: DaySummaryPopup.cs + HUDCanvas/DaySummaryPanel wired; verified E2E (event -> popup -> continue deducts $500 expenses, 82000 -> 81500).
+- EconomyManager: LastDayProfit tracking, ResetCash, added to _Services + Bootstrap; StartingCash public (CS0414 cleared).
+- CustomerArchetypeDef ScriptableObject + 5 archetype assets (Practical Family, Budget Commuter, Outdoors Enthusiast, Contractor, Luxury Shopper) with budgets, classes, needs, trust, patience; CustomerSpawner picks weighted-random; CustomerService applies def stats (verified all 5 spawn with correct budget/class).
+- PricingEngine.cs: MarketValue (condition/mileage/age/market mult), RecommendedListPrice, MinAcceptablePrice, SuggestedProfitMargin, WillingnessToPay (budget fit + class bonus + trust), AcceptanceChance (patience-scaled decay). Verified live: STK-001 market=22673 rec=23807 min=17100; WTP=24487; accept 0.95/0.95/0.69 at 90/100/125%.
+- VehicleController: SteerSpeed now used (speed-scaled steering).

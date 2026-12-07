@@ -3777,6 +3777,12 @@ MonoBehaviour:
   - family
   - professional
   - budget_shopper
+  archetypeDefs:
+  - {fileID: 11400000, guid: 6a2192d64268475c4b518aa1aa476aa8, type: 2}
+  - {fileID: 11400000, guid: eb2de72d496d5a96b8b3de520fd73fc8, type: 2}
+  - {fileID: 11400000, guid: bf0467a382e1414caafdd50989794271, type: 2}
+  - {fileID: 11400000, guid: 13610c589dbac087fb6d69139d71b172, type: 2}
+  - {fileID: 11400000, guid: 8a73cb208998889a48563894ea48eb01, type: 2}
 --- !u!1 &1894007898
 GameObject:
   m_ObjectHideFlags: 0

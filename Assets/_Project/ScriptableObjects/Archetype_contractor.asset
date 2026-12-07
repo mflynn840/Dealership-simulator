@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aa28305d8d862f2e393110ddf49a3b99, type: 3}
+  m_Name: Archetype_contractor
+  m_EditorClassIdentifier: 
+  id: contractor
+  displayName: Contractor
+  description: 
+  budgetMin: 25000
+  budgetMax: 50000
+  preferredClass: Truck
+  weight: 20
+  needs:
+  - payload
+  - durability
+  - utility
+  personalityTags: []
+  patienceMultiplier: 0.9
+  trustMultiplier: 0.4
