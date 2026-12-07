@@ -14,8 +14,16 @@ tags: []
 ## Milestones
 - [x] M0 Preproduction: environment + vertical slice spec (this repo, URP, Input System, JsonUtility saves, first-person + driving).
 - [x] Create URP project + move into repo root.
-- [ ] M1 Foundation: bootstrap services, player controller, clock, save/load, inventory spawn, interaction, drivable car, notifications.
-- [ ] M2 Vertical slice: tiny dealership, 3 cars, customer state machine, full sale loop, day summary.
+- [x] M1 Foundation: bootstrap services, player controller, clock, save/load, inventory spawn, interaction, drivable car, notifications.
+  - Fixed missing-script warnings: removed SimpleInteractable components from scene (interface-first file caused Unity to resolve the wrong type); console clean on play.
+  - Verified play mode runs clean: GameManager, GameClock, InventoryService, CustomerService, SaveSystem, VehicleSpawner, VehicleController, PlayerController, PlayerInteraction, DealDesk, EconomyManager, TestDriveManager.
+- [~] M2 Vertical slice: tiny dealership, 3 cars, customer state machine, full sale loop, day summary.
+  - Scene wiring complete: VehicleSpawner (3 VehicleDefinition SOs: Venture/Hearth/Courier), LotSystem (3 slots), TestDriveManager, LotCarBinder, GameHUD fully wired, EventSystem present.
+  - LotCarBinder fix: serialized [Serializable] instance fields deserialize as empty objects (not null), so binder now treats empty stockNumber as unbound. Verified at runtime: LotCar1-3 bind STK-001..003 with correct definitions and settle on the floor.
+  - Full sale loop verified at runtime: spawn customer -> AttemptSale -> success; vehicle status DeliveredToBuyer, customer Completed, cash 82000 -> 85500.
+  - EditMode tests: 32/32 passing via Unity MCP run_tests.
+  - Layout fixes: floor scaled 4x (40x40) so cars stay on it; TestCar/Player repositioned off origin.
+  - NOTE: Unity runs in batch mode with no GPU ("No graphic device"), so screenshots render flat gray and visual verification requires a headed Editor run or the WebGL demo.
 - [ ] M3 Management core: inventory lifecycle, lot slots, orders, computer UI, employees basics, economy, décor.
 - [ ] M4 Employees & progression: hiring, payroll, tasks, XP/levels.
 - [ ] M5 Content/world: more cars, map zones, weather, marketing, auctions.

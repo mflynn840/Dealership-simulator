@@ -7,7 +7,7 @@ namespace PineRidge.Economy
     {
         public static EconomyManager Instance { get; private set; }
 
-        [SerializeField] private int startingCash = 50000;
+        private int startingCash = 50000;
         [SerializeField] private int dailyOperatingCost = 500;
         [SerializeField] private float marketMultiplier = 1f;
 

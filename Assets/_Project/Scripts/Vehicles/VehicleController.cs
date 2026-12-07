@@ -12,7 +12,7 @@ namespace PineRidge.Vehicles
         [Header("Driving")]
         [SerializeField] private float engineForce = 2500f;
         [SerializeField] private float brakeForce = 3000f;
-        [SerializeField] private float steerSpeed = 40f;
+        private float steerSpeed = 40f;
         [SerializeField] private float maxSteerAngle = 30f;
         [SerializeField] private bool isPlayerDriving;
 
@@ -43,7 +43,7 @@ namespace PineRidge.Vehicles
             float steering = Input.GetAxis("Horizontal");
             float brake = Input.GetAxis("Brake") != 0 ? 1f : 0f;
 
-            currentSpeed = rb.velocity.magnitude * 3.6f; // km/h
+            currentSpeed = rb.linearVelocity.magnitude * 3.6f; // km/h
 
             foreach (var wc in wheelColliders)
             {

@@ -34,7 +34,7 @@ namespace PineRidge.Core
         {
             if (rb != null)
             {
-                rb.velocity = new Vector3(moveInput.x, rb.velocity.y, moveInput.z);
+                rb.linearVelocity = new Vector3(moveInput.x, rb.linearVelocity.y, moveInput.z);
             }
         }
     }

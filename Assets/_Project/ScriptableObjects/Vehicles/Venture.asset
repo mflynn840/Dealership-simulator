@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4ab97656ca9fef0f186c75292b752b52, type: 3}
+  m_Name: Venture
+  m_EditorClassIdentifier: 
+  modelId: alder_venture
+  manufacturer: Alder
+  modelName: Venture
+  vehicleClass: Compact
+  tier: 1
+  baseAcquisitionCost: 12000
+  baseMarketValue: 15500
+  carryingCostPerDay: 20
+  mass: 1400
+  topSpeedKmh: 165
+  acceleration: 7.5
+  brakingForce: 4000
+  steeringResponse: 120
+  isElectric: 0
+  isAWD: 0
+  defaultPaint: {r: 0.7, g: 0.15, b: 0.15, a: 1}
+  size: {x: 1.8, y: 1.4, z: 4.2}
