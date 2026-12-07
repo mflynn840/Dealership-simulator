@@ -24,7 +24,7 @@ tags: []
   - EditMode tests: 32/32 passing via Unity MCP run_tests.
   - Layout fixes: floor scaled 4x (40x40) so cars stay on it; TestCar/Player repositioned off origin.
   - NOTE: Unity runs in batch mode with no GPU ("No graphic device"), so screenshots render flat gray and visual verification requires a headed Editor run or the WebGL demo.
-- [ ] M3 Management core: inventory lifecycle, lot slots, orders, computer UI, employees basics, economy, décor.
+- [~] M3 Management core: inventory lifecycle, lot slots, orders, computer UI, employees basics, economy, décor.
 - [ ] M4 Employees & progression: hiring, payroll, tasks, XP/levels.
 - [ ] M5 Content/world: more cars, map zones, weather, marketing, auctions.
 - [ ] M6 Polish: tutorial, balance, audio/lighting, accessibility, QA.
