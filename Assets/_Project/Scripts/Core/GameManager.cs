@@ -39,5 +39,17 @@ namespace PineRidge.Core
             Reputation = Mathf.Clamp(Reputation + delta, 0, 100);
             GameEvents.PublishReputation(Reputation);
         }
+
+        public void SetCash(int amount)
+        {
+            CurrentCash = amount;
+            GameEvents.PublishCash(CurrentCash);
+        }
+
+        public void SetReputation(int value)
+        {
+            Reputation = Mathf.Clamp(value, 0, 100);
+            GameEvents.PublishReputation(Reputation);
+        }
     }
 }

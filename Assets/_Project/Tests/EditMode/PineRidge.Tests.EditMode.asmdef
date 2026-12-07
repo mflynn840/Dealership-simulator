@@ -1,0 +1,22 @@
+{
+    "name": "PineRidge.Tests.EditMode",
+    "rootNamespace": "PineRidge.Tests",
+    "references": [
+        "UnityEngine.TestFramework",
+        "UnityTestFramework",
+        "Assembly-CSharp"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

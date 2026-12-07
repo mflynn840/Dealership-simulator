@@ -44,5 +44,10 @@ namespace PineRidge.Core
             int minute = Mathf.FloorToInt((progress * 10f - Mathf.Floor(progress * 10f)) * 60f);
             return string.Format("{0:D2}:{1:D2}", hour, minute);
         }
+
+        public void SetDay(int day)
+        {
+            DayNumber = Mathf.Max(1, day);
+        }
     }
 }

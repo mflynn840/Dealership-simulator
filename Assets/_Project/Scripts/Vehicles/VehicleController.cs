@@ -47,10 +47,11 @@ namespace PineRidge.Vehicles
 
             foreach (var wc in wheelColliders)
             {
-                if (wc.isFrontWheel)
+                var marker = wc.GetComponent<WheelMarker>();
+                if (marker == null) continue;
+                if (marker.isFrontWheel)
                 {
-                    float steer = steering * maxSteerAngle;
-                    wc.steerAngle = steer;
+                    wc.steerAngle = steering * maxSteerAngle;
                 }
                 wc.motorTorque = throttle * engineForce * (instance != null ? instance.definition.acceleration / 8f : 1f);
                 wc.brakeTorque = brake * brakeForce;

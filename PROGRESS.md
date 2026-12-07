@@ -20,6 +20,10 @@ tags: []
 - [ ] M4 Employees & progression: hiring, payroll, tasks, XP/levels.
 - [ ] M5 Content/world: more cars, map zones, weather, marketing, auctions.
 - [ ] M6 Polish: tutorial, balance, audio/lighting, accessibility, QA.
+- [ ] M7 Testing: Playwright regression (E2E on WebGL demo) + unit tests (pure game logic), CI-friendly scripts.
+  - EditMode tests written: Result, DealDesk fit score + sale validation, EconomyManager market value, CustomerService, InventoryService, VehicleInstance (Assets/_Project/Tests/EditMode/, asmdef PineRidge.Tests.EditMode).
+  - Playwright E2E scaffolding written: Tests/e2e/ (boot, movement, interaction specs; baseURL via DEMO_URL env) + Tests/run-e2e.sh.
+  - Test execution pending: Unity Editor currently holds the project lock; run Tests/run-editmode-tests.sh after closing the Editor, or via Unity MCP run_tests. E2E runs against the served WebGL build via Tests/run-e2e.sh.
 - [ ] Demo delivery: playable build + launch instructions.
 
 ## How to Play
