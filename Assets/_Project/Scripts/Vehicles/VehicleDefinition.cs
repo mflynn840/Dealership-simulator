@@ -16,6 +16,8 @@ namespace PineRidge.Vehicles
         public int baseAcquisitionCost = 15000;
         public int baseMarketValue = 18000;
         public int carryingCostPerDay = 20;
+        [Tooltip("Factory-order delivery time in days (M3 orders).")]
+        public int deliveryDays = 2;
 
         [Header("Performance")]
         public float mass = 1400f;
