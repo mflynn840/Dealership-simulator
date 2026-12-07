@@ -12,7 +12,7 @@ namespace PineRidge.Vehicles
         [Header("Driving")]
         [SerializeField] private float engineForce = 2500f;
         [SerializeField] private float brakeForce = 3000f;
-        private float steerSpeed = 40f;
+        public float SteerSpeed = 40f;
         [SerializeField] private float maxSteerAngle = 30f;
         [SerializeField] private bool isPlayerDriving;
 
@@ -51,7 +51,8 @@ namespace PineRidge.Vehicles
                 if (marker == null) continue;
                 if (marker.isFrontWheel)
                 {
-                    wc.steerAngle = steering * maxSteerAngle;
+                    float speedFactor = Mathf.Clamp01(currentSpeed / SteerSpeed);
+                    wc.steerAngle = steering * maxSteerAngle * (1f - speedFactor * 0.4f);
                 }
                 wc.motorTorque = throttle * engineForce * (instance != null ? instance.definition.acceleration / 8f : 1f);
                 wc.brakeTorque = brake * brakeForce;

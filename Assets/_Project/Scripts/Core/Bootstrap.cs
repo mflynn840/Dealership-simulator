@@ -35,6 +35,12 @@ namespace PineRidge.Core
                 custGo.AddComponent<Customers.CustomerService>();
             }
 
+            if (Economy.EconomyManager.Instance == null)
+            {
+                var econGo = new GameObject("EconomyManager");
+                econGo.AddComponent<Economy.EconomyManager>();
+            }
+
             // Load main scene
             if (!string.IsNullOrEmpty(mainSceneName))
             {
