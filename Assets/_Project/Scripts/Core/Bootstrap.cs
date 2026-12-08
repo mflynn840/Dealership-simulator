@@ -47,6 +47,36 @@ namespace PineRidge.Core
                 empGo.AddComponent<Employees.EmployeeService>();
             }
 
+            if (World.WeatherManager.Instance == null)
+            {
+                var weatherGo = new GameObject("WeatherManager");
+                weatherGo.AddComponent<World.WeatherManager>();
+            }
+
+            if (World.AuctionManager.Instance == null)
+            {
+                var auctionGo = new GameObject("AuctionManager");
+                auctionGo.AddComponent<World.AuctionManager>();
+            }
+
+            if (Marketing.MarketingManager.Instance == null)
+            {
+                var mktGo = new GameObject("MarketingManager");
+                mktGo.AddComponent<Marketing.MarketingManager>();
+            }
+
+            if (Tutorial.TutorialSystem.Instance == null)
+            {
+                var tutGo = new GameObject("TutorialSystem");
+                tutGo.AddComponent<Tutorial.TutorialSystem>();
+            }
+
+            if (UI.AudioFeedback.Instance == null)
+            {
+                var audioGo = new GameObject("AudioFeedback");
+                audioGo.AddComponent<UI.AudioFeedback>();
+            }
+
             // Load main scene
             if (!string.IsNullOrEmpty(mainSceneName))
             {
