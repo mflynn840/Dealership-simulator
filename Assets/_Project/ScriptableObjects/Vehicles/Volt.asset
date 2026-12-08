@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4ab97656ca9fef0f186c75292b752b52, type: 3}
+  m_Name: Volt
+  m_EditorClassIdentifier: 
+  modelId: birch_volt
+  manufacturer: Birch
+  modelName: Volt
+  vehicleClass: Sedan
+  tier: 3
+  baseAcquisitionCost: 32000
+  baseMarketValue: 39000
+  deliveryDays: 4
+  carryingCostPerDay: 35
+  mass: 1700
+  topSpeedKmh: 200
+  acceleration: 9.2
+  brakingForce: 4800
+  steeringResponse: 118
+  isElectric: 1
+  isAWD: 0
+  defaultPaint: {r: 0.6, g: 0.6, b: 0.65, a: 1}
+  size: {x: 1.8, y: 1.4, z: 4.6}
