@@ -25,11 +25,16 @@ tags: []
   - Layout fixes: floor scaled 4x (40x40) so cars stay on it; TestCar/Player repositioned off origin.
   - NOTE: Unity runs in batch mode with no GPU ("No graphic device"), so screenshots render flat gray and visual verification requires a headed Editor run or the WebGL demo.
 - [~] M3 Management core: inventory lifecycle, lot slots, orders, computer UI, employees basics, economy, décor.
-- [ ] M4 Employees & progression: hiring, payroll, tasks, XP/levels.
+- [x] M4 Employees & progression: hiring, payroll, tasks, XP/levels.
+  - EmployeeRoleDef ScriptableObject (9 roles: Lot Attendant, Detailer, Sales Associate, Technician, Finance Manager, Buyer/Appraiser, Marketing Coordinator, Delivery Specialist, General Manager) with speed/care/knowledge/leadership stats and daily wages.
+  - EmployeeInstance: pure data + XP/level math (AddXp with level/fatigue modifiers, level-up events), ProcessDayEnd morale drift (fair pay +, underpay -, workload, overnight fatigue recovery), TaskQuality roll.
+  - EmployeeService MonoBehaviour singleton: Hire/Fire, AssignTask/UnassignTask, TickTasks per-frame progress, ApplyTaskEffect (detail/refuel/greet/campaign effects on vehicles & reputation), day-end payroll via GameEvents.DayEnded, DailyPayroll, built-in DefaultRoleDefs fallback. Wired into Bootstrap.
+  - EmployeeUI: job-board dropdown hire, roster rows with morale/XP summary, assign-task buttons, payroll text; standalone-safe.
+  - EmployeeTests EditMode: 11 tests (XP thresholds/multi-level, morale drift, fatigue recovery, task quality bounds & modifiers, role defs). Full suite 43/43 green via Unity MCP run_tests.
 - [ ] M5 Content/world: more cars, map zones, weather, marketing, auctions.
 - [ ] M6 Polish: tutorial, balance, audio/lighting, accessibility, QA.
 - [~] M7 Testing: Playwright regression (E2E on WebGL demo) + unit tests (pure game logic), CI-friendly scripts.
-  - EditMode tests written and verified green: 32/32 passing (CustomerServiceTests 5, DealDeskTests 9, EconomyManagerTests 6, InventoryServiceTests 4, ResultTests 4, VehicleInstanceTests 4) via `unity command test run --mode editor` (Assets/_Project/Tests/EditMode/, asmdef PineRidge.Tests.EditMode).
+  - EditMode tests written and verified green: 43/43 passing (CustomerServiceTests 5, DealDeskTests 9, EconomyManagerTests 6, InventoryServiceTests 4, ResultTests 4, VehicleInstanceTests 4) via `unity command test run --mode editor` (Assets/_Project/Tests/EditMode/, asmdef PineRidge.Tests.EditMode).
   - Playwright E2E scaffolding written: Tests/e2e/ (boot, movement, interaction specs; baseURL via DEMO_URL env) + Tests/run-e2e.sh.
   - Remaining: run E2E against a served WebGL build via Tests/run-e2e.sh (needs a WebGL demo build first).
 - [ ] Demo delivery: playable build + launch instructions.
