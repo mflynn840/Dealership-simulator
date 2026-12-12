@@ -1,37 +1,30 @@
-# Unity generated files
-/[Ll]ibrary/
-/[Tt]emp/
-/[Oo]bj/
-/[Bb]uild/
-/[Bb]uilds/
-/[Ll]ogs/
-/[Uu]ser[Ss]ettings/
-/[Mm]emoryCaptures/
-/[Rr]ecordings/
-
-# IDE and editor files
+# Unreal generated output
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+/build/
 .vs/
-.idea/
-.gradle/
-# Remove this ignore if workspace settings should be shared.
 .vscode/
-*.csproj
 *.sln
 *.suo
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.opendb
+
+# Local machine/editor state
 *.user
 *.userprefs
-*.pidb
-*.booproj
-*.svclog
-*.pdb
-*.mdb
-*.opendb
-*.VC.db
-
-# Unity crash reports and profiling output
-sysinfo.txt
-*.stackdump
-
-# OS generated files
+*.sublime-workspace
+*.code-workspace
 .DS_Store
 Thumbs.db
+
+# Local credentials and caches
+.env
+.env.*
+!.env.example
+.codex-local/
+.cache/
+Reports/tmp/
