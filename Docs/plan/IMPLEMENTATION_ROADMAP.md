@@ -10,6 +10,8 @@ v0.3 | Owns sequencing, dependencies and release gates | Depends on all specs
 
 > **Cross-cutting camera requirement:** The playable character must support switching at runtime between first-person and third-person views while on foot. This applies across all gameplay domains; vehicle camera modes are separate. See `PLAYER_LIFE_DESIGN.md` LIFE-02 for behavior and `TESTING_SPECIFICATION.md` LIFE-02 for acceptance checks.
 
+> **Production architecture guardrail:** Assign behavior to the correct Unreal Gameplay Framework class and small, reusable Actor Components. Decouple with interfaces, delegates, and scoped subsystems; separate data from logic; organize assets by feature; keep Character and Level Blueprints small. Follow [CORE_ARCHITECTURE.md](CORE_ARCHITECTURE.md) and [TESTING_SPECIFICATION.md](TESTING_SPECIFICATION.md).
+
 ## ROAD-00 | Build order and scope
 No time estimate without measured engineering throughput. Milestones are vertical end-to-end gates, not dates. Every package has a responsible owner, review, automated evidence, and changed files. Work in small PRs; do not assign an agent 'make the whole game'. Pin version/config at M0. Track feature status Planned -> Specified -> Implemented -> Tested -> Playtested -> Polished -> Released. NPC logical capacity is not player gameplay completion. Start with private LAN/co-op, small district, one production chain. Huge county and 19 polished roles are long-term scope. The master GDD remains intact; this roadmap chooses staged implementation to avoid fragile gameplay.
 

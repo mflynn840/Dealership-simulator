@@ -1,49 +1,65 @@
 ---
 noteId: "23227fb0f5e711f1a30b47a8b5ed7f95"
 tags: []
-
 ---
 
 # Phase 0 implementation status
 
-Updated: 2026-12-11
+Updated: 2026-12-12
 
-This document records observed environment state. Planned work is not evidence of completion.
+This report records observed environment and build state. In-progress work is identified explicitly; planned work is not evidence of completion.
 
-## Environment
+## Default WSL development path
 
-- Host: Windows with Ubuntu 24.04.4 LTS in WSL2.
-- GPU visible to the host: NVIDIA GeForce RTX 5080, driver 621.14.
-- Free space observed before install: approximately 728 GB in the WSL filesystem and 1.1 TB on C:.
-- Baseline tools: GCC 13.3, CMake 3.28.3, Python 3.12, Git 2.43, Git LFS 3.4.1, .NET available. `clang++` and Mono were not on PATH at initial inspection.
-- `sudo` requires a password in this shell. Use user-local installers where possible; do not request or store the user's password.
+The default graphics target for Linux is Vulkan SM5 through Mesa Dozen (DZN), which translates Vulkan to WSL's D3D12 GPU-PV interface. `Config/Linux/LinuxEngine.ini` selects `SF_VULKAN_SM5`, limits local shader compilation to four workers on this 32-logical-core WSL guest, and `Scripts/run_editor.sh` selects the pinned DZN ICD and WSL D3D12 libraries automatically. This is the required default path for launching the interactive editor and PIE in this container.
 
-## Engine and MCP
+1. Run `Scripts/setup_wsl_gpu.sh` once to build/install the pinned WSL DZN driver.
+2. Run `Scripts/build_project.sh` to build the Linux game target (the default target).
+3. Run `Scripts/build_project.sh editor` to build the project editor and ShaderCompileWorker, then `Scripts/run_editor.sh` to open the project in WSLg. The editor opens the default Third Person map; use Play to run PIE.
 
-| Item | State | Evidence / next action |
-|---|---|---|
-| Unreal version | Selected: 5.9 | Official stable release announced Dec 10, 2026. Pin the exact installed build/changelist once installed. |
-| WSL Epic Games Launcher | Downloaded and extracted under `~/.local/opt/epic/` | Official Epic Linux AppImage, version 0.134.0. User reports completing sign-in in the launcher. |
-| GitHub CLI | Installed user-locally; GitHub device sign-in completed | `gh` 2.107.0. The public `UnrealEngine/UnrealEngine` repository is reachable; no account-link step is needed for UE 5.9. |
-| UE 5.9 source | Cloned into `~/.local/opt/UnrealEngine-5.9` | Branch `5.9`, commit `6f69c116a`. `Setup.sh --prompt` completed successfully and downloaded the Linux dependencies. |
-| Unreal Engine editor | Building from source | Bundled Clang 20.1.8 and .NET 10.0.203 verified; `GenerateProjectFiles.sh` completed. `UnrealEditor Linux Development` build is running with six parallel actions (7,547 total actions); launch and record the final build ID after it finishes. The direct Linux archive page returned HTTP 403 from this shell, so source build is the active path. |
-| Vehicle foundation | Integrated from Epic's UE 5.9 vehicle template | Chaos Vehicles plugin and the `TP_VehicleAdv` C++ module/content are included as a driving foundation; project compilation and PIE driving checks are pending. |
-| Unreal MCP plugin | Project and Codex config prepared; server not launched | The `.uproject` enables Epic's `ModelContextProtocol` and `EditorToolset` plugins. `Config/DefaultEngine.ini` pins HTTP listeners to `127.0.0.1`; `~/.codex/config.toml` now contains the endpoint `http://127.0.0.1:8000/mcp` while preserving the existing config and file mode. After the editor is built, start the server and verify actual calls. |
-| MCP project discovery | Not run | Requires the editor and plugin to be installed and running. |
-| Project scaffold | Assembled, Unreal build pending | UE 5.9 C++ Third Person and Chaos Vehicle template modules/content are in the project; project/editor/server targets are defined. The project has not been compiled. |
-| `CountySimCore` | CMake build and unit tests passed | `cmake -S Source/CountySimCore -B build/CountySimCore -DCMAKE_BUILD_TYPE=Debug`, build, and CTest succeeded: 5 test groups passed. Durable storage and multiplayer authority are not implemented. |
-| UE gameplay, screenshots, performance | Not run | Requires a successful project build and editor launch. No playable result or visual evidence is claimed. |
+See [the WSL GPU and MCP guide](references/WSL_AND_MCP.md#default-wsl-gpu-and-editor-path) for details and troubleshooting.
 
-## Next environment steps
+## Environment snapshot
 
-1. Finish compiling and launch the UE 5.9 editor in WSL; record the verified toolchain and build details.
-2. Open the C++ project and establish the prototype map, including runtime switching between first- and third-person views on foot.
-3. Build the project with its configured MCP plugins, start the editor server on loopback, and verify Codex connects to the configured endpoint.
-4. Verify project discovery, read-only query, actor create/update/readback, save, screenshot, PIE, log query, and cleanup.
+- Host GPU: NVIDIA GeForce RTX 5080, Windows driver 621.14.
+- Linux environment: Ubuntu 24.04.4 under WSL2 with WSLg Wayland/X11 display sockets.
+- Host RAM: about 61.4 GiB. `/mnt/c/Users/micha/.wslconfig` caps WSL at 52 GB; Linux reports about 50.9 GiB total.
+- After the game build completed, Linux reported about 32 GiB available and 4.2 GiB free swap out of 13 GiB. `docker stats --no-stream` showed `ai-strata-server-1` at about 147 MiB, down from the earlier 27.1 GiB snapshot. Pylance was about 3.7 GiB, the VS Code file watcher about 1.5 GiB, and the relaunched interactive editor about 4.5 GiB. Other local service containers remained active. This is a time-sensitive reading; use `free -h`, `docker stats --no-stream`, and `ps -eo pid,rss,comm,args --sort=-rss | head` before choosing build parallelism.
+- `Scripts/build_project.sh` now derives its default UBT action count from live `MemAvailable`, reserves 3 GiB for WSL/editor use, budgets 1.5 GiB per action, and caps parallel actions at eight. Override with `UE_BUILD_JOBS` only when current memory supports it.
 
-## Current limitations
+## Engine, graphics, and editor
 
-- The UE source and dependencies are installed, but the editor source build is still running. The project scaffold and pure C++ core exist; the UE project has not yet been built or launched. No playable gameplay, MCP operation, or package has run.
-- The Linux launcher is an official preview build. It logs missing desktop keyring integration and a software-rendering fallback warning under WSLg; verify rendering and login persistence after engine installation.
-- GitHub CLI reports that its OAuth credential is stored in the user config because this WSL session has no keyring provider; the config is outside the repository and must remain user-readable only.
-- The engine build result and launch, exact engine changelist, MCP endpoint health, and available toolsets remain unverified.
+| Item | Observed state |
+|---|---|
+| Unreal Engine | UE 5.9 source at `~/.local/opt/UnrealEngine-5.9`, branch `5.9`, commit `6f69c116a`; MCP identifies this build as `5.9.0-0`. Bundled Clang 20.1.8 and .NET 10.0.203 are present. |
+| WSL Vulkan driver | Mesa Dozen 26.3.2, pinned commit `959338a325b2ef29977b68cd67fd34df39a97093`, installed under `~/.local/opt/mesa-wsl-dzn/26.3.2`. `Scripts/setup_wsl_gpu.sh` builds it in user space and applies the maintained WSL compatibility patch in `Scripts/patches/`. |
+| GPU allocation probe | Passed on `Microsoft Direct3D12 (NVIDIA GeForce RTX 5080)`: Vulkan device creation and allocation/binding across all four reported memory types succeeded; buffer device address was available. |
+| Project editor build | Passed: `EnterpriseCountyEditor Linux Development`, all 2,795 initial actions completed. After fixing the game-module entrypoint, the incremental editor build also passed all 11 actions. Logs: `/tmp/enterprise-county-editor-build.log` and `/tmp/enterprise-county-editor-build-incremental.log`. |
+| ShaderCompileWorker | Built successfully at `Engine/Binaries/Linux/ShaderCompileWorker`; required for source-editor shader compilation. |
+| Interactive editor | Relaunched with `Scripts/run_editor.sh` and the DZN ICD after the original process hit a Linux stall-detector SIGSEGV during the memory-heavy final link. Current log: `/tmp/enterprise-county-editor-vulkan-relaunched.log`. Unreal selected DZN on the RTX 5080, opened `/Game/ThirdPerson/Lvl_ThirdPerson`, and the MCP endpoint on `127.0.0.1:8000/mcp` answered as project `EnterpriseCounty`, engine 5.9.0-0. |
+| PIE | Started in floating-window mode through editor MCP after the relaunch. `IsPIERunning` returned true; the log records `BP_ThirdPersonGameMode_C`, the `UEDPIE_0_Lvl_ThirdPerson` world, and `PIE: Server logged in`. The interactive editor/PIE process is left running. |
+| Existing headless editor | A separate pre-existing `-nullrhi` editor is still running on MCP port 8001. It is not the GPU test; use the interactive editor on port 8000 for visual development. |
+| Linux game target | Passed: `EnterpriseCounty Linux Development`; all 1,060 actions completed and the executable is `Binaries/Linux/EnterpriseCounty`. The standalone monolithic link exposed that both template modules declared themselves primary. `TP_ThirdPerson` remains primary; `TP_VehicleAdv` now uses `IMPLEMENT_GAME_MODULE`. The incremental editor target also passed with this change. |
+
+The driver reports that Dozen is experimental and non-conformant. It now supports this WSL development/editor/PIE path, but it is not a shipping-platform graphics certification. Dozen logs descriptor-pool exhaustion during asset initialization; Unreal retries with another descriptor pool, and PIE starts successfully. The startup log also has transient outdated-swapchain and X11 warnings during window setup; no D3D12 device-removal error recurred after the compatibility patch. A high-memory final link coincided with an Unreal Linux stall-detector crash; after memory pressure cleared, the editor reopened and PIE started again. Keep several GiB available during builds and confirm normal window interaction on the Windows desktop.
+
+## Build and gameplay verification
+
+- Linux UE 5.9 Editor build passed on 2026-12-12 after the current seated-pose regression was added. The earlier Linux Development game target build also passed; logs are in `/tmp/enterprise-county-game-build.log`, `/tmp/enterprise-county-game-build-link-fix.log`, and `/tmp/enterprise-county-default-build.log`.
+- `Scripts/test_cpp_core.sh` passed on 2026-12-12 (1/1 CTest target). It covers foundational value/ID, receipt, revision, fake-clock, and deterministic scheduler behavior, not complete economic gameplay. CI is configured in `.github/workflows/county-sim-core.yml`.
+- `Scripts/test_unreal_automation.sh` passed on 2026-12-12 (6/6 UE 5.9 Editor automation tests): on-foot first/third-person switching, project-owned sandbox/GameMode vehicle routing, cargo van setup, vehicle input and camera behavior, vehicle seat transitions, and graphics frame-pacing settings. The settings test verifies supported caps through 240 FPS, Unlimited mapping, and VSync on/off through `UGameUserSettings`. Existing seat tests cover transition state and coarse IK targets; they do not establish a visually correct seated animation. Correcting and visually checking the driver pose remains in progress. Log: `/tmp/enterprise-county-automation.log`.
+- Win64 Shipping and Editor C++ targets compiled successfully with the local UE 5.9 installation on 2026-12-12. The updated Windows cook, archive, launch, and visual seated-fit check are in progress; do not count those gates as passed until recorded below.
+- The project now has automated camera and vehicle transition coverage, but a physics-driven route, traction/landing, simulated economy, multiplayer, persistence, performance budgets, and full regression matrix remain NOT RUN. See [the test specification](plan/TESTING_SPECIFICATION.md).
+
+## Remaining environment work
+
+1. Complete and record the current Win64 cook/package and visual seated-fit check; then validate interactive WSL input and rendered frames on the Windows desktop.
+2. Extend automation to physics-driven routes, simulated economy scenarios, multiplayer, persistence, and performance as those systems are implemented.
+3. Add cooking/packaging and server-target checks to CI once corresponding game and multiplayer features exist.
+
+## Constraints
+
+- The experimental Dozen WSL path is suitable for development validation on this machine; confirm shipping builds on supported target-platform drivers.
+- The Epic Linux launcher is a preview build. Epic sign-in was completed by the user; no launcher credentials are stored in the repository.
+- GitHub CLI authentication was completed by the user. Its credential is stored outside the repository in the user config.
+- `Docs/plan/` is the product and architecture source of truth. Apply its Gameplay Framework ownership, modular Actor Component, interface/delegate/subsystem, data-driven, and regression-test rules to every feature.

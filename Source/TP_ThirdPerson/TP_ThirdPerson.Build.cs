@@ -12,6 +12,7 @@ public class TP_ThirdPerson : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[] {
 			"Core",
 			"CountySimCore",
+			"CountySimUI",
 			"CoreUObject",
 			"Engine",
 			"InputCore",

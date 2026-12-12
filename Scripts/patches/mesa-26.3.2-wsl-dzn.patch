@@ -1,0 +1,71 @@
+diff --git a/src/microsoft/vulkan/dzn_device.c b/src/microsoft/vulkan/dzn_device.c
+index 9a72b9d..eda5aa7 100644
+--- a/src/microsoft/vulkan/dzn_device.c
++++ b/src/microsoft/vulkan/dzn_device.c
+@@ -147,6 +147,7 @@ dzn_physical_device_get_extensions(struct dzn_physical_device *pdev)
+       .EXT_buffer_device_address             = pdev->shader_model >= D3D_SHADER_MODEL_6_6,
+       .EXT_debug_marker                      = true,
+       .EXT_descriptor_indexing               = pdev->shader_model >= D3D_SHADER_MODEL_6_6,
++      .EXT_host_query_reset                  = true,
+ #if defined(_WIN32)
+       .EXT_external_memory_host              = pdev->dev13,
+ #endif
+@@ -2468,11 +2469,12 @@ dzn_device_create(struct dzn_physical_device *pdev,
+    }
+ 
+    device->support_static_samplers = true;
+-   device->bindless = (instance->debug_flags & DZN_DEBUG_BINDLESS) != 0 ||
+-      device->vk.enabled_features.descriptorIndexing ||
+-      device->vk.enabled_extensions.EXT_descriptor_indexing ||
+-      device->vk.enabled_features.bufferDeviceAddress ||
+-      device->vk.enabled_extensions.EXT_buffer_device_address;
++   device->bindless = !(instance->debug_flags & DZN_DEBUG_NO_BINDLESS) &&
++      ((instance->debug_flags & DZN_DEBUG_BINDLESS) != 0 ||
++       device->vk.enabled_features.descriptorIndexing ||
++       device->vk.enabled_extensions.EXT_descriptor_indexing ||
++       device->vk.enabled_features.bufferDeviceAddress ||
++       device->vk.enabled_extensions.EXT_buffer_device_address);
+ 
+    if (device->bindless) {
+       uint32_t sampler_count = MIN2(pdev->options19.MaxSamplerDescriptorHeapSize, 4000);
+@@ -2622,11 +2624,17 @@ static D3D12_HEAP_PROPERTIES
+ deduce_heap_properties_from_memory(struct dzn_physical_device *pdevice,
+                                    const VkMemoryType *mem_type)
+ {
++   if ((mem_type->propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) &&
++       !pdevice->architecture.UMA) {
++      /* WSL's D3D12 GPU-PV path exposes discrete VRAM through the DEFAULT heap. */
++      D3D12_HEAP_PROPERTIES properties = { .Type = D3D12_HEAP_TYPE_DEFAULT };
++      properties.CPUPageProperty = D3D12_CPU_PAGE_PROPERTY_UNKNOWN;
++      properties.MemoryPoolPreference = D3D12_MEMORY_POOL_UNKNOWN;
++      return properties;
++   }
++
+    D3D12_HEAP_PROPERTIES properties = { .Type = D3D12_HEAP_TYPE_CUSTOM };
+-   properties.MemoryPoolPreference =
+-      ((mem_type->propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) &&
+-       !pdevice->architecture.UMA) ?
+-      D3D12_MEMORY_POOL_L1 : D3D12_MEMORY_POOL_L0;
++   properties.MemoryPoolPreference = D3D12_MEMORY_POOL_L0;
+    if ((mem_type->propertyFlags & VK_MEMORY_PROPERTY_HOST_CACHED_BIT) ||
+        ((mem_type->propertyFlags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) && pdevice->architecture.CacheCoherentUMA)) {
+       properties.CPUPageProperty = D3D12_CPU_PAGE_PROPERTY_WRITE_BACK;
+diff --git a/src/vulkan/wsi/wsi_common_x11.c b/src/vulkan/wsi/wsi_common_x11.c
+index a3f7d03..a876d20 100644
+--- a/src/vulkan/wsi/wsi_common_x11.c
++++ b/src/vulkan/wsi/wsi_common_x11.c
+@@ -330,10 +330,10 @@ wsi_x11_connection_create(struct wsi_device *wsi_dev,
+ 
+       ver_cookie = xcb_present_query_version(conn, 1, 4);
+       ver_reply = xcb_present_query_version_reply(conn, ver_cookie, NULL);
+-      has_present_v1_2 =
+-        (ver_reply->major_version > 1 || ver_reply->minor_version >= 2);
+-      has_present_v1_4 =
+-        (ver_reply->major_version > 1 || ver_reply->minor_version >= 4);
++      has_present_v1_2 = ver_reply != NULL &&
++         (ver_reply->major_version > 1 || ver_reply->minor_version >= 2);
++      has_present_v1_4 = ver_reply != NULL &&
++         (ver_reply->major_version > 1 || ver_reply->minor_version >= 4);
+       free(ver_reply);
+    }
+ #endif

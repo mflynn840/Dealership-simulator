@@ -9,6 +9,7 @@
 
 class UInputMappingContext;
 class UUserWidget;
+class UGraphicsSettingsWidget;
 
 /**
  *  Basic PlayerController class for a third person game
@@ -18,6 +19,9 @@ UCLASS(abstract)
 class ATP_ThirdPersonPlayerController : public APlayerController
 {
 	GENERATED_BODY()
+
+public:
+	ATP_ThirdPersonPlayerController();
 	
 protected:
 
@@ -37,6 +41,10 @@ protected:
 	UPROPERTY()
 	TObjectPtr<UUserWidget> MobileControlsWidget;
 
+	/** Runtime graphics menu owned by this local player controller. */
+	UPROPERTY()
+	TObjectPtr<UGraphicsSettingsWidget> GraphicsSettingsWidget;
+
 	/** If true, the player will use UMG touch controls even if not playing on mobile platforms */
 	UPROPERTY(EditAnywhere, Config, Category = "Input|Touch Controls")
 	bool bForceTouchControls = false;
@@ -49,5 +57,11 @@ protected:
 
 	/** Returns true if the player should use UMG touch controls */
 	bool ShouldUseTouchControls() const;
+
+	UFUNCTION()
+	void ToggleGraphicsSettings();
+
+	UFUNCTION()
+	void CloseGraphicsSettings();
 
 };

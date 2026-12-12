@@ -10,6 +10,8 @@ v0.3 | Owns build permissions, structural graph, placement and inspection | Depe
 
 > **Cross-cutting camera requirement:** The playable character must support switching at runtime between first-person and third-person views while on foot. This applies across all gameplay domains; vehicle camera modes are separate. See `PLAYER_LIFE_DESIGN.md` LIFE-02 for behavior and `TESTING_SPECIFICATION.md` LIFE-02 for acceptance checks.
 
+> **Production architecture guardrail:** Assign behavior to the correct Unreal Gameplay Framework class and small, reusable Actor Components. Decouple with interfaces, delegates, and scoped subsystems; separate data from logic; organize assets by feature; keep Character and Level Blueprints small. Follow [CORE_ARCHITECTURE.md](CORE_ARCHITECTURE.md) and [TESTING_SPECIFICATION.md](TESTING_SPECIFICATION.md).
+
 ## CON-01 | Land and ownership
 Parcels are explicit polygons with height range, zone, road access, max modules, deed owner, lease rights, public setbacks and utility boundary. Prototype grid parcel 20x20m residential/commercial, 40x40m industrial, larger agricultural. Parcel IDs stable; adjacency and allowed expansions in world seed. Purchase requires listed price, buyer funds, no conflicting title revision; one atomic wallet/deed event. Lease grants build verbs only if contract permits, fixture ownership/disposition recorded. Owner may delegate scoped builder permit with expiry and max material budget. Public roads, civic lots and protected natural features immutable to ordinary players. Default parcel cap 500 structural + 500 placed objects, global per-world quotas configurable and benchmarked; cannot bypass via template/import. No forced demolishing on logout.
 

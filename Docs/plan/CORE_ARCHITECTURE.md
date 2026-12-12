@@ -10,23 +10,25 @@ Version 0.3 | Owner: lead architect | Depends on MASTER_GDD, README
 
 > **Cross-cutting camera requirement:** The playable character must support switching at runtime between first-person and third-person views while on foot. This applies across all gameplay domains; vehicle camera modes are separate. See `PLAYER_LIFE_DESIGN.md` LIFE-02 for behavior and `TESTING_SPECIFICATION.md` LIFE-02 for acceptance checks.
 
+> **Production architecture guardrail:** Assign behavior to the correct Unreal Gameplay Framework class and small, reusable Actor Components. Decouple with interfaces, delegates, and scoped subsystems; separate data from logic; organize assets by feature; keep Character and Level Blueprints small. Follow [CORE_ARCHITECTURE.md](CORE_ARCHITECTURE.md) and [TESTING_SPECIFICATION.md](TESTING_SPECIFICATION.md).
+
 ## 1. System boundary
 The Unreal authority is the only writer. Rendering, actor transforms, input and UI are representations of state, not alternative economic systems. Build a platform-neutral `CountySim` C++ library without UObject dependencies; link it into both the dedicated game server and `CountySimCLI` for deterministic headless testing. Use Unreal adapters for collision, navigation, actor spawning and replication. Do not create a second simulator in Blueprints. Start with one authoritative process and one world database, not a service mesh.
 
 ```
 Source/
-  CountySim/             # types, rules, scheduler, commands, read models
-  CountyPersistence/     # repository, transactions, migrations, backup
-  CountyGame/            # UE actors, player controllers, components, adapters
-  CountyUI/              # view models and UI bindings
-  CountyEditor/          # validation, content authoring, agent automation
+  CountySimCore/          # pure C++ domain rules, types, scheduler and command contracts
+  CountyPersistence/     # storage adapters, migrations and backup
+  CountyGame/            # Unreal Game Framework classes, feature components and adapters
+  CountyUI/              # UI presentation and view models
+  CountyEditor/          # editor-only validation and authoring tools
 Content/County/{Core,World,Buildings,Items,Vehicles,Characters,UI,Audio,Tests}
 Config/County/{balance,content,world_seeds,server_policy}
-Tools/{sim,build,test,asset_index,report}
-Docs/                    # this pack
+Scripts/                 # deterministic build/test entry points
+Docs/                    # design, implementation and test references
 Tests/{Unit,Properties,Integration,Network,Simulation,Visual}
 ```
-These are logical modules; adjust actual Unreal target/module layout during M0, record any changes. Dependency direction: UI/Game -> Sim, Game -> Persistence adapter, Persistence -> Sim contracts. Sim never calls renderer or UI. Infrastructure implements `IWorldStore`, `IClock`, `INavigationQuery`, `IPlacementQuery`, `IRandomStream`, `IContentRegistry` interfaces. Pure tests inject fake clock, collision results and deterministic RNG.
+Treat these as logical boundaries first. The first prototype currently has `CountySimCore`, `TP_ThirdPerson` and `TP_VehicleAdv`; keep changes small, and introduce additional modules when ownership/dependency boundaries and build times justify them. Record module changes in an ADR. Dependency direction: UI -> presentation contracts; Game -> Sim and adapters; Persistence -> Sim contracts. Sim never calls renderer, UI, or Unreal object APIs. Infrastructure implements `IWorldStore`, `IClock`, `INavigationQuery`, `IPlacementQuery`, `IRandomStream`, and `IContentRegistry`; tests inject fakes and deterministic seeds.
 
 ## 2. Canonical values and invariants
 | Value | Representation |
@@ -108,5 +110,27 @@ Default game clock 10x; server game frame independent of sim steps. Sim pump eac
 ## 6. Authority and data-driven extensions
 Load definitions on startup, validate schema, unique IDs, positive quantities, compatible tags, all references and asset mappings, no unbounded positive-value recipe cycles in starter catalog. Pin content hash to world; content changes require migration. Runtime data-driven mods later only; no arbitrary executable mods or user code in baseline. All domain IDs, commands and event definitions appear in generated registry and golden schema tests. Blueprints can call presentation adapters; no direct wallet or inventory mutation.
 
-## 7. Gate CORE-01
+## 7. Unreal gameplay architecture (mandatory)
+
+Assign behavior to the Unreal Gameplay Framework class with the right lifetime and authority. Keep these classes as small composition roots; domain rules live in testable C++ services/components, not in an oversized GameMode, Character, Controller, or Level Blueprint.
+
+| Unreal class | Owns | Must not become |
+|---|---|---|
+| `GameMode` | Server-only match/world rules, admission policy, spawn selection and game flow | Replicated shared state or a global service locator |
+| `GameState` | Replicated world/session state every relevant client needs: phase, clock snapshot, public scores/metrics | Durable database or per-player private state |
+| `PlayerController` | Local input routing, possession, camera selection, UI/HUD creation and player-only commands | Owner of character/domain state or game-wide rules |
+| `PlayerState` | Replicated per-player identity and session values that survive Pawn replacement/respawn | A second account database or secret credentials |
+| `Pawn` / `Character` | Physical body, movement, collision, animation-facing state and possession boundary | Inventory, economy, interaction, health and every feature at once |
+
+Use reusable `UActorComponent`/Blueprint Actor Components for cohesive capabilities such as interaction, health, inventory, vehicle access, construction placement, or task participation. A component owns one feature's lifecycle and API, not the whole actor. Put authoritative mutation behind the shared domain command path. Components must not hold duplicate durable state or perform unbounded work on Tick; prefer events, timers, and bounded queries. The on-foot first/third-person view switch belongs to local player presentation/camera coordination and must not modify authority or persisted game state.
+
+Decouple feature communication. Use `UInterface`/Blueprint Interfaces for contracts across unrelated actors (for example `Interact`, `Usable`, or a domain command facade); use delegates/event dispatchers for one-to-many notifications such as `OnHealthChanged` without a UI dependency; use `UGameInstanceSubsystem` for process/session services and `UWorldSubsystem` for world-scoped services. Choose subsystem lifetime deliberately and keep the Level Blueprint limited to map-specific orchestration. Avoid long cast chains and hard asset references across feature modules; use stable IDs, narrow interfaces, soft asset references, and explicit dependency direction.
+
+Separate definitions, tuning, and mutable state. Define validated value records in reflected structs; store designer-authored static catalogs/configuration in Data Tables or Primary Data Assets with stable IDs and versioning. Keep authoritative mutable state in the domain aggregate/repository and expose projections to gameplay/UI. Avoid gameplay tuning constants embedded in event graphs. Prefer native C++ for shared rules, authority, expensive math, complex state transitions, and reusable base capabilities; expose narrow `UPROPERTY`/`UFUNCTION` extension points for Blueprint children to set assets, defaults, animation, audio, effects, and presentation. Blueprint graphs should read top-to-bottom, delegate work to named functions, and remain reviewable; use macros only where latent execution or multiple exec paths require them. No Blueprint may bypass server authorization or domain invariants.
+
+Organize Unreal content by feature so assets that change together are discoverable together, for example `Content/County/Vehicles/<Feature>/` with its Blueprint, mesh, materials, audio, and data assets; avoid global `AllBlueprints`/`AllTextures` buckets. Keep engine-generated folders out of source control and large binary assets under the approved LFS policy. Validate asset references, redirectors, naming, size, dependency cycles, and license/provenance in editor/content gates.
+
+Each feature review checks: correct framework owner and authority; single source of mutable truth; explicit component/interface/delegate boundaries; data/logic separation; no heavy Tick/cast chain; clean feature folders; targeted automated tests. See `TESTING_SPECIFICATION.md` for the required test layers and `Docs/references/UNREAL_ENGINE_5_9.md` for engine APIs. An architecture deviation requires a short ADR describing why, ownership, dependencies, replication/lifetime, test seam, and migration path.
+
+## 8. Gate CORE-01
 Implement pure command bus, in-memory and SQLite repositories, schema validation, fake clock, deterministic RNG and CLI. Prove duplicate/reordered commands, invalid refs, stale writes, overflow, unauthorized requests, partial failures and crash-at-commit handling. No domain may implement private persistence or currency shortcuts. Owner accepts an ADR documenting selected engine version, SQLite binding and threading model before dependent work.

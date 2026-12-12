@@ -10,6 +10,8 @@ v0.3 | Owns money, markets, public budgets, trade boundary and stabilization | D
 
 > **Cross-cutting camera requirement:** The playable character must support switching at runtime between first-person and third-person views while on foot. This applies across all gameplay domains; vehicle camera modes are separate. See `PLAYER_LIFE_DESIGN.md` LIFE-02 for behavior and `TESTING_SPECIFICATION.md` LIFE-02 for acceptance checks.
 
+> **Production architecture guardrail:** Assign behavior to the correct Unreal Gameplay Framework class and small, reusable Actor Components. Decouple with interfaces, delegates, and scoped subsystems; separate data from logic; organize assets by feature; keep Character and Level Blueprints small. Follow [CORE_ARCHITECTURE.md](CORE_ARCHITECTURE.md) and [TESTING_SPECIFICATION.md](TESTING_SPECIFICATION.md).
+
 ## ECON-01 | Economy boundary and accounting
 The economy consists of individual households, firms, agencies, banks and regional counterparties. All have wallets. A stock-flow ledger records wages, rent, purchases, taxes, loans, interest, imports, exports, public procurement and explicit initialization. No player-facing infinite trader or invisible compensation. Seed capital is an opening-balance event, not periodic free income. Regional sellers/buyers are backed by a modeled regional wallet and finite stock/demand; a configurable fiscal boundary replenishes them only by explicit external events logged separately from local GDP. This is an open economy, not a claim of macroeconomic realism.
 

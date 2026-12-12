@@ -7,6 +7,8 @@
 #include "GameFramework/GameModeBase.h"
 #include "TP_VehicleAdvGameMode.generated.h"
 
+class ATP_VehicleAdvPawn;
+
 UCLASS(abstract)
 class ATP_VehicleAdvGameMode : public AGameModeBase
 {
@@ -14,6 +16,21 @@ class ATP_VehicleAdvGameMode : public AGameModeBase
 
 public:
 	ATP_VehicleAdvGameMode();
+	virtual void PostLogin(APlayerController* NewPlayer) override;
+	TSubclassOf<ATP_VehicleAdvPawn> GetAdditionalVehiclePawnClass() const { return AdditionalVehiclePawnClass; }
+	FVector GetAdditionalVehicleLocalOffset() const { return FVector(0.0f, AdditionalVehicleOffset, 0.0f); }
+
+protected:
+	/** Second project-owned vehicle available in the initial driving sandbox. */
+	UPROPERTY(EditDefaultsOnly, Category="Sandbox|Vehicles")
+	TSubclassOf<ATP_VehicleAdvPawn> AdditionalVehiclePawnClass;
+
+	/** Side clearance from the starter vehicle to park the second model, in centimeters. */
+	UPROPERTY(EditDefaultsOnly, Category="Sandbox|Vehicles", meta=(ClampMin="250.0", Units="cm"))
+	float AdditionalVehicleOffset = 700.0f;
+
+private:
+	bool bAdditionalVehicleSpawned = false;
 };
 
 

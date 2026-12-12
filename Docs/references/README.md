@@ -16,6 +16,8 @@ Updated 2026-12-11. This index targets the selected Unreal Engine 5.9 baseline a
 | C++, UBT, compilers, CMake, .NET | [C++ and build toolchain](CPP_AND_BUILD.md) |
 | WSL installation, Epic sign-in, MCP | [WSL and Unreal MCP](WSL_AND_MCP.md) |
 | Project and feature requirements | [Design pack](../plan/README.md) |
+| Gameplay Framework, modular components, data-driven and decoupled design | [Production architecture rules](../plan/CORE_ARCHITECTURE.md) |
+| Regression suites and test acceptance gates | [Testing specification](../plan/TESTING_SPECIFICATION.md) |
 | What's actually installed or verified | [Phase 0 status](../PHASE_0_STATUS.md) |
 
 ## Reference policy

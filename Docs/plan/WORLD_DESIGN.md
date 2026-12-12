@@ -10,6 +10,11 @@ v0.3 | Owns spatial layout, world time and lifecycle | Depends on CORE, ECON, NP
 
 > **Cross-cutting camera requirement:** The playable character must support switching at runtime between first-person and third-person views while on foot. This applies across all gameplay domains; vehicle camera modes are separate. See `PLAYER_LIFE_DESIGN.md` LIFE-02 for behavior and `TESTING_SPECIFICATION.md` LIFE-02 for acceptance checks.
 
+> **Production architecture guardrail:** Assign behavior to the correct Unreal Gameplay Framework class and small, reusable Actor Components. Decouple with interfaces, delegates, and scoped subsystems; separate data from logic; organize assets by feature; keep Character and Level Blueprints small. Follow [CORE_ARCHITECTURE.md](CORE_ARCHITECTURE.md) and [TESTING_SPECIFICATION.md](TESTING_SPECIFICATION.md).
+
+## M0 playable map
+The current editor/game startup asset is the single project-owned `/Game/County/Maps/Lvl_CountyDrivingSandbox`. It retains the source package's World Partition landscape tiles and road spline network, has County signage, and is the collision surface for the project-owned starter car. The legacy `Variant_OffRoad/Maps/Lvl_Offroad` map and its external actor packages were removed after the complete terrain actors were moved into the County map. The map uniqueness and default vehicle routing are covered by `EnterpriseCounty.Sandbox.ProjectOwnedMapAndVehicleDefaults`. The current map is a driving test environment; it does not yet realize the proposed county districts, town lots, or economy scale in WORLD-01.
+
 ## WORLD-01 | Initial world
 Contemporary fictional American county; no real city recreation. Prototype district 1km x 1km world bounds, approximately 0.25km² initially dense/playable. Coordinate origin at civic intersection; north +Y, east +X in logical map (adapter converts to UE axes). One Unreal map with partitioned cells, use hand-authored road network and terrain, deterministic seed for lot content. Build a believable town rather than disconnected test boxes. Initial map can visually represent only a subset of the 100 logical households; off-district units are aggregate addresses with visible district boundary and travel gateway. Do not pretend aggregate housing is all physically accessible.
 

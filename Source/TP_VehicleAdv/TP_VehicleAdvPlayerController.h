@@ -9,7 +9,10 @@
 
 class UInputMappingContext;
 class ATP_VehicleAdvPawn;
+class ATP_ThirdPersonCharacter;
 class UTP_VehicleAdvUI;
+class UGraphicsSettingsWidget;
+class UControlsMenuWidget;
 
 /**
  *  Vehicle Player Controller class
@@ -29,6 +32,12 @@ protected:
 	/** Input Mapping Contexts */
 	UPROPERTY(EditAnywhere, Category="Input|Input Mappings")
 	TArray<UInputMappingContext*> MobileExcludedMappingContexts;
+
+	/** Third-person movement and mouse-look mappings used only while on foot. */
+	UPROPERTY()
+	TArray<TObjectPtr<UInputMappingContext>> OnFootMappingContexts;
+
+	bool bOnFootMappingsActive = false;
 
 	/** Mobile controls widget to spawn */
 	UPROPERTY(EditAnywhere, Category="Input|Touch Controls")
@@ -56,8 +65,16 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Vehicle|Respawn")
 	TSubclassOf<ATP_VehicleAdvPawn> VehiclePawnClass;
 
+	/** On-foot character spawned beside the starter vehicle and reused when entering/exiting. */
+	UPROPERTY(EditDefaultsOnly, Category="Vehicle|Occupant")
+	TSubclassOf<ATP_ThirdPersonCharacter> OnFootPawnClass;
+
 	/** Pointer to the controlled vehicle pawn */
 	TObjectPtr<ATP_VehicleAdvPawn> VehiclePawn;
+
+	/** The one player character associated with this controller and vehicle. */
+	UPROPERTY(Transient)
+	TObjectPtr<ATP_ThirdPersonCharacter> OnFootPawn;
 
 	/** Type of the UI to spawn */
 	UPROPERTY(EditAnywhere, Category="Vehicle|UI")
@@ -66,6 +83,16 @@ protected:
 	/** Pointer to the UI widget */
 	UPROPERTY()
 	TObjectPtr<UTP_VehicleAdvUI> VehicleUI;
+
+	/** Runtime graphics menu owned by this local player controller. */
+	UPROPERTY()
+	TObjectPtr<UGraphicsSettingsWidget> GraphicsSettingsWidget;
+
+	/** Keyboard reference panel, opened with F2. */
+	UPROPERTY()
+	TObjectPtr<UControlsMenuWidget> ControlsMenuWidget;
+
+	bool bPendingVehicleExit = false;
 		
 protected:
 
@@ -76,6 +103,7 @@ protected:
 	virtual void SetupInputComponent() override;
 
 public:
+	ATP_VehicleAdvPlayerController();
 
 	/** Update vehicle UI on tick */
 	virtual void Tick(float Delta) override;
@@ -91,4 +119,28 @@ protected:
 
 	/** Returns true if the player should use UMG touch controls */
 	bool ShouldUseTouchControls() const;
+
+	UFUNCTION()
+	void ToggleGraphicsSettings();
+
+	UFUNCTION()
+	void CloseGraphicsSettings();
+
+	UFUNCTION()
+	void ToggleControlsMenu();
+
+	UFUNCTION()
+	void CloseControlsMenu();
+
+	UFUNCTION()
+	void ToggleVehicleSeat();
+
+	UFUNCTION()
+	void ToggleVehicleCamera();
+
+	void TryCompleteVehicleExit();
+
+	void SetOnFootMappingsActive(bool bActive);
+
+	void CloseMenus();
 };

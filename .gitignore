@@ -1,17 +1,34 @@
-# Unreal generated output
+# Unreal generated output (the same directories can occur in project and plugin trees)
 Binaries/
 DerivedDataCache/
 Intermediate/
 Saved/
+/Build/
 /build/
 .vs/
 .vscode/
+.idea/
 *.sln
+*.sln.docstates
 *.suo
 *.opensdf
 *.sdf
+*.opendb
 *.VC.db
 *.VC.opendb
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+*.xcuserstate
+
+# Local build, editor, crash, and profiler output
+*.log
+*.dmp
+*.stackdump
+*.utrace
+*.ucap
+*.tmp
+*.temp
 
 # Local machine/editor state
 *.user
@@ -20,6 +37,7 @@ Saved/
 *.code-workspace
 .DS_Store
 Thumbs.db
+Desktop.ini
 
 # Local credentials and caches
 .env

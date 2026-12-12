@@ -78,7 +78,7 @@ void ATP_ThirdPersonCharacter::BeginPlay()
 			bPreferredFirstPerson,
 			GGameUserSettingsIni);
 	}
-	SetFootCameraMode(bPreferredFirstPerson);
+	SetFootCameraMode(bPreferredFirstPerson, false);
 }
 
 void ATP_ThirdPersonCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -110,7 +110,7 @@ void ATP_ThirdPersonCharacter::ToggleFootCamera()
 	SetFootCameraMode(!bFirstPersonView);
 }
 
-void ATP_ThirdPersonCharacter::SetFootCameraMode(bool bUseFirstPerson)
+void ATP_ThirdPersonCharacter::SetFootCameraMode(bool bUseFirstPerson, const bool bPersistPreference)
 {
 	bFirstPersonView = bUseFirstPerson;
 	FirstPersonCamera->SetActive(bFirstPersonView);
@@ -128,7 +128,7 @@ void ATP_ThirdPersonCharacter::SetFootCameraMode(bool bUseFirstPerson)
 		}
 	}
 
-	if (GConfig)
+	if (bPersistPreference && GConfig)
 	{
 		GConfig->SetBool(
 			TEXT("/Script/TP_ThirdPerson.CountyUserSettings"),

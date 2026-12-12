@@ -11,6 +11,8 @@ class UCameraComponent;
 class USpringArmComponent;
 class UInputAction;
 class UChaosWheeledVehicleMovementComponent;
+class UInstancedStaticMeshComponent;
+class UVehicleSeatComponent;
 struct FInputActionValue;
 
 /**
@@ -40,6 +42,14 @@ class ATP_VehicleAdvPawn : public AWheeledVehiclePawn
 	/** Back Camera component */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category ="Components", meta = (AllowPrivateAccess = "true"))
 	UCameraComponent* BackCamera;
+
+	/** Reusable driver seat and safe enter/exit handling. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category ="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UVehicleSeatComponent> DriverSeat;
+
+	/** Simple modeled steering wheel, animated from the Chaos steering input. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category ="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UInstancedStaticMeshComponent> SteeringWheelVisual;
 
 	/** Cast pointer to the Chaos Vehicle movement component */
 	TObjectPtr<UChaosWheeledVehicleMovementComponent> ChaosVehicleMovement;
@@ -179,6 +189,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Input")
 	void DoToggleCamera();
 
+	/** Applies speed cues to the active cameras while preserving the speedometer's real unit conversion. */
+	void UpdateSpeedPresentation(float SpeedKmh);
+
+	/** Recenters the chase camera only after the vehicle moves forward. */
+	void UpdateChaseCameraAlignment(float ForwardSpeedCmPerSecond, float DeltaSeconds);
+
 	/** Handle reset vehicle input by input actions or mobile interface */
 	UFUNCTION(BlueprintCallable, Category="Input")
 	void DoResetVehicle();
@@ -202,6 +218,10 @@ public:
 	FORCEINLINE USpringArmComponent* GetBackSpringArm() const { return BackSpringArm; }
 	/** Returns the back camera subobject */
 	FORCEINLINE UCameraComponent* GetBackCamera() const { return BackCamera; }
+	/** Returns the reusable driver seat component. */
+	FORCEINLINE UVehicleSeatComponent* GetDriverSeat() const { return DriverSeat; }
+	/** Returns the procedural-by-instances steering wheel visual. */
+	FORCEINLINE UInstancedStaticMeshComponent* GetSteeringWheelVisual() const { return SteeringWheelVisual; }
 	/** Returns the cast Chaos Vehicle Movement subobject */
 	FORCEINLINE const TObjectPtr<UChaosWheeledVehicleMovementComponent>& GetChaosVehicleMovement() const { return ChaosVehicleMovement; }
 };

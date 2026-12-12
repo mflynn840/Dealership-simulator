@@ -12,6 +12,8 @@ Depends on `CORE_ARCHITECTURE.md`, `PLAYER_LIFE_DESIGN.md`, `ECONOMY_DESIGN.md`,
 
 > **Cross-cutting camera requirement:** The playable character must support switching at runtime between first-person and third-person views while on foot. This applies across all gameplay domains; vehicle camera modes are separate. See `PLAYER_LIFE_DESIGN.md` LIFE-02 for behavior and `TESTING_SPECIFICATION.md` LIFE-02 for acceptance checks.
 
+> **Production architecture guardrail:** Assign behavior to the correct Unreal Gameplay Framework class and small, reusable Actor Components. Decouple with interfaces, delegates, and scoped subsystems; separate data from logic; organize assets by feature; keep Character and Level Blueprints small. Follow [CORE_ARCHITECTURE.md](CORE_ARCHITECTURE.md) and [TESTING_SPECIFICATION.md](TESTING_SPECIFICATION.md).
+
 ## LC-00 | Design intent and precedence
 
 A character is mortal; the account, county, family and company can persist. The intended experience is that severe injury is an emergency, death is a meaningful social and economic event, and a player can plan to continue an enterprise across generations. The player must never simply respawn as the deceased character after certified death. The ordinary loop is alive -> downed -> emergency transport -> hospital -> recovery or permanent death -> morgue -> funeral -> estate settlement -> successor. All medical outcomes are fictional game mechanics, not clinical models or instructions. Real-world trust, probate and tax law are not being modeled accurately; the rules here are an invented county legal system.

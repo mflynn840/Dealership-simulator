@@ -10,6 +10,8 @@ v0.3 | Owns NPC decision system and player integration | Depends on CORE, ECONOM
 
 > **Cross-cutting camera requirement:** The playable character must support switching at runtime between first-person and third-person views while on foot. This applies across all gameplay domains; vehicle camera modes are separate. See `PLAYER_LIFE_DESIGN.md` LIFE-02 for behavior and `TESTING_SPECIFICATION.md` LIFE-02 for acceptance checks.
 
+> **Production architecture guardrail:** Assign behavior to the correct Unreal Gameplay Framework class and small, reusable Actor Components. Decouple with interfaces, delegates, and scoped subsystems; separate data from logic; organize assets by feature; keep Character and Level Blueprints small. Follow [CORE_ARCHITECTURE.md](CORE_ARCHITECTURE.md) and [TESTING_SPECIFICATION.md](TESTING_SPECIFICATION.md).
+
 ## NPC-01 | Logical population
 Each NPC has stable ID, household ID, skills per occupation [0,100], wage preference, employment status, schedule, home, needs, trust map with bounded entries, daily plan, RNG counter and coarse location. Household owns wallet, leases and shared food inventory; individual has only assigned spending allowance or explicit personal wallet, never both credited with same wages. NPC is not just a spawned actor. Generate population from seed and explicit cohort definitions, validate housing and jobs before admission. No forced despawn on player connection. New households migrate in only if housing, job/benefit budget and core services pass; departure settles leases and obligations or records debt. Birth/age/death simulation deferred; no demographic growth from render spawning.
 

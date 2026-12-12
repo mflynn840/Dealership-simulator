@@ -11,12 +11,14 @@ public class TP_VehicleAdv : ModuleRules
 
 		PublicDependencyModuleNames.AddRange(new string[] {
 			"Core",
+			"CountySimUI",
 			"CoreUObject",
 			"Engine",
 			"InputCore",
 			"EnhancedInput",
 			"ChaosVehicles",
 			"PhysicsCore",
+			"TP_ThirdPerson",
 			"UMG",
 			"Slate"
 		});
@@ -31,6 +33,11 @@ public class TP_VehicleAdv : ModuleRules
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { });
+
+		if (Target.bBuildEditor)
+		{
+			PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd" });
+		}
 
 		// Uncomment if you are using Slate UI
 		// PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });

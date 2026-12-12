@@ -20,7 +20,7 @@ DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
  *  Implements a controllable orbiting camera
  */
 UCLASS(abstract)
-class ATP_ThirdPersonCharacter : public ACharacter
+class TP_THIRDPERSON_API ATP_ThirdPersonCharacter : public ACharacter
 {
 	GENERATED_BODY()
 
@@ -80,7 +80,6 @@ protected:
 
 	/** Switches the local on-foot view between first person and third person. */
 	void ToggleFootCamera();
-	void SetFootCameraMode(bool bUseFirstPerson);
 
 public:
 
@@ -110,5 +109,12 @@ public:
 
 	/** Returns the first-person camera subobject. */
 	FORCEINLINE class UCameraComponent* GetFirstPersonCamera() const { return FirstPersonCamera; }
+
+	/** Selects local on-foot presentation without changing replicated gameplay state. */
+	UFUNCTION(BlueprintCallable, Category = "Camera", meta = (AdvancedDisplay = "bPersistPreference"))
+	void SetFootCameraMode(bool bUseFirstPerson, bool bPersistPreference = true);
+
+	UFUNCTION(BlueprintPure, Category = "Camera")
+	FORCEINLINE bool IsFirstPersonView() const { return bFirstPersonView; }
 };
 
