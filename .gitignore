@@ -1,0 +1,30 @@
+# Unreal generated output
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+/build/
+.vs/
+.vscode/
+*.sln
+*.suo
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.opendb
+
+# Local machine/editor state
+*.user
+*.userprefs
+*.sublime-workspace
+*.code-workspace
+.DS_Store
+Thumbs.db
+
+# Local credentials and caches
+.env
+.env.*
+!.env.example
+.codex-local/
+.cache/
+Reports/tmp/

@@ -1,0 +1,57 @@
+---
+noteId: "a09d2a52f5e011f1a30b47a8b5ed7f95"
+tags: []
+
+---
+
+# Enterprise County | Implementation design pack v0.3
+
+Status: implementation design pack v0.3. The v0.2 master remains the intent source; this pack records implementation defaults and resolves ambiguities for the first vertical slice. The Phase 0 implementation selects Unreal Engine 5.9 and supports switchable first-person and third-person player views. All values use in-game currency and fictional units. No real-world crime, clinical, tax or engineering operating instructions are intended. Engine installation and project validation status is tracked in `Docs/PHASE_0_STATUS.md`; do not treat planned work as verified.
+
+
+> **Cross-cutting camera requirement:** The playable character must support switching at runtime between first-person and third-person views while on foot. This applies across all gameplay domains; vehicle camera modes are separate. See `PLAYER_LIFE_DESIGN.md` LIFE-02 for behavior and `TESTING_SPECIFICATION.md` LIFE-02 for acceptance checks.
+
+## Reading and implementation order
+
+| File | Owns | Dependencies |
+|---|---|---|
+| [Enterprise_County_GDD_v0.2.md](Enterprise_County_GDD_v0.2.md) | Vision and 19 required roles | None |
+| [AGENTS.md](AGENTS.md) | Agent working contract, milestone gates | All specs |
+| [CORE_ARCHITECTURE.md](CORE_ARCHITECTURE.md) | Canonical types, command/event contracts, modules | Master |
+| [ECONOMY_DESIGN.md](ECONOMY_DESIGN.md) | Ledger, markets, balancing, seed town | Core |
+| [NPC_SIMULATION.md](NPC_SIMULATION.md) | Households, labor, customer behavior, role handovers | Core, economy |
+| [ITEM_CATALOG.md](ITEM_CATALOG.md) | Content definitions, initial items, asset IDs | Core |
+| [BUSINESS_CATALOG.md](BUSINESS_CATALOG.md) | All 19 roles, equipment, loops, parity | Economy, NPC, items |
+| [PRODUCTION_LOGISTICS.md](PRODUCTION_LOGISTICS.md) | Inventory, machines, orders, automation | Core, items |
+| [CONSTRUCTION_DESIGN.md](CONSTRUCTION_DESIGN.md) | Parcels, building, templates, utilities | Core, items |
+| [WORLD_DESIGN.md](WORLD_DESIGN.md) | Town generation, time, streaming, expansion | Core, economy, NPC |
+| [VEHICLE_DESIGN.md](VEHICLE_DESIGN.md) | Driving, cargo, fueling, damage | Core, production |
+| [PLAYER_LIFE_DESIGN.md](PLAYER_LIFE_DESIGN.md) | Avatar, interactions, health, equipment, progression | Core, items |
+| [LAW_AND_CRIME.md](LAW_AND_CRIME.md) | Fictional crime, police, FBI, IRS, justice | Core, economy |
+| [UI_UX_DESIGN.md](UI_UX_DESIGN.md) | Screens, workflows, controls, accessibility | All gameplay |
+| [MULTIPLAYER_ARCHITECTURE.md](MULTIPLAYER_ARCHITECTURE.md) | Authority, networking, host, LAN, online | Core |
+| [PERSISTENCE_DESIGN.md](PERSISTENCE_DESIGN.md) | DB, transactions, migrations, backup | Core |
+| [ART_DIRECTION.md](ART_DIRECTION.md) | Visual quality, asset workflow, audio | World, items |
+| [TESTING_SPECIFICATION.md](TESTING_SPECIFICATION.md) | Acceptance tests and performance | All specs |
+| [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md) | Work packages and release gates | All specs |
+
+## Precedence
+
+Master owns intent; companion owning a domain owns concrete interface/defaults for that domain; CORE owns shared invariants; TESTING owns measurable gates. If a companion conflicts with the master, record a decision and obtain owner approval before changing the vision. For prototype work use v0.3 defaults, explicitly marked as provisional, rather than silently inventing alternate values. Cross-document references are normative only within this design pack. File paths in design specifications refer to the planned project layout unless explicitly marked as present in the repository. Pseudocode and schemas are internal proposed contracts, not Unreal APIs. Verify actual API names against the pinned engine's local headers/docs.
+
+## First implementation decisions
+
+- UE5.9 C++ authoritative gameplay and pure C++ simulation, Blueprint presentation. Pin the installed engine build and required plugin versions. Develop in the native Linux editor inside WSL2; build Linux dedicated servers. Validate any additional client platform separately; solo is a local authority, no cloud account for LAN.
+- SQLite single-writer world store, WAL on local SSD, transactions covering all authoritative changes. One server process per world. No microservices, distributed DB or sharding in v1.
+- 1 real second = 10 game seconds at default running speed. Calendar days are 144 real minutes. Solo pauses when closed; dedicated advances while up. No simulated downtime catch-up. Offline business production allowance 24 real hours, subject to funded resources and config.
+- Money in signed int64 cents with checked arithmetic; quantities int64 in item-defined units, fixed-point quality; persistent IDs UUIDs. No client mutation of money, stock or police evidence.
+- Default private world: eight players, consensual PvP off by default, no offline hostile property destruction. Crime is fictional abstract gameplay; crisis/terrorist scenario NPC-only, player-controlled mode not in baseline release. No real-world attack/drug instructions.
+- Seed town is not materially self-sufficient: bounded regional imports/exports are explicit counterparties. Essential service fallback is finite, funded and audited. Headless seed is a test hypothesis, not a proven stable equilibrium.
+- Fully playable is a separate status from simulated logical service. All 19 role entries retained, staged by gate. One initial production chain and neighborhood are implemented before expanding.
+
+## Delivery expectations
+
+These documents define a detailed baseline, not a literal exhaustive enumeration of every future asset, animation, recipe or implementation branch. The implementation team must resolve remaining owner decisions, build the proposed contracts, measure balance, validate engine integration, and playtest. See ROAD-00 and TEST-00 for the baseline validation sequence.
+
+## Validation of this documentation package
+The v0.2 master expresses game intent; the companion specifications distinguish implementation defaults, schema/interface contracts, acceptance targets and verified results. No executable implementation, engine API integration, asset licensing review, economy simulation, benchmark or playtest was performed in producing the pack. Full implementation still requires checked-in content definitions, asset production, concrete engine binding code and empirical tuning. The master may describe long-term features beyond the first release; roadmap gates define when to implement them. Business and test section IDs have their own namespaces even when a short numeric suffix matches. In a requirements tracker qualify identifiers by file (e.g. `PRODUCTION_LOGISTICS:PROD-02`, `TESTING_SPECIFICATION:PROD-02`).
