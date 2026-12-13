@@ -15,6 +15,39 @@ class UInstancedStaticMeshComponent;
 class UVehicleSeatComponent;
 struct FInputActionValue;
 
+/** Data-driven baseline for automatic light-vehicle gearing. Ratios are normalized by
+ * the final drive; the last ratio is calibrated from tire radius, engine redline, and
+ * the requested design top speed when the vehicle begins play. */
+USTRUCT(BlueprintType)
+struct FVehicleAutomaticTransmissionProfile
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Vehicle|Transmission", meta=(ClampMin="1.0"))
+	float FinalDriveRatio = 3.55f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Vehicle|Transmission", meta=(ClampMin="2"))
+	int32 ForwardGearCount = 6;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Vehicle|Transmission", meta=(ClampMin="1.0"))
+	float FirstGearRatio = 3.9f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Vehicle|Transmission", meta=(ClampMin="0.1", ClampMax="1.0"))
+	float TargetTopSpeedMPH = 150.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Vehicle|Transmission", meta=(ClampMin="0.1", ClampMax="0.98"))
+	float UpshiftRPMFraction = 0.72f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Vehicle|Transmission", meta=(ClampMin="0.1", ClampMax="0.9"))
+	float DownshiftRPMFraction = 0.45f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Vehicle|Transmission", meta=(ClampMin="0.05", ClampMax="1.0", Units="s"))
+	float GearChangeTimeSeconds = 0.28f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Vehicle|Transmission", meta=(ClampMin="1.0"))
+	float ReverseGearRatio = 3.4f;
+};
+
 /**
  *  Vehicle Pawn class
  *  Handles common functionality for all vehicle types,
@@ -54,7 +87,15 @@ class ATP_VehicleAdvPawn : public AWheeledVehiclePawn
 	/** Cast pointer to the Chaos Vehicle movement component */
 	TObjectPtr<UChaosWheeledVehicleMovementComponent> ChaosVehicleMovement;
 
+	/** Shared automatic-transmission settings. Vehicle subclasses and Blueprint children can tune this profile. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Vehicle|Transmission", meta=(AllowPrivateAccess="true"))
+	FVehicleAutomaticTransmissionProfile AutomaticTransmissionProfile;
+
 protected:
+	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual void PreRegisterAllComponents() override;
+	void RebuildSteeringWheelGeometry();
+	void ApplyAutomaticTransmissionProfile();
 
 	/** Steering Action */
 	UPROPERTY(EditAnywhere, Category="Input")
@@ -86,6 +127,10 @@ protected:
 
 	/** Keeps track of which camera is active */
 	bool bFrontCameraActive = false;
+	bool bWasMovingForward = false;
+	float VisualSteeringWheelAngleDegrees = 0.0f;
+	int32 LastTelemetryGear = INDEX_NONE;
+	float VehicleTelemetryLogAccumulator = 0.0f;
 
 	/** Keeps track of whether the car is flipped. If this is true for two flip checks, resets the vehicle automatically */
 	bool bPreviousFlipCheck = false;
@@ -103,6 +148,12 @@ protected:
 
 public:
 	ATP_VehicleAdvPawn();
+
+	/** Target outside diameter for the reference light-vehicle steering wheel, in centimeters. */
+	static constexpr float SteeringWheelOutsideDiameterCm = 32.0f;
+
+	UFUNCTION(BlueprintPure, Category="Vehicle|Transmission")
+	float GetTargetTopSpeedMPH() const { return AutomaticTransmissionProfile.TargetTopSpeedMPH; }
 
 	// Begin Pawn interface
 
@@ -192,12 +243,15 @@ public:
 	/** Applies speed cues to the active cameras while preserving the speedometer's real unit conversion. */
 	void UpdateSpeedPresentation(float SpeedKmh);
 
-	/** Recenters the chase camera only after the vehicle moves forward. */
+	/** Recenters once when changing from stopped/reverse into forward motion. */
 	void UpdateChaseCameraAlignment(float ForwardSpeedCmPerSecond, float DeltaSeconds);
 
 	/** Handle reset vehicle input by input actions or mobile interface */
 	UFUNCTION(BlueprintCallable, Category="Input")
 	void DoResetVehicle();
+
+	/** Clears driving input and secures the vehicle after the driver exits. */
+	void SecureAfterDriverExit();
 
 protected:
 
@@ -224,4 +278,8 @@ public:
 	FORCEINLINE UInstancedStaticMeshComponent* GetSteeringWheelVisual() const { return SteeringWheelVisual; }
 	/** Returns the cast Chaos Vehicle Movement subobject */
 	FORCEINLINE const TObjectPtr<UChaosWheeledVehicleMovementComponent>& GetChaosVehicleMovement() const { return ChaosVehicleMovement; }
+	FORCEINLINE const UInputAction* GetSteeringAction() const { return SteeringAction; }
+	FORCEINLINE const UInputAction* GetThrottleAction() const { return ThrottleAction; }
+	FORCEINLINE const UInputAction* GetBrakeAction() const { return BrakeAction; }
+	FORCEINLINE const UInputAction* GetLookAroundAction() const { return LookAroundAction; }
 };

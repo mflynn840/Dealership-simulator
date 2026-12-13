@@ -35,12 +35,15 @@ public:
 	/** Returns the temporary poseable mesh used to keep the seated driver visible. */
 	UPoseableMeshComponent* GetDriverPoseMesh() const { return DriverPoseMesh; }
 
+	/** Returns the hidden skeletal mesh that evaluates the configured seated animation. */
+	USkeletalMeshComponent* GetDriverAnimationSourceMesh() const { return DriverAnimationSourceMesh; }
+
 	/** Evaluates the seated body, pedal IK, and steering-wheel hand targets for the current frame. */
 	void UpdateDriverPose();
 
 	/** Speed threshold for entering or leaving, in Unreal cm/s. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Seat", meta=(ClampMin="0.0", Units="cm/s"))
-	float MaximumSeatTransitionSpeed = 100.0f;
+	float MaximumSeatTransitionSpeed = 25.0f;
 
 	/** Character orientation and fallback anchor relative to the vehicle skeletal mesh. The final actor location is solved from PelvisReferenceVehicleLocal. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Seat")
@@ -53,6 +56,10 @@ public:
 	/** Reusable seated base animation for this seat. It must use the occupant mesh's skeleton. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Seat|Pose")
 	TObjectPtr<UAnimSequence> SeatedDriverAnimation = nullptr;
+
+	/** Fixed source-animation sample used as the stable seated base pose; steering and pedals are applied by IK. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Driver Seat|Pose", meta=(ClampMin="0.0", Units="s"))
+	float SeatedDriverPoseTimeSeconds = 0.0f;
 
 	/** Character skeleton bone names used by the shared two-bone solvers. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Seat|Pose|Skeleton")
@@ -88,10 +95,23 @@ public:
 
 	/** Hand contact points in the configured steering wheel component's local space. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Steering Wheel", meta=(Units="cm"))
-	FVector LeftHandWheelContact = FVector(0.0f, -19.0f, 12.0f);
+	FVector LeftHandWheelContact = FVector(0.0f, -12.56f, 7.25f);
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Steering Wheel", meta=(Units="cm"))
-	FVector RightHandWheelContact = FVector(0.0f, 19.0f, 12.0f);
+	FVector RightHandWheelContact = FVector(0.0f, 12.56f, 7.25f);
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Steering Wheel", meta=(Units="deg"))
+	FRotator LeftHandWheelContactRotation = FRotator::ZeroRotator;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Steering Wheel", meta=(Units="deg"))
+	FRotator RightHandWheelContactRotation = FRotator::ZeroRotator;
+
+	/** Elbow pole vectors in vehicle skeletal mesh space, to keep the arms bending toward the wheel. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Steering Wheel", meta=(Units="cm"))
+	FVector LeftElbowPoleVehicleLocal = FVector(5.0f, -65.0f, 125.0f);
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Steering Wheel", meta=(Units="cm"))
+	FVector RightElbowPoleVehicleLocal = FVector(5.0f, 5.0f, 125.0f);
 
 	/** Pedal target points in the vehicle skeletal mesh's local space. Configure inside each model's footwell. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Pedals", meta=(Units="cm"))
@@ -99,6 +119,12 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Pedals", meta=(Units="cm"))
 	FVector RightFootPedalTargetVehicleLocal = FVector(23.0f, -15.0f, 70.0f);
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Pedals", meta=(Units="deg"))
+	FRotator LeftFootTargetRotationVehicleLocal = FRotator::ZeroRotator;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Pedals", meta=(Units="deg"))
+	FRotator RightFootTargetRotationVehicleLocal = FRotator::ZeroRotator;
 
 	/** Knee pole vectors in the vehicle skeletal mesh's local space; position each toward the cabin front. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Pedals", meta=(Units="cm"))

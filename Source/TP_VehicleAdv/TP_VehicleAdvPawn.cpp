@@ -12,8 +12,10 @@
 #include "Camera/CameraComponent.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
+#include "InputAction.h"
 #include "InputActionValue.h"
 #include "ChaosWheeledVehicleMovementComponent.h"
+#include "ChaosVehicleWheel.h"
 #include "TP_VehicleAdv.h"
 #include "TP_VehicleAdv/Components/VehicleSeatComponent.h"
 #include "UObject/ConstructorHelpers.h"
@@ -24,6 +26,23 @@
 
 ATP_VehicleAdvPawn::ATP_VehicleAdvPawn()
 {
+	// Native vehicle subclasses (such as the project-owned cargo van) do not
+	// inherit the input-action overrides from the starter-car Blueprint. Keep
+	// the shared vehicle controls configured on the C++ base so every model
+	// binds the same drive, camera, and reset actions.
+	const auto LoadVehicleAction = [](const TCHAR* AssetPath) -> UInputAction*
+	{
+		ConstructorHelpers::FObjectFinder<UInputAction> Action(AssetPath);
+		return Action.Succeeded() ? Action.Object.Get() : nullptr;
+	};
+	SteeringAction = LoadVehicleAction(TEXT("/Game/VehicleTemplate/Input/Actions/IA_Steering.IA_Steering"));
+	ThrottleAction = LoadVehicleAction(TEXT("/Game/VehicleTemplate/Input/Actions/IA_Throttle.IA_Throttle"));
+	BrakeAction = LoadVehicleAction(TEXT("/Game/VehicleTemplate/Input/Actions/IA_Brake.IA_Brake"));
+	HandbrakeAction = LoadVehicleAction(TEXT("/Game/VehicleTemplate/Input/Actions/IA_Handbrake.IA_Handbrake"));
+	LookAroundAction = LoadVehicleAction(TEXT("/Game/VehicleTemplate/Input/Actions/IA_LookAround.IA_LookAround"));
+	ToggleCameraAction = LoadVehicleAction(TEXT("/Game/VehicleTemplate/Input/Actions/IA_ToggleCamera.IA_ToggleCamera"));
+	ResetVehicleAction = LoadVehicleAction(TEXT("/Game/VehicleTemplate/Input/Actions/IA_Reset.IA_Reset"));
+
 	// construct the front camera boom
 	FrontSpringArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("Front Spring Arm"));
 	FrontSpringArm->SetupAttachment(GetMesh());
@@ -41,7 +60,9 @@ ATP_VehicleAdvPawn::ATP_VehicleAdvPawn()
 	BackSpringArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("Back Spring Arm"));
 	BackSpringArm->SetupAttachment(GetMesh());
 	BackSpringArm->TargetArmLength = 500.0f;
-	BackSpringArm->SocketOffset.Z = 150.0f;
+	BackSpringArm->SetRelativeLocation(FVector(0.0f, 0.0f, 120.0f));
+	BackSpringArm->SetRelativeRotation(FRotator(-12.0f, 0.0f, 0.0f));
+	BackSpringArm->SocketOffset.Z = 80.0f;
 	BackSpringArm->bDoCollisionTest = false;
 	BackSpringArm->bEnableCameraLag = true;
 	BackSpringArm->bInheritPitch = false;
@@ -76,43 +97,13 @@ ATP_VehicleAdvPawn::ATP_VehicleAdvPawn()
 	{
 		SteeringWheelVisual->SetStaticMesh(SteeringWheelCylinder.Object);
 
-		constexpr int32 RimSegments = 16;
-		constexpr float RimRadius = 30.0f;
-		for (int32 Index = 0; Index < RimSegments; ++Index)
-		{
-			const float Angle = 2.0f * PI * static_cast<float>(Index) / static_cast<float>(RimSegments);
-			const FVector Radial(0.0f, FMath::Cos(Angle), FMath::Sin(Angle));
-			const FVector Tangent(0.0f, -FMath::Sin(Angle), FMath::Cos(Angle));
-			const FTransform SegmentTransform(
-				FRotationMatrix::MakeFromZ(Tangent).Rotator(),
-				Radial * RimRadius,
-				FVector(0.075f, 0.075f, 0.125f));
-			SteeringWheelVisual->AddInstance(SegmentTransform);
-		}
-
-		for (int32 Index = 0; Index < 3; ++Index)
-		{
-			const float Angle = 2.0f * PI * static_cast<float>(Index) / 3.0f;
-			const FVector Radial(0.0f, FMath::Cos(Angle), FMath::Sin(Angle));
-			const FTransform SpokeTransform(
-				FRotationMatrix::MakeFromZ(Radial).Rotator(),
-				Radial * 15.0f,
-				FVector(0.04f, 0.04f, 0.30f));
-			SteeringWheelVisual->AddInstance(SpokeTransform);
-		}
-
-		const FTransform HubTransform(
-			FRotationMatrix::MakeFromZ(FVector(1.0f, 0.0f, 0.0f)).Rotator(),
-			FVector::ZeroVector,
-			FVector(0.07f, 0.07f, 0.045f));
-		SteeringWheelVisual->AddInstance(HubTransform);
-
 		static ConstructorHelpers::FObjectFinder<UMaterialInterface> SteeringWheelMaterial(TEXT("/Game/Vehicles/OffroadCar/Materials/MI_OffroadCar_Seats.MI_OffroadCar_Seats"));
 		if (SteeringWheelMaterial.Succeeded())
 		{
 			SteeringWheelVisual->SetMaterial(0, SteeringWheelMaterial.Object);
 		}
 	}
+	RebuildSteeringWheelGeometry();
 
 	// Configure the car mesh
 	GetMesh()->SetSimulatePhysics(true);
@@ -125,6 +116,65 @@ ATP_VehicleAdvPawn::ATP_VehicleAdvPawn()
 	ChaosVehicleMovement->TransmissionSetup.bUseAutomaticGears = true;
 	ChaosVehicleMovement->TransmissionSetup.bUseAutoReverse = true;
 
+}
+
+void ATP_VehicleAdvPawn::PreRegisterAllComponents()
+{
+	Super::PreRegisterAllComponents();
+	// Chaos creates its physics-side transmission while components register. Apply the
+	// final model profile here, after derived constructors and Blueprint defaults have
+	// configured the wheels/engine, but before Chaos snapshots the setup.
+	ApplyAutomaticTransmissionProfile();
+}
+
+void ATP_VehicleAdvPawn::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	// Blueprint assets serialize inherited ISM instance arrays. Rebuild the
+	// procedural wheel from current dimensions so stale pre-calibration instances
+	// cannot reintroduce the oversized rim or duplicate geometry.
+	RebuildSteeringWheelGeometry();
+}
+
+void ATP_VehicleAdvPawn::RebuildSteeringWheelGeometry()
+{
+	if (!SteeringWheelVisual || !SteeringWheelVisual->GetStaticMesh())
+	{
+		return;
+	}
+
+	SteeringWheelVisual->ClearInstances();
+	constexpr int32 RimSegments = 16;
+	constexpr float RimTubeRadiusCm = 1.5f;
+	constexpr float RimRadius = SteeringWheelOutsideDiameterCm * 0.5f - RimTubeRadiusCm;
+	for (int32 Index = 0; Index < RimSegments; ++Index)
+	{
+		const float Angle = 2.0f * PI * static_cast<float>(Index) / static_cast<float>(RimSegments);
+		const FVector Radial(0.0f, FMath::Cos(Angle), FMath::Sin(Angle));
+		const FVector Tangent(0.0f, -FMath::Sin(Angle), FMath::Cos(Angle));
+		const FTransform SegmentTransform(
+			FRotationMatrix::MakeFromZ(Tangent).Rotator(),
+			Radial * RimRadius,
+			FVector(RimTubeRadiusCm / 50.0f, RimTubeRadiusCm / 50.0f, 0.07f));
+		SteeringWheelVisual->AddInstance(SegmentTransform);
+	}
+
+	for (int32 Index = 0; Index < 3; ++Index)
+	{
+		const float Angle = 2.0f * PI * static_cast<float>(Index) / 3.0f;
+		const FVector Radial(0.0f, FMath::Cos(Angle), FMath::Sin(Angle));
+		const FTransform SpokeTransform(
+			FRotationMatrix::MakeFromZ(Radial).Rotator(),
+			Radial * 7.25f,
+			FVector(0.025f, 0.025f, 0.16f));
+		SteeringWheelVisual->AddInstance(SpokeTransform);
+	}
+
+	const FTransform HubTransform(
+		FRotationMatrix::MakeFromZ(FVector(1.0f, 0.0f, 0.0f)).Rotator(),
+		FVector::ZeroVector,
+		FVector(0.05f, 0.05f, 0.04f));
+	SteeringWheelVisual->AddInstance(HubTransform);
 }
 
 void ATP_VehicleAdvPawn::SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent)
@@ -179,6 +229,72 @@ void ATP_VehicleAdvPawn::BeginPlay()
 	GetWorld()->GetTimerManager().SetTimer(FlipCheckTimer, this, &ATP_VehicleAdvPawn::FlippedCheck, FlipCheckTime, true);
 }
 
+void ATP_VehicleAdvPawn::ApplyAutomaticTransmissionProfile()
+{
+	if (!ChaosVehicleMovement)
+	{
+		return;
+	}
+
+	FVehicleTransmissionConfig& Transmission = ChaosVehicleMovement->TransmissionSetup;
+	Transmission.bUseAutomaticGears = true;
+	Transmission.bUseAutoReverse = true;
+	Transmission.FinalRatio = FMath::Max(1.0f, AutomaticTransmissionProfile.FinalDriveRatio);
+	Transmission.GearChangeTime = FMath::Clamp(AutomaticTransmissionProfile.GearChangeTimeSeconds, 0.05f, 1.0f);
+	Transmission.TransmissionEfficiency = 0.90f;
+	const int32 GearCount = FMath::Clamp(AutomaticTransmissionProfile.ForwardGearCount, 2, 10);
+	Transmission.ForwardGearRatios.SetNum(GearCount);
+	Transmission.ReverseGearRatios = {FMath::Max(1.0f, AutomaticTransmissionProfile.ReverseGearRatio)};
+
+	const float MaxRPM = FMath::Max(1000.0f, ChaosVehicleMovement->EngineSetup.MaxRPM);
+	const float IdleRPM = FMath::Clamp(ChaosVehicleMovement->EngineSetup.EngineIdleRPM, 0.0f, MaxRPM - 500.0f);
+	Transmission.ChangeUpRPM = FMath::Clamp(MaxRPM * AutomaticTransmissionProfile.UpshiftRPMFraction,
+		IdleRPM + 250.0f, MaxRPM - 100.0f);
+	Transmission.ChangeDownRPM = FMath::Clamp(MaxRPM * AutomaticTransmissionProfile.DownshiftRPMFraction,
+		IdleRPM + 100.0f, Transmission.ChangeUpRPM - 250.0f);
+
+	float WheelRadiusCm = 0.0f;
+	const FVector MeshScale = GetMesh() ? GetMesh()->GetComponentScale().GetAbs() : FVector::OneVector;
+	const float WheelRadiusScale = FMath::Max3(MeshScale.X, MeshScale.Y, MeshScale.Z);
+	for (const FChaosWheelSetup& WheelSetup : ChaosVehicleMovement->WheelSetups)
+	{
+		if (WheelSetup.WheelClass)
+		{
+			if (const UChaosVehicleWheel* WheelDefaults = WheelSetup.WheelClass->GetDefaultObject<UChaosVehicleWheel>())
+			{
+				WheelRadiusCm = FMath::Max(WheelRadiusCm, WheelDefaults->WheelRadius * WheelRadiusScale);
+			}
+		}
+	}
+
+	if (WheelRadiusCm > UE_KINDA_SMALL_NUMBER)
+	{
+		// Calibrate the last gear so engine redline corresponds to the configured design
+		// speed. Earlier gears are spread logarithmically to keep shifts evenly spaced.
+		const float SpeedCmPerSecond = FMath::Max(1.0f, AutomaticTransmissionProfile.TargetTopSpeedMPH) * 44.704f;
+		const float WheelRPMAtTargetSpeed = SpeedCmPerSecond / (2.0f * PI * WheelRadiusCm) * 60.0f;
+		const float TopGearRatio = FMath::Max(0.45f, MaxRPM / (WheelRPMAtTargetSpeed * Transmission.FinalRatio));
+		const float FirstGearRatio = FMath::Max(AutomaticTransmissionProfile.FirstGearRatio, TopGearRatio * 1.2f);
+		const float RatioStep = FMath::Pow(FirstGearRatio / TopGearRatio, 1.0f / static_cast<float>(GearCount - 1));
+		for (int32 GearIndex = 0; GearIndex < GearCount; ++GearIndex)
+		{
+			Transmission.ForwardGearRatios[GearIndex] = FirstGearRatio / FMath::Pow(RatioStep, static_cast<float>(GearIndex));
+		}
+	}
+	else
+	{
+		// Keep safe fallback ratios if a derived vehicle omitted its wheel classes.
+		Transmission.ForwardGearRatios = {3.9f, 3.0f, 2.3f, 1.8f, 1.4f, 1.1f};
+	}
+
+	ChaosVehicleMovement->SetUseAutomaticGears(true);
+	UE_LOG(LogTP_VehicleAdv, Display,
+		TEXT("VehicleTelemetry: %s automatic %d-speed profile, first %.2f/top %.2f, final %.2f, shift up/down %.0f/%.0f RPM, redline %.0f RPM, target %.1f MPH, wheel radius %.1f cm"),
+		*GetNameSafe(this), GearCount, Transmission.ForwardGearRatios[0], Transmission.ForwardGearRatios.Last(),
+		Transmission.FinalRatio, Transmission.ChangeUpRPM, Transmission.ChangeDownRPM, MaxRPM,
+		AutomaticTransmissionProfile.TargetTopSpeedMPH, WheelRadiusCm);
+}
+
 void ATP_VehicleAdvPawn::EndPlay(EEndPlayReason::Type EndPlayReason)
 {
 	// clear the flipped check timer
@@ -199,7 +315,42 @@ void ATP_VehicleAdvPawn::Tick(float Delta)
 
 	const float SpeedKmh = FMath::Abs(ChaosVehicleMovement->GetForwardSpeed()) * 0.036f;
 	UpdateSpeedPresentation(SpeedKmh);
-	SteeringWheelVisual->SetRelativeRotation(FRotator(0.0f, 0.0f, -ChaosVehicleMovement->GetSteeringInput() * 240.0f));
+	const int32 CurrentGear = ChaosVehicleMovement->GetCurrentGear();
+	if (CurrentGear != LastTelemetryGear)
+	{
+		UE_LOG(LogTP_VehicleAdv, Display,
+			TEXT("VehicleTelemetry: %s gear %d (target %d), speed %.1f MPH, engine %.0f/%.0f RPM"),
+			*GetNameSafe(this), CurrentGear, ChaosVehicleMovement->GetTargetGear(),
+			FMath::Abs(ChaosVehicleMovement->GetForwardSpeed()) * 0.0223694f,
+			ChaosVehicleMovement->GetEngineRotationSpeed(), ChaosVehicleMovement->EngineSetup.MaxRPM);
+		LastTelemetryGear = CurrentGear;
+	}
+	VehicleTelemetryLogAccumulator += Delta;
+	if (VehicleTelemetryLogAccumulator >= 1.0f)
+	{
+		VehicleTelemetryLogAccumulator = FMath::Fmod(VehicleTelemetryLogAccumulator, 1.0f);
+		const float SpeedCmPerSecond = ChaosVehicleMovement->GetForwardSpeed();
+		if (GetController() || FMath::Abs(SpeedCmPerSecond) > 20.0f ||
+			ChaosVehicleMovement->GetThrottleInput() > 0.01f || ChaosVehicleMovement->GetBrakeInput() > 0.01f)
+		{
+			const float EngineRPM = ChaosVehicleMovement->GetEngineRotationSpeed();
+			const float EstimatedEngineTorqueNm = ChaosVehicleMovement->EngineSetup.GetTorqueFromRPM(EngineRPM)
+				* ChaosVehicleMovement->GetThrottleInput();
+			UE_LOG(LogTP_VehicleAdv, Display,
+				TEXT("VehicleTelemetry: %s state speed %.1f MPH, gear %d/%d, engine %.0f/%.0f RPM, torque %.0f Nm, throttle %.2f, brake %.2f, steer %.2f, parked %s"),
+				*GetNameSafe(this), FMath::Abs(SpeedCmPerSecond) * 0.0223694f,
+				CurrentGear, ChaosVehicleMovement->GetTargetGear(), ChaosVehicleMovement->GetEngineRotationSpeed(),
+				ChaosVehicleMovement->EngineSetup.MaxRPM, EstimatedEngineTorqueNm, ChaosVehicleMovement->GetThrottleInput(),
+				ChaosVehicleMovement->GetBrakeInput(), ChaosVehicleMovement->GetSteeringInput(),
+				ChaosVehicleMovement->IsParked() ? TEXT("yes") : TEXT("no"));
+		}
+	}
+	const float TargetSteeringWheelAngle = -ChaosVehicleMovement->GetSteeringInput() * 240.0f;
+	// Bound angular velocity so the driver's hand IK follows the wheel continuously
+	// instead of snapping across the rim when steering input changes quickly.
+	VisualSteeringWheelAngleDegrees = FMath::FInterpConstantTo(
+		VisualSteeringWheelAngleDegrees, TargetSteeringWheelAngle, Delta, 300.0f);
+	SteeringWheelVisual->SetRelativeRotation(FRotator(0.0f, 0.0f, VisualSteeringWheelAngleDegrees));
 }
 
 void ATP_VehicleAdvPawn::UpdateSpeedPresentation(const float SpeedKmh)
@@ -211,15 +362,25 @@ void ATP_VehicleAdvPawn::UpdateSpeedPresentation(const float SpeedKmh)
 	BackSpringArm->CameraRotationLagSpeed = FMath::Lerp(5.0f, 2.5f, SpeedAlpha);
 }
 
-void ATP_VehicleAdvPawn::UpdateChaseCameraAlignment(const float ForwardSpeedCmPerSecond, const float DeltaSeconds)
+void ATP_VehicleAdvPawn::UpdateChaseCameraAlignment(const float ForwardSpeedCmPerSecond, const float /*DeltaSeconds*/)
 {
-	if (ForwardSpeedCmPerSecond <= 30.0f)
+	const bool bIsMovingForward = ForwardSpeedCmPerSecond > 30.0f;
+	if (!bIsMovingForward)
+	{
+		bWasMovingForward = false;
+		return;
+	}
+
+	if (bWasMovingForward)
 	{
 		return;
 	}
 
-	const float CameraYaw = FMath::FInterpTo(BackSpringArm->GetRelativeRotation().Yaw, 0.0f, DeltaSeconds, 1.0f);
-	BackSpringArm->SetRelativeRotation(FRotator(0.0f, CameraYaw, 0.0f));
+	// Recenter only on the stopped/reverse-to-forward transition. Leaving the boom alone
+	// afterward lets the driver's mouse orbit remain under their control while moving.
+	bWasMovingForward = true;
+	const FRotator CameraRotation = BackSpringArm->GetRelativeRotation();
+	BackSpringArm->SetRelativeRotation(FRotator(CameraRotation.Pitch, 0.0f, CameraRotation.Roll));
 }
 
 void ATP_VehicleAdvPawn::Steering(const FInputActionValue& Value)
@@ -293,6 +454,7 @@ void ATP_VehicleAdvPawn::DoThrottle(float ThrottleValue)
 	const float DriveInput = FMath::Clamp(ThrottleValue, 0.0f, 1.0f);
 	if (DriveInput > KINDA_SMALL_NUMBER)
 	{
+		ChaosVehicleMovement->SetSleeping(false);
 		ChaosVehicleMovement->SetParked(false);
 		ChaosVehicleMovement->SetHandbrakeInput(false);
 	}
@@ -311,6 +473,7 @@ void ATP_VehicleAdvPawn::DoBrake(float BrakeValue)
 	}
 	if (ReverseInput > KINDA_SMALL_NUMBER)
 	{
+		ChaosVehicleMovement->SetSleeping(false);
 		ChaosVehicleMovement->SetParked(false);
 		ChaosVehicleMovement->SetHandbrakeInput(false);
 	}
@@ -337,6 +500,25 @@ void ATP_VehicleAdvPawn::DoBrakeStop()
 	ChaosVehicleMovement->SetThrottleInput(0.0f);
 }
 
+void ATP_VehicleAdvPawn::SecureAfterDriverExit()
+{
+	// Egress is only allowed below the low speed threshold. Remove any residual
+	// momentum and hold the service brake while unoccupied so a slope or a weak
+	// rear handbrake cannot send the vehicle rolling away.
+	ChaosVehicleMovement->SetThrottleInput(0.0f);
+	ChaosVehicleMovement->SetBrakeInput(1.0f);
+	ChaosVehicleMovement->SetSteeringInput(0.0f);
+	ChaosVehicleMovement->SetHandbrakeInput(true);
+	ChaosVehicleMovement->SetParked(true);
+	if (GetMesh() && GetMesh()->IsSimulatingPhysics())
+	{
+		GetMesh()->SetPhysicsLinearVelocity(FVector::ZeroVector);
+		GetMesh()->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
+	}
+	ChaosVehicleMovement->SetSleeping(true);
+	BrakeLights(true);
+}
+
 void ATP_VehicleAdvPawn::DoHandbrakeStart()
 {
 	// add the input
@@ -357,8 +539,14 @@ void ATP_VehicleAdvPawn::DoHandbrakeStop()
 
 void ATP_VehicleAdvPawn::DoLookAround(float YawDelta)
 {
-	// rotate the spring arm
-	BackSpringArm->AddLocalRotation(FRotator(0.0f, YawDelta, 0.0f));
+	// Keep mouse orbit available in both cockpit and chase camera modes.
+	USpringArmComponent* ActiveSpringArm = bFrontCameraActive ? FrontSpringArm : BackSpringArm;
+	if (ActiveSpringArm)
+	{
+		FRotator CameraRotation = ActiveSpringArm->GetRelativeRotation();
+		CameraRotation.Yaw = FRotator::NormalizeAxis(CameraRotation.Yaw + YawDelta);
+		ActiveSpringArm->SetRelativeRotation(CameraRotation);
+	}
 }
 
 void ATP_VehicleAdvPawn::DoToggleCamera()

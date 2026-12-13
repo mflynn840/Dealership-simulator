@@ -6,11 +6,13 @@
 
 void UTP_VehicleAdvUI::UpdateSpeed(float NewSpeed)
 {
-	// format the speed to KPH or MPH
-	float FormattedSpeed = FMath::Abs(NewSpeed) * (bIsMPH ? 0.022f : 0.036f);
-
 	// call the Blueprint handler
-	OnSpeedUpdate(FormattedSpeed);
+	OnSpeedUpdate(ConvertSpeedToDisplayUnits(NewSpeed));
+}
+
+float UTP_VehicleAdvUI::ConvertSpeedToDisplayUnits(const float SpeedCmPerSecond) const
+{
+	return FMath::Abs(SpeedCmPerSecond) * (bIsMPH ? 0.0223694f : 0.036f);
 }
 
 void UTP_VehicleAdvUI::UpdateGear(int32 NewGear)

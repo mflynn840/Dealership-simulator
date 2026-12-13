@@ -21,9 +21,13 @@ protected:
 
 	/** Controls the display of speed in Km/h or MPH */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Vehicle")
-	bool bIsMPH = false;
+	bool bIsMPH = true;
 
 public:
+	/** Explicit unit choice used by the active project HUD; the matching Blueprint label is MPH. */
+	void SetSpeedDisplayMPH(bool bInMPH) { bIsMPH = bInMPH; }
+	bool IsSpeedDisplayMPH() const { return bIsMPH; }
+	float ConvertSpeedToDisplayUnits(float SpeedCmPerSecond) const;
 
 	/** Called to update the speed display */
 	void UpdateSpeed(float NewSpeed);

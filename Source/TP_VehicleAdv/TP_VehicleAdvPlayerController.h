@@ -38,6 +38,15 @@ protected:
 	TArray<TObjectPtr<UInputMappingContext>> OnFootMappingContexts;
 
 	bool bOnFootMappingsActive = false;
+	bool bVehicleMappingsActive = false;
+
+	/** Mouse-X orbit mapping, active only while possessing a vehicle. */
+	UPROPERTY()
+	TObjectPtr<UInputMappingContext> VehicleMouseLookMappingContext;
+
+	/** Shared vehicle keyboard/gamepad context, always active while a vehicle is possessed. */
+	UPROPERTY()
+	TObjectPtr<UInputMappingContext> VehicleDefaultMappingContext;
 
 	/** Mobile controls widget to spawn */
 	UPROPERTY(EditAnywhere, Category="Input|Touch Controls")
@@ -93,6 +102,7 @@ protected:
 	TObjectPtr<UControlsMenuWidget> ControlsMenuWidget;
 
 	bool bPendingVehicleExit = false;
+	float NextVehicleExitAttemptTime = 0.0f;
 		
 protected:
 
@@ -104,6 +114,8 @@ protected:
 
 public:
 	ATP_VehicleAdvPlayerController();
+	const UInputMappingContext* GetVehicleDefaultMappingContext() const { return VehicleDefaultMappingContext; }
+	const UInputMappingContext* GetVehicleMouseLookMappingContext() const { return VehicleMouseLookMappingContext; }
 
 	/** Update vehicle UI on tick */
 	virtual void Tick(float Delta) override;
@@ -141,6 +153,8 @@ protected:
 	void TryCompleteVehicleExit();
 
 	void SetOnFootMappingsActive(bool bActive);
+	void SetVehicleMappingsActive(bool bActive);
+	void SetVehicleMouseLookMappingActive(bool bActive);
 
 	void CloseMenus();
 };

@@ -26,6 +26,10 @@ ATP_VehicleAdvPlayerController::ATP_VehicleAdvPlayerController()
 		TEXT("/Game/Input/IMC_Default.IMC_Default"));
 	static ConstructorHelpers::FObjectFinder<UInputMappingContext> OnFootMouseContext(
 		TEXT("/Game/Input/IMC_MouseLook.IMC_MouseLook"));
+	static ConstructorHelpers::FObjectFinder<UInputMappingContext> VehicleMouseLookContext(
+		TEXT("/Game/VehicleTemplate/Input/IMC_Vehicle_MouseLook.IMC_Vehicle_MouseLook"));
+	static ConstructorHelpers::FObjectFinder<UInputMappingContext> VehicleDefaultContext(
+		TEXT("/Game/VehicleTemplate/Input/IMC_Vehicle_Default.IMC_Vehicle_Default"));
 	if (OnFootDefaultContext.Succeeded())
 	{
 		OnFootMappingContexts.Add(OnFootDefaultContext.Object);
@@ -33,6 +37,14 @@ ATP_VehicleAdvPlayerController::ATP_VehicleAdvPlayerController()
 	if (OnFootMouseContext.Succeeded())
 	{
 		OnFootMappingContexts.Add(OnFootMouseContext.Object);
+	}
+	if (VehicleMouseLookContext.Succeeded())
+	{
+		VehicleMouseLookMappingContext = VehicleMouseLookContext.Object;
+	}
+	if (VehicleDefaultContext.Succeeded())
+	{
+		VehicleDefaultMappingContext = VehicleDefaultContext.Object;
 	}
 
 	static ConstructorHelpers::FClassFinder<ATP_ThirdPersonCharacter> OnFootCharacterBP(
@@ -64,28 +76,8 @@ void ATP_VehicleAdvPlayerController::SetupInputComponent()
 	// only add IMCs for local player controllers
 	if (IsLocalPlayerController())
 	{
-		// Add Input Mapping Contexts
-		if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
-		{
-			for (UInputMappingContext* CurrentContext : DefaultMappingContexts)
-			{
-				Subsystem->AddMappingContext(CurrentContext, 0);
-			}
-
-			// only add these IMCs if we're not using mobile touch input
-			if (!ShouldUseTouchControls())
-			{
-				for (UInputMappingContext* CurrentContext : MobileExcludedMappingContexts)
-				{
-					Subsystem->AddMappingContext(CurrentContext, 0);
-				}
-			}
-
-			if (bUseSteeringWheelControls)
-			{
-				Subsystem->AddMappingContext(SteeringWheelInputMappingContext, 0);
-			}
-		}
+		SetVehicleMappingsActive(Cast<ATP_VehicleAdvPawn>(GetPawn()) != nullptr);
+		SetOnFootMappingsActive(Cast<ATP_ThirdPersonCharacter>(GetPawn()) != nullptr);
 	}
 
 	// only spawn UI on local player controllers
@@ -114,6 +106,9 @@ void ATP_VehicleAdvPlayerController::SetupInputComponent()
 
 		if (VehicleUI)
 		{
+			// BP_CountyVehicleHUD labels the readout MPH; force its conversion to agree
+			// with that label instead of inheriting the template's km/h default.
+			VehicleUI->SetSpeedDisplayMPH(true);
 			VehicleUI->AddToPlayerScreen(0);
 			VehicleUI->SetVisibility(GetPawn() == VehiclePawn ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 
@@ -248,14 +243,16 @@ void ATP_VehicleAdvPlayerController::ToggleVehicleSeat()
 			return;
 		}
 		VehiclePawn = CurrentVehicle;
+		const float VehicleSpeed = FMath::Abs(CurrentVehicle->GetChaosVehicleMovement()->GetForwardSpeed());
 		if (bPendingVehicleExit)
 		{
-			bPendingVehicleExit = false;
-			CurrentVehicle->DoBrakeStop();
+			if (VehicleSpeed <= CurrentVehicle->GetDriverSeat()->MaximumSeatTransitionSpeed)
+			{
+				TryCompleteVehicleExit();
+			}
 			return;
 		}
 
-		const float VehicleSpeed = FMath::Abs(CurrentVehicle->GetChaosVehicleMovement()->GetForwardSpeed());
 		if (VehicleSpeed > CurrentVehicle->GetDriverSeat()->MaximumSeatTransitionSpeed)
 		{
 			// Make the safe exit discoverable: one E press brakes the vehicle and
@@ -267,6 +264,8 @@ void ATP_VehicleAdvPlayerController::ToggleVehicleSeat()
 			return;
 		}
 
+		bPendingVehicleExit = true;
+		NextVehicleExitAttemptTime = 0.0f;
 		TryCompleteVehicleExit();
 		return;
 	}
@@ -328,9 +327,13 @@ void ATP_VehicleAdvPlayerController::TryCompleteVehicleExit()
 	if (CurrentVehicle->GetDriverSeat()->TryExit(OnFootPawn))
 	{
 		bPendingVehicleExit = false;
-		CurrentVehicle->DoBrakeStop();
+		NextVehicleExitAttemptTime = 0.0f;
+		CurrentVehicle->SecureAfterDriverExit();
 		Possess(OnFootPawn);
+		return;
 	}
+
+	NextVehicleExitAttemptTime = GetWorld()->GetTimeSeconds() + 0.25f;
 }
 
 void ATP_VehicleAdvPlayerController::ToggleVehicleCamera()
@@ -379,12 +382,107 @@ void ATP_VehicleAdvPlayerController::SetOnFootMappingsActive(const bool bActive)
 	bOnFootMappingsActive = bActive;
 }
 
+void ATP_VehicleAdvPlayerController::SetVehicleMappingsActive(const bool bActive)
+{
+	if (bVehicleMappingsActive == bActive || !IsLocalPlayerController())
+	{
+		return;
+	}
+
+	UEnhancedInputLocalPlayerSubsystem* Subsystem = GetLocalPlayer()
+		? ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer())
+		: nullptr;
+	if (!Subsystem)
+	{
+		return;
+	}
+
+	auto SetContexts = [Subsystem, bActive](const TArray<UInputMappingContext*>& Contexts, const int32 Priority)
+	{
+		for (UInputMappingContext* Context : Contexts)
+		{
+			if (!IsValid(Context))
+			{
+				continue;
+			}
+			if (bActive)
+			{
+				Subsystem->AddMappingContext(Context, Priority);
+			}
+			else
+			{
+				Subsystem->RemoveMappingContext(Context);
+			}
+		}
+	};
+
+	SetContexts(DefaultMappingContexts, 0);
+	if (IsValid(VehicleDefaultMappingContext))
+	{
+		if (bActive)
+		{
+			Subsystem->AddMappingContext(VehicleDefaultMappingContext, 0);
+		}
+		else
+		{
+			Subsystem->RemoveMappingContext(VehicleDefaultMappingContext);
+		}
+	}
+	if (!ShouldUseTouchControls())
+	{
+		SetContexts(MobileExcludedMappingContexts, 0);
+	}
+	if (bUseSteeringWheelControls && IsValid(SteeringWheelInputMappingContext))
+	{
+		if (bActive)
+		{
+			Subsystem->AddMappingContext(SteeringWheelInputMappingContext, 0);
+		}
+		else
+		{
+			Subsystem->RemoveMappingContext(SteeringWheelInputMappingContext);
+		}
+	}
+	bVehicleMappingsActive = bActive;
+}
+
+void ATP_VehicleAdvPlayerController::SetVehicleMouseLookMappingActive(const bool bActive)
+{
+	if (!IsLocalPlayerController() || !IsValid(VehicleMouseLookMappingContext))
+	{
+		return;
+	}
+
+	UEnhancedInputLocalPlayerSubsystem* Subsystem = GetLocalPlayer()
+		? ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer())
+		: nullptr;
+	if (!Subsystem || Subsystem->HasMappingContext(VehicleMouseLookMappingContext) == bActive)
+	{
+		return;
+	}
+
+	if (bActive)
+	{
+		Subsystem->AddMappingContext(VehicleMouseLookMappingContext, 1);
+	}
+	else
+	{
+		Subsystem->RemoveMappingContext(VehicleMouseLookMappingContext);
+	}
+}
+
 void ATP_VehicleAdvPlayerController::Tick(float Delta)
 {
 	Super::Tick(Delta);
 	if (bPendingVehicleExit)
 	{
-		TryCompleteVehicleExit();
+		ATP_VehicleAdvPawn* CurrentVehicle = Cast<ATP_VehicleAdvPawn>(GetPawn());
+		if (CurrentVehicle && CurrentVehicle->GetDriverSeat() && CurrentVehicle->GetChaosVehicleMovement() &&
+			FMath::Abs(CurrentVehicle->GetChaosVehicleMovement()->GetForwardSpeed()) <= CurrentVehicle->GetDriverSeat()->MaximumSeatTransitionSpeed &&
+			GetWorld() && GetWorld()->GetTimeSeconds() >= NextVehicleExitAttemptTime)
+		{
+			TryCompleteVehicleExit();
+		}
 	}
 
 	if (IsValid(VehiclePawn) && IsValid(VehicleUI) && GetPawn() == VehiclePawn)
@@ -401,6 +499,8 @@ void ATP_VehicleAdvPlayerController::OnPossess(APawn* InPawn)
 	if (ATP_VehicleAdvPawn* PossessedVehicle = Cast<ATP_VehicleAdvPawn>(InPawn))
 	{
 		SetOnFootMappingsActive(false);
+		SetVehicleMappingsActive(true);
+		SetVehicleMouseLookMappingActive(true);
 		VehiclePawn = PossessedVehicle;
 		VehiclePawn->OnDestroyed.AddUniqueDynamic(this, &ATP_VehicleAdvPlayerController::OnPawnDestroyed);
 		if (VehicleUI)
@@ -433,7 +533,14 @@ void ATP_VehicleAdvPlayerController::OnPossess(APawn* InPawn)
 	}
 	else if (ATP_ThirdPersonCharacter* PossessedCharacter = Cast<ATP_ThirdPersonCharacter>(InPawn))
 	{
+		bPendingVehicleExit = false;
+		SetVehicleMouseLookMappingActive(false);
+		SetVehicleMappingsActive(false);
 		SetOnFootMappingsActive(true);
+		// Vehicle camera orbit changes the controller's view independently of the
+		// character. Re-align it to the exit-facing direction before foot movement
+		// uses control yaw to calculate its forward/right vectors.
+		SetControlRotation(FRotator(0.0f, PossessedCharacter->GetActorRotation().Yaw, 0.0f));
 		OnFootPawn = PossessedCharacter;
 		if (VehicleUI)
 		{

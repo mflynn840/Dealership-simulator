@@ -59,22 +59,32 @@ ACountyCargoVanPawn::ACountyCargoVanPawn()
 
 	if (UVehicleSeatComponent* Seat = GetDriverSeat())
 	{
-		Seat->DriverSeatRelativeTransform = FTransform(FRotator::ZeroRotator, FVector(130.0f, -55.0f, 115.0f));
+		// Quinn's skeletal mesh has a baked -90 degree forward-axis offset. Keep the
+		// actor offset that makes the rendered mesh face the van's +X forward axis.
+		Seat->DriverSeatRelativeTransform = FTransform(FRotator(0.0f, 90.0f, 0.0f), FVector(130.0f, -55.0f, 90.0f));
+		Seat->PelvisReferenceVehicleLocal = FVector(130.0f, -55.0f, 110.0f);
 		Seat->LeftFootPedalTargetVehicleLocal = FVector(190.0f, -72.0f, 96.0f);
 		Seat->RightFootPedalTargetVehicleLocal = FVector(190.0f, -40.0f, 96.0f);
-		Seat->FootWellMinimumVehicleLocal = FVector(105.0f, -110.0f, 87.0f);
-		Seat->FootWellMaximumVehicleLocal = FVector(240.0f, 5.0f, 165.0f);
-		Seat->DriverLegsMinimumVehicleLocal = FVector(80.0f, -115.0f, 70.0f);
-		Seat->DriverLegsMaximumVehicleLocal = FVector(245.0f, 10.0f, 180.0f);
-		Seat->SeatedTorsoLeanDegrees = 8.0f;
+		Seat->LeftKneePoleVehicleLocal = FVector(182.0f, -75.0f, 125.0f);
+		Seat->RightKneePoleVehicleLocal = FVector(182.0f, -38.0f, 125.0f);
+		Seat->LeftElbowPoleVehicleLocal = FVector(170.0f, -90.0f, 145.0f);
+		Seat->RightElbowPoleVehicleLocal = FVector(170.0f, -20.0f, 145.0f);
+		Seat->FootWellMinimumVehicleLocal = FVector(95.0f, -125.0f, 72.0f);
+		Seat->FootWellMaximumVehicleLocal = FVector(255.0f, 15.0f, 165.0f);
+		Seat->DriverLegsMinimumVehicleLocal = FVector(70.0f, -130.0f, 65.0f);
+		Seat->DriverLegsMaximumVehicleLocal = FVector(270.0f, 20.0f, 190.0f);
+		Seat->CabinMinimumVehicleLocal = FVector(35.0f, -150.0f, 45.0f);
+		Seat->CabinMaximumVehicleLocal = FVector(305.0f, 45.0f, 270.0f);
 	}
 
-	GetSteeringWheelVisual()->SetRelativeLocation(FVector(175.0f, -55.0f, 180.0f));
-	GetSteeringWheelVisual()->SetRelativeScale3D(FVector(1.15f));
+	// Place the wheel in Quinn's measured arm reach and keep it clear of the dash face.
+	GetSteeringWheelVisual()->SetRelativeLocation(FVector(150.0f, -55.0f, 159.5f));
+	GetSteeringWheelVisual()->SetRelativeScale3D(FVector::OneVector);
 	GetFrontSpringArm()->SetRelativeLocation(FVector(130.0f, -55.0f, 194.0f));
-	GetBackSpringArm()->SetRelativeLocation(FVector(0.0f, 0.0f, 190.0f));
+	GetBackSpringArm()->SetRelativeLocation(FVector(0.0f, 0.0f, 140.0f));
+	GetBackSpringArm()->SetRelativeRotation(FRotator(-12.0f, 0.0f, 0.0f));
 	GetBackSpringArm()->TargetArmLength = 740.0f;
-	GetBackSpringArm()->SocketOffset.Z = 190.0f;
+	GetBackSpringArm()->SocketOffset.Z = 70.0f;
 
 	GetChaosVehicleMovement()->EngineSetup.MaxTorque = 430.0f;
 	GetChaosVehicleMovement()->EngineSetup.MaxRPM = 4200.0f;
@@ -171,7 +181,7 @@ void ACountyCargoVanPawn::BuildVanVisual()
 	Add(TEXT("FrontLampRight"), FVector(323.0f, 82.0f, 148.0f), FVector(8.0f, 38.0f, 24.0f), LampMaterial);
 	Add(TEXT("RearLampLeft"), FVector(-286.0f, -94.0f, 165.0f), FVector(10.0f, 24.0f, 68.0f), LampMaterial);
 	Add(TEXT("RearLampRight"), FVector(-286.0f, 94.0f, 165.0f), FVector(10.0f, 24.0f, 68.0f), LampMaterial);
-	Add(TEXT("CabDashboard"), FVector(179.0f, -44.0f, 160.0f), FVector(120.0f, 198.0f, 48.0f), DarkMaterial);
+	Add(TEXT("CabDashboard"), FVector(220.0f, -44.0f, 160.0f), FVector(48.0f, 198.0f, 48.0f), DarkMaterial);
 	Add(TEXT("DriverSeatCushion"), FVector(125.0f, -55.0f, 87.0f), FVector(76.0f, 66.0f, 15.0f), DarkMaterial);
 	Add(TEXT("DriverSeatBack"), FVector(91.0f, -55.0f, 135.0f), FVector(18.0f, 66.0f, 86.0f), DarkMaterial);
 	Add(TEXT("PassengerSeatCushion"), FVector(125.0f, 55.0f, 87.0f), FVector(76.0f, 66.0f, 15.0f), DarkMaterial);

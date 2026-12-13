@@ -3,7 +3,7 @@ param(
 	[ValidateSet("Development", "Shipping")]
 	[string]$Configuration = "Shipping",
 	[string]$EngineRoot = $env:UE_WINDOWS_ROOT,
-	[string]$WorkspaceRoot = (Join-Path $env:LOCALAPPDATA "EnterpriseCounty\WindowsBuild"),
+	[string]$WorkspaceRoot = (Join-Path $env:LOCALAPPDATA "EnterpriseCounty\WindowsBuild\PackageStage"),
 	[string]$ArchiveRoot = (Join-Path $env:LOCALAPPDATA "EnterpriseCounty\Builds\Windows"),
 	[switch]$Launch
 )

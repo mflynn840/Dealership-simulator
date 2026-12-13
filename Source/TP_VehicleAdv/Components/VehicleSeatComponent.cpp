@@ -1,0 +1,472 @@
+// Copyright Epic Games, Inc. All Rights Reserved.
+// Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+#include "VehicleSeatComponent.h"
+
+#include "Animation/AnimSequence.h"
+#include "Animation/AnimSingleNodeInstance.h"
+#include "TwoBoneIK.h"
+#include "Camera/CameraComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/PoseableMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "DrawDebugHelpers.h"
+#include "Engine/SkeletalMesh.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "TP_ThirdPersonCharacter.h"
+#include "TP_VehicleAdvPawn.h"
+#include "ChaosWheeledVehicleMovementComponent.h"
+#include "UObject/ConstructorHelpers.h"
+
+UVehicleSeatComponent::UVehicleSeatComponent()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.TickGroup = TG_PostUpdateWork;
+	SetComponentTickEnabled(false);
+
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> SeatedAnimation(
+		TEXT("/Game/County/Animation/AS_Going_Somewhere_In_Vehicle_Seated_Quinn.AS_Going_Somewhere_In_Vehicle_Seated_Quinn"));
+	if (SeatedAnimation.Succeeded())
+	{
+		SeatedDriverAnimation = SeatedAnimation.Object;
+	}
+}
+
+bool UVehicleSeatComponent::CreateDriverPoseMesh(ACharacter* Character)
+{
+	USkeletalMeshComponent* CharacterMesh = Character ? Character->GetMesh() : nullptr;
+	USkeletalMesh* CharacterSkeletalMesh = CharacterMesh ? CharacterMesh->GetSkeletalMeshAsset() : nullptr;
+	if (!CharacterMesh || !CharacterSkeletalMesh || !SeatedDriverAnimation ||
+		!SeatedDriverAnimation->GetSkeleton() || CharacterSkeletalMesh->GetSkeleton() != SeatedDriverAnimation->GetSkeleton())
+	{
+		UE_LOG(LogTemp, Error, TEXT("Vehicle seat %s cannot create a seated pose: character mesh and configured seated animation must share a skeleton."), *GetNameSafe(this));
+		return false;
+	}
+
+	bRestoreCharacterMeshVisibility = CharacterMesh->IsVisible();
+	PreviousVisibilityTickOption = CharacterMesh->VisibilityBasedAnimTickOption;
+
+	DriverAnimationSourceMesh = NewObject<USkeletalMeshComponent>(Character, NAME_None, RF_Transient);
+	DriverPoseMesh = NewObject<UPoseableMeshComponent>(Character, NAME_None, RF_Transient);
+	if (!DriverAnimationSourceMesh || !DriverPoseMesh)
+	{
+		DestroyDriverPoseMesh(Character);
+		return false;
+	}
+
+	Character->AddInstanceComponent(DriverAnimationSourceMesh);
+	DriverAnimationSourceMesh->SetupAttachment(Character->GetRootComponent());
+	DriverAnimationSourceMesh->SetSkeletalMesh(CharacterSkeletalMesh);
+	DriverAnimationSourceMesh->SetRelativeTransform(CharacterMesh->GetRelativeTransform());
+	DriverAnimationSourceMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	DriverAnimationSourceMesh->SetCastShadow(false);
+	DriverAnimationSourceMesh->SetVisibility(false, true);
+	DriverAnimationSourceMesh->SetHiddenInGame(true, true);
+	DriverAnimationSourceMesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+	DriverAnimationSourceMesh->PrimaryComponentTick.TickGroup = TG_PrePhysics;
+	DriverAnimationSourceMesh->RegisterComponent();
+	DriverAnimationSourceMesh->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+	DriverAnimationSourceMesh->SetAnimation(SeatedDriverAnimation);
+	DriverAnimationSourceMesh->Play(true);
+	if (UAnimSingleNodeInstance* AnimationInstance = DriverAnimationSourceMesh->GetSingleNodeInstance())
+	{
+		const float PoseTime = FMath::Clamp(SeatedDriverPoseTimeSeconds, 0.0f, SeatedDriverAnimation->GetPlayLength());
+		AnimationInstance->SetPosition(PoseTime, false);
+		AnimationInstance->SetPlayRate(0.0f);
+		AnimationInstance->SetPlaying(false);
+	}
+	DriverAnimationSourceMesh->TickAnimation(0.0f, false);
+	DriverAnimationSourceMesh->RefreshBoneTransforms();
+
+	Character->AddInstanceComponent(DriverPoseMesh);
+	DriverPoseMesh->SetupAttachment(Character->GetRootComponent());
+	DriverPoseMesh->SetSkinnedAsset(CharacterSkeletalMesh);
+	DriverPoseMesh->SetRelativeTransform(CharacterMesh->GetRelativeTransform());
+	DriverPoseMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	DriverPoseMesh->SetCastShadow(true);
+	DriverPoseMesh->SetVisibility(true, true);
+	for (int32 MaterialIndex = 0; MaterialIndex < CharacterMesh->GetNumMaterials(); ++MaterialIndex)
+	{
+		DriverPoseMesh->SetMaterial(MaterialIndex, CharacterMesh->GetMaterial(MaterialIndex));
+	}
+	DriverPoseMesh->RegisterComponent();
+	DriverPoseMesh->CopyPoseFromSkeletalComponent(DriverAnimationSourceMesh);
+	DriverPoseMesh->RefreshBoneTransforms();
+	CharacterMesh->SetVisibility(false, true);
+	return true;
+}
+
+void UVehicleSeatComponent::DestroyDriverPoseMesh(ACharacter* Character)
+{
+	if (IsValid(DriverPoseMesh))
+	{
+		DriverPoseMesh->DestroyComponent();
+		DriverPoseMesh = nullptr;
+	}
+	if (IsValid(DriverAnimationSourceMesh))
+	{
+		DriverAnimationSourceMesh->DestroyComponent();
+		DriverAnimationSourceMesh = nullptr;
+	}
+
+	if (Character && Character->GetMesh())
+	{
+		Character->GetMesh()->VisibilityBasedAnimTickOption = PreviousVisibilityTickOption;
+		Character->GetMesh()->SetVisibility(bRestoreCharacterMeshVisibility, true);
+	}
+}
+
+FTransform UVehicleSeatComponent::GetResolvedSeatTransform(const ACharacter* Character) const
+{
+	FTransform ResolvedTransform = DriverSeatRelativeTransform;
+	if (!Character || !DriverPoseMesh || !DriverPoseMesh->DoesSocketExist(PelvisBoneName))
+	{
+		return ResolvedTransform;
+	}
+
+	const FVector PelvisComponentPosition = DriverPoseMesh->GetBoneTransformByName(PelvisBoneName, EBoneSpaces::ComponentSpace).GetLocation();
+	const FVector PelvisInCharacterActorSpace = DriverPoseMesh->GetRelativeTransform().TransformPosition(PelvisComponentPosition);
+	ResolvedTransform.SetLocation(PelvisReferenceVehicleLocal - ResolvedTransform.TransformVectorNoScale(PelvisInCharacterActorSpace));
+	return ResolvedTransform;
+}
+
+FVector UVehicleSeatComponent::VehicleLocalToPoseComponent(const FVector& VehicleLocalPoint, const ATP_VehicleAdvPawn* Vehicle) const
+{
+	if (!Vehicle || !Vehicle->GetMesh() || !DriverPoseMesh)
+	{
+		return FVector::ZeroVector;
+	}
+	const FVector PointWorld = Vehicle->GetMesh()->GetComponentTransform().TransformPosition(VehicleLocalPoint);
+	return DriverPoseMesh->GetComponentTransform().InverseTransformPosition(PointWorld);
+}
+
+bool UVehicleSeatComponent::SolveTwoBoneLimb(
+	const FName RootBone,
+	const FName JointBone,
+	const FName EndBone,
+	const FVector& JointTarget,
+	const FVector& EffectorTarget,
+	const FQuat& EffectorRotation)
+{
+	if (!DriverPoseMesh || !DriverPoseMesh->DoesSocketExist(RootBone) ||
+		!DriverPoseMesh->DoesSocketExist(JointBone) || !DriverPoseMesh->DoesSocketExist(EndBone))
+	{
+		return false;
+	}
+
+	FTransform RootTransform = DriverPoseMesh->GetBoneTransformByName(RootBone, EBoneSpaces::ComponentSpace);
+	FTransform JointTransform = DriverPoseMesh->GetBoneTransformByName(JointBone, EBoneSpaces::ComponentSpace);
+	FTransform EndTransform = DriverPoseMesh->GetBoneTransformByName(EndBone, EBoneSpaces::ComponentSpace);
+	const float UpperLength = FVector::Distance(RootTransform.GetLocation(), JointTransform.GetLocation());
+	const float LowerLength = FVector::Distance(JointTransform.GetLocation(), EndTransform.GetLocation());
+	const float DesiredLength = FVector::Distance(RootTransform.GetLocation(), EffectorTarget);
+	if (UpperLength <= KINDA_SMALL_NUMBER || LowerLength <= KINDA_SMALL_NUMBER)
+	{
+		return false;
+	}
+
+	const float MinimumReach = FMath::Abs(UpperLength - LowerLength) + 0.25f;
+	const float MaximumReach = UpperLength + LowerLength - 0.25f;
+	const bool bReachable = DesiredLength >= MinimumReach && DesiredLength <= MaximumReach;
+	if (!bReachable && !WarnedUnreachableTargets.Contains(RootBone))
+	{
+		WarnedUnreachableTargets.Add(RootBone);
+		UE_LOG(LogTemp, Warning,
+			TEXT("Vehicle seat %s has an unreachable target for %s: target distance %.1f cm, limb reach %.1f..%.1f cm, root %s, effector %s. No limb stretching is enabled."),
+			*GetNameSafe(this), *RootBone.ToString(), DesiredLength, MinimumReach, MaximumReach,
+			*RootTransform.GetLocation().ToString(), *EffectorTarget.ToString());
+	}
+
+	// Use Unreal's AnimationCore solver so limb lengths, pole vectors and non-stretching behavior match Two Bone IK nodes.
+	AnimationCore::SolveTwoBoneIK(RootTransform, JointTransform, EndTransform, JointTarget, EffectorTarget, false, 1.0, 1.0);
+	EndTransform.SetRotation(EffectorRotation);
+	DriverPoseMesh->SetBoneTransformByName(RootBone, RootTransform, EBoneSpaces::ComponentSpace);
+	DriverPoseMesh->SetBoneTransformByName(JointBone, JointTransform, EBoneSpaces::ComponentSpace);
+	DriverPoseMesh->SetBoneTransformByName(EndBone, EndTransform, EBoneSpaces::ComponentSpace);
+	DriverPoseMesh->RefreshBoneTransforms();
+	return bReachable;
+}
+
+void UVehicleSeatComponent::DrawSeatPoseDebug(const ATP_VehicleAdvPawn* Vehicle) const
+{
+	if (!bDrawSeatPoseDebug || !GetWorld() || !DriverPoseMesh || !Vehicle || !Vehicle->GetMesh())
+	{
+		return;
+	}
+
+	const FTransform VehicleTransform = Vehicle->GetMesh()->GetComponentTransform();
+	const FVector CabinCenter = (CabinMinimumVehicleLocal + CabinMaximumVehicleLocal) * 0.5f;
+	const FVector CabinExtent = (CabinMaximumVehicleLocal - CabinMinimumVehicleLocal) * 0.5f;
+	const FVector CabinCenterWorld = VehicleTransform.TransformPosition(CabinCenter);
+	const FVector CabinExtentWorld = CabinExtent * VehicleTransform.GetScale3D().GetAbs();
+	DrawDebugBox(GetWorld(), CabinCenterWorld, CabinExtentWorld, VehicleTransform.GetRotation(), FColor(40, 150, 255), false, 0.0f, 0, 1.5f);
+
+	const FVector PelvisAnchorWorld = VehicleTransform.TransformPosition(PelvisReferenceVehicleLocal);
+	DrawDebugCoordinateSystem(GetWorld(), PelvisAnchorWorld, VehicleTransform.Rotator(), 18.0f, false, 0.0f, 0, 1.5f);
+	DrawDebugSphere(GetWorld(), PelvisAnchorWorld, 5.0f, 8, FColor::Yellow, false, 0.0f, 0, 1.5f);
+
+	const FTransform PoseWorld = DriverPoseMesh->GetComponentTransform();
+	const TArray<FName> Bones = {PelvisBoneName, LeftLegRootBone, LeftLegJointBone, LeftLegEndBone,
+		RightLegRootBone, RightLegJointBone, RightLegEndBone, LeftArmRootBone, LeftArmJointBone,
+		LeftArmEndBone, RightArmRootBone, RightArmJointBone, RightArmEndBone};
+	for (const FName BoneName : Bones)
+	{
+		if (DriverPoseMesh->DoesSocketExist(BoneName))
+		{
+			const FVector BoneWorld = PoseWorld.TransformPosition(
+				DriverPoseMesh->GetBoneTransformByName(BoneName, EBoneSpaces::ComponentSpace).GetLocation());
+			DrawDebugSphere(GetWorld(), BoneWorld, BoneName == PelvisBoneName ? 4.0f : 2.75f, 6,
+				BoneName == PelvisBoneName ? FColor::Yellow : FColor::White, false, 0.0f, 0, 1.0f);
+			DrawDebugString(GetWorld(), BoneWorld, BoneName.ToString(), nullptr, FColor::White, 0.0f, false, 0.7f);
+		}
+	}
+
+	const FVector LeftFootTarget = VehicleTransform.TransformPosition(LeftFootPedalTargetVehicleLocal.ComponentMax(FootWellMinimumVehicleLocal).ComponentMin(FootWellMaximumVehicleLocal));
+	const FVector RightFootTarget = VehicleTransform.TransformPosition(RightFootPedalTargetVehicleLocal.ComponentMax(FootWellMinimumVehicleLocal).ComponentMin(FootWellMaximumVehicleLocal));
+	const FVector LeftKneeTarget = VehicleTransform.TransformPosition(LeftKneePoleVehicleLocal);
+	const FVector RightKneeTarget = VehicleTransform.TransformPosition(RightKneePoleVehicleLocal);
+	for (const TPair<FVector, FColor>& Target : {TPair<FVector, FColor>(LeftFootTarget, FColor::Green),
+		TPair<FVector, FColor>(RightFootTarget, FColor::Cyan), TPair<FVector, FColor>(LeftKneeTarget, FColor::Orange),
+		TPair<FVector, FColor>(RightKneeTarget, FColor::Magenta)})
+	{
+		DrawDebugSphere(GetWorld(), Target.Key, 5.0f, 8, Target.Value, false, 0.0f, 0, 1.5f);
+	}
+	DrawDebugLine(GetWorld(), PelvisAnchorWorld, LeftKneeTarget, FColor::Orange, false, 0.0f, 0, 1.0f);
+	DrawDebugLine(GetWorld(), PelvisAnchorWorld, RightKneeTarget, FColor::Magenta, false, 0.0f, 0, 1.0f);
+
+	const UStaticMeshComponent* SteeringWheel = Vehicle->GetSteeringWheelVisual();
+	if (SteeringWheel)
+	{
+		const FTransform WheelWorld = SteeringWheel->GetComponentTransform();
+		const FVector LeftHandTarget = WheelWorld.TransformPosition(LeftHandWheelContact);
+		const FVector RightHandTarget = WheelWorld.TransformPosition(RightHandWheelContact);
+		DrawDebugSphere(GetWorld(), LeftHandTarget, 4.0f, 8, FColor::Blue, false, 0.0f, 0, 1.5f);
+		DrawDebugSphere(GetWorld(), RightHandTarget, 4.0f, 8, FColor::Purple, false, 0.0f, 0, 1.5f);
+		const FVector LeftHand = PoseWorld.TransformPosition(DriverPoseMesh->GetBoneTransformByName(LeftArmEndBone, EBoneSpaces::ComponentSpace).GetLocation());
+		const FVector RightHand = PoseWorld.TransformPosition(DriverPoseMesh->GetBoneTransformByName(RightArmEndBone, EBoneSpaces::ComponentSpace).GetLocation());
+		DrawDebugString(GetWorld(), LeftHandTarget, FString::Printf(TEXT("L hand %.1f cm"), FVector::Distance(LeftHand, LeftHandTarget)), nullptr, FColor::Blue, 0.0f);
+		DrawDebugString(GetWorld(), RightHandTarget, FString::Printf(TEXT("R hand %.1f cm"), FVector::Distance(RightHand, RightHandTarget)), nullptr, FColor::Purple, 0.0f);
+	}
+	const FVector LeftFoot = PoseWorld.TransformPosition(DriverPoseMesh->GetBoneTransformByName(LeftLegEndBone, EBoneSpaces::ComponentSpace).GetLocation());
+	const FVector RightFoot = PoseWorld.TransformPosition(DriverPoseMesh->GetBoneTransformByName(RightLegEndBone, EBoneSpaces::ComponentSpace).GetLocation());
+	DrawDebugString(GetWorld(), LeftFootTarget, FString::Printf(TEXT("L pedal %.1f cm"), FVector::Distance(LeftFoot, LeftFootTarget)), nullptr, FColor::Green, 0.0f);
+	DrawDebugString(GetWorld(), RightFootTarget, FString::Printf(TEXT("R pedal %.1f cm"), FVector::Distance(RightFoot, RightFootTarget)), nullptr, FColor::Cyan, 0.0f);
+}
+
+void UVehicleSeatComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (IsValid(Occupant))
+	{
+		ACharacter* Character = Occupant;
+		Character->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+		Character->SetActorEnableCollision(true);
+		if (UCharacterMovementComponent* Movement = Character->GetCharacterMovement())
+		{
+			Movement->SetMovementMode(MOVE_Walking);
+		}
+		DestroyDriverPoseMesh(Character);
+		Occupant = nullptr;
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+void UVehicleSeatComponent::TickComponent(const float DeltaTime, const ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	UpdateDriverPose();
+}
+
+void UVehicleSeatComponent::UpdateDriverPose()
+{
+	ACharacter* Character = Occupant;
+	ATP_VehicleAdvPawn* Vehicle = Cast<ATP_VehicleAdvPawn>(GetOwner());
+	if (!IsValid(Character) || !IsValid(Vehicle) || !IsValid(DriverPoseMesh) || !IsValid(DriverAnimationSourceMesh))
+	{
+		return;
+	}
+
+	DriverPoseMesh->CopyPoseFromSkeletalComponent(DriverAnimationSourceMesh);
+	DriverPoseMesh->RefreshBoneTransforms();
+	// Keep the character root fixed after TryEnter aligns its pelvis to the seat. Moving the
+	// attached actor every frame to follow animated pelvis offsets creates visible jitter.
+	const FTransform VehicleMeshTransform = Vehicle->GetMesh()->GetComponentTransform();
+	const FVector LeftFootTargetVehicleLocal = LeftFootPedalTargetVehicleLocal.ComponentMax(FootWellMinimumVehicleLocal).ComponentMin(FootWellMaximumVehicleLocal);
+	const FVector RightFootTargetVehicleLocal = RightFootPedalTargetVehicleLocal.ComponentMax(FootWellMinimumVehicleLocal).ComponentMin(FootWellMaximumVehicleLocal);
+	const FVector LeftFootTarget = VehicleLocalToPoseComponent(LeftFootTargetVehicleLocal, Vehicle);
+	const FVector RightFootTarget = VehicleLocalToPoseComponent(RightFootTargetVehicleLocal, Vehicle);
+	const FVector LeftKneeTarget = VehicleLocalToPoseComponent(LeftKneePoleVehicleLocal, Vehicle);
+	const FVector RightKneeTarget = VehicleLocalToPoseComponent(RightKneePoleVehicleLocal, Vehicle);
+	const FQuat LeftFootRotation = DriverPoseMesh->GetComponentTransform().InverseTransformRotation(
+		VehicleMeshTransform.TransformRotation(LeftFootTargetRotationVehicleLocal.Quaternion()));
+	const FQuat RightFootRotation = DriverPoseMesh->GetComponentTransform().InverseTransformRotation(
+		VehicleMeshTransform.TransformRotation(RightFootTargetRotationVehicleLocal.Quaternion()));
+
+	bDriverPoseTargetsReachable = true;
+	bDriverPoseTargetsReachable &= SolveTwoBoneLimb(LeftLegRootBone, LeftLegJointBone, LeftLegEndBone,
+		LeftKneeTarget, LeftFootTarget, LeftFootRotation);
+	bDriverPoseTargetsReachable &= SolveTwoBoneLimb(RightLegRootBone, RightLegJointBone, RightLegEndBone,
+		RightKneeTarget, RightFootTarget, RightFootRotation);
+
+	const UStaticMeshComponent* SteeringWheel = Vehicle->GetSteeringWheelVisual();
+	if (SteeringWheel)
+	{
+		const FTransform WheelWorldTransform = SteeringWheel->GetComponentTransform();
+		const FVector LeftHandTarget = DriverPoseMesh->GetComponentTransform().InverseTransformPosition(
+			WheelWorldTransform.TransformPosition(LeftHandWheelContact));
+		const FVector RightHandTarget = DriverPoseMesh->GetComponentTransform().InverseTransformPosition(
+			WheelWorldTransform.TransformPosition(RightHandWheelContact));
+		const FVector LeftElbowPole = VehicleLocalToPoseComponent(LeftElbowPoleVehicleLocal, Vehicle);
+		const FVector RightElbowPole = VehicleLocalToPoseComponent(RightElbowPoleVehicleLocal, Vehicle);
+		// Grip orientation belongs to the steering wheel, so the wrists rotate with
+		// the same moving local frame as the contact positions instead of keeping the
+		// base animation's static hand orientation.
+		const FQuat LeftHandRotation = DriverPoseMesh->GetComponentTransform().InverseTransformRotation(
+			WheelWorldTransform.TransformRotation(LeftHandWheelContactRotation.Quaternion()));
+		const FQuat RightHandRotation = DriverPoseMesh->GetComponentTransform().InverseTransformRotation(
+			WheelWorldTransform.TransformRotation(RightHandWheelContactRotation.Quaternion()));
+		bDriverPoseTargetsReachable &= SolveTwoBoneLimb(LeftArmRootBone, LeftArmJointBone, LeftArmEndBone,
+			LeftElbowPole, LeftHandTarget, LeftHandRotation);
+		bDriverPoseTargetsReachable &= SolveTwoBoneLimb(RightArmRootBone, RightArmJointBone, RightArmEndBone,
+			RightElbowPole, RightHandTarget, RightHandRotation);
+	}
+	DrawSeatPoseDebug(Vehicle);
+}
+
+bool UVehicleSeatComponent::TryEnter(ACharacter* Character)
+{
+	ATP_VehicleAdvPawn* Vehicle = Cast<ATP_VehicleAdvPawn>(GetOwner());
+	if (!IsValid(Vehicle) || !IsValid(Character) || IsValid(Occupant) || !Vehicle->GetMesh() || !Vehicle->GetChaosVehicleMovement())
+	{
+		return false;
+	}
+
+	if (FMath::Abs(Vehicle->GetChaosVehicleMovement()->GetForwardSpeed()) > MaximumSeatTransitionSpeed)
+	{
+		return false;
+	}
+
+	if (ATP_ThirdPersonCharacter* PlayerCharacter = Cast<ATP_ThirdPersonCharacter>(Character))
+	{
+		bRestoreFirstPersonView = PlayerCharacter->IsFirstPersonView();
+		PlayerCharacter->SetFootCameraMode(false, false);
+	}
+	if (!CreateDriverPoseMesh(Character))
+	{
+		if (ATP_ThirdPersonCharacter* PlayerCharacter = Cast<ATP_ThirdPersonCharacter>(Character))
+		{
+			PlayerCharacter->SetFootCameraMode(bRestoreFirstPersonView, false);
+		}
+		return false;
+	}
+
+	Character->GetCharacterMovement()->StopMovementImmediately();
+	Character->GetCharacterMovement()->DisableMovement();
+	Character->SetActorEnableCollision(false);
+	Character->AttachToComponent(Vehicle->GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+	Occupant = Character;
+	Character->SetActorRelativeTransform(GetResolvedSeatTransform(Character));
+	WarnedUnreachableTargets.Reset();
+	SetComponentTickEnabled(true);
+	UpdateDriverPose();
+	return true;
+}
+
+bool UVehicleSeatComponent::TryExit(ACharacter* Character)
+{
+	ATP_VehicleAdvPawn* Vehicle = Cast<ATP_VehicleAdvPawn>(GetOwner());
+	if (!IsValid(Vehicle) || !IsValid(Character) || Occupant != Character || !Vehicle->GetChaosVehicleMovement())
+	{
+		return false;
+	}
+
+	if (FMath::Abs(Vehicle->GetChaosVehicleMovement()->GetForwardSpeed()) > MaximumSeatTransitionSpeed)
+	{
+		return false;
+	}
+
+	Character->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+	Character->SetActorEnableCollision(true);
+	Character->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+
+	const FRotator ExitRotation(0.0f, Vehicle->GetActorRotation().Yaw, 0.0f);
+	const FVector VehicleLocation = Vehicle->GetActorLocation();
+	const FVector Forward = Vehicle->GetActorForwardVector().GetSafeNormal2D();
+	const FVector Right = Vehicle->GetActorRightVector().GetSafeNormal2D();
+	const TArray<FVector> ExitDirections = {
+		Right, -Right, Forward, -Forward,
+		(Forward + Right).GetSafeNormal2D(), (Forward - Right).GetSafeNormal2D(),
+		(-Forward + Right).GetSafeNormal2D(), (-Forward - Right).GetSafeNormal2D()};
+	const TArray<float> DistanceOffsets = {0.0f, 140.0f, 300.0f};
+	const FBox VehicleBounds = Vehicle->GetComponentsBoundingBox(true);
+	const FVector BoundsCenterOffset = VehicleBounds.GetCenter() - VehicleLocation;
+	const FVector BoundsExtent = VehicleBounds.GetExtent();
+	const float CapsuleRadius = Character->GetCapsuleComponent()->GetScaledCapsuleRadius();
+	const float CapsuleHalfHeight = Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+
+	FCollisionQueryParams ExitQueryParams(SCENE_QUERY_STAT(VehicleSeatExitClearance), false);
+	ExitQueryParams.AddIgnoredActor(Character);
+	ExitQueryParams.AddIgnoredActor(Vehicle);
+	for (const float DistanceOffset : DistanceOffsets)
+	{
+		for (const FVector& Direction : ExitDirections)
+		{
+			const float ProjectedVehicleExtent = FMath::Abs(Direction.X) * BoundsExtent.X
+				+ FMath::Abs(Direction.Y) * BoundsExtent.Y;
+			const float ProjectedCenterOffset = FVector::DotProduct(BoundsCenterOffset, Direction);
+			const float DistanceToClearVehicle = ProjectedCenterOffset + ProjectedVehicleExtent + CapsuleRadius + 35.0f;
+			const float ExitDistance = FMath::Max(ExitSideDistance, DistanceToClearVehicle) + DistanceOffset;
+			FVector ExitLocation = VehicleLocation + Direction * ExitDistance;
+
+			FHitResult GroundHit;
+			const FCollisionShape ExitCapsule = FCollisionShape::MakeCapsule(CapsuleRadius, CapsuleHalfHeight);
+			const FVector SweepStart = ExitLocation + FVector::UpVector * (CapsuleHalfHeight + 600.0f);
+			const FVector SweepEnd = ExitLocation - FVector::UpVector * 1200.0f;
+			if (GetWorld()->SweepSingleByChannel(
+				GroundHit, SweepStart, SweepEnd, ExitRotation.Quaternion(), ECC_Pawn, ExitCapsule, ExitQueryParams) &&
+				GroundHit.ImpactNormal.Z >= 0.45f)
+			{
+				// Sweeping the full capsule gives a valid upright placement on uneven
+				// ground; a center-point ray can put the capsule through a slope.
+				ExitLocation = GroundHit.Location;
+			}
+			else
+			{
+				ExitLocation.Z = VehicleLocation.Z + CapsuleHalfHeight;
+			}
+
+			if (GetWorld()->OverlapBlockingTestByChannel(
+				ExitLocation,
+				ExitRotation.Quaternion(),
+				ECC_Pawn,
+				ExitCapsule,
+				ExitQueryParams))
+			{
+				continue;
+			}
+
+			if (Character->SetActorLocation(ExitLocation, false, nullptr, ETeleportType::TeleportPhysics))
+			{
+				Character->SetActorRotation(ExitRotation);
+				Character->GetCharacterMovement()->StopMovementImmediately();
+				Character->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+				DestroyDriverPoseMesh(Character);
+				if (ATP_ThirdPersonCharacter* PlayerCharacter = Cast<ATP_ThirdPersonCharacter>(Character))
+				{
+					PlayerCharacter->SetFootCameraMode(bRestoreFirstPersonView, false);
+				}
+				Occupant = nullptr;
+				SetComponentTickEnabled(false);
+				return true;
+			}
+		}
+	}
+
+	Character->GetCharacterMovement()->DisableMovement();
+	Character->SetActorEnableCollision(false);
+	Character->AttachToComponent(Vehicle->GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+	Character->SetActorRelativeTransform(GetResolvedSeatTransform(Character));
+	return false;
+}

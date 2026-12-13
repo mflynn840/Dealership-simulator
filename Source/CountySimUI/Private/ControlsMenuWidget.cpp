@@ -111,6 +111,7 @@ void UControlsMenuWidget::BuildMenu()
 	AddRow(TEXT("Steer"), TEXT("A  /  D"));
 	AddRow(TEXT("Handbrake"), TEXT("Space"));
 	AddRow(TEXT("Cockpit / chase camera"), TEXT("C"));
+	AddRow(TEXT("Orbit vehicle camera"), TEXT("Mouse X"));
 	AddRow(TEXT("Reset vehicle"), TEXT("R"));
 
 	AddSection(TEXT("Menus"));
