@@ -59,6 +59,10 @@
 			"Enabled": true
 		},
 		{
+			"Name": "IKRig",
+			"Enabled": true
+		},
+		{
 			"Name": "ChaosVehiclesPlugin",
 			"Enabled": true
 		},

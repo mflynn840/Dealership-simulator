@@ -117,7 +117,18 @@ void UControlsMenuWidget::BuildMenu()
 	AddSection(TEXT("Menus"));
 	AddRow(TEXT("Graphics settings"), TEXT("F1"));
 	AddRow(TEXT("Controls menu"), TEXT("F2  /  Tab"));
+	AddRow(TEXT("Change character"), TEXT("F3  /  button"));
 	AddRow(TEXT("Close menu"), TEXT("Esc"));
+
+	UButton* CharacterButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), TEXT("ChangeCharacterButton"));
+	CharacterButton->SetBackgroundColor(FLinearColor(0.10f, 0.24f, 0.34f, 1.0f));
+	UTextBlock* CharacterButtonText = MakeText(
+		TEXT("ChangeCharacterButtonText"), FText::FromString(TEXT("Change Character")), 16, ControlsMenuUI::PrimaryTextColor);
+	CharacterButtonText->SetJustification(ETextJustify::Center);
+	CharacterButton->SetContent(CharacterButtonText);
+	UVerticalBoxSlot* CharacterButtonSlot = Content->AddChildToVerticalBox(CharacterButton);
+	CharacterButtonSlot->SetPadding(FMargin(0.0f, 14.0f, 0.0f, 0.0f));
+	CharacterButton->OnClicked.AddDynamic(this, &UControlsMenuWidget::RequestCharacterCustomization);
 
 	UButton* CloseButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), TEXT("ControlsCloseButton"));
 	CloseButton->SetBackgroundColor(FLinearColor(0.10f, 0.20f, 0.31f, 1.0f));
@@ -132,4 +143,9 @@ void UControlsMenuWidget::BuildMenu()
 void UControlsMenuWidget::CloseMenu()
 {
 	OnCloseRequested.Broadcast();
+}
+
+void UControlsMenuWidget::RequestCharacterCustomization()
+{
+	OnCharacterCustomizationRequested.Broadcast();
 }

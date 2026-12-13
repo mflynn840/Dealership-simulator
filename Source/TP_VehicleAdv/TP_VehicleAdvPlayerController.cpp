@@ -6,15 +6,18 @@
 #include "TP_VehicleAdvPawn.h"
 #include "TP_VehicleAdvUI.h"
 #include "TP_ThirdPersonCharacter.h"
+#include "Character/CountyCharacterAppearanceComponent.h"
 #include "TP_VehicleAdv/Components/VehicleSeatComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "InputMappingContext.h"
 #include "ChaosWheeledVehicleMovementComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Blueprint/UserWidget.h"
 #include "InputCoreTypes.h"
 #include "TP_VehicleAdv.h"
 #include "CountySimUI/GraphicsSettingsWidget.h"
 #include "CountySimUI/ControlsMenuWidget.h"
+#include "CountySimUI/CharacterCustomizationWidget.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/PlayerStart.h"
 #include "UObject/ConstructorHelpers.h"
@@ -68,6 +71,7 @@ void ATP_VehicleAdvPlayerController::SetupInputComponent()
 	Super::SetupInputComponent();
 	InputComponent->BindKey(EKeys::F1, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleGraphicsSettings);
 	InputComponent->BindKey(EKeys::F2, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleControlsMenu);
+	InputComponent->BindKey(EKeys::F3, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleCharacterCustomization);
 	InputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleControlsMenu);
 	InputComponent->BindKey(EKeys::C, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleVehicleCamera);
 	InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ATP_VehicleAdvPlayerController::CloseGraphicsSettings);
@@ -106,8 +110,8 @@ void ATP_VehicleAdvPlayerController::SetupInputComponent()
 
 		if (VehicleUI)
 		{
-			// BP_CountyVehicleHUD labels the readout MPH; force its conversion to agree
-			// with that label instead of inheriting the template's km/h default.
+			// BP_CountyVehicleHUD labels the readout MPH, so keep the numeric
+			// conversion aligned with the visible unit label.
 			VehicleUI->SetSpeedDisplayMPH(true);
 			VehicleUI->AddToPlayerScreen(0);
 			VehicleUI->SetVisibility(GetPawn() == VehiclePawn ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
@@ -184,6 +188,8 @@ void ATP_VehicleAdvPlayerController::ToggleControlsMenu()
 		if (ControlsMenuWidget)
 		{
 			ControlsMenuWidget->OnCloseRequested.AddUniqueDynamic(this, &ATP_VehicleAdvPlayerController::CloseControlsMenu);
+			ControlsMenuWidget->OnCharacterCustomizationRequested.AddUniqueDynamic(
+				this, &ATP_VehicleAdvPlayerController::ToggleCharacterCustomization);
 		}
 	}
 
@@ -210,6 +216,89 @@ void ATP_VehicleAdvPlayerController::CloseControlsMenu()
 	CloseMenus();
 }
 
+void ATP_VehicleAdvPlayerController::ToggleCharacterCustomization()
+{
+	if (!IsLocalPlayerController())
+	{
+		return;
+	}
+	if (CharacterCustomizationWidget && CharacterCustomizationWidget->IsInViewport())
+	{
+		CloseMenus();
+		return;
+	}
+
+	ATP_ThirdPersonCharacter* Character = Cast<ATP_ThirdPersonCharacter>(GetPawn());
+	if (!IsValid(Character) || !Character->GetAppearanceComponent())
+	{
+		UE_LOG(LogTP_VehicleAdv, Warning, TEXT("Character customization is only available while the player is on foot."));
+		return;
+	}
+	if (!CharacterCustomizationWidget)
+	{
+		CharacterCustomizationWidget = CreateWidget<UCharacterCustomizationWidget>(this, UCharacterCustomizationWidget::StaticClass());
+		if (CharacterCustomizationWidget)
+		{
+			CharacterCustomizationWidget->OnApplyRequested.AddUniqueDynamic(
+				this, &ATP_VehicleAdvPlayerController::ApplyCharacterAppearance);
+			CharacterCustomizationWidget->OnCloseRequested.AddUniqueDynamic(
+				this, &ATP_VehicleAdvPlayerController::CloseCharacterCustomization);
+		}
+	}
+	if (!CharacterCustomizationWidget)
+	{
+		UE_LOG(LogTP_VehicleAdv, Error, TEXT("Failed to create the character customization widget."));
+		return;
+	}
+
+	Character->GetCharacterMovement()->StopMovementImmediately();
+	CloseMenus();
+	CharacterCustomizationWidget->SetSelection(
+		Character->GetAppearanceComponent()->GetBodyPresetIndex(),
+		Character->GetAppearanceComponent()->GetFacePresetIndex(),
+		Character->GetAppearanceComponent()->GetHairStyleIndex(),
+		Character->GetAppearanceComponent()->GetShirtStyleIndex(),
+		Character->GetAppearanceComponent()->GetPantsStyleIndex(),
+		Character->GetAppearanceComponent()->GetShoesStyleIndex(),
+		Character->GetAppearanceComponent()->GetHatStyleIndex());
+	CharacterCustomizationWidget->AddToViewport(100);
+	SetShowMouseCursor(true);
+	SetIgnoreMoveInput(true);
+	SetIgnoreLookInput(true);
+	FInputModeGameAndUI InputMode;
+	InputMode.SetWidgetToFocus(CharacterCustomizationWidget->TakeWidget());
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	SetInputMode(InputMode);
+}
+
+void ATP_VehicleAdvPlayerController::CloseCharacterCustomization()
+{
+	CloseMenus();
+}
+
+void ATP_VehicleAdvPlayerController::ApplyCharacterAppearance(const int32 BodyIndex, const int32 FaceIndex, const int32 HairIndex, const int32 ShirtIndex, const int32 PantsIndex, const int32 ShoesIndex, const int32 HatIndex)
+{
+	ATP_ThirdPersonCharacter* Character = Cast<ATP_ThirdPersonCharacter>(GetPawn());
+	UCountyCharacterAppearanceComponent* Appearance = Character ? Character->GetAppearanceComponent() : nullptr;
+	if (!Appearance || !CharacterCustomizationWidget)
+	{
+		return;
+	}
+
+	if (Appearance->ApplyCustomizationIndices(BodyIndex, FaceIndex, HairIndex, ShirtIndex, PantsIndex, ShoesIndex, HatIndex, true))
+	{
+		CharacterCustomizationWidget->SetSelection(
+			Appearance->GetBodyPresetIndex(), Appearance->GetFacePresetIndex(), Appearance->GetHairStyleIndex(),
+			Appearance->GetShirtStyleIndex(), Appearance->GetPantsStyleIndex(), Appearance->GetShoesStyleIndex(), Appearance->GetHatStyleIndex());
+		CharacterCustomizationWidget->SetStatus(FText::FromString(TEXT("Appearance saved.")));
+	}
+	else
+	{
+		CharacterCustomizationWidget->SetStatus(
+			FText::FromString(TEXT("This model could not be applied. Your current appearance was kept.")), true);
+	}
+}
+
 void ATP_VehicleAdvPlayerController::CloseMenus()
 {
 	if (GraphicsSettingsWidget && GraphicsSettingsWidget->IsInViewport())
@@ -219,6 +308,10 @@ void ATP_VehicleAdvPlayerController::CloseMenus()
 	if (ControlsMenuWidget && ControlsMenuWidget->IsInViewport())
 	{
 		ControlsMenuWidget->RemoveFromParent();
+	}
+	if (CharacterCustomizationWidget && CharacterCustomizationWidget->IsInViewport())
+	{
+		CharacterCustomizationWidget->RemoveFromParent();
 	}
 
 	SetShowMouseCursor(false);
@@ -487,8 +580,11 @@ void ATP_VehicleAdvPlayerController::Tick(float Delta)
 
 	if (IsValid(VehiclePawn) && IsValid(VehicleUI) && GetPawn() == VehiclePawn)
 	{
-		VehicleUI->UpdateSpeed(VehiclePawn->GetChaosVehicleMovement()->GetForwardSpeed());
-		VehicleUI->UpdateGear(VehiclePawn->GetChaosVehicleMovement()->GetCurrentGear());
+		if (const UChaosVehicleMovementComponent* Movement = VehiclePawn->GetChaosVehicleMovement())
+		{
+			VehicleUI->UpdateSpeed(Movement->GetForwardSpeed());
+			VehicleUI->UpdateGear(Movement->GetCurrentGear());
+		}
 	}
 }
 
@@ -542,6 +638,10 @@ void ATP_VehicleAdvPlayerController::OnPossess(APawn* InPawn)
 		// uses control yaw to calculate its forward/right vectors.
 		SetControlRotation(FRotator(0.0f, PossessedCharacter->GetActorRotation().Yaw, 0.0f));
 		OnFootPawn = PossessedCharacter;
+		if (UCountyCharacterAppearanceComponent* Appearance = PossessedCharacter->GetAppearanceComponent())
+		{
+			Appearance->LoadPlayerAppearance();
+		}
 		if (VehicleUI)
 		{
 			VehicleUI->SetVisibility(ESlateVisibility::Collapsed);

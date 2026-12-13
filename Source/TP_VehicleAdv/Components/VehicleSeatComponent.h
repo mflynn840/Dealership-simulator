@@ -54,12 +54,12 @@ public:
 	FVector PelvisReferenceVehicleLocal = FVector(-15.0f, -30.0f, 68.0f);
 
 	/** Reusable seated base animation for this seat. It must use the occupant mesh's skeleton. */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Seat|Pose")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Driver Seat|Pose")
 	TObjectPtr<UAnimSequence> SeatedDriverAnimation = nullptr;
 
 	/** Fixed source-animation sample used as the stable seated base pose; steering and pedals are applied by IK. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Driver Seat|Pose", meta=(ClampMin="0.0", Units="s"))
-	float SeatedDriverPoseTimeSeconds = 0.0f;
+	float SeatedDriverPoseTimeSeconds = 0.5f;
 
 	/** Character skeleton bone names used by the shared two-bone solvers. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Seat|Pose|Skeleton")
@@ -95,10 +95,10 @@ public:
 
 	/** Hand contact points in the configured steering wheel component's local space. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Steering Wheel", meta=(Units="cm"))
-	FVector LeftHandWheelContact = FVector(0.0f, -12.56f, 7.25f);
+	FVector LeftHandWheelContact = FVector(0.0f, -10.9f, 6.3f);
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Steering Wheel", meta=(Units="cm"))
-	FVector RightHandWheelContact = FVector(0.0f, 12.56f, 7.25f);
+	FVector RightHandWheelContact = FVector(0.0f, 10.9f, 6.3f);
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Steering Wheel", meta=(Units="deg"))
 	FRotator LeftHandWheelContactRotation = FRotator::ZeroRotator;
@@ -156,6 +156,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Driver Pose|Debug")
 	bool bDrawSeatPoseDebug = false;
 
+	/** Log measured driver joints without drawing debug primitives into visual captures. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Driver Pose|Debug")
+	bool bLogSeatPoseDiagnostics = false;
+
 	/** True when both pedal and both steering wheel targets are reachable without limb stretching. */
 	UPROPERTY(Transient, BlueprintReadOnly, Category="Driver Pose|Debug")
 	bool bDriverPoseTargetsReachable = false;
@@ -182,6 +186,8 @@ private:
 		const FVector& JointTarget, const FVector& EffectorTarget, const FQuat& EffectorRotation);
 	void DrawSeatPoseDebug(const ATP_VehicleAdvPawn* Vehicle) const;
 	TSet<FName> WarnedUnreachableTargets;
+	float PoseDiagnosticLogAccumulator = 0.0f;
+	void LogDriverPoseDiagnostics(const ATP_VehicleAdvPawn* Vehicle);
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 };

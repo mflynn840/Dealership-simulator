@@ -14,6 +14,7 @@
 #include "InputCoreTypes.h"
 #include "Misc/ConfigCacheIni.h"
 #include "TP_ThirdPerson.h"
+#include "Character/CountyCharacterAppearanceComponent.h"
 
 ATP_ThirdPersonCharacter::ATP_ThirdPersonCharacter()
 {
@@ -60,6 +61,8 @@ ATP_ThirdPersonCharacter::ATP_ThirdPersonCharacter()
 	FirstPersonCamera->bUsePawnControlRotation = true;
 	FirstPersonCamera->bAutoActivate = false;
 	FirstPersonCamera->SetActive(false);
+
+	AppearanceComponent = CreateDefaultSubobject<UCountyCharacterAppearanceComponent>(TEXT("CharacterAppearance"));
 
 	// Note: The skeletal mesh and anim blueprint references on the Mesh component (inherited from Character) 
 	// are set in the derived blueprint asset named ThirdPersonCharacter (to avoid direct content references in C++)
@@ -116,15 +119,26 @@ void ATP_ThirdPersonCharacter::SetFootCameraMode(bool bUseFirstPerson, const boo
 	FirstPersonCamera->SetActive(bFirstPersonView);
 	FollowCamera->SetActive(!bFirstPersonView);
 
-	if (USkeletalMeshComponent* CharacterMesh = GetMesh())
+	USkeletalMeshComponent* CameraMesh = AppearanceComponent ? AppearanceComponent->GetPresentationMesh() : nullptr;
+	if (!CameraMesh)
 	{
+		CameraMesh = GetMesh();
+	}
+	if (CameraMesh)
+	{
+		if (FirstPersonCamera->GetAttachParent() != CameraMesh)
+		{
+			FirstPersonCamera->AttachToComponent(
+				CameraMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, TEXT("head"));
+			FirstPersonCamera->SetRelativeLocation(FVector(8.0f, 0.0f, 5.0f));
+		}
 		if (bFirstPersonView)
 		{
-			CharacterMesh->HideBoneByName(TEXT("head"), PBO_None);
+			CameraMesh->HideBoneByName(TEXT("head"), PBO_None);
 		}
 		else
 		{
-			CharacterMesh->UnHideBoneByName(TEXT("head"));
+			CameraMesh->UnHideBoneByName(TEXT("head"));
 		}
 	}
 

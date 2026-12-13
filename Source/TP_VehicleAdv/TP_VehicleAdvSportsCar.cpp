@@ -45,24 +45,6 @@ ATP_VehicleAdvSportsCar::ATP_VehicleAdvSportsCar()
 	GetChaosVehicleMovement()->EngineSetup.EngineRevDownRate = 600.0f;
 
 	// Set up the transmission
-	GetChaosVehicleMovement()->TransmissionSetup.bUseAutomaticGears = true;
-	GetChaosVehicleMovement()->TransmissionSetup.bUseAutoReverse = true;
-	GetChaosVehicleMovement()->TransmissionSetup.FinalRatio = 2.81f;
-	GetChaosVehicleMovement()->TransmissionSetup.ChangeUpRPM = 6000.0f;
-	GetChaosVehicleMovement()->TransmissionSetup.ChangeDownRPM = 2000.0f;
-	GetChaosVehicleMovement()->TransmissionSetup.GearChangeTime = 0.2f;
-	GetChaosVehicleMovement()->TransmissionSetup.TransmissionEfficiency = 0.9f;
-
-	GetChaosVehicleMovement()->TransmissionSetup.ForwardGearRatios.SetNum(5);
-	GetChaosVehicleMovement()->TransmissionSetup.ForwardGearRatios[0] = 4.25f;
-	GetChaosVehicleMovement()->TransmissionSetup.ForwardGearRatios[1] = 2.52f;
-	GetChaosVehicleMovement()->TransmissionSetup.ForwardGearRatios[2] = 1.66f;
-	GetChaosVehicleMovement()->TransmissionSetup.ForwardGearRatios[3] = 1.22f;
-	GetChaosVehicleMovement()->TransmissionSetup.ForwardGearRatios[4] = 1.0f;
-
-	GetChaosVehicleMovement()->TransmissionSetup.ReverseGearRatios.SetNum(1);
-	GetChaosVehicleMovement()->TransmissionSetup.ReverseGearRatios[0] = 4.04f;
-
 	// Set up the steering
 	// NOTE: Check the Blueprint asset for the Steering Curve
 	GetChaosVehicleMovement()->SteeringSetup.SteeringType = ESteeringType::Ackermann;

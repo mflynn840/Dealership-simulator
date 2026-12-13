@@ -10,6 +10,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PoseableMeshComponent.h"
+#include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "DrawDebugHelpers.h"
@@ -28,7 +29,7 @@ UVehicleSeatComponent::UVehicleSeatComponent()
 	SetComponentTickEnabled(false);
 
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> SeatedAnimation(
-		TEXT("/Game/County/Animation/AS_Going_Somewhere_In_Vehicle_Seated_Quinn.AS_Going_Somewhere_In_Vehicle_Seated_Quinn"));
+		TEXT("/Game/County/Animation/Quaternius/Retargeted/AS_QuaterniusDrivingLoop_Quinn.AS_QuaterniusDrivingLoop_Quinn"));
 	if (SeatedAnimation.Succeeded())
 	{
 		SeatedDriverAnimation = SeatedAnimation.Object;
@@ -237,7 +238,7 @@ void UVehicleSeatComponent::DrawSeatPoseDebug(const ATP_VehicleAdvPawn* Vehicle)
 	DrawDebugLine(GetWorld(), PelvisAnchorWorld, LeftKneeTarget, FColor::Orange, false, 0.0f, 0, 1.0f);
 	DrawDebugLine(GetWorld(), PelvisAnchorWorld, RightKneeTarget, FColor::Magenta, false, 0.0f, 0, 1.0f);
 
-	const UStaticMeshComponent* SteeringWheel = Vehicle->GetSteeringWheelVisual();
+	const USceneComponent* SteeringWheel = Vehicle->GetDriverSteeringWheelComponent();
 	if (SteeringWheel)
 	{
 		const FTransform WheelWorld = SteeringWheel->GetComponentTransform();
@@ -254,6 +255,69 @@ void UVehicleSeatComponent::DrawSeatPoseDebug(const ATP_VehicleAdvPawn* Vehicle)
 	const FVector RightFoot = PoseWorld.TransformPosition(DriverPoseMesh->GetBoneTransformByName(RightLegEndBone, EBoneSpaces::ComponentSpace).GetLocation());
 	DrawDebugString(GetWorld(), LeftFootTarget, FString::Printf(TEXT("L pedal %.1f cm"), FVector::Distance(LeftFoot, LeftFootTarget)), nullptr, FColor::Green, 0.0f);
 	DrawDebugString(GetWorld(), RightFootTarget, FString::Printf(TEXT("R pedal %.1f cm"), FVector::Distance(RightFoot, RightFootTarget)), nullptr, FColor::Cyan, 0.0f);
+}
+
+void UVehicleSeatComponent::LogDriverPoseDiagnostics(const ATP_VehicleAdvPawn* Vehicle)
+{
+	if (!bLogSeatPoseDiagnostics || !DriverPoseMesh || !Vehicle || !Vehicle->GetMesh())
+	{
+		return;
+	}
+
+	PoseDiagnosticLogAccumulator += GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.0f;
+	if (PoseDiagnosticLogAccumulator < 1.0f)
+	{
+		return;
+	}
+	PoseDiagnosticLogAccumulator = FMath::Fmod(PoseDiagnosticLogAccumulator, 1.0f);
+
+	const FTransform VehicleInverse = Vehicle->GetMesh()->GetComponentTransform().Inverse();
+	const FTransform PoseWorld = DriverPoseMesh->GetComponentTransform();
+	auto BoneInVehicle = [&](const FName BoneName)
+	{
+		if (!DriverPoseMesh->DoesSocketExist(BoneName))
+		{
+			return FVector::ZeroVector;
+		}
+		const FVector BoneWorld = PoseWorld.TransformPosition(
+			DriverPoseMesh->GetBoneTransformByName(BoneName, EBoneSpaces::ComponentSpace).GetLocation());
+		return VehicleInverse.TransformPosition(BoneWorld);
+	};
+	auto BoneForwardInVehicle = [&](const FName BoneName)
+	{
+		if (!DriverPoseMesh->DoesSocketExist(BoneName))
+		{
+			return FVector::ZeroVector;
+		}
+		const FTransform BoneComponent = DriverPoseMesh->GetBoneTransformByName(BoneName, EBoneSpaces::ComponentSpace);
+		const FVector BoneForwardWorld = PoseWorld.TransformVectorNoScale(BoneComponent.GetRotation().GetForwardVector());
+		return VehicleInverse.TransformVectorNoScale(BoneForwardWorld).GetSafeNormal();
+	};
+	auto SkeletalBoneInVehicle = [&](const USkeletalMeshComponent* SkeletalMesh, const FName BoneName)
+	{
+		if (!SkeletalMesh || !SkeletalMesh->DoesSocketExist(BoneName))
+		{
+			return FVector::ZeroVector;
+		}
+		return VehicleInverse.TransformPosition(SkeletalMesh->GetSocketTransform(BoneName, RTS_World).GetLocation());
+	};
+	const USkeletalMeshComponent* StandingMesh = IsValid(Occupant) ? Occupant->GetMesh() : nullptr;
+
+	UE_LOG(LogTemp, Display,
+		TEXT("VehicleSeatPoseDiagnostics: vehicle=%s pelvis=%s spine=%s head=%s spineBoneAxisX=%s headBoneAxisX=%s standingLeftShoulder=%s standingRightShoulder=%s baseLeftShoulder=%s baseRightShoulder=%s leftShoulder=%s leftElbow=%s leftThigh=%s leftKnee=%s leftFoot=%s rightShoulder=%s rightElbow=%s rightThigh=%s rightKnee=%s rightFoot=%s leftHand=%s rightHand=%s"),
+		*GetNameSafe(Vehicle), *BoneInVehicle(PelvisBoneName).ToCompactString(),
+		*BoneInVehicle(TEXT("spine_03")).ToCompactString(), *BoneInVehicle(TEXT("head")).ToCompactString(),
+		*BoneForwardInVehicle(TEXT("spine_03")).ToCompactString(), *BoneForwardInVehicle(TEXT("head")).ToCompactString(),
+		*SkeletalBoneInVehicle(StandingMesh, LeftArmRootBone).ToCompactString(),
+		*SkeletalBoneInVehicle(StandingMesh, RightArmRootBone).ToCompactString(),
+		*SkeletalBoneInVehicle(DriverAnimationSourceMesh, LeftArmRootBone).ToCompactString(),
+		*SkeletalBoneInVehicle(DriverAnimationSourceMesh, RightArmRootBone).ToCompactString(),
+		*BoneInVehicle(LeftArmRootBone).ToCompactString(), *BoneInVehicle(LeftArmJointBone).ToCompactString(),
+		*BoneInVehicle(LeftLegRootBone).ToCompactString(), *BoneInVehicle(LeftLegJointBone).ToCompactString(),
+		*BoneInVehicle(LeftLegEndBone).ToCompactString(), *BoneInVehicle(RightArmRootBone).ToCompactString(),
+		*BoneInVehicle(RightArmJointBone).ToCompactString(), *BoneInVehicle(RightLegRootBone).ToCompactString(),
+		*BoneInVehicle(RightLegJointBone).ToCompactString(), *BoneInVehicle(RightLegEndBone).ToCompactString(),
+		*BoneInVehicle(LeftArmEndBone).ToCompactString(), *BoneInVehicle(RightArmEndBone).ToCompactString());
 }
 
 void UVehicleSeatComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -310,7 +374,7 @@ void UVehicleSeatComponent::UpdateDriverPose()
 	bDriverPoseTargetsReachable &= SolveTwoBoneLimb(RightLegRootBone, RightLegJointBone, RightLegEndBone,
 		RightKneeTarget, RightFootTarget, RightFootRotation);
 
-	const UStaticMeshComponent* SteeringWheel = Vehicle->GetSteeringWheelVisual();
+	const USceneComponent* SteeringWheel = Vehicle->GetDriverSteeringWheelComponent();
 	if (SteeringWheel)
 	{
 		const FTransform WheelWorldTransform = SteeringWheel->GetComponentTransform();
@@ -333,6 +397,7 @@ void UVehicleSeatComponent::UpdateDriverPose()
 			RightElbowPole, RightHandTarget, RightHandRotation);
 	}
 	DrawSeatPoseDebug(Vehicle);
+	LogDriverPoseDiagnostics(Vehicle);
 }
 
 bool UVehicleSeatComponent::TryEnter(ACharacter* Character)

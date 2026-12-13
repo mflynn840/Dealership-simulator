@@ -1,0 +1,442 @@
+[
+  {
+    "asset": "young_caucasian_female",
+    "type": "skins",
+    "file": "skins/young_caucasian_female/young_caucasian_female.mhmat",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "lightblue",
+    "type": "eyes",
+    "file": "eyes/materials/lightblue.mhmat",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "high-poly",
+    "type": "eyes",
+    "file": "eyes/high-poly/high-poly.mhclo",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "eyebrow001",
+    "type": "eyebrows",
+    "file": "eyebrows/eyebrow001/eyebrow001.mhclo",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "eyelashes01",
+    "type": "eyelashes",
+    "file": "eyelashes/eyelashes01/eyelashes01.mhclo",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "teeth_base",
+    "type": "teeth",
+    "file": "teeth/teeth_base/teeth_base.mhclo",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "tongue01",
+    "type": "tongue",
+    "file": "tongue/tongue01/tongue01.mhclo",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "short02",
+    "type": "hair",
+    "file": "hair/short02/short02.mhclo",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "bob02",
+    "type": "hair",
+    "file": "hair/bob02/bob02.mhclo",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "long01",
+    "type": "hair",
+    "file": "hair/long01/long01.mhclo",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "ponytail01",
+    "type": "hair",
+    "file": "hair/ponytail01/ponytail01.mhclo",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "braid01",
+    "type": "hair",
+    "file": "hair/braid01/braid01.mhclo",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "short04",
+    "type": "hair",
+    "file": "hair/short04/short04.mhclo",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "bob01",
+    "type": "hair",
+    "file": "hair/bob01/bob01.mhclo",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "afro01",
+    "type": "hair",
+    "file": "hair/afro01/afro01.mhclo",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "shoes01",
+    "type": "clothes",
+    "file": "clothes/shoes01/shoes01.mhmat",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "shoes01",
+    "type": "clothes",
+    "file": "clothes/shoes01/shoes01.mhclo",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "shoes03",
+    "type": "clothes",
+    "file": "clothes/shoes03/shoes03.mhmat",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "shoes03",
+    "type": "clothes",
+    "file": "clothes/shoes03/shoes03.mhclo",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "male_casualsuit04",
+    "type": "clothes",
+    "file": "clothes/male_casualsuit04/male_casualsuit04.mhmat",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "male_casualsuit04",
+    "type": "clothes",
+    "file": "clothes/male_casualsuit04/male_casualsuit04.mhclo",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "female_elegantsuit01",
+    "type": "clothes",
+    "file": "clothes/female_elegantsuit01/female_elegantsuit01.mhmat",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "female_elegantsuit01",
+    "type": "clothes",
+    "file": "clothes/female_elegantsuit01/female_elegantsuit01.mhclo",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "male_casualsuit03",
+    "type": "clothes",
+    "file": "clothes/male_casualsuit03/male_casualsuit03.mhmat",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "male_casualsuit03",
+    "type": "clothes",
+    "file": "clothes/male_casualsuit03/male_casualsuit03.mhclo",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "female_casualsuit01",
+    "type": "clothes",
+    "file": "clothes/female_casualsuit01/female_casualsuit01.mhmat",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "female_casualsuit01",
+    "type": "clothes",
+    "file": "clothes/female_casualsuit01/female_casualsuit01.mhclo",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "male_casualsuit05",
+    "type": "clothes",
+    "file": "clothes/male_casualsuit05/male_casualsuit05.mhmat",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "male_casualsuit05",
+    "type": "clothes",
+    "file": "clothes/male_casualsuit05/male_casualsuit05.mhclo",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "male_casualsuit02",
+    "type": "clothes",
+    "file": "clothes/male_casualsuit02/male_casualsuit02.mhmat",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "male_casualsuit02",
+    "type": "clothes",
+    "file": "clothes/male_casualsuit02/male_casualsuit02.mhclo",
+    "license": "CC0",
+    "author": "makehuman_system",
+    "source": "http://www.makehumancommunity.org"
+  },
+  {
+    "asset": "cortu_t-bar",
+    "type": "clothes",
+    "file": "clothes/cortu_t-bar/cortu_t-bar.mhmat",
+    "license": "CC0",
+    "author": "Cortu",
+    "source": "http://www.makehumancommunity.org/node/2801"
+  },
+  {
+    "asset": "cortu_t-bar",
+    "type": "clothes",
+    "file": "clothes/cortu_t-bar/cortu_t-bar.mhclo",
+    "license": "CC0",
+    "author": "Cortu",
+    "source": "http://www.makehumancommunity.org/node/2801"
+  },
+  {
+    "asset": "toigo_ankle_boots_male",
+    "type": "clothes",
+    "file": "clothes/toigo_ankle_boots_male/toigo_ankle_boots_male.mhmat",
+    "license": "CC0",
+    "author": "MargaretToigo",
+    "source": "http://www.makehumancommunity.org/node/1743"
+  },
+  {
+    "asset": "toigo_ankle_boots_male",
+    "type": "clothes",
+    "file": "clothes/toigo_ankle_boots_male/toigo_ankle_boots_male.mhclo",
+    "license": "CC0",
+    "author": "MargaretToigo",
+    "source": "http://www.makehumancommunity.org/node/1743"
+  },
+  {
+    "asset": "culturalibre_hero_boots_1",
+    "type": "clothes",
+    "file": "clothes/culturalibre_hero_boots_1/culturalibre_hero_boots_1.mhmat",
+    "license": "CC0",
+    "author": "culturalibre",
+    "source": "http://www.makehumancommunity.org/node/2081"
+  },
+  {
+    "asset": "culturalibre_hero_boots_1",
+    "type": "clothes",
+    "file": "clothes/culturalibre_hero_boots_1/culturalibre_hero_boots_1.mhclo",
+    "license": "CC0",
+    "author": "culturalibre",
+    "source": "http://www.makehumancommunity.org/node/2081"
+  },
+  {
+    "asset": "cortu_cargo_pants",
+    "type": "clothes",
+    "file": "clothes/cortu_cargo_pants/cortu_cargo_pants.mhmat",
+    "license": "CC0",
+    "author": "Cortu",
+    "source": "http://www.makehumancommunity.org/node/2798"
+  },
+  {
+    "asset": "cortu_cargo_pants",
+    "type": "clothes",
+    "file": "clothes/cortu_cargo_pants/cortu_cargo_pants.mhclo",
+    "license": "CC0",
+    "author": "Cortu",
+    "source": "http://www.makehumancommunity.org/node/2798"
+  },
+  {
+    "asset": "toigo_wool_pants",
+    "type": "clothes",
+    "file": "clothes/toigo_wool_pants/toigo_wool_pants.mhmat",
+    "license": "CC0",
+    "author": "MargaretToigo",
+    "source": "http://www.makehumancommunity.org/node/1194"
+  },
+  {
+    "asset": "toigo_wool_pants",
+    "type": "clothes",
+    "file": "clothes/toigo_wool_pants/toigo_wool_pants.mhclo",
+    "license": "CC0",
+    "author": "MargaretToigo",
+    "source": "http://www.makehumancommunity.org/node/1194"
+  },
+  {
+    "asset": "toigo_harem_pants",
+    "type": "clothes",
+    "file": "clothes/toigo_harem_pants/toigo_harem_pants.mhmat",
+    "license": "CC0",
+    "author": "MargaretToigo",
+    "source": "http://www.makehumancommunity.org/node/1728"
+  },
+  {
+    "asset": "toigo_harem_pants",
+    "type": "clothes",
+    "file": "clothes/toigo_harem_pants/toigo_harem_pants.mhclo",
+    "license": "CC0",
+    "author": "MargaretToigo",
+    "source": "http://www.makehumancommunity.org/node/1728"
+  },
+  {
+    "asset": "namuhekam_male_polo_shirt",
+    "type": "clothes",
+    "file": "clothes/namuhekam_male_polo_shirt/namuhekam_male_polo_shirt.mhmat",
+    "license": "CC0",
+    "author": "namuhekam",
+    "source": "http://www.makehumancommunity.org/node/2909"
+  },
+  {
+    "asset": "namuhekam_male_polo_shirt",
+    "type": "clothes",
+    "file": "clothes/namuhekam_male_polo_shirt/namuhekam_male_polo_shirt.mhclo",
+    "license": "CC0",
+    "author": "namuhekam",
+    "source": "http://www.makehumancommunity.org/node/2909"
+  },
+  {
+    "asset": "aethelraed_unraed_cloche_hat",
+    "type": "clothes",
+    "file": "clothes/aethelraed_unraed_cloche_hat/aethelraed_unraed_cloche_hat.mhmat",
+    "license": "CC0",
+    "author": "Aethelraed_Unraed",
+    "source": "http://www.makehumancommunity.org/node/582"
+  },
+  {
+    "asset": "aethelraed_unraed_cloche_hat",
+    "type": "clothes",
+    "file": "clothes/aethelraed_unraed_cloche_hat/aethelraed_unraed_cloche_hat.mhclo",
+    "license": "CC0",
+    "author": "Aethelraed_Unraed",
+    "source": "http://www.makehumancommunity.org/node/582"
+  },
+  {
+    "asset": "grinsegold_uncle_joshis_hat",
+    "type": "clothes",
+    "file": "clothes/grinsegold_uncle_joshis_hat/grinsegold_uncle_joshis_hat.mhmat",
+    "license": "CC0",
+    "author": "grinsegold",
+    "source": "http://www.makehumancommunity.org/node/193"
+  },
+  {
+    "asset": "grinsegold_uncle_joshis_hat",
+    "type": "clothes",
+    "file": "clothes/grinsegold_uncle_joshis_hat/grinsegold_uncle_joshis_hat.mhclo",
+    "license": "CC0",
+    "author": "grinsegold",
+    "source": "http://www.makehumancommunity.org/node/193"
+  },
+  {
+    "asset": "joepal_xmas_cap",
+    "type": "clothes",
+    "file": "clothes/joepal_xmas_cap/joepal_xmas_cap.mhmat",
+    "license": "CC0",
+    "author": "Joel Palmius",
+    "source": "http://www.makehumancommunity.org/node/520"
+  },
+  {
+    "asset": "joepal_xmas_cap",
+    "type": "clothes",
+    "file": "clothes/joepal_xmas_cap/joepal_xmas_cap.mhclo",
+    "license": "CC0",
+    "author": "Joel Palmius",
+    "source": "http://www.makehumancommunity.org/node/520"
+  },
+  {
+    "asset": "jujube_newsboy_cap",
+    "type": "clothes",
+    "file": "clothes/jujube_newsboy_cap/jujube_newsboy_cap.mhmat",
+    "license": "CC0",
+    "author": "jujube",
+    "source": "http://www.makehumancommunity.org/node/78"
+  },
+  {
+    "asset": "jujube_newsboy_cap",
+    "type": "clothes",
+    "file": "clothes/jujube_newsboy_cap/jujube_newsboy_cap.mhclo",
+    "license": "CC0",
+    "author": "jujube",
+    "source": "http://www.makehumancommunity.org/node/78"
+  },
+  {
+    "asset": "toigo_maga_hat",
+    "type": "clothes",
+    "file": "clothes/toigo_maga_hat/toigo_maga_hat.mhmat",
+    "license": "CC0",
+    "author": "MargaretToigo",
+    "source": "http://www.makehumancommunity.org/node/652"
+  },
+  {
+    "asset": "toigo_maga_hat",
+    "type": "clothes",
+    "file": "clothes/toigo_maga_hat/toigo_maga_hat.mhclo",
+    "license": "CC0",
+    "author": "MargaretToigo",
+    "source": "http://www.makehumancommunity.org/node/652"
+  }
+]

@@ -8,6 +8,7 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Misc/Paths.h"
+#include "UObject/UnrealType.h"
 #include "TP_VehicleAdvPawn.h"
 #include "TP_VehicleAdvPlayerController.h"
 #include "TP_VehicleAdvUI.h"
@@ -16,6 +17,7 @@
 #include "County/CountyStarterCarPawn.h"
 #include "TP_VehicleAdv/Components/VehicleSeatComponent.h"
 #include "TP_ThirdPersonCharacter.h"
+#include "Character/CountyCharacterAppearanceComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -40,6 +42,26 @@ namespace
 		return VehicleMesh->GetComponentTransform().InverseTransformPosition(
 			PoseMesh->GetComponentTransform().TransformPosition(
 				PoseMesh->GetBoneTransformByName(BoneName, EBoneSpaces::ComponentSpace).GetLocation()));
+	}
+
+	float GetHandContactErrorCm(UPoseableMeshComponent* PoseMesh, const USceneComponent* SteeringWheel,
+		const FName HandBoneName, const FVector& WheelLocalContact)
+	{
+		if (!PoseMesh || !SteeringWheel || !PoseMesh->DoesSocketExist(HandBoneName))
+		{
+			return TNumericLimits<float>::Max();
+		}
+		const FVector HandWorld = PoseMesh->GetComponentTransform().TransformPosition(
+			PoseMesh->GetBoneTransformByName(HandBoneName, EBoneSpaces::ComponentSpace).GetLocation());
+		return FVector::Distance(HandWorld, SteeringWheel->GetComponentTransform().TransformPosition(WheelLocalContact));
+	}
+
+	float GetJointAngleDegrees(const FVector& Root, const FVector& Joint, const FVector& End)
+	{
+		const FVector UpperSegment = (Root - Joint).GetSafeNormal();
+		const FVector LowerSegment = (End - Joint).GetSafeNormal();
+		return FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(
+			FVector::DotProduct(UpperSegment, LowerSegment), -1.0f, 1.0f)));
 	}
 
 	bool IsInsideVehicleBounds(const FVector& Position, const FVector& Minimum, const FVector& Maximum)
@@ -97,6 +119,13 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FEnterpriseCountyVehicleControlsTest::RunTest(const FString& Parameters)
 {
+	const FProperty* ControllerVehicleReference = FindFProperty<FProperty>(ATP_VehicleAdvPlayerController::StaticClass(),
+		FName(TEXT("VehiclePawn")));
+	TestNotNull(TEXT("The controller's active vehicle reference is tracked by Unreal's garbage collector"),
+		ControllerVehicleReference);
+	TestTrue(TEXT("The active vehicle reference is transient runtime state"),
+		ControllerVehicleReference && ControllerVehicleReference->HasAnyPropertyFlags(CPF_Transient));
+
 	const ATP_VehicleAdvPlayerController* ControllerDefaults = GetDefault<ATP_VehicleAdvPlayerController>();
 	TestNotNull(TEXT("The shared vehicle keyboard/gamepad mapping context is configured"),
 		ControllerDefaults->GetVehicleDefaultMappingContext());
@@ -158,9 +187,19 @@ bool FEnterpriseCountyVehicleControlsTest::RunTest(const FString& Parameters)
 		Movement->TransmissionSetup.ChangeDownRPM < Movement->TransmissionSetup.ChangeUpRPM);
 	TestTrue(TEXT("The automatic upshift threshold is reachable below the buggy's tested RPM ceiling"),
 		Movement->TransmissionSetup.ChangeUpRPM <= 0.75f * Movement->EngineSetup.MaxRPM);
-	TestTrue(TEXT("The configured target top speed is 150 mph"), FMath::IsNearlyEqual(Vehicle->GetTargetTopSpeedMPH(), 150.0f));
+	TestTrue(TEXT("The configured target top speed is 95 mph"), FMath::IsNearlyEqual(Vehicle->GetTargetTopSpeedMPH(), 95.0f));
+	TestTrue(TEXT("The buggy uses its model-specific 670 Nm powertrain profile"),
+		FMath::IsNearlyEqual(Vehicle->GetChaosVehicleMovement()->EngineSetup.MaxTorque, 670.0f));
+	TestTrue(TEXT("The shared driver animation uses the measured bent-arm sample"),
+		Vehicle->GetDriverSeat() && FMath::IsNearlyEqual(Vehicle->GetDriverSeat()->SeatedDriverPoseTimeSeconds, 0.5f));
+	const FProperty* TargetTopSpeedProperty = FindFProperty<FProperty>(FVehicleAutomaticTransmissionProfile::StaticStruct(),
+		GET_MEMBER_NAME_CHECKED(FVehicleAutomaticTransmissionProfile, TargetTopSpeedMPH));
+	TestTrue(TEXT("The vehicle target-speed editor range permits the 95 mph design target"),
+		TargetTopSpeedProperty && FCString::Atof(*TargetTopSpeedProperty->GetMetaData(TEXT("ClampMax"))) >= 95.0f);
+	TestTrue(TEXT("The automatic upshift uses engine output before the effective redline"),
+		Movement->TransmissionSetup.ChangeUpRPM < Movement->EngineSetup.MaxRPM);
 	const UTP_VehicleAdvUI* VehicleHUDDefaults = GetDefault<UTP_VehicleAdvUI>();
-	TestTrue(TEXT("The vehicle HUD defaults to the MPH unit shown by the County HUD label"),
+	TestTrue(TEXT("The vehicle HUD conversion matches the County Blueprint's MPH label"),
 		VehicleHUDDefaults && VehicleHUDDefaults->IsSpeedDisplayMPH());
 	TestTrue(TEXT("The vehicle HUD converts 1000 cm/s to 22.3694 mph"),
 		VehicleHUDDefaults && FMath::IsNearlyEqual(VehicleHUDDefaults->ConvertSpeedToDisplayUnits(1000.0f), 22.3694f, 0.001f));
@@ -180,8 +219,19 @@ bool FEnterpriseCountyVehicleControlsTest::RunTest(const FString& Parameters)
 		const float TopWheelRPM = Movement->EngineSetup.MaxRPM /
 			(Movement->TransmissionSetup.ForwardGearRatios.Last() * Movement->TransmissionSetup.FinalRatio);
 		const float TheoreticalTopSpeedMPH = TopWheelRPM / 60.0f * 2.0f * PI * LargestConfiguredWheelRadiusCm / 44.704f;
-		TestTrue(FString::Printf(TEXT("Top gear is calibrated to the 150 mph redline target (%.1f mph)"), TheoreticalTopSpeedMPH),
+		TestTrue(FString::Printf(TEXT("Top gear is calibrated to the 95 mph redline target (%.1f mph)"), TheoreticalTopSpeedMPH),
 			FMath::IsNearlyEqual(TheoreticalTopSpeedMPH, Vehicle->GetTargetTopSpeedMPH(), 0.5f));
+		TestTrue(TEXT("The shared automatic reverse gear is present and geared for low-speed control"),
+			Movement->TransmissionSetup.ReverseGearRatios.Num() == 1 &&
+			Movement->TransmissionSetup.ReverseGearRatios[0] >= 8.0f);
+		if (Movement->TransmissionSetup.ReverseGearRatios.Num() == 1)
+		{
+			const float ReverseWheelRPM = Movement->EngineSetup.MaxRPM /
+				(Movement->TransmissionSetup.ReverseGearRatios[0] * Movement->TransmissionSetup.FinalRatio);
+			const float TheoreticalReverseSpeedMPH = ReverseWheelRPM / 60.0f * 2.0f * PI * LargestConfiguredWheelRadiusCm / 44.704f;
+			TestTrue(FString::Printf(TEXT("The buggy's redline-limited reverse speed is at most 20 mph (%.1f mph)"), TheoreticalReverseSpeedMPH),
+				TheoreticalReverseSpeedMPH <= 20.0f);
+		}
 	}
 	Chaos::FSimpleTransmissionConfig PhysicsTransmissionConfig = Movement->TransmissionSetup.GetPhysicsTransmissionConfig();
 	Chaos::FSimpleTransmissionSim TransmissionSimulation(&PhysicsTransmissionConfig);
@@ -192,12 +242,24 @@ bool FEnterpriseCountyVehicleControlsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("The gearbox observes its configured torque-interruption shift time"), TransmissionSimulation.GetCurrentGear(), 0);
 	TransmissionSimulation.Simulate(Movement->TransmissionSetup.GearChangeTime + 0.01f);
 	TestEqual(TEXT("The upshift completes into second gear"), TransmissionSimulation.GetCurrentGear(), 2);
+	for (int32 ExpectedGear = 3; ExpectedGear <= Movement->TransmissionSetup.ForwardGearRatios.Num(); ++ExpectedGear)
+	{
+		TransmissionSimulation.SetEngineRPM(Movement->TransmissionSetup.ChangeUpRPM + 1.0f);
+		TransmissionSimulation.Simulate(0.016f);
+		TestEqual(FString::Printf(TEXT("Sustained automatic throttle requests an upshift into gear %d"), ExpectedGear),
+			TransmissionSimulation.GetTargetGear(), ExpectedGear);
+		TransmissionSimulation.Simulate(Movement->TransmissionSetup.GearChangeTime + 0.01f);
+		TestEqual(FString::Printf(TEXT("The automatic shift completes into gear %d"), ExpectedGear),
+			TransmissionSimulation.GetCurrentGear(), ExpectedGear);
+	}
 	TransmissionSimulation.SetEngineRPM(Movement->TransmissionSetup.ChangeDownRPM - 1.0f);
 	TransmissionSimulation.Simulate(0.016f);
-	TestEqual(TEXT("Low engine RPM requests an automatic 2-to-1 downshift"), TransmissionSimulation.GetTargetGear(), 1);
+	TestEqual(TEXT("Low engine RPM requests an automatic downshift from top gear"), TransmissionSimulation.GetTargetGear(),
+		Movement->TransmissionSetup.ForwardGearRatios.Num() - 1);
 	TestEqual(TEXT("The downshift observes the same torque-interruption interval"), TransmissionSimulation.GetCurrentGear(), 0);
 	TransmissionSimulation.Simulate(Movement->TransmissionSetup.GearChangeTime + 0.01f);
-	TestEqual(TEXT("The downshift completes into first gear"), TransmissionSimulation.GetCurrentGear(), 1);
+	TestEqual(TEXT("The automatic downshift completes from top gear"), TransmissionSimulation.GetCurrentGear(),
+		Movement->TransmissionSetup.ForwardGearRatios.Num() - 1);
 	Vehicle->DoThrottle(0.7f);
 	TestTrue(TEXT("Throttle input reaches Chaos movement"), FMath::IsNearlyEqual(Movement->GetThrottleInput(), 0.7f));
 	TestFalse(TEXT("W releases the parking lock"), Movement->IsParked());
@@ -210,19 +272,36 @@ bool FEnterpriseCountyVehicleControlsTest::RunTest(const FString& Parameters)
 	Vehicle->DoThrottle(0.7f);
 	TestTrue(TEXT("W resumes forward throttle after S is released"), FMath::IsNearlyEqual(Movement->GetThrottleInput(), 0.7f));
 	TestTrue(TEXT("The car has a modeled steering wheel"), Vehicle->GetSteeringWheelVisual() != nullptr);
-	TestTrue(TEXT("The buggy cockpit eye camera sits behind and above the steering wheel"),
-		Vehicle->GetFrontSpringArm()->GetRelativeLocation().X < Vehicle->GetSteeringWheelVisual()->GetRelativeLocation().X - 20.0f &&
-		Vehicle->GetFrontSpringArm()->GetRelativeLocation().Z > Vehicle->GetSteeringWheelVisual()->GetRelativeLocation().Z + 20.0f);
-	TestTrue(TEXT("The steering wheel has a rim, spokes, and hub"),
-		Vehicle->GetSteeringWheelVisual() && Vehicle->GetSteeringWheelVisual()->GetInstanceCount() >= 20);
+	TestTrue(TEXT("The buggy cockpit camera sits behind and above the steering wheel with downward framing"),
+		Vehicle->GetFrontSpringArm()->GetRelativeLocation().X < Vehicle->GetSteeringWheelVisual()->GetRelativeLocation().X &&
+		Vehicle->GetFrontSpringArm()->GetRelativeLocation().Z > Vehicle->GetSteeringWheelVisual()->GetRelativeLocation().Z + 20.0f &&
+		Vehicle->GetFrontSpringArm()->GetRelativeRotation().Pitch <= -15.0f);
+	TestTrue(TEXT("The steering wheel has a smooth segmented rim, spokes, and hub"),
+		Vehicle->GetSteeringWheelVisual() && Vehicle->GetSteeringWheelVisual()->GetInstanceCount() >= 28);
 	if (Vehicle->GetSteeringWheelVisual())
 	{
-		const FBoxSphereBounds WheelBounds = Vehicle->GetSteeringWheelVisual()->CalcBounds(FTransform::Identity);
-		const float RenderedDiameter = 2.0f * FMath::Max(WheelBounds.BoxExtent.Y, WheelBounds.BoxExtent.Z);
-		TestEqual(TEXT("The buggy rebuilds exactly one procedural rim, three spokes, and a hub"),
-			Vehicle->GetSteeringWheelVisual()->GetInstanceCount(), 20);
-		TestTrue(FString::Printf(TEXT("Buggy steering wheel fits the 32 cm light-vehicle target (measured bounds %.1f cm)"), RenderedDiameter),
-			RenderedDiameter >= 31.5f && RenderedDiameter <= 33.5f);
+		constexpr int32 RimSegmentCount = 24;
+		const FBox CylinderBounds = Vehicle->GetSteeringWheelVisual()->GetStaticMesh()->GetBoundingBox();
+		const FVector CylinderHalfExtent = CylinderBounds.GetExtent();
+		float MaximumRimRadius = 0.0f;
+		for (int32 SegmentIndex = 0; SegmentIndex < RimSegmentCount; ++SegmentIndex)
+		{
+			FTransform SegmentTransform;
+			if (Vehicle->GetSteeringWheelVisual()->GetInstanceTransform(SegmentIndex, SegmentTransform, false))
+			{
+				const FVector SegmentCenter = SegmentTransform.GetLocation();
+				const FVector SegmentScale = SegmentTransform.GetScale3D();
+				const float TubeRadius = FMath::Max(
+					SegmentScale.X * CylinderHalfExtent.X, SegmentScale.Y * CylinderHalfExtent.Y);
+				MaximumRimRadius = FMath::Max(MaximumRimRadius,
+					FVector2D(SegmentCenter.Y, SegmentCenter.Z).Size() + TubeRadius);
+			}
+		}
+		const float RenderedDiameter = 2.0f * MaximumRimRadius;
+		TestEqual(TEXT("The buggy rebuilds one 24-segment rim, three spokes, and a hub"),
+			Vehicle->GetSteeringWheelVisual()->GetInstanceCount(), 28);
+		TestTrue(FString::Printf(TEXT("Buggy steering wheel fits the 26 cm light-vehicle target (measured bounds %.1f cm)"), RenderedDiameter),
+			RenderedDiameter >= 25.5f && RenderedDiameter <= 26.5f);
 	}
 	TestTrue(TEXT("Cockpit camera overrides motion blur to zero"),
 		Vehicle->GetFollowCamera()->PostProcessSettings.bOverride_MotionBlurAmount &&
@@ -238,6 +317,16 @@ bool FEnterpriseCountyVehicleControlsTest::RunTest(const FString& Parameters)
 	const float FirstVisualWheelStep = Vehicle->GetSteeringWheelVisual()->GetRelativeRotation().Roll;
 	TestTrue(TEXT("The visual steering wheel eases toward input instead of snapping"),
 		FMath::Abs(FirstVisualWheelStep) <= 300.0f * 0.016f + 0.1f);
+	const FQuat SteeringWheelDelta = Vehicle->GetSteeringWheelVisual()->GetRelativeRotation().Quaternion();
+	FVector SteeringWheelRotationAxis = FVector::ZeroVector;
+	float SteeringWheelRotationAngleRadians = 0.0f;
+	(SteeringWheelDelta).ToAxisAndAngle(SteeringWheelRotationAxis, SteeringWheelRotationAngleRadians);
+	const float SignedSteeringWheelAngle = FMath::RadiansToDegrees(SteeringWheelRotationAngleRadians) *
+		FVector::DotProduct(SteeringWheelRotationAxis, Vehicle->GetDriverSteeringWheelRotationAxisLocal());
+	const FVector BuggyWheelAxisInVehicle = Vehicle->GetDriverSteeringWheelComponent()->GetRelativeRotation()
+		.RotateVector(Vehicle->GetDriverSteeringWheelRotationAxisLocal()).GetSafeNormal();
+	TestTrue(FString::Printf(TEXT("Positive right-steering input turns the buggy wheel clockwise from the driver's viewpoint (signed angle %.2f degrees)"),
+		SignedSteeringWheelAngle), SignedSteeringWheelAngle * FVector::DotProduct(BuggyWheelAxisInVehicle, FVector::ForwardVector) < 0.0f);
 	for (int32 Frame = 0; Frame < 5; ++Frame)
 	{
 		Vehicle->Tick(0.016f);
@@ -351,15 +440,34 @@ bool FEnterpriseCountyVehicleSeatTest::RunTest(const FString& Parameters)
 		return false;
 	}
 	TestTrue(TEXT("The County starter car uses its model-specific widened-cubby class"), Cast<ACountyStarterCarPawn>(Vehicle) != nullptr);
-	TestTrue(TEXT("The buggy keeps its pedal targets in the raised footwell"),
-		Seat->LeftFootPedalTargetVehicleLocal.Z >= 60.0f && Seat->RightFootPedalTargetVehicleLocal.Z >= 60.0f);
+	TestTrue(TEXT("The buggy keeps its pedal targets inside its lowered, widened footwell"),
+		Seat->LeftFootPedalTargetVehicleLocal.Z >= Seat->FootWellMinimumVehicleLocal.Z &&
+		Seat->RightFootPedalTargetVehicleLocal.Z >= Seat->FootWellMinimumVehicleLocal.Z);
+	TestTrue(TEXT("The spawned Blueprint applies the measured buggy bent-knee profile"),
+		FVector::Distance(Seat->LeftFootPedalTargetVehicleLocal, FVector(80.0f, -50.0f, 42.0f)) < 1.0f &&
+		FVector::Distance(Seat->RightFootPedalTargetVehicleLocal, FVector(70.0f, -20.0f, 42.0f)) < 1.0f &&
+		FVector::Distance(Seat->LeftKneePoleVehicleLocal, FVector(35.0f, -35.0f, 75.0f)) < 1.0f &&
+		FVector::Distance(Seat->RightKneePoleVehicleLocal, FVector(65.0f, -5.0f, 75.0f)) < 1.0f);
+	TestTrue(TEXT("The buggy pedal targets do not pull either foot outside the driver's lower-body envelope"),
+		FMath::Abs(Seat->LeftFootPedalTargetVehicleLocal.Y - Seat->PelvisReferenceVehicleLocal.Y) <= 25.0f &&
+		FMath::Abs(Seat->RightFootPedalTargetVehicleLocal.Y - Seat->PelvisReferenceVehicleLocal.Y) <= 15.0f);
 	TestNotNull(TEXT("The buggy configures a reusable seated animation"), Seat->SeatedDriverAnimation.Get());
+	TestTrue(TEXT("The shared wheel presentation stays within the no-regrip hand range"),
+		FMath::IsNearlyEqual(Vehicle->MaxVisualSteeringWheelAngleDegrees, 60.0f) &&
+		Vehicle->VisualSteeringWheelTurnRateDegreesPerSecond > 0.0f);
+	TestFalse(TEXT("Seat pose telemetry is off by default and does not enable debug drawing"),
+		Seat->bLogSeatPoseDiagnostics || Seat->bDrawSeatPoseDebug);
+	TestTrue(TEXT("The seat uses the retargeted Quaternius driving loop on Quinn's skeleton"),
+		Seat->SeatedDriverAnimation && Seat->SeatedDriverAnimation->GetName() == TEXT("AS_QuaterniusDrivingLoop_Quinn") &&
+		Seat->SeatedDriverAnimation->GetSkeleton() == Character->GetMesh()->GetSkeletalMeshAsset()->GetSkeleton());
 	TestTrue(TEXT("The buggy configures its pelvis reference inside the body"),
 		Seat->PelvisReferenceVehicleLocal.Z >= Seat->CabinMinimumVehicleLocal.Z &&
 		Seat->PelvisReferenceVehicleLocal.Z <= Seat->CabinMaximumVehicleLocal.Z);
 	TestTrue(TEXT("The buggy places the wheel ahead of the seat without crowding the driver's torso"),
 		FVector::Distance(Vehicle->GetSteeringWheelVisual()->GetRelativeLocation(), FVector(40.0f, -30.0f, 115.0f)) < 1.0f &&
 		Seat->PelvisReferenceVehicleLocal.Z >= 80.0f);
+	TestTrue(TEXT("The buggy cockpit camera uses the calibrated driver eye-line offset"),
+		FVector::Distance(Vehicle->GetFrontSpringArm()->GetRelativeLocation(), FVector(25.0f, -30.0f, 145.0f)) < 1.0f);
 	TestTrue(TEXT("Seat transitions wait until the vehicle is nearly stopped"), Seat->MaximumSeatTransitionSpeed <= 25.0f);
 	TArray<UStaticMeshComponent*> StarterCarComponents;
 	Vehicle->GetComponents<UStaticMeshComponent>(StarterCarComponents);
@@ -375,9 +483,11 @@ bool FEnterpriseCountyVehicleSeatTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("The same character is the seat occupant"), Seat->GetOccupant() == Character);
 	TestTrue(TEXT("The character is attached to the vehicle mesh"), Character->GetAttachParentActor() == Vehicle);
 	TestFalse(TEXT("The seated character does not block vehicle collision"), Character->GetActorEnableCollision());
-	TestFalse(TEXT("The driver's head is visible from the chase camera while seated"), Character->IsFirstPersonView());
-	TestTrue(TEXT("The rendered driver faces forward after the character mesh's baked axis offset"),
-		FVector::DotProduct(Character->GetMesh()->GetForwardVector(), Vehicle->GetMesh()->GetForwardVector()) > 0.98f);
+	TestFalse(TEXT("The seated driver keeps the third-person chase camera presentation"), Character->IsFirstPersonView());
+	TestTrue(TEXT("The seated actor faces the vehicle's forward direction"),
+		FVector::DotProduct(Character->GetActorForwardVector(), Vehicle->GetMesh()->GetForwardVector()) > 0.98f);
+	TestTrue(TEXT("Quinn's mesh-local +Y facing axis points through the windshield"),
+		FVector::DotProduct(Character->GetMesh()->GetRightVector(), Vehicle->GetMesh()->GetForwardVector()) > 0.98f);
 	UPoseableMeshComponent* DriverPose = Seat->GetDriverPoseMesh();
 	USkeletalMeshComponent* AnimationSource = Seat->GetDriverAnimationSourceMesh();
 	TestNotNull(TEXT("Entering creates a separate seated driver pose"), DriverPose);
@@ -403,6 +513,12 @@ bool FEnterpriseCountyVehicleSeatTest::RunTest(const FString& Parameters)
 	const FVector RightHandBeforeSteer = DriverPose
 		? DriverPose->GetBoneTransformByName(TEXT("hand_r"), EBoneSpaces::ComponentSpace).GetLocation()
 		: FVector::ZeroVector;
+	const FVector LeftHandBeforeSteerInVehicle = DriverPose
+		? GetBonePositionInVehicleSpace(DriverPose, Vehicle->GetMesh(), TEXT("hand_l"))
+		: FVector::ZeroVector;
+	const FVector RightHandBeforeSteerInVehicle = DriverPose
+		? GetBonePositionInVehicleSpace(DriverPose, Vehicle->GetMesh(), TEXT("hand_r"))
+		: FVector::ZeroVector;
 	if (DriverPose)
 	{
 		const FQuat SourceSpineRotation = AnimationSource->GetBoneTransform(
@@ -414,8 +530,15 @@ bool FEnterpriseCountyVehicleSeatTest::RunTest(const FString& Parameters)
 		const FVector PelvisInVehicle = GetBonePositionInVehicleSpace(DriverPose, Vehicle->GetMesh(), Seat->PelvisBoneName);
 		TestTrue(TEXT("The solved pelvis rests at its configured model-local anchor"),
 			FVector::Distance(PelvisInVehicle, Seat->PelvisReferenceVehicleLocal) < 3.0f);
+		const FVector HeadInVehicle = GetBonePositionInVehicleSpace(DriverPose, Vehicle->GetMesh(), TEXT("head"));
+		TestTrue(FString::Printf(TEXT("The buggy driver keeps at least 62 cm from pelvis to crown (measured %.1f cm)"),
+			HeadInVehicle.Z - PelvisInVehicle.Z), HeadInVehicle.Z - PelvisInVehicle.Z >= 62.0f);
+		TestTrue(TEXT("The buggy driver's head stays inside the open cockpit envelope"),
+			IsInsideVehicleBounds(HeadInVehicle, Seat->CabinMinimumVehicleLocal, Seat->CabinMaximumVehicleLocal));
 		const FVector LeftFoot = GetBonePositionInVehicleSpace(DriverPose, Vehicle->GetMesh(), TEXT("foot_l"));
 		const FVector RightFoot = GetBonePositionInVehicleSpace(DriverPose, Vehicle->GetMesh(), TEXT("foot_r"));
+		const FVector LeftKnee = GetBonePositionInVehicleSpace(DriverPose, Vehicle->GetMesh(), TEXT("calf_l"));
+		const FVector RightKnee = GetBonePositionInVehicleSpace(DriverPose, Vehicle->GetMesh(), TEXT("calf_r"));
 		TestTrue(TEXT("The left foot rests at its configured pedal target inside the cabin"),
 			FVector::Distance(LeftFoot, Seat->LeftFootPedalTargetVehicleLocal) < 4.0f);
 		TestTrue(TEXT("The right foot rests at its configured pedal target inside the cabin"),
@@ -423,6 +546,24 @@ bool FEnterpriseCountyVehicleSeatTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Both feet stay within the model-specific footwell"),
 			IsInsideVehicleBounds(LeftFoot, Seat->FootWellMinimumVehicleLocal, Seat->FootWellMaximumVehicleLocal) &&
 			IsInsideVehicleBounds(RightFoot, Seat->FootWellMinimumVehicleLocal, Seat->FootWellMaximumVehicleLocal));
+		TestTrue(FString::Printf(TEXT("Buggy left knee stays between the seat centerline and pedal (Y %.1f cm)"), LeftKnee.Y),
+			LeftKnee.Y > Seat->LeftFootPedalTargetVehicleLocal.Y && LeftKnee.Y < PelvisInVehicle.Y);
+		TestTrue(FString::Printf(TEXT("Buggy knees sit near pelvis and pedal height (L %s R %s pelvis %s feet %s/%s)"),
+			*LeftKnee.ToCompactString(), *RightKnee.ToCompactString(), *PelvisInVehicle.ToCompactString(),
+			*LeftFoot.ToCompactString(), *RightFoot.ToCompactString()),
+			LeftKnee.Z <= PelvisInVehicle.Z + 8.0f && RightKnee.Z <= PelvisInVehicle.Z + 8.0f &&
+			LeftKnee.Z >= LeftFoot.Z - 10.0f && RightKnee.Z >= RightFoot.Z - 10.0f);
+		const FVector LeftThigh = GetBonePositionInVehicleSpace(DriverPose, Vehicle->GetMesh(), TEXT("thigh_l"));
+		const FVector RightThigh = GetBonePositionInVehicleSpace(DriverPose, Vehicle->GetMesh(), TEXT("thigh_r"));
+		const float LeftKneeAngle = GetJointAngleDegrees(LeftThigh, LeftKnee, LeftFoot);
+		const float RightKneeAngle = GetJointAngleDegrees(RightThigh, RightKnee, RightFoot);
+		TestTrue(FString::Printf(TEXT("Buggy seated knee angles are naturally bent (left %.1f, right %.1f degrees)"),
+			LeftKneeAngle, RightKneeAngle),
+			LeftKneeAngle >= 85.0f && LeftKneeAngle <= 140.0f &&
+			RightKneeAngle >= 85.0f && RightKneeAngle <= 140.0f);
+		TestTrue(TEXT("Both buggy hands stay on their wheel contacts before steering"),
+			GetHandContactErrorCm(DriverPose, Vehicle->GetDriverSteeringWheelComponent(), TEXT("hand_l"), Seat->LeftHandWheelContact) < 3.0f &&
+			GetHandContactErrorCm(DriverPose, Vehicle->GetDriverSteeringWheelComponent(), TEXT("hand_r"), Seat->RightHandWheelContact) < 3.0f);
 		TestTrue(TEXT("Both legs and steering arms can reach their contacts without stretching"), Seat->bDriverPoseTargetsReachable);
 		for (const FName LegBone : {FName(TEXT("thigh_l")), FName(TEXT("calf_l")), FName(TEXT("foot_l")),
 			FName(TEXT("thigh_r")), FName(TEXT("calf_r")), FName(TEXT("foot_r"))})
@@ -437,11 +578,19 @@ bool FEnterpriseCountyVehicleSeatTest::RunTest(const FString& Parameters)
 	Seat->UpdateDriverPose();
 	if (DriverPose)
 	{
+		const FVector LeftHandAfterFirstRightSteer = GetBonePositionInVehicleSpace(
+			DriverPose, Vehicle->GetMesh(), TEXT("hand_l"));
+		const FVector RightHandAfterFirstRightSteer = GetBonePositionInVehicleSpace(
+			DriverPose, Vehicle->GetMesh(), TEXT("hand_r"));
+		TestTrue(TEXT("Right steering lifts the buggy driver's left hand along the wheel rim"),
+			LeftHandAfterFirstRightSteer.Z > LeftHandBeforeSteerInVehicle.Z);
+		TestTrue(TEXT("Right steering lowers the buggy driver's right hand along the wheel rim"),
+			RightHandAfterFirstRightSteer.Z < RightHandBeforeSteerInVehicle.Z);
 		FVector PreviousLeftHand = LeftHandBeforeSteer;
 		FVector PreviousRightHand = RightHandBeforeSteer;
 		float MaximumLeftHandStep = 0.0f;
 		float MaximumRightHandStep = 0.0f;
-		for (int32 Frame = 0; Frame < 7; ++Frame)
+		for (int32 Frame = 0; Frame < 20; ++Frame)
 		{
 			Vehicle->Tick(0.016f);
 			Seat->UpdateDriverPose();
@@ -454,8 +603,33 @@ bool FEnterpriseCountyVehicleSeatTest::RunTest(const FString& Parameters)
 		}
 		TestTrue(TEXT("The driver's left hand follows steering wheel rotation"), FVector::Distance(LeftHandBeforeSteer, PreviousLeftHand) > 1.0f);
 		TestTrue(TEXT("The driver's right hand follows steering wheel rotation"), FVector::Distance(RightHandBeforeSteer, PreviousRightHand) > 1.0f);
+		TestTrue(TEXT("At a moderate right-turn angle, the buggy driver's left hand stays on the rising side of the wheel"),
+			GetBonePositionInVehicleSpace(DriverPose, Vehicle->GetMesh(), TEXT("hand_l")).Z > LeftHandBeforeSteerInVehicle.Z + 2.0f);
+		TestTrue(TEXT("At a moderate right-turn angle, the buggy driver's right hand stays on the lowering side of the wheel"),
+			GetBonePositionInVehicleSpace(DriverPose, Vehicle->GetMesh(), TEXT("hand_r")).Z < RightHandBeforeSteerInVehicle.Z - 2.0f);
 		TestTrue(FString::Printf(TEXT("The driver's left hand moves smoothly without IK jumps (max step %.2f cm)"), MaximumLeftHandStep), MaximumLeftHandStep < 4.0f);
 		TestTrue(FString::Printf(TEXT("The driver's right hand moves smoothly without IK jumps (max step %.2f cm)"), MaximumRightHandStep), MaximumRightHandStep < 4.0f);
+		TestTrue(TEXT("Both buggy hands continue following the rotated steering-wheel contacts"),
+			GetHandContactErrorCm(DriverPose, Vehicle->GetDriverSteeringWheelComponent(), TEXT("hand_l"), Seat->LeftHandWheelContact) < 3.0f &&
+			GetHandContactErrorCm(DriverPose, Vehicle->GetDriverSteeringWheelComponent(), TEXT("hand_r"), Seat->RightHandWheelContact) < 3.0f);
+
+		Vehicle->DoSteering(-0.65f);
+		for (int32 Frame = 0; Frame < 30; ++Frame)
+		{
+			Vehicle->Tick(0.016f);
+			Seat->UpdateDriverPose();
+		}
+		const FVector LeftHandAfterLeftSteer = GetBonePositionInVehicleSpace(
+			DriverPose, Vehicle->GetMesh(), TEXT("hand_l"));
+		const FVector RightHandAfterLeftSteer = GetBonePositionInVehicleSpace(
+			DriverPose, Vehicle->GetMesh(), TEXT("hand_r"));
+		TestTrue(TEXT("Left steering lowers the buggy driver's left hand along the wheel rim"),
+			LeftHandAfterLeftSteer.Z < LeftHandBeforeSteerInVehicle.Z - 2.0f);
+		TestTrue(TEXT("Left steering raises the buggy driver's right hand along the wheel rim"),
+			RightHandAfterLeftSteer.Z > RightHandBeforeSteerInVehicle.Z + 2.0f);
+		TestTrue(TEXT("Both hands remain attached to the rim after changing steering direction"),
+			GetHandContactErrorCm(DriverPose, Vehicle->GetDriverSteeringWheelComponent(), TEXT("hand_l"), Seat->LeftHandWheelContact) < 3.0f &&
+			GetHandContactErrorCm(DriverPose, Vehicle->GetDriverSteeringWheelComponent(), TEXT("hand_r"), Seat->RightHandWheelContact) < 3.0f);
 	}
 
 	const FVector VehicleRight = Vehicle->GetActorRightVector().GetSafeNormal2D();
@@ -498,6 +672,29 @@ bool FEnterpriseCountyVehicleSeatTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("The exited vehicle centers its steering input"), FMath::IsNearlyZero(Vehicle->GetChaosVehicleMovement()->GetSteeringInput()));
 
 	Vehicle->Destroy();
+	for (const TPair<FString, FString>& VehicleAsset : {
+		TPair<FString, FString>(TEXT("/Game/VehicleTemplate/Blueprints/SportsCar/BP_SportsCar_Pawn.BP_SportsCar_Pawn_C"), TEXT("sports car")),
+		TPair<FString, FString>(TEXT("/Game/VehicleTemplate/Blueprints/OffroadCar/BP_OffroadCar_Pawn.BP_OffroadCar_Pawn_C"), TEXT("off-road car"))})
+	{
+		UClass* OtherVehicleClass = LoadClass<ATP_VehicleAdvPawn>(nullptr, *VehicleAsset.Key);
+		TestNotNull(FString::Printf(TEXT("The %s Blueprint class loads"), *VehicleAsset.Value), OtherVehicleClass);
+		const float SpawnZ = VehicleAsset.Value == TEXT("sports car") ? 60000.0f : 65000.0f;
+		ATP_VehicleAdvPawn* OtherVehicle = OtherVehicleClass
+			? World->SpawnActor<ATP_VehicleAdvPawn>(OtherVehicleClass, FVector(0.0f, 0.0f, SpawnZ), FRotator::ZeroRotator, SpawnParameters)
+			: nullptr;
+		if (TestNotNull(FString::Printf(TEXT("The %s Blueprint spawns"), *VehicleAsset.Value), OtherVehicle))
+		{
+			OtherVehicle->DispatchBeginPlay();
+			const UChaosWheeledVehicleMovementComponent* OtherMovement = OtherVehicle->GetChaosVehicleMovement();
+			TestTrue(FString::Printf(TEXT("The %s uses automatic forward gears and reverse"), *VehicleAsset.Value),
+				OtherMovement && OtherMovement->GetUseAutoGears() && OtherMovement->TransmissionSetup.bUseAutoReverse);
+			TestEqual(FString::Printf(TEXT("The %s has six forward gears"), *VehicleAsset.Value),
+				OtherMovement ? OtherMovement->TransmissionSetup.ForwardGearRatios.Num() : 0, 6);
+			TestTrue(FString::Printf(TEXT("The %s has a 95 mph gearing target"), *VehicleAsset.Value),
+				FMath::IsNearlyEqual(OtherVehicle->GetTargetTopSpeedMPH(), 95.0f));
+			OtherVehicle->Destroy();
+		}
+	}
 	Character->Destroy();
 	return true;
 }
@@ -605,9 +802,32 @@ bool FEnterpriseCountyCargoVanModelTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("The cargo van starts in park instead of rolling in neutral"), Van->GetChaosVehicleMovement()->IsParked());
 	TestTrue(TEXT("The cargo van uses automatic forward gears"), Van->GetChaosVehicleMovement()->GetUseAutoGears());
 	TestEqual(TEXT("The cargo van has six configured automatic forward gears"), Van->GetChaosVehicleMovement()->TransmissionSetup.ForwardGearRatios.Num(), 6);
+	TestTrue(TEXT("The cargo van uses the shared low-speed automatic reverse gear"),
+		Van->GetChaosVehicleMovement()->TransmissionSetup.ReverseGearRatios.Num() == 1 &&
+		Van->GetChaosVehicleMovement()->TransmissionSetup.ReverseGearRatios[0] >= 8.0f);
+	float LargestVanWheelRadiusCm = 0.0f;
+	const FVector VanMeshScale = Van->GetMesh()->GetComponentScale().GetAbs();
+	const float VanWheelRadiusScale = FMath::Max3(VanMeshScale.X, VanMeshScale.Y, VanMeshScale.Z);
+	for (const FChaosWheelSetup& WheelSetup : Van->GetChaosVehicleMovement()->WheelSetups)
+	{
+		if (WheelSetup.WheelClass)
+		{
+			LargestVanWheelRadiusCm = FMath::Max(LargestVanWheelRadiusCm,
+				WheelSetup.WheelClass->GetDefaultObject<UChaosVehicleWheel>()->WheelRadius * VanWheelRadiusScale);
+		}
+	}
+	if (LargestVanWheelRadiusCm > 0.0f && Van->GetChaosVehicleMovement()->TransmissionSetup.ReverseGearRatios.Num() == 1)
+	{
+		const float VanReverseWheelRPM = Van->GetChaosVehicleMovement()->EngineSetup.MaxRPM /
+			(Van->GetChaosVehicleMovement()->TransmissionSetup.ReverseGearRatios[0] *
+				Van->GetChaosVehicleMovement()->TransmissionSetup.FinalRatio);
+		const float VanTheoreticalReverseMPH = VanReverseWheelRPM / 60.0f * 2.0f * PI * LargestVanWheelRadiusCm / 44.704f;
+		TestTrue(FString::Printf(TEXT("Van redline-limited reverse speed is at most 20 mph (%.1f mph)"), VanTheoreticalReverseMPH),
+			VanTheoreticalReverseMPH <= 20.0f);
+	}
 	TestTrue(TEXT("The van shifts below its 4200 RPM redline"),
 		Van->GetChaosVehicleMovement()->TransmissionSetup.ChangeUpRPM < Van->GetChaosVehicleMovement()->EngineSetup.MaxRPM);
-	TestTrue(TEXT("The van automatic transmission is calibrated to the 150 mph target"), FMath::IsNearlyEqual(Van->GetTargetTopSpeedMPH(), 150.0f));
+	TestTrue(TEXT("The van automatic transmission is calibrated to the 95 mph target"), FMath::IsNearlyEqual(Van->GetTargetTopSpeedMPH(), 95.0f));
 	TestTrue(TEXT("The cargo van has a populated engine torque curve so Chaos mechanical simulation stays enabled"),
 		Van->GetChaosVehicleMovement()->EngineSetup.TorqueCurve.GetRichCurveConst() &&
 		!Van->GetChaosVehicleMovement()->EngineSetup.TorqueCurve.GetRichCurveConst()->IsEmpty());
@@ -616,28 +836,66 @@ bool FEnterpriseCountyCargoVanModelTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("The cargo van retains four configured Chaos wheel setups"), Van->GetChaosVehicleMovement()->WheelSetups.Num(), 4);
 	TArray<UStaticMeshComponent*> StaticParts;
 	Van->GetComponents<UStaticMeshComponent>(StaticParts);
-	TestTrue(TEXT("The cargo van has a separate cabin, cargo body, glazing, trim, and wheels"), StaticParts.Num() >= 28);
+	TestTrue(TEXT("The cargo van uses the imported cab, body, glazing, wheel and trim assemblies"), StaticParts.Num() >= 12);
+	const UStaticMeshComponent* VanBody = nullptr;
+	const UStaticMeshComponent* VanInterior = nullptr;
+	const UStaticMeshComponent* DriverSideGlass = nullptr;
+	const UStaticMeshComponent* VanSteeringWheelMesh = nullptr;
+	const UStaticMeshComponent* VanFrontLeftWheel = nullptr;
+	for (const UStaticMeshComponent* Part : StaticParts)
+	{
+		if (Part->GetFName() == FName(TEXT("VanBody"))) { VanBody = Part; }
+		if (Part->GetFName() == FName(TEXT("VanInterior"))) { VanInterior = Part; }
+		if (Part->GetFName() == FName(TEXT("VanDriverSideGlass"))) { DriverSideGlass = Part; }
+		if (Part->GetFName() == FName(TEXT("VanSteeringWheelMesh"))) { VanSteeringWheelMesh = Part; }
+		if (Part->GetFName() == FName(TEXT("VanWheelVisual_FL"))) { VanFrontLeftWheel = Part; }
+	}
+	TestNotNull(TEXT("The van renders the licensed body source mesh"), VanBody);
+	TestNotNull(TEXT("The van uses a modeled cabin interior rather than a hollow box"), VanInterior);
+	TestNotNull(TEXT("The driver-side window is a separate source mesh"), DriverSideGlass);
+	TestNotNull(TEXT("The van uses its own scaled steering-wheel mesh"), VanSteeringWheelMesh);
+	TestNotNull(TEXT("The van uses its imported front tire on the Chaos wheel bone"), VanFrontLeftWheel);
+	if (VanBody && VanBody->GetStaticMesh())
+	{
+		const FVector BodySize = VanBody->GetStaticMesh()->GetBoundingBox().GetSize();
+		TestTrue(FString::Printf(TEXT("The imported body preserves full-van length and adult cabin height (%.0f x %.0f x %.0f cm)"),
+			BodySize.X, BodySize.Y, BodySize.Z), BodySize.Y > 550.0f && BodySize.Z > 200.0f);
+	}
+	TestTrue(TEXT("The driver's side glass is fitted over the seated head line"), DriverSideGlass &&
+		DriverSideGlass->GetStaticMesh() && DriverSideGlass->GetStaticMesh()->GetBoundingBox().GetSize().Y > 80.0f);
+	TestTrue(TEXT("The imported driver wheel is attached to the shared model-space pivot"),
+		Van->GetDriverSteeringWheelComponent() && Van->GetDriverSteeringWheelComponent() != Van->GetSteeringWheelVisual() &&
+		FVector::Distance(Van->GetDriverSteeringWheelComponent()->GetRelativeLocation(), FVector(129.0f, -48.0f, 130.0f)) < 1.0f);
+	if (VanSteeringWheelMesh && VanSteeringWheelMesh->GetStaticMesh())
+	{
+		const FVector MeshSize = VanSteeringWheelMesh->GetStaticMesh()->GetBoundingBox().GetSize();
+		const float RenderedDiameter = FMath::Max3(MeshSize.X, MeshSize.Y, MeshSize.Z) * VanSteeringWheelMesh->GetRelativeScale3D().GetMax();
+		TestTrue(FString::Printf(TEXT("Imported cargo-van steering wheel fits the 26 cm target (%.1f cm)"), RenderedDiameter),
+			RenderedDiameter >= 25.5f && RenderedDiameter <= 26.5f);
+	}
 	TestTrue(TEXT("The van positions its driver seat for the larger cabin"), Van->GetDriverSeat()->DriverSeatRelativeTransform.GetLocation().X > 100.0f);
+	TestTrue(TEXT("The van's cockpit camera sits at the driver's eye line instead of above the roofline"),
+		FVector::Distance(Van->GetFrontSpringArm()->GetRelativeLocation(), FVector(110.0f, -55.0f, 170.0f)) < 1.0f);
 	TestTrue(TEXT("The van places pedal targets inside its vehicle-local raised footwell"),
 		Van->GetDriverSeat()->LeftFootPedalTargetVehicleLocal.Z >= Van->GetDriverSeat()->FootWellMinimumVehicleLocal.Z &&
 		Van->GetDriverSeat()->LeftFootPedalTargetVehicleLocal.Z <= Van->GetDriverSeat()->FootWellMaximumVehicleLocal.Z);
 	TestNotNull(TEXT("The van configures its own seated base animation"), Van->GetDriverSeat()->SeatedDriverAnimation.Get());
-	TestTrue(TEXT("The van configures its pelvis above the footwell and inside its cabin"),
+		TestTrue(TEXT("The van configures its pelvis above the footwell and inside its cabin"),
 		Van->GetDriverSeat()->PelvisReferenceVehicleLocal.Z > Van->GetDriverSeat()->FootWellMaximumVehicleLocal.Z * 0.5f &&
 		Van->GetDriverSeat()->PelvisReferenceVehicleLocal.Z < Van->GetDriverSeat()->CabinMaximumVehicleLocal.Z);
 	TestTrue(TEXT("The van pelvis gives the driver a raised, upright seated anchor"),
 		Van->GetDriverSeat()->PelvisReferenceVehicleLocal.Z >= 110.0f);
-	TestTrue(TEXT("The van has a model-specific steering wheel placement ahead of the driver"),
-		FVector::Distance(Van->GetSteeringWheelVisual()->GetRelativeLocation(), FVector(150.0f, -55.0f, 159.5f)) < 1.0f);
-	if (Van->GetSteeringWheelVisual())
-	{
-		const FBoxSphereBounds WheelBounds = Van->GetSteeringWheelVisual()->CalcBounds(FTransform::Identity);
-		const float RenderedDiameter = 2.0f * FMath::Max(WheelBounds.BoxExtent.Y, WheelBounds.BoxExtent.Z);
-		TestTrue(FString::Printf(TEXT("Cargo van steering wheel fits the 32 cm light-vehicle target (measured bounds %.1f cm)"), RenderedDiameter),
-			RenderedDiameter >= 31.5f && RenderedDiameter <= 33.5f);
-		TestEqual(TEXT("The cargo van rebuilds exactly one procedural rim, three spokes, and a hub"),
-			Van->GetSteeringWheelVisual()->GetInstanceCount(), 20);
-	}
+	TestTrue(TEXT("The van uses its own measured bent-knee profile"),
+		FVector::Distance(Van->GetDriverSeat()->LeftFootPedalTargetVehicleLocal, FVector(175.0f, -65.0f, 62.0f)) < 1.0f &&
+		FVector::Distance(Van->GetDriverSeat()->RightFootPedalTargetVehicleLocal, FVector(165.0f, -40.0f, 62.0f)) < 1.0f &&
+		FVector::Distance(Van->GetDriverSeat()->LeftKneePoleVehicleLocal, FVector(150.0f, -58.0f, 95.0f)) < 1.0f &&
+		FVector::Distance(Van->GetDriverSeat()->RightKneePoleVehicleLocal, FVector(140.0f, -48.0f, 95.0f)) < 1.0f);
+	TestTrue(TEXT("The van foot targets stay close to the driver seat centerline"),
+		FMath::Abs(Van->GetDriverSeat()->LeftFootPedalTargetVehicleLocal.Y -
+			Van->GetDriverSeat()->PelvisReferenceVehicleLocal.Y) <= 15.0f &&
+		FMath::Abs(Van->GetDriverSeat()->RightFootPedalTargetVehicleLocal.Y -
+			Van->GetDriverSeat()->PelvisReferenceVehicleLocal.Y) <= 15.0f);
+	TestFalse(TEXT("The van does not render a duplicate procedural steering wheel"), Van->GetSteeringWheelVisual()->IsVisible());
 
 	UClass* CharacterClass = LoadClass<ATP_ThirdPersonCharacter>(nullptr,
 		TEXT("/Game/ThirdPerson/Blueprints/BP_ThirdPersonCharacter.BP_ThirdPersonCharacter_C"));
@@ -655,8 +913,14 @@ bool FEnterpriseCountyCargoVanModelTest::RunTest(const FString& Parameters)
 	TestNotNull(TEXT("The native van inherits the shared brake/reverse action"), Van->GetBrakeAction());
 	TestNotNull(TEXT("The native van inherits the shared mouse-look action"), Van->GetLookAroundAction());
 	TestTrue(TEXT("The shared seat component attaches the player to the van"), Seat->TryEnter(Character));
-	TestTrue(TEXT("The rendered van driver faces forward after the character mesh's baked axis offset"),
-		FVector::DotProduct(Character->GetMesh()->GetForwardVector(), Van->GetMesh()->GetForwardVector()) > 0.98f);
+	TestTrue(TEXT("The seated van driver actor faces the vehicle's forward direction"),
+		FVector::DotProduct(Character->GetActorForwardVector(), Van->GetMesh()->GetForwardVector()) > 0.98f);
+	TestTrue(TEXT("Quinn's mesh-local +Y facing axis points through the van windshield"),
+		FVector::DotProduct(Character->GetMesh()->GetRightVector(), Van->GetMesh()->GetForwardVector()) > 0.98f);
+	TestTrue(TEXT("Van cockpit framing keeps the wheel ahead and below the camera"),
+		Van->GetFrontSpringArm()->GetRelativeLocation().X < Van->GetDriverSteeringWheelComponent()->GetRelativeLocation().X &&
+		Van->GetFrontSpringArm()->GetRelativeLocation().Z > Van->GetDriverSteeringWheelComponent()->GetRelativeLocation().Z &&
+		Van->GetFrontSpringArm()->GetRelativeRotation().Pitch <= -15.0f);
 	Seat->UpdateDriverPose();
 	UPoseableMeshComponent* DriverPose = Seat->GetDriverPoseMesh();
 	USkeletalMeshComponent* AnimationSource = Seat->GetDriverAnimationSourceMesh();
@@ -671,8 +935,20 @@ bool FEnterpriseCountyCargoVanModelTest::RunTest(const FString& Parameters)
 		const FVector PelvisInVehicle = GetBonePositionInVehicleSpace(DriverPose, Van->GetMesh(), Seat->PelvisBoneName);
 		TestTrue(TEXT("Van-specific seat configuration anchors the pelvis on its cushion"),
 			FVector::Distance(PelvisInVehicle, Seat->PelvisReferenceVehicleLocal) < 3.0f);
+		if (DriverSideGlass && DriverSideGlass->GetStaticMesh())
+		{
+			const FVector HeadInVehicle = GetBonePositionInVehicleSpace(DriverPose, Van->GetMesh(), TEXT("head"));
+			const FBox GlassBox = DriverSideGlass->GetStaticMesh()->GetBoundingBox().TransformBy(DriverSideGlass->GetRelativeTransform());
+			TestTrue(TEXT("The driver's measured head position falls within the imported side-window opening"),
+				HeadInVehicle.X >= GlassBox.Min.X && HeadInVehicle.X <= GlassBox.Max.X &&
+				HeadInVehicle.Z >= GlassBox.Min.Z && HeadInVehicle.Z <= GlassBox.Max.Z);
+			TestTrue(FString::Printf(TEXT("The retargeted driver pose keeps at least 62 cm from pelvis to crown (measured %.1f cm)"),
+				HeadInVehicle.Z - PelvisInVehicle.Z), HeadInVehicle.Z - PelvisInVehicle.Z >= 62.0f);
+		}
 		const FVector LeftFoot = GetBonePositionInVehicleSpace(DriverPose, Van->GetMesh(), TEXT("foot_l"));
 		const FVector RightFoot = GetBonePositionInVehicleSpace(DriverPose, Van->GetMesh(), TEXT("foot_r"));
+		const FVector LeftKnee = GetBonePositionInVehicleSpace(DriverPose, Van->GetMesh(), TEXT("calf_l"));
+		const FVector RightKnee = GetBonePositionInVehicleSpace(DriverPose, Van->GetMesh(), TEXT("calf_r"));
 		TestTrue(TEXT("Van driver left foot reaches its vehicle-local pedal target inside the cabin"),
 			FVector::Distance(LeftFoot, Seat->LeftFootPedalTargetVehicleLocal) < 4.0f);
 		TestTrue(TEXT("Van driver right foot reaches its vehicle-local pedal target inside the cabin"),
@@ -680,6 +956,24 @@ bool FEnterpriseCountyCargoVanModelTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Both van feet stay inside the raised model-specific footwell"),
 			IsInsideVehicleBounds(LeftFoot, Seat->FootWellMinimumVehicleLocal, Seat->FootWellMaximumVehicleLocal) &&
 			IsInsideVehicleBounds(RightFoot, Seat->FootWellMinimumVehicleLocal, Seat->FootWellMaximumVehicleLocal));
+		TestTrue(FString::Printf(TEXT("Van left knee stays between the seat centerline and pedal (Y %.1f cm)"), LeftKnee.Y),
+			LeftKnee.Y > Seat->LeftFootPedalTargetVehicleLocal.Y && LeftKnee.Y < PelvisInVehicle.Y);
+		TestTrue(FString::Printf(TEXT("Van knees remain near pelvis and pedal height (L %s R %s pelvis %s feet %s/%s)"),
+			*LeftKnee.ToCompactString(), *RightKnee.ToCompactString(), *PelvisInVehicle.ToCompactString(),
+			*LeftFoot.ToCompactString(), *RightFoot.ToCompactString()),
+			LeftKnee.Z <= PelvisInVehicle.Z + 8.0f && RightKnee.Z <= PelvisInVehicle.Z + 8.0f &&
+			LeftKnee.Z >= LeftFoot.Z - 10.0f && RightKnee.Z >= RightFoot.Z - 10.0f);
+		const FVector LeftThigh = GetBonePositionInVehicleSpace(DriverPose, Van->GetMesh(), TEXT("thigh_l"));
+		const FVector RightThigh = GetBonePositionInVehicleSpace(DriverPose, Van->GetMesh(), TEXT("thigh_r"));
+		const float LeftKneeAngle = GetJointAngleDegrees(LeftThigh, LeftKnee, LeftFoot);
+		const float RightKneeAngle = GetJointAngleDegrees(RightThigh, RightKnee, RightFoot);
+		TestTrue(FString::Printf(TEXT("Van seated knee angles are naturally bent (left %.1f, right %.1f degrees)"),
+			LeftKneeAngle, RightKneeAngle),
+			LeftKneeAngle >= 85.0f && LeftKneeAngle <= 140.0f &&
+			RightKneeAngle >= 85.0f && RightKneeAngle <= 140.0f);
+		TestTrue(TEXT("Both van hands stay on their wheel contacts before steering"),
+			GetHandContactErrorCm(DriverPose, Van->GetDriverSteeringWheelComponent(), TEXT("hand_l"), Seat->LeftHandWheelContact) < 3.0f &&
+			GetHandContactErrorCm(DriverPose, Van->GetDriverSteeringWheelComponent(), TEXT("hand_r"), Seat->RightHandWheelContact) < 3.0f);
 		TestTrue(TEXT("Van leg and arm contacts are reachable without stretching"), Seat->bDriverPoseTargetsReachable);
 		for (const FName LegBone : {FName(TEXT("thigh_l")), FName(TEXT("calf_l")), FName(TEXT("foot_l")),
 			FName(TEXT("thigh_r")), FName(TEXT("calf_r")), FName(TEXT("foot_r"))})
@@ -688,15 +982,79 @@ bool FEnterpriseCountyCargoVanModelTest::RunTest(const FString& Parameters)
 				IsInsideVehicleBounds(GetBonePositionInVehicleSpace(DriverPose, Van->GetMesh(), LegBone),
 					Seat->DriverLegsMinimumVehicleLocal, Seat->DriverLegsMaximumVehicleLocal));
 		}
-		const FVector LeftHandAtCenter = DriverPose->GetBoneTransformByName(TEXT("hand_l"), EBoneSpaces::ComponentSpace).GetLocation();
-		Van->DoSteering(0.6f);
-		Van->Tick(0.016f);
-		Seat->UpdateDriverPose();
-		const FVector LeftHandWhileSteering = DriverPose->GetBoneTransformByName(TEXT("hand_l"), EBoneSpaces::ComponentSpace).GetLocation();
-		TestTrue(TEXT("Van driver's hand follows its own steering wheel while turning"),
-			FVector::Distance(LeftHandAtCenter, LeftHandWhileSteering) > 1.0f);
+		const FVector LeftHandAtCenter = GetBonePositionInVehicleSpace(DriverPose, Van->GetMesh(), TEXT("hand_l"));
+		const FVector RightHandAtCenter = GetBonePositionInVehicleSpace(DriverPose, Van->GetMesh(), TEXT("hand_r"));
+		const FQuat VanWheelRotationBeforeSteer = Van->GetDriverSteeringWheelComponent()->GetRelativeRotation().Quaternion();
+		Van->DoSteering(0.5f);
+		for (int32 Frame = 0; Frame < 20; ++Frame)
+		{
+			Van->Tick(0.016f);
+			Seat->UpdateDriverPose();
+		}
+		const FVector LeftHandWhileSteeringInVehicle = GetBonePositionInVehicleSpace(DriverPose, Van->GetMesh(), TEXT("hand_l"));
+		const FVector RightHandWhileSteeringInVehicle = GetBonePositionInVehicleSpace(DriverPose, Van->GetMesh(), TEXT("hand_r"));
+		const FQuat VanWheelSteeringDelta = VanWheelRotationBeforeSteer.Inverse() *
+			Van->GetDriverSteeringWheelComponent()->GetRelativeRotation().Quaternion();
+		FVector VanWheelRotationAxis = FVector::ZeroVector;
+		float VanWheelAngleRadians = 0.0f;
+		VanWheelSteeringDelta.ToAxisAndAngle(VanWheelRotationAxis, VanWheelAngleRadians);
+		const float VanSignedWheelAngle = FMath::RadiansToDegrees(VanWheelAngleRadians) *
+			FVector::DotProduct(VanWheelRotationAxis, Van->GetDriverSteeringWheelRotationAxisLocal());
+		const FVector VanWheelAxisWorld = Van->GetDriverSteeringWheelComponent()->GetComponentTransform()
+			.TransformVectorNoScale(Van->GetDriverSteeringWheelRotationAxisLocal()).GetSafeNormal();
+		TestTrue(TEXT("Positive right steering turns the van wheel clockwise from its driver's view"),
+			VanSignedWheelAngle * FVector::DotProduct(VanWheelAxisWorld, Van->GetMesh()->GetForwardVector()) < 0.0f);
+		TestTrue(TEXT("A moderate right turn lifts the van driver's left hand"),
+			LeftHandWhileSteeringInVehicle.Z > LeftHandAtCenter.Z + 2.0f);
+		TestTrue(TEXT("Right steering lowers the van driver's right hand"),
+			RightHandWhileSteeringInVehicle.Z < RightHandAtCenter.Z - 2.0f);
+		TestTrue(TEXT("Van driver's hand follows its own steering wheel in the same steering direction"),
+			FVector::Distance(LeftHandAtCenter, LeftHandWhileSteeringInVehicle) > 1.0f);
 		TestTrue(TEXT("Van driver's hand moves smoothly with wheel steering"),
-			FVector::Distance(LeftHandAtCenter, LeftHandWhileSteering) < 12.0f);
+			FVector::Distance(LeftHandAtCenter, LeftHandWhileSteeringInVehicle) < 26.0f);
+		TestTrue(TEXT("Both van hands remain on their wheel contacts while steering"),
+			GetHandContactErrorCm(DriverPose, Van->GetDriverSteeringWheelComponent(), TEXT("hand_l"), Seat->LeftHandWheelContact) < 3.0f &&
+			GetHandContactErrorCm(DriverPose, Van->GetDriverSteeringWheelComponent(), TEXT("hand_r"), Seat->RightHandWheelContact) < 3.0f);
+
+		Van->DoSteering(-0.5f);
+		FVector PreviousLeftHand = LeftHandWhileSteeringInVehicle;
+		FVector PreviousRightHand = RightHandWhileSteeringInVehicle;
+		float MaximumLeftHandStep = 0.0f;
+		float MaximumRightHandStep = 0.0f;
+		for (int32 Frame = 0; Frame < 40; ++Frame)
+		{
+			Van->Tick(0.016f);
+			Seat->UpdateDriverPose();
+			const FVector LeftHandNow = GetBonePositionInVehicleSpace(DriverPose, Van->GetMesh(), TEXT("hand_l"));
+			const FVector RightHandNow = GetBonePositionInVehicleSpace(DriverPose, Van->GetMesh(), TEXT("hand_r"));
+			MaximumLeftHandStep = FMath::Max(MaximumLeftHandStep, FVector::Distance(PreviousLeftHand, LeftHandNow));
+			MaximumRightHandStep = FMath::Max(MaximumRightHandStep, FVector::Distance(PreviousRightHand, RightHandNow));
+			PreviousLeftHand = LeftHandNow;
+			PreviousRightHand = RightHandNow;
+		}
+		const FVector LeftHandWhileTurningLeft = GetBonePositionInVehicleSpace(DriverPose, Van->GetMesh(), TEXT("hand_l"));
+		const FVector RightHandWhileTurningLeft = GetBonePositionInVehicleSpace(DriverPose, Van->GetMesh(), TEXT("hand_r"));
+		TestTrue(TEXT("Left steering lowers the van driver's left hand along the wheel rim"),
+			LeftHandWhileTurningLeft.Z < LeftHandAtCenter.Z - 2.0f);
+		TestTrue(TEXT("Left steering raises the van driver's right hand along the wheel rim"),
+			RightHandWhileTurningLeft.Z > RightHandAtCenter.Z + 2.0f);
+		TestTrue(FString::Printf(TEXT("The van driver's hands follow the left-turn wheel arc smoothly (max steps %.2f/%.2f cm)"),
+			MaximumLeftHandStep, MaximumRightHandStep),
+			MaximumLeftHandStep < 4.0f && MaximumRightHandStep < 4.0f);
+		const FQuat VanLeftWheelSteeringDelta = VanWheelRotationBeforeSteer.Inverse() *
+			Van->GetDriverSteeringWheelComponent()->GetRelativeRotation().Quaternion();
+		FVector VanLeftWheelRotationAxis = FVector::ZeroVector;
+		float VanLeftWheelAngleRadians = 0.0f;
+		VanLeftWheelSteeringDelta.ToAxisAndAngle(VanLeftWheelRotationAxis, VanLeftWheelAngleRadians);
+		const float VanLeftSignedWheelAngle = FMath::RadiansToDegrees(VanLeftWheelAngleRadians) *
+			FVector::DotProduct(VanLeftWheelRotationAxis, Van->GetDriverSteeringWheelRotationAxisLocal());
+		const FVector VanLeftWheelAxisWorld = Van->GetDriverSteeringWheelComponent()->GetComponentTransform()
+			.TransformVectorNoScale(Van->GetDriverSteeringWheelRotationAxisLocal()).GetSafeNormal();
+		TestTrue(TEXT("Negative left steering rotates the van wheel counterclockwise from the driver's view"),
+			VanLeftSignedWheelAngle * FVector::DotProduct(VanLeftWheelAxisWorld, Van->GetMesh()->GetForwardVector()) > 0.0f);
+		TestTrue(TEXT("Both van hands remain on their wheel contacts after changing from right to left steering"),
+			GetHandContactErrorCm(DriverPose, Van->GetDriverSteeringWheelComponent(), TEXT("hand_l"), Seat->LeftHandWheelContact) < 3.0f &&
+			GetHandContactErrorCm(DriverPose, Van->GetDriverSteeringWheelComponent(), TEXT("hand_r"), Seat->RightHandWheelContact) < 3.0f);
 	}
 	TestTrue(TEXT("The driver can exit the stopped cargo van"), Seat->TryExit(Character));
 	Van->SecureAfterDriverExit();
@@ -746,6 +1104,41 @@ bool FEnterpriseCountyFootCameraTest::RunTest(const FString& Parameters)
 	Character->SetFootCameraMode(true, false);
 	TestTrue(TEXT("First-person view activates the head camera"), Character->GetFirstPersonCamera()->IsActive());
 	TestFalse(TEXT("First-person view deactivates the follow camera"), Character->GetFollowCamera()->IsActive());
+	UCountyCharacterAppearanceComponent* Appearance = Character->GetAppearanceComponent();
+	TestNotNull(TEXT("The player character owns the reusable appearance component"), Appearance);
+	if (Appearance)
+	{
+		UClass* OriginalAnimationClass = Character->GetMesh()->GetAnimClass();
+		TestTrue(TEXT("Applying the male body, face morphs and afro succeeds"), Appearance->ApplyPresetIndices(0, 3, 1, false));
+		TestNotNull(TEXT("A separate retargeted presentation body is created"), Appearance->GetPresentationMesh());
+		TestNotNull(TEXT("The selected hairstyle is a separate skinned component"), Appearance->GetHairMesh());
+		if (Appearance->GetPresentationMesh())
+		{
+			TestEqual(TEXT("The male body uses the MakeHuman shape mesh"),
+				Appearance->GetPresentationMesh()->GetSkeletalMeshAsset()->GetName(), FString(TEXT("SK_CountyHuman")));
+			TestTrue(TEXT("The appearance mesh runs the runtime retarget instance"),
+				Appearance->GetPresentationMesh()->GetAnimInstance() != nullptr);
+			TestEqual(TEXT("The source animation Blueprint remains intact"), Character->GetMesh()->GetAnimClass(), OriginalAnimationClass);
+			TestTrue(TEXT("The source mesh remains available as the hidden animation driver"), Character->GetMesh()->bHiddenInGame);
+		}
+		TestEqual(TEXT("Male body selection keeps a stable ID"), Appearance->GetBodyPresetId(), FName(TEXT("county.body.male")));
+		TestEqual(TEXT("Face selection keeps a stable ID"), Appearance->GetFacePresetId(), FName(TEXT("county.face.angular")));
+		TestEqual(TEXT("Hair selection keeps a stable ID"), Appearance->GetHairStyleId(), FName(TEXT("county.hair.afro01")));
+		TestTrue(TEXT("All wardrobe categories can be changed together"), Appearance->ApplyCustomizationIndices(0, 3, 1, 4, 3, 2, 5, false));
+		TestEqual(TEXT("Polo shirt choice persists in the live profile"), Appearance->GetShirtStyleIndex(), 4);
+		TestEqual(TEXT("Wool trousers choice persists in the live profile"), Appearance->GetPantsStyleIndex(), 3);
+		TestEqual(TEXT("T-bar shoes choice persists in the live profile"), Appearance->GetShoesStyleIndex(), 2);
+		TestEqual(TEXT("Baseball cap choice persists in the live profile"), Appearance->GetHatStyleIndex(), 5);
+		TestTrue(TEXT("Applying the female shape and bald option succeeds"), Appearance->ApplyPresetIndices(1, 8, 0, false));
+		TestEqual(TEXT("Female body selection keeps a stable ID"), Appearance->GetBodyPresetId(), FName(TEXT("county.body.female")));
+		TestEqual(TEXT("Female face morphology is selected"), Appearance->GetFacePresetId(), FName(TEXT("county.face.high_cheekbones")));
+		TestEqual(TEXT("Bald option disables the hair mesh"), Appearance->GetHairStyleId(), FName(TEXT("county.hair.none")));
+		TestEqual(TEXT("Changing the body preset retains the selected shirt"), Appearance->GetShirtStyleIndex(), 4);
+		TestEqual(TEXT("Changing the body preset retains the selected pants"), Appearance->GetPantsStyleIndex(), 3);
+		TestEqual(TEXT("Changing the body preset retains the selected shoes"), Appearance->GetShoesStyleIndex(), 2);
+		TestEqual(TEXT("Changing the body preset retains the selected hat"), Appearance->GetHatStyleIndex(), 5);
+		TestTrue(TEXT("Appearance selection does not change first-person camera preference"), Character->IsFirstPersonView());
+	}
 	Character->SetFootCameraMode(false, false);
 	TestFalse(TEXT("Third-person view deactivates the head camera"), Character->GetFirstPersonCamera()->IsActive());
 	TestTrue(TEXT("Third-person view restores the follow camera"), Character->GetFollowCamera()->IsActive());

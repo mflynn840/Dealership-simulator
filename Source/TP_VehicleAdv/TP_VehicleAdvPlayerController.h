@@ -13,6 +13,7 @@ class ATP_ThirdPersonCharacter;
 class UTP_VehicleAdvUI;
 class UGraphicsSettingsWidget;
 class UControlsMenuWidget;
+class UCharacterCustomizationWidget;
 
 /**
  *  Vehicle Player Controller class
@@ -79,6 +80,7 @@ protected:
 	TSubclassOf<ATP_ThirdPersonCharacter> OnFootPawnClass;
 
 	/** Pointer to the controlled vehicle pawn */
+	UPROPERTY(Transient)
 	TObjectPtr<ATP_VehicleAdvPawn> VehiclePawn;
 
 	/** The one player character associated with this controller and vehicle. */
@@ -100,6 +102,10 @@ protected:
 	/** Keyboard reference panel, opened with F2. */
 	UPROPERTY()
 	TObjectPtr<UControlsMenuWidget> ControlsMenuWidget;
+
+	/** Local appearance screen. It is only available while the player is on foot. */
+	UPROPERTY()
+	TObjectPtr<UCharacterCustomizationWidget> CharacterCustomizationWidget;
 
 	bool bPendingVehicleExit = false;
 	float NextVehicleExitAttemptTime = 0.0f;
@@ -143,6 +149,15 @@ protected:
 
 	UFUNCTION()
 	void CloseControlsMenu();
+
+	UFUNCTION()
+	void ToggleCharacterCustomization();
+
+	UFUNCTION()
+	void CloseCharacterCustomization();
+
+	UFUNCTION()
+	void ApplyCharacterAppearance(int32 BodyIndex, int32 FaceIndex, int32 HairIndex, int32 ShirtIndex, int32 PantsIndex, int32 ShoesIndex, int32 HatIndex);
 
 	UFUNCTION()
 	void ToggleVehicleSeat();

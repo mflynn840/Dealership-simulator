@@ -16,5 +16,14 @@ class TP_VEHICLEADV_API ACountyStarterCarPawn : public ATP_VehicleAdvOffroadCar
 public:
 	ACountyStarterCarPawn();
 
+	/** Per-model engine peak torque used by the shared Chaos transmission profile, in Nm. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Vehicle|Powertrain", meta=(ClampMin="300.0", ClampMax="1200.0"))
+	float EnginePeakTorqueNm = 670.0f;
+
+protected:
+	virtual void OnConstruction(const FTransform& Transform) override;
+
 private:
+	void ApplyModelPhysicsProfile();
+	void ApplyErgonomicsProfile();
 };

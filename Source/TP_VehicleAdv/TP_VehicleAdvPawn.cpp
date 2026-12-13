@@ -144,9 +144,17 @@ void ATP_VehicleAdvPawn::RebuildSteeringWheelGeometry()
 	}
 
 	SteeringWheelVisual->ClearInstances();
-	constexpr int32 RimSegments = 16;
+	constexpr int32 RimSegments = 24;
 	constexpr float RimTubeRadiusCm = 1.5f;
 	constexpr float RimRadius = SteeringWheelOutsideDiameterCm * 0.5f - RimTubeRadiusCm;
+	const FVector CylinderSize = SteeringWheelVisual->GetStaticMesh()->GetBoundingBox().GetSize();
+	const float SegmentHalfAngle = PI / static_cast<float>(RimSegments);
+	const float SegmentLength = 2.0f * RimRadius * FMath::Sin(SegmentHalfAngle);
+	const float SegmentCenterRadius = RimRadius * FMath::Cos(SegmentHalfAngle);
+	const FVector SegmentScale(
+		2.0f * RimTubeRadiusCm / FMath::Max(CylinderSize.X, KINDA_SMALL_NUMBER),
+		2.0f * RimTubeRadiusCm / FMath::Max(CylinderSize.Y, KINDA_SMALL_NUMBER),
+		SegmentLength / FMath::Max(CylinderSize.Z, KINDA_SMALL_NUMBER));
 	for (int32 Index = 0; Index < RimSegments; ++Index)
 	{
 		const float Angle = 2.0f * PI * static_cast<float>(Index) / static_cast<float>(RimSegments);
@@ -154,8 +162,8 @@ void ATP_VehicleAdvPawn::RebuildSteeringWheelGeometry()
 		const FVector Tangent(0.0f, -FMath::Sin(Angle), FMath::Cos(Angle));
 		const FTransform SegmentTransform(
 			FRotationMatrix::MakeFromZ(Tangent).Rotator(),
-			Radial * RimRadius,
-			FVector(RimTubeRadiusCm / 50.0f, RimTubeRadiusCm / 50.0f, 0.07f));
+			Radial * SegmentCenterRadius,
+			SegmentScale);
 		SteeringWheelVisual->AddInstance(SegmentTransform);
 	}
 
@@ -215,6 +223,10 @@ void ATP_VehicleAdvPawn::SetupPlayerInputComponent(class UInputComponent* Player
 void ATP_VehicleAdvPawn::BeginPlay()
 {
 	Super::BeginPlay();
+	if (const USceneComponent* SteeringWheel = GetDriverSteeringWheelComponent())
+	{
+		VisualSteeringWheelBaseRotation = SteeringWheel->GetRelativeRotation();
+	}
 
 	// Vehicles placed in the sandbox start secured. The first drive input releases
 	// the parking lock and selects a direction explicitly.
@@ -246,12 +258,51 @@ void ATP_VehicleAdvPawn::ApplyAutomaticTransmissionProfile()
 	Transmission.ForwardGearRatios.SetNum(GearCount);
 	Transmission.ReverseGearRatios = {FMath::Max(1.0f, AutomaticTransmissionProfile.ReverseGearRatio)};
 
-	const float MaxRPM = FMath::Max(1000.0f, ChaosVehicleMovement->EngineSetup.MaxRPM);
-	const float IdleRPM = FMath::Clamp(ChaosVehicleMovement->EngineSetup.EngineIdleRPM, 0.0f, MaxRPM - 500.0f);
-	Transmission.ChangeUpRPM = FMath::Clamp(MaxRPM * AutomaticTransmissionProfile.UpshiftRPMFraction,
+	FVehicleEngineConfig& Engine = ChaosVehicleMovement->EngineSetup;
+	const float AuthoredMaxRPM = FMath::Max(1000.0f, Engine.MaxRPM);
+	float MaxRPM = AuthoredMaxRPM;
+	const float IdleRPM = FMath::Clamp(Engine.EngineIdleRPM, 0.0f, MaxRPM - 500.0f);
+	float PeakPowerRPM = MaxRPM;
+	float PeakPower = 0.0f;
+	float LastUsableTorqueRPM = IdleRPM;
+	const FRichCurve* TorqueCurve = Engine.TorqueCurve.GetRichCurveConst();
+	if (TorqueCurve && !TorqueCurve->IsEmpty() && Engine.MaxTorque > UE_KINDA_SMALL_NUMBER)
+	{
+		constexpr int32 EngineCurveSamples = 128;
+		const float MinimumUsableTorque = Engine.MaxTorque * 0.15f;
+		for (int32 SampleIndex = 0; SampleIndex <= EngineCurveSamples; ++SampleIndex)
+		{
+			const float SampleRPM = FMath::Lerp(IdleRPM, AuthoredMaxRPM,
+				static_cast<float>(SampleIndex) / static_cast<float>(EngineCurveSamples));
+			const float TorqueNm = Engine.GetTorqueFromRPM(SampleRPM);
+			const float EnginePowerProxy = TorqueNm * SampleRPM;
+			if (TorqueNm >= MinimumUsableTorque)
+			{
+				LastUsableTorqueRPM = SampleRPM;
+			}
+			if (EnginePowerProxy > PeakPower)
+			{
+				PeakPower = EnginePowerProxy;
+				PeakPowerRPM = SampleRPM;
+			}
+		}
+
+		// Some template cars author a 7000 RPM redline over a curve that has
+		// already fallen to zero torque near 5000 RPM. Cap the simulated redline
+		// at the curve's measured usable range so the final gear remains drivable.
+		if (LastUsableTorqueRPM >= IdleRPM + 500.0f && LastUsableTorqueRPM < AuthoredMaxRPM - 100.0f)
+		{
+			Engine.MaxRPM = LastUsableTorqueRPM;
+			MaxRPM = Engine.MaxRPM;
+			PeakPowerRPM = FMath::Min(PeakPowerRPM, MaxRPM);
+		}
+	}
+
+	const float RPMFromEngineCurve = PeakPowerRPM * AutomaticTransmissionProfile.UpshiftRPMFraction;
+	Transmission.ChangeUpRPM = FMath::Clamp(FMath::Min(MaxRPM * 0.75f, RPMFromEngineCurve),
 		IdleRPM + 250.0f, MaxRPM - 100.0f);
 	Transmission.ChangeDownRPM = FMath::Clamp(MaxRPM * AutomaticTransmissionProfile.DownshiftRPMFraction,
-		IdleRPM + 100.0f, Transmission.ChangeUpRPM - 250.0f);
+		IdleRPM + 100.0f, Transmission.ChangeUpRPM - 500.0f);
 
 	float WheelRadiusCm = 0.0f;
 	const FVector MeshScale = GetMesh() ? GetMesh()->GetComponentScale().GetAbs() : FVector::OneVector;
@@ -289,9 +340,10 @@ void ATP_VehicleAdvPawn::ApplyAutomaticTransmissionProfile()
 
 	ChaosVehicleMovement->SetUseAutomaticGears(true);
 	UE_LOG(LogTP_VehicleAdv, Display,
-		TEXT("VehicleTelemetry: %s automatic %d-speed profile, first %.2f/top %.2f, final %.2f, shift up/down %.0f/%.0f RPM, redline %.0f RPM, target %.1f MPH, wheel radius %.1f cm"),
+		TEXT("VehicleTelemetry: %s automatic %d-speed profile, first %.2f/top %.2f, final %.2f, reverse %.2f, shift up/down %.0f/%.0f RPM, authored/effective redline %.0f/%.0f RPM, peak-power RPM %.0f, target %.1f MPH, wheel radius %.1f cm"),
 		*GetNameSafe(this), GearCount, Transmission.ForwardGearRatios[0], Transmission.ForwardGearRatios.Last(),
-		Transmission.FinalRatio, Transmission.ChangeUpRPM, Transmission.ChangeDownRPM, MaxRPM,
+		Transmission.FinalRatio, Transmission.ReverseGearRatios[0], Transmission.ChangeUpRPM, Transmission.ChangeDownRPM,
+		AuthoredMaxRPM, MaxRPM, PeakPowerRPM,
 		AutomaticTransmissionProfile.TargetTopSpeedMPH, WheelRadiusCm);
 }
 
@@ -336,21 +388,51 @@ void ATP_VehicleAdvPawn::Tick(float Delta)
 			const float EngineRPM = ChaosVehicleMovement->GetEngineRotationSpeed();
 			const float EstimatedEngineTorqueNm = ChaosVehicleMovement->EngineSetup.GetTorqueFromRPM(EngineRPM)
 				* ChaosVehicleMovement->GetThrottleInput();
+			int32 GroundedWheelCount = 0;
+			float AppliedWheelBrakeTorqueNm = 0.0f;
+			const int32 WheelCount = ChaosVehicleMovement->GetNumWheels();
+			for (int32 WheelIndex = 0; WheelIndex < WheelCount; ++WheelIndex)
+			{
+				const FWheelStatus& WheelState = ChaosVehicleMovement->GetWheelState(WheelIndex);
+				GroundedWheelCount += WheelState.bInContact ? 1 : 0;
+				AppliedWheelBrakeTorqueNm += WheelState.BrakeTorque;
+			}
 			UE_LOG(LogTP_VehicleAdv, Display,
-				TEXT("VehicleTelemetry: %s state speed %.1f MPH, gear %d/%d, engine %.0f/%.0f RPM, torque %.0f Nm, throttle %.2f, brake %.2f, steer %.2f, parked %s"),
-				*GetNameSafe(this), FMath::Abs(SpeedCmPerSecond) * 0.0223694f,
-				CurrentGear, ChaosVehicleMovement->GetTargetGear(), ChaosVehicleMovement->GetEngineRotationSpeed(),
-				ChaosVehicleMovement->EngineSetup.MaxRPM, EstimatedEngineTorqueNm, ChaosVehicleMovement->GetThrottleInput(),
+				TEXT("VehicleTelemetry: %s state speed %.1f MPH, gear %d/%d, direction %s, engine %.0f/%.0f RPM, torque %.0f Nm, throttle %.2f, brake %.2f, steer %.2f, parked %s, grounded %d/%d, wheel-brake %.0f Nm"),
+				*GetNameSafe(this), SpeedCmPerSecond * 0.0223694f,
+				CurrentGear, ChaosVehicleMovement->GetTargetGear(),
+				SpeedCmPerSecond < -20.0f ? TEXT("reverse") : (SpeedCmPerSecond > 20.0f ? TEXT("forward") : TEXT("stationary")),
+				ChaosVehicleMovement->GetEngineRotationSpeed(), ChaosVehicleMovement->EngineSetup.MaxRPM,
+				EstimatedEngineTorqueNm, ChaosVehicleMovement->GetThrottleInput(),
 				ChaosVehicleMovement->GetBrakeInput(), ChaosVehicleMovement->GetSteeringInput(),
-				ChaosVehicleMovement->IsParked() ? TEXT("yes") : TEXT("no"));
+				ChaosVehicleMovement->IsParked() ? TEXT("yes") : TEXT("no"),
+				GroundedWheelCount, WheelCount, AppliedWheelBrakeTorqueNm);
 		}
 	}
-	const float TargetSteeringWheelAngle = -ChaosVehicleMovement->GetSteeringInput() * 240.0f;
-	// Bound angular velocity so the driver's hand IK follows the wheel continuously
-	// instead of snapping across the rim when steering input changes quickly.
+	// Positive Chaos steering turns the vehicle right. The wheel and its imported
+	// pivot can have different local axes across vehicle models, so normalize the
+	// input sign against the pivot's actual axis in vehicle space. A right turn
+	// must always rotate the wheel clockwise from the driver's seat, and the hand
+	// IK follows that same frame.
+	const FVector WheelAxisInVehicle = VisualSteeringWheelBaseRotation.Quaternion()
+		.RotateVector(GetDriverSteeringWheelRotationAxisLocal()).GetSafeNormal();
+	const float WheelAxisForwardAlignment = FVector::DotProduct(WheelAxisInVehicle, FVector::ForwardVector);
+	const float RightTurnRotationSign = WheelAxisForwardAlignment < 0.0f ? 1.0f : -1.0f;
+	// Keep the procedural hand targets on their respective sides of the wheel.
+	// A larger angle makes both arms cross because there is not yet a hand-over-hand
+	// regrip animation. This is visual-only; Chaos still receives the full steering input.
+	const float TargetSteeringWheelAngle = ChaosVehicleMovement->GetSteeringInput()
+		* MaxVisualSteeringWheelAngleDegrees * RightTurnRotationSign;
+	// Bound angular velocity so wheel and hand IK ease into the target rather than
+	// snapping when keyboard steering changes from neutral to full input.
 	VisualSteeringWheelAngleDegrees = FMath::FInterpConstantTo(
-		VisualSteeringWheelAngleDegrees, TargetSteeringWheelAngle, Delta, 300.0f);
-	SteeringWheelVisual->SetRelativeRotation(FRotator(0.0f, 0.0f, VisualSteeringWheelAngleDegrees));
+		VisualSteeringWheelAngleDegrees, TargetSteeringWheelAngle, Delta, VisualSteeringWheelTurnRateDegreesPerSecond);
+	if (USceneComponent* SteeringWheel = GetDriverSteeringWheelComponent())
+	{
+		const FVector RotationAxis = GetDriverSteeringWheelRotationAxisLocal().GetSafeNormal();
+		const FQuat SteeringOffset(RotationAxis, FMath::DegreesToRadians(VisualSteeringWheelAngleDegrees));
+		SteeringWheel->SetRelativeRotation((VisualSteeringWheelBaseRotation.Quaternion() * SteeringOffset).Rotator());
+	}
 }
 
 void ATP_VehicleAdvPawn::UpdateSpeedPresentation(const float SpeedKmh)

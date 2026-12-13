@@ -8,6 +8,9 @@
 #include "CountyCargoVanPawn.generated.h"
 
 class UStaticMeshComponent;
+class UStaticMesh;
+class USceneComponent;
+class UPointLightComponent;
 
 /** Project-owned heavy-duty cargo van. Chaos movement uses the shared vehicle base; body and cabin are this model's own components. */
 UCLASS()
@@ -18,6 +21,8 @@ class TP_VEHICLEADV_API ACountyCargoVanPawn : public ATP_VehicleAdvOffroadCar
 public:
 	ACountyCargoVanPawn();
 	virtual void Tick(float DeltaSeconds) override;
+	virtual USceneComponent* GetDriverSteeringWheelComponent() const override { return VanSteeringWheelPivot.Get(); }
+	virtual FVector GetDriverSteeringWheelRotationAxisLocal() const override { return FVector::RightVector; }
 
 private:
 	UPROPERTY(VisibleAnywhere, Category="Van|Model")
@@ -25,7 +30,13 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category="Van|Wheels")
 	TArray<TObjectPtr<UStaticMeshComponent>> VanWheelVisuals;
+	UPROPERTY(VisibleAnywhere, Category="Van|Interior")
+	TObjectPtr<USceneComponent> VanSteeringWheelPivot;
+	UPROPERTY(VisibleAnywhere, Category="Van|Interior")
+	TObjectPtr<UStaticMeshComponent> VanSteeringWheelMesh;
+	UPROPERTY(VisibleAnywhere, Category="Van|Interior")
+	TObjectPtr<UPointLightComponent> DriverCabinFillLight;
 
-	UStaticMeshComponent* AddVanBox(FName ComponentName, const FVector& Location, const FVector& SizeCm, UMaterialInterface* Material, const FRotator& Rotation = FRotator::ZeroRotator);
+	UStaticMeshComponent* AddVanMeshPart(FName ComponentName, UStaticMesh* Mesh, UMaterialInterface* Material, const FTransform& RelativeTransform = FTransform::Identity);
 	void BuildVanVisual();
 };

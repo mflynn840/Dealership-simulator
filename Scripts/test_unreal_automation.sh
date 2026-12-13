@@ -24,7 +24,7 @@ set -e
 PASSED=$(rg -c 'Test Completed\. Result=\{Success\} Name=.* Path=\{EnterpriseCounty\.' "$LOG" || true)
 FAILED=$(rg -c 'Test Completed\. Result=\{Fail\} Name=.* Path=\{EnterpriseCounty\.' "$LOG" || true)
 QUEUE_EMPTY=$(rg -c "TestExit: Automation Test Queue Empty" "$LOG" || true)
-EXPECTED=6
+EXPECTED=7
 
 if [[ "$EDITOR_EXIT" -gt 1 || "${PASSED:-0}" -ne "$EXPECTED" || "${FAILED:-0}" -ne 0 || "${QUEUE_EMPTY:-0}" -ne 1 ]]; then
 	echo "Unreal automation failed (exit=$EDITOR_EXIT, passed=${PASSED:-0}/$EXPECTED, failed=${FAILED:-0})." >&2

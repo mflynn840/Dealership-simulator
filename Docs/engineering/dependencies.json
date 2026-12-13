@@ -1,0 +1,1774 @@
+{
+  "schema_version": 1,
+  "updated": "2026-12-13",
+  "engine": {
+    "association": "5.9",
+    "installed_version": "5.9.0-0+UE5",
+    "source_branch": "5.9",
+    "source_commit": "6f69c116a",
+    "local_root_default": "~/.local/opt/UnrealEngine-5.9",
+    "official_documentation": "https://dev.epicgames.com/documentation/unreal-engine?application_version=5.9",
+    "platforms": {
+      "development_verified": [
+        "Linux x86_64 under Ubuntu 24.04 WSL2",
+        "Windows host GPU via WSLg D3D12/Vulkan Dozen"
+      ],
+      "shipping_verified": [],
+      "notes": "UE C++ editor and Linux game target builds are verified. DZN is an experimental local development backend, not a shipping graphics certification. Windows package/cook is a separate gate."
+    }
+  },
+  "plugins": [
+    {
+      "name": "Chaos Vehicles",
+      "plugin_id": "ChaosVehiclesPlugin",
+      "exact_module_ids": [
+        "ChaosVehicles",
+        "ChaosVehiclesCore"
+      ],
+      "installed_version": "1.0 (UE plugin descriptor)",
+      "supported_unreal_versions": [
+        "5.9"
+      ],
+      "official_documentation": "https://dev.epicgames.com/documentation/unreal-engine/how-to-set-up-vehicles-in-unreal-engine?application_version=5.9",
+      "local_documentation": [
+        "Docs/engineering/FRAMEWORK_USAGE.md",
+        "Docs/plan/VEHICLE_DESIGN.md"
+      ],
+      "descriptor": "Engine/Plugins/Experimental/ChaosVehiclesPlugin/ChaosVehiclesPlugin.uplugin",
+      "installation_procedure": "Included with UE 5.9 source install; do not fetch an external fork.",
+      "activation_procedure": "Enabled explicitly in EnterpriseCounty.uproject under Plugins.",
+      "build_cs_dependencies": [
+        {
+          "file": "Source/TP_VehicleAdv/TP_VehicleAdv.Build.cs",
+          "modules": [
+            "ChaosVehicles",
+            "ChaosVehiclesCore",
+            "PhysicsCore"
+          ]
+        }
+      ],
+      "relevant_headers_apis": [
+        "ChaosWheeledVehicleMovementComponent.h",
+        "WheeledVehiclePawn.h",
+        "FVehicleEngineConfig",
+        "FVehicleTransmissionConfig",
+        "SetThrottleInput",
+        "SetBrakeInput",
+        "SetTargetGear",
+        "SetUseAutomaticGears"
+      ],
+      "configuration": [
+        "EnterpriseCounty.uproject: ChaosVehiclesPlugin enabled",
+        "Per-model wheel/engine/steering setup in Source/TP_VehicleAdv",
+        "Shared automatic profile in ATP_VehicleAdvPawn"
+      ],
+      "intended_subsystem": "Vehicle physics, wheels, suspension, steering, braking, engine and transmission",
+      "integration_points": [
+        "Source/TP_VehicleAdv/TP_VehicleAdvPawn.cpp",
+        "Source/TP_VehicleAdv/County/CountyCargoVanPawn.cpp",
+        "Source/TP_VehicleAdv/TP_VehicleAdvSportsCar.cpp",
+        "Source/TP_VehicleAdv/OffroadCar/TP_VehicleAdvOffroadCar.cpp"
+      ],
+      "classification": "Runtime plugin; ChaosVehiclesCore is an engine module",
+      "platform_compatibility": {
+        "declared_restrictions": "None in the installed descriptor",
+        "verified_here": [
+          "Linux UE 5.9 editor build",
+          "Linux local gameplay capture"
+        ],
+        "not_verified_here": [
+          "shipping platform certification",
+          "packaged multiplayer physics"
+        ]
+      },
+      "license_requirements": "Unreal Engine EULA; preserve upstream notices and project asset provenance.",
+      "performance_considerations": "Wheel count, substep settings, collision complexity and tire query cost need profiling per target platform.",
+      "known_limitations": [
+        "Current gear target is configured by Chaos; ratio math alone does not prove dynamic vehicle behavior.",
+        "Current tire/surface, frame-rate and package acceptance remain in progress."
+      ],
+      "alternatives": [
+        "Chaos Modular Vehicles, under evaluation for future modular machinery only",
+        "No second ground-vehicle solver approved"
+      ],
+      "adoption_status": "Actively used",
+      "decision": "Existing vehicle architecture is built on Chaos; retain it and fix profiles/assets rather than creating another solver.",
+      "project_enabled": true
+    },
+    {
+      "name": "Enhanced Input",
+      "plugin_id": "EnhancedInput",
+      "exact_module_ids": [
+        "EnhancedInput"
+      ],
+      "installed_version": "1.0 (UE plugin descriptor; EnabledByDefault)",
+      "supported_unreal_versions": [
+        "5.9"
+      ],
+      "official_documentation": "https://dev.epicgames.com/documentation/en-us/unreal-engine/input-overview-in-unreal-engine?application_version=5.9",
+      "local_documentation": [
+        "Docs/engineering/FRAMEWORK_USAGE.md",
+        "Docs/plan/VEHICLE_DESIGN.md",
+        "Docs/references/UNREAL_ENGINE_5_9.md"
+      ],
+      "descriptor": "Engine/Plugins/EnhancedInput/EnhancedInput.uplugin",
+      "installation_procedure": "Included with UE 5.9; no external install.",
+      "activation_procedure": "Engine plugin is enabled by default in installed descriptor; project does not duplicate the default in its plugin list.",
+      "build_cs_dependencies": [
+        {
+          "file": "Source/TP_ThirdPerson/TP_ThirdPerson.Build.cs",
+          "modules": [
+            "EnhancedInput"
+          ]
+        },
+        {
+          "file": "Source/TP_VehicleAdv/TP_VehicleAdv.Build.cs",
+          "modules": [
+            "EnhancedInput"
+          ]
+        }
+      ],
+      "relevant_headers_apis": [
+        "EnhancedInputComponent.h",
+        "EnhancedInputSubsystems.h",
+        "UInputAction",
+        "UInputMappingContext",
+        "UEnhancedInputLocalPlayerSubsystem"
+      ],
+      "configuration": [
+        "Input Action and Mapping Context assets under Content/Input and Content/VehicleTemplate/Input",
+        "On-foot and vehicle contexts are switched by their PlayerController owner"
+      ],
+      "intended_subsystem": "Local player and vehicle input routing, remapping and context priority",
+      "integration_points": [
+        "Source/TP_ThirdPerson/TP_ThirdPersonPlayerController.cpp",
+        "Source/TP_VehicleAdv/TP_VehicleAdvPawn.cpp",
+        "Source/TP_VehicleAdv/TP_VehicleAdvPlayerController.cpp"
+      ],
+      "classification": "Runtime plugin",
+      "platform_compatibility": {
+        "declared_restrictions": "None in the installed descriptor",
+        "verified_here": [
+          "Linux UE 5.9 editor build"
+        ],
+        "not_verified_here": [
+          "full gamepad matrix"
+        ]
+      },
+      "license_requirements": "Unreal Engine EULA.",
+      "performance_considerations": "Use a small number of active mapping contexts and input actions; avoid duplicate raw polling.",
+      "known_limitations": [
+        "Control remapping and gamepad acceptance are not complete."
+      ],
+      "alternatives": [
+        "Legacy input is not approved for new gameplay bindings"
+      ],
+      "adoption_status": "Actively used",
+      "decision": "The project already uses Enhanced Input throughout player, combat and vehicle controllers.",
+      "project_enabled": true
+    },
+    {
+      "name": "StateTree",
+      "plugin_id": "StateTree",
+      "exact_module_ids": [
+        "StateTreeModule",
+        "StateTreeEditorModule",
+        "StateTreeDeveloper",
+        "StateTreeTestSuite"
+      ],
+      "installed_version": "0.1 (UE plugin descriptor)",
+      "supported_unreal_versions": [
+        "5.9"
+      ],
+      "official_documentation": "https://dev.epicgames.com/documentation/en-us/unreal-engine/state-tree-in-unreal-engine?application_version=5.9",
+      "local_documentation": [
+        "Docs/engineering/FRAMEWORK_USAGE.md"
+      ],
+      "descriptor": "Engine/Plugins/Runtime/StateTree/StateTree.uplugin",
+      "installation_procedure": "Included with UE 5.9.",
+      "activation_procedure": "Enabled in EnterpriseCounty.uproject.",
+      "build_cs_dependencies": [
+        {
+          "file": "Source/TP_ThirdPerson/TP_ThirdPerson.Build.cs",
+          "modules": [
+            "StateTreeModule"
+          ]
+        }
+      ],
+      "relevant_headers_apis": [
+        "StateTreeExecutionContext.h",
+        "UStateTreeAIComponent",
+        "FStateTreeTaskBase"
+      ],
+      "configuration": [
+        "StateTree and GameplayStateTree plugins enabled in project"
+      ],
+      "intended_subsystem": "AI decision graphs and bounded NPC/task behavior",
+      "integration_points": [
+        "Source/TP_ThirdPerson/Variant_SideScrolling/AI/SideScrollingAIController.h",
+        "Source/TP_ThirdPerson/Variant_SideScrolling/AI/SideScrollingStateTreeUtility.cpp"
+      ],
+      "classification": "Runtime plugin with editor/uncooked helper modules",
+      "platform_compatibility": {
+        "declared_restrictions": "None in the installed descriptor",
+        "verified_here": [
+          "Linux editor link"
+        ],
+        "not_verified_here": [
+          "shipping NPC gameplay"
+        ]
+      },
+      "license_requirements": "Unreal Engine EULA.",
+      "performance_considerations": "Choose update frequency and number of active agents from measured NPC counts.",
+      "known_limitations": [
+        "County economy/police/traffic StateTrees are not implemented."
+      ],
+      "alternatives": [
+        "Behavior Trees remain in template combat code; do not give both frameworks the same County decision responsibility."
+      ],
+      "adoption_status": "Configured",
+      "decision": "Template StateTree code exists, but enabled project state is not broad County NPC integration.",
+      "project_enabled": true
+    },
+    {
+      "name": "Gameplay StateTree tasks",
+      "plugin_id": "GameplayStateTree",
+      "exact_module_ids": [
+        "GameplayStateTreeModule"
+      ],
+      "installed_version": "1.0 (UE plugin descriptor; EnabledByDefault)",
+      "supported_unreal_versions": [
+        "5.9"
+      ],
+      "official_documentation": "https://dev.epicgames.com/documentation/en-us/unreal-engine/state-tree-in-unreal-engine?application_version=5.9",
+      "local_documentation": [
+        "Docs/engineering/FRAMEWORK_USAGE.md"
+      ],
+      "descriptor": "Engine/Plugins/Runtime/GameplayStateTree/GameplayStateTree.uplugin",
+      "installation_procedure": "Included with UE 5.9.",
+      "activation_procedure": "Enabled in EnterpriseCounty.uproject.",
+      "build_cs_dependencies": [
+        {
+          "file": "Source/TP_ThirdPerson/TP_ThirdPerson.Build.cs",
+          "modules": [
+            "GameplayStateTreeModule"
+          ]
+        }
+      ],
+      "relevant_headers_apis": [
+        "Gameplay StateTree task/action framework in the UE 5.9 local source"
+      ],
+      "configuration": [
+        "Project plugin entry enabled"
+      ],
+      "intended_subsystem": "Gameplay-specific task nodes for StateTree",
+      "integration_points": [
+        "Source/TP_ThirdPerson/TP_ThirdPerson.Build.cs"
+      ],
+      "classification": "Runtime plugin",
+      "platform_compatibility": {
+        "declared_restrictions": "None in the installed descriptor",
+        "verified_here": [
+          "Linux editor link"
+        ],
+        "not_verified_here": [
+          "packaged runtime feature use"
+        ]
+      },
+      "license_requirements": "Unreal Engine EULA.",
+      "performance_considerations": "Evaluate StateTree task update frequency in the owning gameplay feature.",
+      "known_limitations": [
+        "No dedicated County feature currently owns this integration."
+      ],
+      "alternatives": [
+        "Native Actor Components or ordinary StateTree tasks where specialized tasks are unnecessary."
+      ],
+      "adoption_status": "Configured",
+      "decision": "Required by the current template module linkage; review removal only after auditing content and callers.",
+      "project_enabled": true
+    },
+    {
+      "name": "Control Rig",
+      "plugin_id": "ControlRig",
+      "exact_module_ids": [
+        "ControlRig",
+        "ControlRigDeveloper",
+        "ControlRigEditor"
+      ],
+      "installed_version": "1.0 (UE plugin descriptor; EnabledByDefault)",
+      "supported_unreal_versions": [
+        "5.9"
+      ],
+      "official_documentation": "https://dev.epicgames.com/documentation/en-us/unreal-engine/control-rig-in-unreal-engine?application_version=5.9",
+      "local_documentation": [
+        "Docs/engineering/FRAMEWORK_USAGE.md",
+        "Docs/engineering/ASSET_PIPELINE.md"
+      ],
+      "descriptor": "Engine/Plugins/Animation/ControlRig/ControlRig.uplugin",
+      "installation_procedure": "Included with UE 5.9.",
+      "activation_procedure": "Enabled in EnterpriseCounty.uproject; engine default also enables it.",
+      "build_cs_dependencies": [],
+      "relevant_headers_apis": [
+        "Control Rig asset/graph APIs; currently no project C++ module linkage"
+      ],
+      "configuration": [
+        "Plugin enabled; IK Rig and retarget assets exist for the seated animation source"
+      ],
+      "intended_subsystem": "Authored and procedural animation rigging",
+      "integration_points": [
+        "Content/County/Animation/Retargeting/"
+      ],
+      "classification": "Runtime and editor plugin; no current runtime Build.cs dependency",
+      "platform_compatibility": {
+        "declared_restrictions": "None in the installed descriptor",
+        "verified_here": [
+          "editor launch and asset presence"
+        ],
+        "not_verified_here": [
+          "a County Control Rig runtime feature"
+        ]
+      },
+      "license_requirements": "Unreal Engine EULA and source animation asset license.",
+      "performance_considerations": "Rig evaluation cost depends on graph/solver work and update rate; profile on the target character count.",
+      "known_limitations": [
+        "Enabling Control Rig does not mean the current vehicle pose uses a Control Rig."
+      ],
+      "alternatives": [
+        "AnimationCore and Animation Blueprint nodes already used for current bounded two-bone contacts."
+      ],
+      "adoption_status": "Configured",
+      "decision": "Keep enabled for existing animation authoring workflow; create a rig only when the full-body seat result is measured and improved.",
+      "project_enabled": true
+    },
+    {
+      "name": "Full Body IK",
+      "plugin_id": "FullBodyIK",
+      "exact_module_ids": [
+        "FullBodyIK",
+        "PBIK"
+      ],
+      "installed_version": "1.0 (UE plugin descriptor)",
+      "supported_unreal_versions": [
+        "5.9"
+      ],
+      "official_documentation": "https://dev.epicgames.com/documentation/unreal-engine/control-rig-full-body-ik-in-unreal-engine?application_version=5.9",
+      "local_documentation": [
+        "Docs/engineering/FRAMEWORK_USAGE.md"
+      ],
+      "descriptor": "Engine/Plugins/Experimental/FullBodyIK/FullBodyIK.uplugin",
+      "installation_procedure": "Included with UE 5.9.",
+      "activation_procedure": "Enabled in EnterpriseCounty.uproject.",
+      "build_cs_dependencies": [],
+      "relevant_headers_apis": [
+        "Full Body IK Control Rig solver node"
+      ],
+      "configuration": [
+        "Plugin enabled; no runtime project module dependency currently declared"
+      ],
+      "intended_subsystem": "Bounded full-body procedural adjustment where authored pose/rig requirements justify it",
+      "integration_points": [],
+      "classification": "Experimental runtime/editor plugin",
+      "platform_compatibility": {
+        "declared_restrictions": "None in the installed descriptor",
+        "verified_here": [
+          "plugin descriptor present"
+        ],
+        "not_verified_here": [
+          "County feature behavior"
+        ]
+      },
+      "license_requirements": "Unreal Engine EULA.",
+      "performance_considerations": "Solver iteration count and character count affect CPU; Epic docs call out this cost.",
+      "known_limitations": [
+        "No current County Control Rig consumes FBIK; enabling it does not fix the seated pose by itself."
+      ],
+      "alternatives": [
+        "Current stable AnimationCore two-bone solution; IK Rig is available for retargeting."
+      ],
+      "adoption_status": "Configured",
+      "decision": "Keep available while the seated pose is being corrected; validate it with a proper authored seated base before replacing a solver.",
+      "project_enabled": true
+    },
+    {
+      "name": "Modeling Tools Editor Mode",
+      "plugin_id": "ModelingToolsEditorMode",
+      "exact_module_ids": [
+        "ModelingToolsEditorMode"
+      ],
+      "installed_version": "0.1 (UE plugin descriptor)",
+      "supported_unreal_versions": [
+        "5.9"
+      ],
+      "official_documentation": "https://dev.epicgames.com/documentation/en-us/unreal-engine/modeling-mode-in-unreal-engine?application_version=5.9",
+      "local_documentation": [
+        "Docs/engineering/DEVELOPMENT_TOOLS.md"
+      ],
+      "descriptor": "Engine/Plugins/Editor/ModelingToolsEditorMode/ModelingToolsEditorMode.uplugin",
+      "installation_procedure": "Included with UE 5.9.",
+      "activation_procedure": "Enabled in EnterpriseCounty.uproject with Editor target allowlist.",
+      "build_cs_dependencies": [],
+      "relevant_headers_apis": [
+        "Modeling Tools editor mode"
+      ],
+      "configuration": [
+        "Project plugin is editor-only"
+      ],
+      "intended_subsystem": "Editor mesh modeling and authoring",
+      "integration_points": [
+        "Unreal Editor only"
+      ],
+      "classification": "Editor-only",
+      "platform_compatibility": {
+        "declared_restrictions": "Editor target only",
+        "verified_here": [
+          "UE 5.9 editor startup"
+        ]
+      },
+      "license_requirements": "Unreal Engine EULA.",
+      "performance_considerations": "No runtime cost when kept editor-only.",
+      "known_limitations": [
+        "No County source module currently links this editor module."
+      ],
+      "alternatives": [
+        "Blender for external mesh authoring"
+      ],
+      "adoption_status": "Configured",
+      "decision": "Editor utility only; never include in a packaged runtime target.",
+      "project_enabled": true
+    },
+    {
+      "name": "Unreal MCP",
+      "plugin_id": "ModelContextProtocol",
+      "exact_module_ids": [
+        "ModelContextProtocol",
+        "ModelContextProtocolEngine",
+        "ModelContextProtocolEditor",
+        "ModelContextProtocolTests",
+        "ModelContextProtocolEngineTests",
+        "ModelContextProtocolEditorTests"
+      ],
+      "installed_version": "1.0 (UE plugin descriptor; Experimental)",
+      "supported_unreal_versions": [
+        "5.9"
+      ],
+      "official_documentation": "https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor?application_version=5.9",
+      "local_documentation": [
+        "Docs/engineering/DEVELOPMENT_TOOLS.md",
+        "Docs/references/WSL_AND_MCP.md"
+      ],
+      "descriptor": "Engine/Plugins/Experimental/ModelContextProtocol/ModelContextProtocol.uplugin",
+      "installation_procedure": "Included in the installed UE 5.9 source tree.",
+      "activation_procedure": "Optional and editor-target-only in EnterpriseCounty.uproject; start only in local development.",
+      "build_cs_dependencies": [],
+      "relevant_headers_apis": [
+        "Installed MCP tool registry and editor toolsets; use live tool schemas rather than guessed APIs"
+      ],
+      "configuration": [
+        "HTTP server bound to 127.0.0.1 in Config",
+        "Manual/editor-session startup through local editor"
+      ],
+      "intended_subsystem": "Local editor automation, inspection, test execution and visual capture",
+      "integration_points": [
+        "Scripts/capture_vehicle_review.py",
+        "official Epic ModelContextProtocol and EditorToolset plugins"
+      ],
+      "classification": "Editor-only project workflow; descriptor contains runtime modules but project target allowlist is Editor",
+      "platform_compatibility": {
+        "declared_restrictions": "Editor target only in project",
+        "verified_here": [
+          "Linux UE 5.9 editor on 127.0.0.1:8002"
+        ],
+        "not_verified_here": [
+          "shipping client/server use"
+        ]
+      },
+      "license_requirements": "Unreal Engine EULA; do not expose project access or credentials over the network.",
+      "performance_considerations": "Editor tool operations can load assets and cause frame hitches; avoid long synchronous work during interactive play.",
+      "known_limitations": [
+        "Experimental APIs/tool availability may change.",
+        "Current adapter captures rendered frames and telemetry but does not replace packaged/human playtesting."
+      ],
+      "alternatives": [
+        "Unreal Python/Editor Scripting Utilities, commandlets, C++ editor modules, direct automation framework"
+      ],
+      "adoption_status": "Actively used",
+      "decision": "Used for repeatable local editor operations; keep loopback-only and do not ship or expose it.",
+      "project_enabled": true
+    },
+    {
+      "name": "Editor Toolset",
+      "plugin_id": "EditorToolset",
+      "exact_module_ids": [
+        "EditorToolset"
+      ],
+      "installed_version": "1.0 (UE plugin descriptor; Experimental toolset family)",
+      "supported_unreal_versions": [
+        "5.9"
+      ],
+      "official_documentation": "https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor?application_version=5.9",
+      "local_documentation": [
+        "Docs/engineering/DEVELOPMENT_TOOLS.md"
+      ],
+      "descriptor": "Engine/Plugins/Experimental/Toolsets/EditorToolset/EditorToolset.uplugin",
+      "installation_procedure": "Included with UE 5.9 source tree.",
+      "activation_procedure": "Optional editor-target plugin enabled in EnterpriseCounty.uproject.",
+      "build_cs_dependencies": [],
+      "relevant_headers_apis": [
+        "Live schema via Unreal MCP describe_tools; ActorToolset, AssetToolset, ObjectToolset, CurveTableToolset and others are toolsets, not gameplay C++ modules"
+      ],
+      "configuration": [
+        "Loaded only in local editor session; expose the minimum useful toolsets"
+      ],
+      "intended_subsystem": "Editor asset/actor/object inspection and authoring workflows",
+      "integration_points": [
+        "Scripts/capture_vehicle_review.py",
+        "local editor MCP endpoint"
+      ],
+      "classification": "Editor-only",
+      "platform_compatibility": {
+        "declared_restrictions": "Editor module",
+        "verified_here": [
+          "Linux UE 5.9 editor session"
+        ]
+      },
+      "license_requirements": "Unreal Engine EULA; loopback-only.",
+      "performance_considerations": "Loading large assets and screenshot capture consume editor/GPU memory.",
+      "known_limitations": [
+        "Tool schemas are engine/plugin-build-specific and must be discovered."
+      ],
+      "alternatives": [
+        "Unreal Python and editor scripting utilities"
+      ],
+      "adoption_status": "Actively used",
+      "decision": "Used only by local authoring and test automation.",
+      "project_enabled": true
+    },
+    {
+      "name": "Python Script Plugin",
+      "plugin_id": "PythonScriptPlugin",
+      "exact_module_ids": [
+        "PythonScriptPluginPreload",
+        "PythonScriptPlugin",
+        "PythonScriptPluginTests"
+      ],
+      "installed_version": "1.0 (UE plugin descriptor)",
+      "supported_unreal_versions": [
+        "5.9"
+      ],
+      "official_documentation": "https://dev.epicgames.com/documentation/en-us/unreal-engine/scripting-the-unreal-editor-using-python?application_version=5.9",
+      "local_documentation": [
+        "Docs/engineering/DEVELOPMENT_TOOLS.md"
+      ],
+      "descriptor": "Engine/Plugins/Experimental/PythonScriptPlugin/PythonScriptPlugin.uplugin",
+      "installation_procedure": "Included with UE 5.9.",
+      "activation_procedure": "Optional; editor-target allowlist in EnterpriseCounty.uproject.",
+      "build_cs_dependencies": [],
+      "relevant_headers_apis": [
+        "unreal Python Editor API; no current C++ module linkage"
+      ],
+      "configuration": [
+        "Editor-only target allowlist"
+      ],
+      "intended_subsystem": "Optional asset/editor automation",
+      "integration_points": [
+        "Current standalone Scripts/*.py uses Python standard library, not the embedded API"
+      ],
+      "classification": "Editor-only/uncooked",
+      "platform_compatibility": {
+        "declared_restrictions": "Editor only",
+        "verified_here": [
+          "plugin descriptor present"
+        ],
+        "not_verified_here": [
+          "a project editor Python script workflow"
+        ]
+      },
+      "license_requirements": "Unreal Engine EULA; Python standard library licensing follows Python PSF terms.",
+      "performance_considerations": "Editor automation must avoid per-frame Python work.",
+      "known_limitations": [
+        "Python asset changes must be saved and validated; Python support is editor-only."
+      ],
+      "alternatives": [
+        "Current C++ editor tools, MCP, or standalone stdlib Python scripts"
+      ],
+      "adoption_status": "Configured",
+      "decision": "Available but not currently a gameplay requirement; do not add Python packages without a specific need.",
+      "project_enabled": true
+    },
+    {
+      "name": "Editor Scripting Utilities",
+      "plugin_id": "EditorScriptingUtilities",
+      "exact_module_ids": [
+        "EditorScriptingUtilities"
+      ],
+      "installed_version": "1.0 (UE plugin descriptor)",
+      "supported_unreal_versions": [
+        "5.9"
+      ],
+      "official_documentation": "https://dev.epicgames.com/documentation/en-us/unreal-engine/scripting-the-unreal-editor-using-python?application_version=5.9",
+      "local_documentation": [
+        "Docs/engineering/DEVELOPMENT_TOOLS.md"
+      ],
+      "descriptor": "Engine/Plugins/Editor/EditorScriptingUtilities/EditorScriptingUtilities.uplugin",
+      "installation_procedure": "Included with UE 5.9.",
+      "activation_procedure": "Optional, editor-target-only project plugin.",
+      "build_cs_dependencies": [],
+      "relevant_headers_apis": [
+        "Editor scripting utility APIs; no current C++ module linkage"
+      ],
+      "configuration": [
+        "Editor target allowlist"
+      ],
+      "intended_subsystem": "Editor-only asset and content-browser scripting",
+      "integration_points": [],
+      "classification": "Editor-only",
+      "platform_compatibility": {
+        "declared_restrictions": "Editor only",
+        "verified_here": [
+          "plugin descriptor present"
+        ]
+      },
+      "license_requirements": "Unreal Engine EULA.",
+      "performance_considerations": "Use batch operations rather than repeated synchronous content-browser scans.",
+      "known_limitations": [
+        "No current source module depends on it."
+      ],
+      "alternatives": [
+        "EditorToolset MCP operations or C++ editor commandlets"
+      ],
+      "adoption_status": "Configured",
+      "decision": "Keep only while editor workflows use or need it; never link it into runtime targets.",
+      "project_enabled": true
+    },
+    {
+      "name": "Gameplay Ability System",
+      "plugin_id": "GameplayAbilities",
+      "exact_module_ids": [
+        "GameplayAbilities",
+        "GameplayAbilitiesEditor"
+      ],
+      "installed_version": "1.0 (UE plugin descriptor; installed, project-disabled)",
+      "supported_unreal_versions": [
+        "5.9"
+      ],
+      "official_documentation": "https://dev.epicgames.com/documentation/en-us/unreal-engine/gameplay-ability-system-for-unreal-engine?application_version=5.9",
+      "local_documentation": [
+        "Docs/engineering/FRAMEWORK_USAGE.md",
+        "Docs/engineering/ARCHITECTURE_DECISIONS.md#adr-0003-retain-the-current-damageability-owner-evaluate-gas-per-feature"
+      ],
+      "descriptor": "Engine/Plugins/Runtime/GameplayAbilities/GameplayAbilities.uplugin",
+      "installation_procedure": "Included with UE 5.9; do not enable for evaluation alone.",
+      "activation_procedure": "Not enabled in EnterpriseCounty.uproject.",
+      "build_cs_dependencies": [],
+      "relevant_headers_apis": [
+        "Ability System Component, Gameplay Ability, Gameplay Effect, Attribute Set"
+      ],
+      "configuration": [
+        "No project config"
+      ],
+      "intended_subsystem": "Future replicated abilities/effects only if requirements justify it",
+      "integration_points": [],
+      "classification": "Runtime plugin candidate",
+      "platform_compatibility": {
+        "declared_restrictions": "UE 5.9 descriptor present",
+        "verified_here": [
+          "engine plugin install only"
+        ],
+        "not_verified_here": [
+          "project build/runtime integration"
+        ]
+      },
+      "license_requirements": "Unreal Engine EULA.",
+      "performance_considerations": "Replication, effect execution and active ability counts require measurement.",
+      "known_limitations": [
+        "No migration or feature need currently approved."
+      ],
+      "alternatives": [
+        "Existing damage/health owner and Actor Components"
+      ],
+      "adoption_status": "Under evaluation",
+      "decision": "Do not migrate health/combat or create a second owner without a feature ADR and migration tests.",
+      "project_enabled": false
+    },
+    {
+      "name": "IK Rig and IK Retargeter",
+      "plugin_id": "IKRig",
+      "exact_module_ids": [
+        "IKRig",
+        "IKRigDeveloper",
+        "IKRigEditor",
+        "IKRigUAF"
+      ],
+      "installed_version": "1.0 (UE plugin descriptor)",
+      "supported_unreal_versions": [
+        "5.9 (verified installed engine descriptor)"
+      ],
+      "official_documentation": "https://dev.epicgames.com/documentation/en-us/unreal-engine/ik-rig-in-unreal-engine?application_version=5.9",
+      "local_documentation": [
+        "Docs/engineering/FRAMEWORK_USAGE.md",
+        "Docs/engineering/ASSET_PIPELINE.md",
+        "Docs/plan/VEHICLE_DESIGN.md"
+      ],
+      "descriptor": "Engine/Plugins/Animation/IKRig/IKRig.uplugin; EnabledByDefault=true; not explicitly overridden in EnterpriseCounty.uproject",
+      "installation_procedure": "Included in the UE 5.9 source build; no external install.",
+      "activation_procedure": "Available by engine default. Do not add an explicit project enablement unless a required editor asset workflow stops resolving.",
+      "build_cs_dependencies": [],
+      "relevant_headers_apis": [
+        "IK Rig assets",
+        "IK Retargeter assets",
+        "retarget chains and retarget pose; editor/content workflow only"
+      ],
+      "configuration": "Used to create Fab and Quaternius source rigs/retargeters. The active AS_QuaterniusDrivingLoop_Quinn and evaluated Fab AS_Going_Somewhere_In_Vehicle_Seated_Quinn are baked content and do not require a runtime IKRig module link.",
+      "intended_subsystem": "Offline character animation retargeting for the reusable vehicle occupant base pose.",
+      "integration_points": [
+        "Content/County/Animation/Retargeting/IKR_FabSeatedSource.uasset",
+        "Content/County/Animation/Retargeting/RTG_FabSeatedToQuinn.uasset",
+        "Content/County/Animation/AS_Going_Somewhere_In_Vehicle_Seated_Quinn.uasset",
+        "Content/County/Animation/Quaternius/IKR_QuaterniusDrivingSource.uasset",
+        "Content/County/Animation/Quaternius/RTG_QuaterniusDrivingToQuinn.uasset",
+        "Content/County/Animation/Quaternius/Retargeted/AS_QuaterniusDrivingLoop_Quinn.uasset"
+      ],
+      "classification": "Editor/content authoring plugin; baked animation sequence is consumed at runtime, no runtime module dependency.",
+      "platform_compatibility": {
+        "declared_restrictions": "No platform restriction recorded in the installed descriptor for the content workflow.",
+        "verified_here": [
+          "UE 5.9 Linux editor asset presence and C++ project build"
+        ],
+        "not_verified_here": [
+          "Windows editor reimport workflow"
+        ]
+      },
+      "license_requirements": "Plugin under the Unreal Engine EULA. Source animation is Quaternius CC0 1.0 and has separate provenance records.",
+      "performance_considerations": "Retargeting is an editor/content operation. Runtime cost is the baked animation plus the seat component’s bounded limb IK.",
+      "known_limitations": "The existence of retarget assets does not prove a good rendered seat fit; lit visibility, hands, feet and body posture remain visual acceptance gates.",
+      "alternatives": [
+        "Unreal Animation Blueprint retargeting",
+        "Control Rig",
+        "baked animation authored in a DCC tool when justified"
+      ],
+      "adoption_status": "Actively used",
+      "decision": "Use UE IK Rig/IK Retargeter for offline conversion to the project Quinn skeleton; keep runtime seat adjustment in the existing seat owner and use engine solvers.",
+      "project_enabled": true
+    }
+  ],
+  "module_owners": [
+    {
+      "project_module": "CountySimCore",
+      "build_cs": "Source/CountySimCore/CountySimCore.Build.cs",
+      "public_dependencies": [
+        "Core"
+      ],
+      "private_dependencies": [],
+      "domain": "Pure C++ domain contracts/types",
+      "runtime_or_editor": "Runtime",
+      "build": "CMake C++20 plus Unreal module adapter"
+    },
+    {
+      "project_module": "CountySimUI",
+      "build_cs": "Source/CountySimUI/CountySimUI.Build.cs",
+      "public_dependencies": [
+        "Core",
+        "CoreUObject",
+        "Engine",
+        "UMG",
+        "Slate",
+        "SlateCore"
+      ],
+      "private_dependencies": [],
+      "domain": "Shared presentation widgets",
+      "runtime_or_editor": "Runtime"
+    },
+    {
+      "project_module": "TP_ThirdPerson",
+      "build_cs": "Source/TP_ThirdPerson/TP_ThirdPerson.Build.cs",
+      "public_dependencies": [
+        "Core",
+        "CountySimCore",
+        "CountySimUI",
+        "CoreUObject",
+        "Engine",
+        "InputCore",
+        "EnhancedInput",
+        "AIModule",
+        "StateTreeModule",
+        "GameplayStateTreeModule",
+        "UMG",
+        "Slate"
+      ],
+      "private_dependencies": [],
+      "domain": "Player, camera, template combat/AI",
+      "runtime_or_editor": "Runtime"
+    },
+    {
+      "project_module": "TP_VehicleAdv",
+      "build_cs": "Source/TP_VehicleAdv/TP_VehicleAdv.Build.cs",
+      "public_dependencies": [
+        "Core",
+        "CountySimUI",
+        "CoreUObject",
+        "Engine",
+        "AnimationCore",
+        "InputCore",
+        "EnhancedInput",
+        "ChaosVehicles",
+        "ChaosVehiclesCore",
+        "PhysicsCore",
+        "TP_ThirdPerson",
+        "UMG",
+        "Slate"
+      ],
+      "private_dependencies": [
+        "UnrealEd (Target.bBuildEditor only)"
+      ],
+      "domain": "Vehicles, seats, cameras and vehicle UI",
+      "runtime_or_editor": "Runtime with conditional editor-only dependency"
+    }
+  ],
+  "external_development_tools": [
+    {
+      "name": "CMake",
+      "version_minimum": "3.28 (CountySimCore CMakeLists)",
+      "adoption_status": "Actively used",
+      "runtime_dependency": false,
+      "purpose": "Build pure C++ core tests",
+      "verified_version": "3.28.3",
+      "official_documentation": "https://cmake.org/documentation/",
+      "platform_compatibility": "Installed in Ubuntu 24.04 WSL; host CI also provides CMake.",
+      "license_or_terms": "CMake license; development-only."
+    },
+    {
+      "name": "CTest",
+      "version": "CMake-provided",
+      "adoption_status": "Actively used",
+      "runtime_dependency": false,
+      "purpose": "Run CountySimCoreTests",
+      "verified_version": "3.28.3",
+      "official_documentation": "https://cmake.org/cmake/help/latest/manual/ctest.1.html",
+      "platform_compatibility": "Installed with CMake in WSL and Ubuntu CI.",
+      "license_or_terms": "CMake license; development-only."
+    },
+    {
+      "name": "Python",
+      "version": "Python 3 (system)",
+      "adoption_status": "Actively used",
+      "runtime_dependency": false,
+      "purpose": "Repository automation scripts use standard library only; no pinned pip packages",
+      "verified_version": "3.12.3",
+      "official_documentation": "https://docs.python.org/3/",
+      "platform_compatibility": "Installed in WSL and Ubuntu CI.",
+      "license_or_terms": "Python PSF license; development-only."
+    },
+    {
+      "name": "UnrealBuildTool, bundled Clang and .NET",
+      "version": "Installed UE 5.9 toolchain",
+      "adoption_status": "Actively used",
+      "runtime_dependency": false,
+      "purpose": "Build Linux and Windows Unreal targets",
+      "verified_version": "UE 5.9; .NET SDK 10.0.404; engine-bundled Clang version recorded by the current Phase 0 toolchain snapshot",
+      "official_documentation": "https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-build-tool-in-unreal-engine?application_version=5.9",
+      "platform_compatibility": "Linux UE 5.9 editor/game builds verified; Windows cook/package is a separate not-run gate.",
+      "license_or_terms": "UE toolchain under Epic terms; .NET and LLVM retain their own notices."
+    },
+    {
+      "name": "Git",
+      "version": "Host installed",
+      "adoption_status": "Actively used",
+      "runtime_dependency": false,
+      "purpose": "Version source and required project content",
+      "verified_version": "2.43.0; Git LFS 3.4.1",
+      "official_documentation": "https://git-scm.com/doc",
+      "platform_compatibility": "Installed in WSL; Git LFS installed and used for source archives.",
+      "license_or_terms": "Git GPLv2; Git LFS MIT; development-only."
+    },
+    {
+      "name": "Blender and Blender Python API",
+      "verified_version": "Not installed in WSL",
+      "adoption_status": "Deferred",
+      "runtime_dependency": false,
+      "purpose": "Optional local mesh/animation authoring and geometry inspection; use only when a concrete asset task needs it. Unreal Interchange FBX/glTF is the project import path.",
+      "official_documentation": "https://docs.blender.org/manual/en/latest/",
+      "platform_compatibility": "Not installed/verified in this WSL environment.",
+      "license_or_terms": "GPL; generated project assets retain their own licensing/provenance."
+    },
+    {
+      "name": "Unreal Interchange Framework",
+      "verified_version": "UE 5.9 engine feature; per-importer availability must be checked in the editor",
+      "adoption_status": "Approved for future implementation",
+      "runtime_dependency": false,
+      "purpose": "Preferred engine-native FBX/glTF asset import pipeline where supported; import settings and output must be checked per asset.",
+      "official_documentation": "https://dev.epicgames.com/documentation/en-us/unreal-engine/interchange-framework-in-unreal-engine?application_version=5.9",
+      "platform_compatibility": "UE 5.9 editor tool; not a packaged-game dependency.",
+      "license_or_terms": "Epic Unreal Engine EULA."
+    },
+    {
+      "name": "Visual Studio / Windows C++ toolchain",
+      "verified_version": "Windows host installation not verified in this pass",
+      "adoption_status": "Deferred",
+      "runtime_dependency": false,
+      "purpose": "Potential Windows IDE/compiler front end for the existing UE Windows target and package gate; WSL Linux build remains its own path.",
+      "official_documentation": "https://dev.epicgames.com/documentation/en-us/unreal-engine/setting-up-visual-studio-for-unreal-engine?application_version=5.9",
+      "platform_compatibility": "Windows host only; availability not verified.",
+      "license_or_terms": "Microsoft Visual Studio licensing."
+    },
+    {
+      "name": "Unreal Insights",
+      "verified_version": "Executable not found at the default engine path in this WSL check",
+      "adoption_status": "Approved for future implementation",
+      "runtime_dependency": false,
+      "purpose": "Use for measured CPU/GPU/game-thread, memory and vehicle tick profiling when a performance gate is scheduled.",
+      "official_documentation": "https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-insights-in-unreal-engine?application_version=5.9",
+      "platform_compatibility": "Target-platform support and local executable availability must be verified before profiling.",
+      "license_or_terms": "Epic Unreal Engine EULA."
+    },
+    {
+      "name": "RenderDoc",
+      "verified_version": "Not installed in WSL PATH",
+      "adoption_status": "Deferred",
+      "runtime_dependency": false,
+      "purpose": "Optional GPU frame inspection when a reproducible render issue cannot be diagnosed with Unreal profiling tools.",
+      "official_documentation": "https://renderdoc.org/docs/",
+      "platform_compatibility": "Not installed/verified in this WSL environment.",
+      "license_or_terms": "MIT; development-only."
+    },
+    {
+      "name": "Substance 3D tools",
+      "verified_version": "Not installed/verified",
+      "adoption_status": "Deferred",
+      "runtime_dependency": false,
+      "purpose": "Optional commercial material/texture authoring only if Unreal-native materials and available licensed tools do not meet the art requirement.",
+      "official_documentation": "https://helpx.adobe.com/substance-3d.html",
+      "platform_compatibility": "Platform and seat/license must be verified before use.",
+      "license_or_terms": "Commercial Adobe license; do not purchase without explicit authorization."
+    },
+    {
+      "name": "Houdini Engine",
+      "verified_version": "Not installed/verified",
+      "adoption_status": "Deferred",
+      "runtime_dependency": false,
+      "purpose": "Optional procedural asset workflow only if UE PCG and in-house tools do not meet a measurable world-generation need.",
+      "official_documentation": "https://www.sidefx.com/products/houdini-engine/",
+      "platform_compatibility": "UE 5.9 and host platform compatibility require version-specific verification.",
+      "license_or_terms": "Commercial license may be required; do not purchase without explicit authorization."
+    },
+    {
+      "name": "pytest",
+      "verified_version": "Not installed/adopted as a project dependency",
+      "adoption_status": "Deferred",
+      "runtime_dependency": false,
+      "purpose": "Unit tests for Python utilities only when they grow beyond standard-library checks. Do not install globally; use a pinned project virtual environment if adopted.",
+      "official_documentation": "https://pypi.org/project/pytest/",
+      "platform_compatibility": "Development-only; verify Python 3.12 and Linux/Windows support before pinning.",
+      "license_or_terms": "Review the exact package license/version and transitive dependencies before adoption."
+    },
+    {
+      "name": "Pydantic",
+      "verified_version": "Not installed/adopted as a project dependency",
+      "adoption_status": "Deferred",
+      "runtime_dependency": false,
+      "purpose": "Typed validation for complex structured project data if JSON schema checks become insufficient. Do not install globally; use a pinned project virtual environment if adopted.",
+      "official_documentation": "https://pypi.org/project/Pydantic/",
+      "platform_compatibility": "Development-only; verify Python 3.12 and Linux/Windows support before pinning.",
+      "license_or_terms": "Review the exact package license/version and transitive dependencies before adoption."
+    },
+    {
+      "name": "PyYAML",
+      "verified_version": "Not installed/adopted as a project dependency",
+      "adoption_status": "Deferred",
+      "runtime_dependency": false,
+      "purpose": "Read/validate YAML asset manifests only if such manifests are adopted. Do not install globally; use a pinned project virtual environment if adopted.",
+      "official_documentation": "https://pypi.org/project/PyYAML/",
+      "platform_compatibility": "Development-only; verify Python 3.12 and Linux/Windows support before pinning.",
+      "license_or_terms": "Review the exact package license/version and transitive dependencies before adoption."
+    },
+    {
+      "name": "jsonschema",
+      "verified_version": "Not installed/adopted as a project dependency",
+      "adoption_status": "Deferred",
+      "runtime_dependency": false,
+      "purpose": "Formal schema validation for dependency and asset manifests if the schema needs versioned external tooling. Do not install globally; use a pinned project virtual environment if adopted.",
+      "official_documentation": "https://pypi.org/project/jsonschema/",
+      "platform_compatibility": "Development-only; verify Python 3.12 and Linux/Windows support before pinning.",
+      "license_or_terms": "Review the exact package license/version and transitive dependencies before adoption."
+    },
+    {
+      "name": "NumPy",
+      "verified_version": "Not installed/adopted as a project dependency",
+      "adoption_status": "Deferred",
+      "runtime_dependency": false,
+      "purpose": "Numerical analysis for larger telemetry/geometry datasets; current scripts use Python standard library. Do not install globally; use a pinned project virtual environment if adopted.",
+      "official_documentation": "https://pypi.org/project/NumPy/",
+      "platform_compatibility": "Development-only; verify Python 3.12 and Linux/Windows support before pinning.",
+      "license_or_terms": "Review the exact package license/version and transitive dependencies before adoption."
+    },
+    {
+      "name": "SciPy",
+      "verified_version": "Not installed/adopted as a project dependency",
+      "adoption_status": "Deferred",
+      "runtime_dependency": false,
+      "purpose": "Advanced offline numerical/curve fitting only when actual vehicle telemetry warrants it. Do not install globally; use a pinned project virtual environment if adopted.",
+      "official_documentation": "https://pypi.org/project/SciPy/",
+      "platform_compatibility": "Development-only; verify Python 3.12 and Linux/Windows support before pinning.",
+      "license_or_terms": "Review the exact package license/version and transitive dependencies before adoption."
+    },
+    {
+      "name": "Pillow",
+      "verified_version": "Not installed/adopted as a project dependency",
+      "adoption_status": "Deferred",
+      "runtime_dependency": false,
+      "purpose": "Image metrics/thumbnails for screenshot regression only if exact platform/render variance is controlled. Do not install globally; use a pinned project virtual environment if adopted.",
+      "official_documentation": "https://pypi.org/project/Pillow/",
+      "platform_compatibility": "Development-only; verify Python 3.12 and Linux/Windows support before pinning.",
+      "license_or_terms": "Review the exact package license/version and transitive dependencies before adoption."
+    },
+    {
+      "name": "trimesh",
+      "verified_version": "Not installed/adopted as a project dependency",
+      "adoption_status": "Deferred",
+      "runtime_dependency": false,
+      "purpose": "Offline mesh geometry audit if the current Unreal asset inspection path proves insufficient. Do not install globally; use a pinned project virtual environment if adopted.",
+      "official_documentation": "https://pypi.org/project/trimesh/",
+      "platform_compatibility": "Development-only; verify Python 3.12 and Linux/Windows support before pinning.",
+      "license_or_terms": "Review the exact package license/version and transitive dependencies before adoption."
+    },
+    {
+      "name": "Open3D",
+      "verified_version": "Not installed/adopted as a project dependency",
+      "adoption_status": "Deferred",
+      "runtime_dependency": false,
+      "purpose": "Large point-cloud/geometry workflows only when a specific environment tool needs it. Do not install globally; use a pinned project virtual environment if adopted.",
+      "official_documentation": "https://pypi.org/project/Open3D/",
+      "platform_compatibility": "Development-only; verify Python 3.12 and Linux/Windows support before pinning.",
+      "license_or_terms": "Review the exact package license/version and transitive dependencies before adoption."
+    },
+    {
+      "name": "NetworkX",
+      "verified_version": "Not installed/adopted as a project dependency",
+      "adoption_status": "Deferred",
+      "runtime_dependency": false,
+      "purpose": "Offline road-graph generation/validation if the county road graph becomes data-driven. Do not install globally; use a pinned project virtual environment if adopted.",
+      "official_documentation": "https://pypi.org/project/NetworkX/",
+      "platform_compatibility": "Development-only; verify Python 3.12 and Linux/Windows support before pinning.",
+      "license_or_terms": "Review the exact package license/version and transitive dependencies before adoption."
+    },
+    {
+      "name": "pandas",
+      "verified_version": "Not installed/adopted as a project dependency",
+      "adoption_status": "Deferred",
+      "runtime_dependency": false,
+      "purpose": "Batch telemetry reporting only if standard-library JSON analysis is no longer adequate. Do not install globally; use a pinned project virtual environment if adopted.",
+      "official_documentation": "https://pypi.org/project/pandas/",
+      "platform_compatibility": "Development-only; verify Python 3.12 and Linux/Windows support before pinning.",
+      "license_or_terms": "Review the exact package license/version and transitive dependencies before adoption."
+    },
+    {
+      "name": "Material Maker",
+      "verified_version": "Not installed/verified in WSL",
+      "adoption_status": "Deferred",
+      "runtime_dependency": false,
+      "purpose": "Optional free/offline procedural material authoring when a specific texture task needs it.",
+      "official_documentation": "https://www.materialmaker.org/",
+      "platform_compatibility": "Not installed/verified in this environment; verify export formats and platform support before use.",
+      "license_or_terms": "MIT; asset outputs retain their own provenance."
+    },
+    {
+      "name": "Krita",
+      "verified_version": "Not installed/verified in WSL",
+      "adoption_status": "Deferred",
+      "runtime_dependency": false,
+      "purpose": "Optional texture/2D art authoring for a defined asset task.",
+      "official_documentation": "https://krita.org/en/documentation/",
+      "platform_compatibility": "Not installed/verified in this environment; verify export formats and platform support before use.",
+      "license_or_terms": "GPL; source and output asset licenses remain distinct."
+    },
+    {
+      "name": "GIMP",
+      "verified_version": "Not installed/verified in WSL",
+      "adoption_status": "Deferred",
+      "runtime_dependency": false,
+      "purpose": "Optional raster texture editing for a defined asset task.",
+      "official_documentation": "https://www.gimp.org/docs/",
+      "platform_compatibility": "Not installed/verified in this environment; verify export formats and platform support before use.",
+      "license_or_terms": "GPL; source and output asset licenses remain distinct."
+    },
+    {
+      "name": "Audacity",
+      "verified_version": "Not installed/verified in WSL",
+      "adoption_status": "Deferred",
+      "runtime_dependency": false,
+      "purpose": "Optional offline audio editing for a defined sound asset task.",
+      "official_documentation": "https://manual.audacityteam.org/",
+      "platform_compatibility": "Not installed/verified in this environment; verify export formats and platform support before use.",
+      "license_or_terms": "GPL; audio source and output asset licenses remain distinct."
+    },
+    {
+      "name": "Git LFS",
+      "verified_version": "3.4.1",
+      "adoption_status": "Actively used",
+      "runtime_dependency": false,
+      "purpose": "Track large licensed source archives while keeping Unreal source and config in ordinary Git.",
+      "official_documentation": "https://git-lfs.com/",
+      "platform_compatibility": "Installed in WSL; Git attributes are checked in the repository.",
+      "license_or_terms": "MIT; content stored by LFS retains its original license."
+    }
+  ],
+  "asset_sources": [
+    {
+      "name": "Unreal Third Person and Vehicle Template content",
+      "paths": [
+        "Content/ThirdPerson",
+        "Content/VehicleTemplate",
+        "Content/Variant_*"
+      ],
+      "adoption_status": "Actively used",
+      "license_status": "Epic Unreal Engine EULA; retain notices",
+      "provenance_action": "Record modified derivatives and source package per feature."
+    },
+    {
+      "name": "Fab seated vehicle animation and package",
+      "paths": [
+        "Content/County/Animation/AS_Going_Somewhere_In_Vehicle_Seated_Quinn.uasset",
+        "Content/Fab/Going_somewhere_in_vehicle/"
+      ],
+      "adoption_status": "Rejected",
+      "license_status": "Listing marks the asset free, says full commercial-use license, and exposes Fab Standard License; its visible License terms field is blank. Fab EULA governs. Integrated game use is described as allowed; source-format files must not be redistributed standalone. Keep in a private collaborator repository only for licensed collaborators working on this project.",
+      "provenance_action": "Retain for traceability only. Headless samples at 0–14 seconds showed a forward-leaning torso and extended arm; pelvis-to-crown measured 45.3 cm against the 62 cm posture regression threshold. Do not use as the static seated-driving base. Do not publish standalone source assets.",
+      "source_url": "https://www.fab.com/listings/d1194908-b29e-4377-ab01-281160b1aec7",
+      "creator": "Animation Shopee",
+      "version": "Fab listing; listing update/version not exposed",
+      "acquisition_or_listing_checked": "2026-12-12; asset files already present in project",
+      "permitted_use_and_redistribution": "Use in integrated game project according to listing and Fab Standard License. Do not redistribute raw source assets standalone. Record account acquisition and exact terms before any public distribution."
+    },
+    {
+      "name": "Quaternius Universal Animation Library Standard — Driving_Loop",
+      "paths": [
+        "Content/ThirdParty/Quaternius_UniversalAnimationLibrary/Universal_Animation_Library_Standard.zip",
+        "Content/County/Animation/Quaternius/Quaternius_Driving_Loop/",
+        "Content/County/Animation/Quaternius/Retargeted/AS_QuaterniusDrivingLoop_Quinn.uasset"
+      ],
+      "source_url": "https://quaternius.com/packs/universalanimationlibrary.html",
+      "creator": "Quaternius",
+      "version": "Universal Animation Library Standard; Driving_Loop clip",
+      "adoption_status": "Actively used",
+      "license_status": "CC0 1.0 Universal; source archive contains LICENSE.txt; attribution and hashes recorded in Content/ThirdParty/Quaternius_UniversalAnimationLibrary/ASSET_ATTRIBUTION.md",
+      "provenance_action": "Temporary active base in UVehicleSeatComponent. CC0 archive, hashes, attribution and retarget workflow are preserved. Retargeted head-to-pelvis height is about 64 cm, yet 2026-12-13 rendered captures show the buggy calf outboard and van head/body partly obscured. A Sitting_Idle_Loop candidate from the same archive was evaluated and rejected for unsuitable arm/leg placement; its temporary derived Unreal asset was removed. Require fresh lit fit, IK, steering and transition review before accepting any occupant pose."
+    },
+    {
+      "name": "Anderson Rohr Everyday Actions Pack 2 — 16_Driving candidate",
+      "paths": [],
+      "source_url": "https://andersonrohr.gumroad.com/l/mocap_pack7",
+      "creator": "Anderson Rohr",
+      "version": "Pack 07; listing describes 22 FBX clips at 60 fps; no semantic version shown",
+      "adoption_status": "Under evaluation",
+      "license_status": "Seller listing states free $0+, personal and commercial use allowed, attribution not required, and standalone redistribution/repackaging prohibited. Source terms captured 2026-12-13; no acquisition receipt is recorded.",
+      "provenance_action": "Candidate only. Seller lists clip 16_Driving on a UE5 Manny skeleton. Not downloaded, hashed, imported, or tested in UE 5.9. If acquired, preserve the source terms, inspect/import only the needed driving clip in a disposable test copy, then validate skeleton, root motion, wheel/pedal contacts, both vehicles, and rendered posture before adoption."
+    },
+    {
+      "name": "Fab In Car Animations — SoerGame candidate",
+      "paths": [],
+      "source_url": "https://www.fab.com/listings/cdf95d19-0abc-4183-b913-2a822ca69442",
+      "creator": "SoerGame",
+      "version": "Fab listing checked 2026-12-13; no asset version exposed",
+      "adoption_status": "Under evaluation",
+      "license_status": "Paid Fab listing; exact selected license and item-specific terms are not exposed in the unauthenticated public page. Not acquired.",
+      "provenance_action": "Public listing describes 33 motion-captured in-car clips including driving and sitting in a car; Fab search metadata lists UE 5.3–5.9 and one 5-star review. Exact skeleton, clip preview quality, and UE 5.9 import/retarget behavior remain unverified. Check the user's library and license/price after Fab sign-in; do not purchase without explicit authorization."
+    },
+    {
+      "name": "Fab Drive Car — animo-mocap candidate",
+      "paths": [],
+      "source_url": "https://www.fab.com/listings/04cf0db9-0e23-4e5e-b8f6-163b30cb50e3",
+      "creator": "animo-mocap",
+      "version": "Fab listing checked 2026-12-13; no asset version exposed",
+      "adoption_status": "Under evaluation",
+      "license_status": "Paid Fab listing; exact selected license and item-specific terms are not exposed in the unauthenticated public page. Not acquired.",
+      "provenance_action": "Public listing describes 42 humanoid mocap clips, including 38 in-car driving idle variants and four enter/exit transitions; rating is 2.3/5 from three reviews. Fab search metadata lists native UE support through 5.6, so UE 5.9 native compatibility is unverified; direct FBX/GLB import is a possible but untested path. Check terms and preview before any acquisition; do not purchase without explicit authorization."
+    },
+    {
+      "name": "Fab Car Interaction Animset Vol. 01 — evaluated candidate",
+      "paths": [],
+      "source_url": "https://www.fab.com/listings/55c80a94-955e-468b-904f-9df6155be5dd",
+      "creator": "SpectraMotions",
+      "version": "Fab listing; item version and price are not exposed in the unauthenticated view",
+      "adoption_status": "Under evaluation",
+      "license_status": "Fab listing describes UE5 Manny-native content and exposes the Fab license selector, but selected price and item terms are not verified. Not acquired.",
+      "provenance_action": "Seller describes 109 animations, including 31 driving/riding clips and 7 mount/dismount transitions; no Animation Blueprints are included. Treat UE 5.9 compatibility as unverified. Check exact license and price while signed in and obtain explicit purchase authorization before acquisition."
+    },
+    {
+      "name": "AssetLoom Vehicle and Seated Animation Pack — evaluated candidate",
+      "paths": [],
+      "source_url": "https://assetloom.io/assets/vehicle-and-seated-pack",
+      "creator": "AssetLoom Studio",
+      "version": "1.4.0; seller lists the version release as 2026-11-12; page checked 2026-12-13",
+      "adoption_status": "Under evaluation",
+      "license_status": "Listing states 300 credits and permits personal/commercial use but forbids resale or sharing. Not acquired.",
+      "provenance_action": "Seller lists 12 clips including car driving idle, left/right steering, entry/exit, and FBX exports with UE5-style names/contact helpers. Seller states files were checked in Blender but not opened in Unreal. Verify skeleton and UE 5.9 import before use; purchase requires explicit authorization."
+    },
+    {
+      "name": "MakeHuman CC0 character bodies, faces, hair and wardrobe",
+      "paths": [
+        "Content/County/Characters/MakeHuman/Runtime",
+        "Content/ThirdParty/MakeHuman_CC0/Source",
+        "Content/ThirdParty/MakeHuman_CC0/CharacterCreator-LICENSE-NOTES.md"
+      ],
+      "source_url": "https://static.makehumancommunity.org/assets/assetpacks.html",
+      "creator": "MakeHuman system assets and named MakeHuman Community CC0 pack creators",
+      "version": "MakeHuman CC0 system assets; CC0 Hats 01, Pants 01, Shirts 01, Shoes 01 packs",
+      "adoption_status": "Actively used",
+      "license_status": "CC0 1.0 asset data. Individual generated wardrobe provenance and creator/source node recorded in Content/ThirdParty/MakeHuman_CC0/Source/asset_licenses.json and CharacterCreator-LICENSE-NOTES.md. MPFB/GPL generator source is not shipped as a runtime dependency.",
+      "provenance_action": "Preserve CC0 source GLBs and attribution records, generated Unreal assets, and Scripts/prepare_character_assets.py. The playable catalog contains five distinct meshes each for shirts, pants, shoes and hats plus a no-hat slot; keep the asset catalog, tests and category counts in sync."
+    }
+  ],
+  "future_candidates": [
+    {
+      "name": "Common UI / Common Input",
+      "plugin_id": "CommonUI",
+      "exact_module_ids": [
+        "CommonUI",
+        "CommonInput"
+      ],
+      "adoption_status": "Under evaluation",
+      "reason": "UE 5.9 descriptor/modules are installed; evaluate only if current UMG and input-context architecture cannot provide required menu stack, focus or cross-device navigation. No project code currently links it.",
+      "official_documentation": "https://dev.epicgames.com/documentation/en-us/unreal-engine/common-ui-quickstart-guide-for-unreal-engine?application_version=5.9",
+      "license_and_platform": "UE 5.9 plugin; verify target platforms before enablement."
+    },
+    {
+      "name": "Gameplay Message Router",
+      "plugin_id": null,
+      "exact_module_ids": [],
+      "adoption_status": "Deferred",
+      "reason": "No matching Gameplay Message Router plugin/module descriptor was found in the installed UE 5.9 tree. Do not guess an identifier or add a fork; use current interfaces/delegates and revisit if a supported engine/plugin source appears.",
+      "official_documentation": null,
+      "license_and_platform": "Not installed or verified; no integration."
+    },
+    {
+      "name": "Gameplay Ability System",
+      "plugin_id": "GameplayAbilities",
+      "exact_module_ids": [
+        "GameplayAbilities",
+        "GameplayAbilitiesEditor"
+      ],
+      "adoption_status": "Under evaluation",
+      "reason": "Installed but project-disabled. Preserve the current damage/health owner until an ADR shows a concrete ability/effect/replication need and migration can avoid duplicate state.",
+      "official_documentation": "https://dev.epicgames.com/documentation/unreal-engine/gameplay-ability-system-for-unreal-engine?lang=en-US",
+      "license_and_platform": "UE 5.9 engine plugin; verify every target before adoption."
+    },
+    {
+      "name": "Chaos Modular Vehicles",
+      "plugin_id": "ChaosModularVehicle",
+      "exact_module_ids": [
+        "ChaosModularVehicle",
+        "ChaosModularVehicleEngine",
+        "ChaosModularVehicleEditor"
+      ],
+      "adoption_status": "Under evaluation",
+      "reason": "Installed UE 5.9 plugin. Keep current vehicles on Chaos Vehicles; compare only if modular manufacturing/component-level machinery has a demonstrated requirement and migration plan.",
+      "official_documentation": "https://dev.epicgames.com/documentation/unreal-engine/chaos-modular-vehicles-quickstart",
+      "license_and_platform": "Experimental engine plugin; verify platform support and re-evaluate after engine upgrades."
+    },
+    {
+      "name": "Motion Warping",
+      "plugin_id": "MotionWarping",
+      "exact_module_ids": [
+        "MotionWarping"
+      ],
+      "adoption_status": "Under evaluation",
+      "reason": "Installed UE 5.9 animation plugin; consider for authored vehicle entry/exit alignment only after a real transition montage/animation is selected. Keep current seat transition ownership in UVehicleSeatComponent until an animation-driven transition is implemented.",
+      "official_documentation": "https://dev.epicgames.com/documentation/en-us/unreal-engine/motion-warping-in-unreal-engine",
+      "license_and_platform": "UE 5.9 engine plugin; verify target support."
+    },
+    {
+      "name": "Smart Objects",
+      "plugin_id": "SmartObjects",
+      "exact_module_ids": [
+        "SmartObjectsModule"
+      ],
+      "adoption_status": "Under evaluation",
+      "reason": "Available for reusable world interaction slots; use only where reservations/slots improve shops, workstations or fuel pumps beyond the current interaction interface.",
+      "official_documentation": "https://dev.epicgames.com/documentation/unreal-engine/smart-objects-in-unreal-engine---quick-start?lang=en-US",
+      "license_and_platform": "UE 5.9 engine plugin; verify packaged target support."
+    },
+    {
+      "name": "Niagara",
+      "plugin_id": "Niagara",
+      "exact_module_ids": [
+        "Niagara"
+      ],
+      "adoption_status": "Approved for future implementation",
+      "reason": "Use native Niagara for tire smoke, dust, exhaust, impact and weather effects when those vehicle effects are built; do not create per-tick Blueprint actors for high-frequency particles.",
+      "official_documentation": "https://dev.epicgames.com/documentation/unreal-engine/overview-of-niagara-effects-for-unreal-engine?lang=en-US",
+      "license_and_platform": "UE 5.9 engine plugin; profile GPU/CPU cost per target."
+    },
+    {
+      "name": "PCG Framework",
+      "plugin_id": "PCG",
+      "exact_module_ids": [
+        "PCG"
+      ],
+      "adoption_status": "Approved for future implementation",
+      "reason": "Use for repeatable world vegetation/prop generation when a project-owned county landscape is authored; preserve source road and map ownership and profile generated content.",
+      "official_documentation": "https://dev.epicgames.com/documentation/unreal-engine/procedural-content-generation-framework-in-unreal-engine",
+      "license_and_platform": "UE 5.9 engine plugin; PCG editor/runtime feature support is target-specific."
+    },
+    {
+      "name": "Water",
+      "plugin_id": "Water",
+      "exact_module_ids": [
+        "Water"
+      ],
+      "adoption_status": "Deferred",
+      "reason": "Enable only when authored rivers/lakes/coast are in the playable map; no current map requirement.",
+      "official_documentation": "https://dev.epicgames.com/documentation/en-us/unreal-engine/water-system-in-unreal-engine?application_version=5.9",
+      "license_and_platform": "UE 5.9 engine plugin; evaluate target rendering cost."
+    },
+    {
+      "name": "Online Subsystem EOS / Online Services",
+      "plugin_id": "OnlineSubsystemEOS",
+      "exact_module_ids": [
+        "OnlineSubsystemEOS"
+      ],
+      "adoption_status": "Deferred",
+      "reason": "Choose a multiplayer/session provider through an ADR when online platform needs are defined; do not bring network services into current single-player testing.",
+      "official_documentation": "https://dev.epicgames.com/documentation/en-us/unreal-engine/online-subsystem-eos-plugin-in-unreal-engine?application_version=5.9",
+      "license_and_platform": "EOS terms and target platform support must be reviewed at adoption."
+    },
+    {
+      "name": "SQLite persistence",
+      "plugin_id": null,
+      "exact_module_ids": [],
+      "adoption_status": "Approved for future implementation",
+      "reason": "Evaluate a maintained/pinned SQLite option when persistent economy data exceeds simple SaveGame state; define schema, transaction and migration requirements first. No library is installed.",
+      "official_documentation": "https://www.sqlite.org/docs.html",
+      "license_and_platform": "Review chosen wrapper/library license, bundled SQLite version and target-platform builds before adoption."
+    },
+    {
+      "name": "MetaHuman / Mutable character customization",
+      "plugin_id": "MetaHuman",
+      "exact_module_ids": [
+        "MetaHumanCore",
+        "MetaHumanPipeline",
+        "MetaHumanAnimatorScripting"
+      ],
+      "adoption_status": "Under evaluation",
+      "reason": "Do not assume editor-authored MetaHuman creation provides arbitrary runtime body/face morph customization or vehicle-seat compatibility. Confirm product versions, asset terms, platform limits, and all required runtime controls before adoption.",
+      "official_documentation": "https://dev.epicgames.com/documentation/en-us/metahuman/metahuman-documentation?application_version=5.9",
+      "license_and_platform": "MetaHuman and Fab terms are version-specific; no content or plugin integration is adopted here."
+    },
+    {
+      "name": "Mass Entity core module",
+      "plugin_id": null,
+      "exact_module_ids": [
+        "MassEntity"
+      ],
+      "adoption_status": "Deferred",
+      "reason": "The MassEntity module is present in UE 5.9 source, but no stand-alone MassEntity plugin descriptor is installed. Evaluate with measured entity-scale requirements and keep Actor/StateTree owners for high-fidelity actors.",
+      "official_documentation": "https://dev.epicgames.com/documentation/unreal-engine/overview-of-mass-entity-in-unreal-engine",
+      "license_and_platform": "UE 5.9 engine module; target and runtime requirements must be verified at adoption."
+    },
+    {
+      "name": "Mass Gameplay",
+      "plugin_id": "MassGameplay",
+      "exact_module_ids": [
+        "MassCommon",
+        "MassNetwork",
+        "MassActors",
+        "MassEQS",
+        "MassSpawner",
+        "MassSmartObjects",
+        "MassSimulation",
+        "MassLOD",
+        "MassMovement",
+        "MassCharacterTrajectory",
+        "MassReplication",
+        "MassRepresentation",
+        "MassGameplayDebug",
+        "MassGameplayExternalTraits"
+      ],
+      "adoption_status": "Deferred",
+      "reason": "Installed UE 5.9 plugin providing Mass spawning, representation, LOD, replication and related systems. Defer until measured large-scale crowd/traffic requirements justify a data-oriented layer.",
+      "official_documentation": "https://dev.epicgames.com/documentation/unreal-engine/overview-of-mass-gameplay-in-unreal-engine",
+      "license_and_platform": "UE 5.9 engine plugin; check each module type and intended packaged target."
+    },
+    {
+      "name": "Mass AI",
+      "plugin_id": "MassAI",
+      "exact_module_ids": [
+        "MassNavigation",
+        "MassNavMeshNavigation",
+        "MassZoneGraphNavigation",
+        "MassAIBehavior",
+        "MassAIReplication",
+        "MassAIDebug"
+      ],
+      "adoption_status": "Deferred",
+      "reason": "Installed UE 5.9 plugin for Mass navigation, behavior and replication. Evaluate alongside MassGameplay only when NPC/traffic counts warrant it; do not duplicate decision ownership with StateTree or Behavior Trees.",
+      "official_documentation": "https://dev.epicgames.com/documentation/unreal-engine/overview-of-mass-entity-in-unreal-engine",
+      "license_and_platform": "UE 5.9 engine plugin; check module types and packaged-target requirements."
+    },
+    {
+      "name": "Animation Budget Allocator",
+      "plugin_id": "AnimationBudgetAllocator",
+      "exact_module_ids": [
+        "AnimationBudgetAllocator"
+      ],
+      "adoption_status": "Deferred",
+      "reason": "Use only after Unreal Insights shows animation evaluation is a meaningful cost at the intended NPC scale. The two starter vehicles do not justify it.",
+      "official_documentation": "https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-budget-allocator-in-unreal-engine?application_version=5.9",
+      "license_and_platform": "UE 5.9 runtime plugin; check target support and performance with representative profiling."
+    },
+    {
+      "name": "Animation Sharing",
+      "plugin_id": "AnimationSharing",
+      "exact_module_ids": [
+        "AnimationSharing",
+        "AnimationSharingEd"
+      ],
+      "adoption_status": "Deferred",
+      "reason": "Evaluate for many characters sharing a small set of crowd poses; it is not a solution for the individually posed vehicle occupant. Installed UE 5.9 descriptor is present, while Epic’s currently indexed setup page is labeled UE 5.8; recheck version-specific APIs before adoption.",
+      "official_documentation": "https://dev.epicgames.com/documentation/unreal-engine/animation-sharing-plugin-in-unreal-engine?lang=en-US",
+      "license_and_platform": "UE 5.9 plugin descriptor verified; official setup documentation currently labeled UE 5.8, so confirm compatibility before use."
+    }
+  ],
+  "build_targets": [
+    {
+      "target": "EnterpriseCounty",
+      "target_type": "Game",
+      "target_cs": "Source/EnterpriseCounty.Target.cs",
+      "modules": [
+        "CountySimCore",
+        "TP_ThirdPerson",
+        "TP_VehicleAdv"
+      ]
+    },
+    {
+      "target": "EnterpriseCountyEditor",
+      "target_type": "Editor",
+      "target_cs": "Source/EnterpriseCountyEditor.Target.cs",
+      "modules": [
+        "CountySimCore",
+        "TP_ThirdPerson",
+        "TP_VehicleAdv"
+      ]
+    },
+    {
+      "target": "EnterpriseCountyServer",
+      "target_type": "Server",
+      "target_cs": "Source/EnterpriseCountyServer.Target.cs",
+      "modules": [
+        "CountySimCore",
+        "TP_ThirdPerson",
+        "TP_VehicleAdv"
+      ]
+    }
+  ],
+  "framework_ownership": [
+    {
+      "responsibility": "Match rules and spawn routing",
+      "owner_framework": "GameMode; GameState for shared replicated world state",
+      "adoption_status": "Actively used",
+      "current_integration": "County sandbox GameMode; no persistent match simulation",
+      "reuse_rule": "Put match rules/spawn policy in GameMode and shared replicated state in GameState, not Level Blueprint.",
+      "testing_requirements": [
+        "map startup",
+        "spawn/respawn authority",
+        "replicated state tests before multiplayer claims"
+      ]
+    },
+    {
+      "responsibility": "Local input, camera and menu lifetime",
+      "owner_framework": "PlayerController; Enhanced Input; UMG",
+      "adoption_status": "Actively used",
+      "current_integration": "ATP_VehicleAdvPlayerController and on-foot controller own context switching, camera state, control menu and HUD flow.",
+      "reuse_rule": "Keep local view preference/controller input local; one input owner per mode; restore held actions on vehicle transitions.",
+      "testing_requirements": [
+        "first/third-person toggle",
+        "mouse orbit while stopped and moving",
+        "input handoff enter/exit"
+      ]
+    },
+    {
+      "responsibility": "On-foot movement",
+      "owner_framework": "Character/Pawn; CharacterMovementComponent; Animation Blueprint",
+      "adoption_status": "Actively used",
+      "current_integration": "ATP_ThirdPersonCharacter owns locomotion and V first/third-person views.",
+      "reuse_rule": "Keep the physical body in Character/Pawn; use components for reusable features and controller for player intent.",
+      "testing_requirements": [
+        "walk/jump/collision",
+        "view toggle",
+        "vehicle exit restores movement/input"
+      ]
+    },
+    {
+      "responsibility": "Character customization",
+      "owner_framework": "Skeletal Mesh modularization, morph targets, Animation Blueprint, IK Rig/Retargeter, Asset Manager",
+      "adoption_status": "Actively used",
+      "current_integration": "UCountyCharacterAppearanceComponent applies two MakeHuman body-shape presets, ten facial morph presets, ten hairstyles plus bald, and five items each for shirts, pants, shoes and hats. Stable IDs and a versioned local SaveGame profile drive the Change Character UMG menu. Shared skeleton/morph asset checks cover the complete selectable catalog; locomotion, combat and vehicle visual fit remain open.",
+      "reuse_rule": "Keep the appearance component cosmetic and modular. Add selectable assets only when attribution, skeleton, render geometry and required body/face morphs pass automated checks; test camera, locomotion, weapons, seat/IK and profile migration before marking a configuration supported.",
+      "testing_requirements": [
+        "catalog count and unique stable IDs",
+        "render geometry, shared skeleton and required body/face morphs for every selectable mesh",
+        "appearance serialization/save migration",
+        "representative locomotion, camera, combat and both vehicle-seat visual fit"
+      ]
+    },
+    {
+      "responsibility": "Vehicle physics",
+      "owner_framework": "Chaos Vehicles / Chaos Physics",
+      "adoption_status": "Actively used",
+      "current_integration": "ATP_VehicleAdvPawn with model-specific buggy and cargo van configurations.",
+      "reuse_rule": "Keep Chaos as the single ground vehicle solver; keep engine, wheels, suspension, mass and steering configurable per model.",
+      "testing_requirements": [
+        "W/S gameplay drive",
+        "steering, braking, traction, collision, reset",
+        "packaged target verification"
+      ]
+    },
+    {
+      "responsibility": "Vehicle seating and occupant pose",
+      "owner_framework": "UVehicleSeatComponent; Quaternius authored base pose; IK Rig/Retargeter and Unreal AnimationCore solvers",
+      "adoption_status": "Under evaluation",
+      "current_integration": "Shared enter/exit and per-model fit targets; Quaternius Driving_Loop retargeted to Quinn is a temporary active base. Fab Going somewhere in vehicle and Quaternius Sitting_Idle_Loop were evaluated and rejected as driving poses. A 2026-12-13 axis audit found the old facing regression used mesh-component +X although Quinn's visible front is mesh-local +Y after its baked -90-degree mesh offset; the false check forced the driver sideways. Both profiles now use zero relative yaw and test actor forward plus mesh +Y. The van left foot target moved 5 cm forward within the footwell to meet its knee-angle bound. Fresh corrected captures show forward-facing torsos and improved van readability, but natural full-body posture, leg/pedal fit, visible hands, and continuous steering are not visually accepted. Shoulder/elbow telemetry is opt-in. Free Manny-native 16_Driving and specialist packs remain candidates; none is acquired or integrated. Last live Unreal MCP Fab lookup reported no signed-in user.",
+      "reuse_rule": "Keep measured model geometry in each vehicle profile. Use Unreal-authored base poses and engine IK for wheel/pedal contacts; preserve body proportions and never use numeric posture bounds as a substitute for lit visual acceptance.",
+      "testing_requirements": [
+        "lit side, cabin and cockpit captures after fit-profile changes",
+        "pelvis/head visibility and posture",
+        "hands follow A/D steering in the actual driving direction",
+        "feet/knees remain in model footwells",
+        "stationary and moving pose stability; enter/exit camera and movement restoration"
+      ]
+    },
+    {
+      "responsibility": "Automatic transmission and vehicle speed",
+      "owner_framework": "Shared vehicle transmission profile applied to ChaosWheeledVehicleMovementComponent",
+      "adoption_status": "Actively used",
+      "current_integration": "Shared six-speed automatic and automatic reverse with a 95 mph design target. Fresh 60-second W / 35-second S runs on the 24 km straight measured 95.0 mph grounded for the buggy and 95.1 mph for the van; both reached gears 1–6 and reverse motion with 4/4 ground contact during braking. Reports are in ignored Saved/VehicleReview/pass-2026-12-13-active-95mph/{buggy,van}. A 144.4 mph grounded sample came from the superseded 150 mph profile. Occupant fit, curves, rough terrain and packaged behavior remain unverified.",
+      "reuse_rule": "Use automatic transmission for all current cars; data-drive ratios by measured tire radius, torque curve and mass. Treat target and achieved speed as separate fields.",
+      "testing_requirements": [
+        "all six forward gears and automatic up/down shifts under sustained input",
+        "brake-to-reverse and bounded reverse speed",
+        "repeatable proving-ground test against the 95 mph target with four-wheel contact telemetry",
+        "curves, rough terrain, braking, steering and surface variation",
+        "packaged client scenario"
+      ]
+    },
+    {
+      "responsibility": "Vehicle fuel, condition and ownership",
+      "owner_framework": "Vehicle Actor Components; Data Assets; authoritative simulation commands and World Subsystem adapter",
+      "adoption_status": "Approved for future implementation",
+      "current_integration": "Current starter vehicles do not yet have persistent fuel, condition, title or ownership.",
+      "reuse_rule": "Add one authoritative component/domain owner per concern and compose over Chaos; do not put ledger state in the vehicle mesh or HUD.",
+      "testing_requirements": [
+        "integer/fixed-point fuel and ownership transactions",
+        "save/load and duplicate command scenarios"
+      ]
+    },
+    {
+      "responsibility": "Shared interactions",
+      "owner_framework": "Enhanced Input, Actor Components, Unreal interfaces/delegates; Smart Objects where placed-object workflow benefits",
+      "adoption_status": "Actively used",
+      "current_integration": "Vehicle entry/exit is owned by UVehicleSeatComponent; general interaction coverage is planned.",
+      "reuse_rule": "Grow one shared interaction contract; use interfaces across unrelated actors and delegates for notifications.",
+      "testing_requirements": [
+        "range/line-of-sight",
+        "rejected actions",
+        "input restoration and multiplayer authority"
+      ]
+    },
+    {
+      "responsibility": "Health and damage",
+      "owner_framework": "Existing Unreal Damage/health owner and cohesive Actor Components; Gameplay Tags as classification",
+      "adoption_status": "Under evaluation",
+      "current_integration": "Template damage/health behavior exists; GAS is installed but disabled and no migration is approved.",
+      "reuse_rule": "Preserve one health/damage authority. Evaluate GAS only with an ADR and migration plan; do not add parallel attributes/health state.",
+      "testing_requirements": [
+        "damage/death/respawn",
+        "authoritative validation",
+        "vehicle/environment damage consistency"
+      ]
+    },
+    {
+      "responsibility": "Firearms and combat",
+      "owner_framework": "Existing template combat owner; Character/Pawn, Actor Components, Projectile Movement, Anim Montages, Niagara/audio",
+      "adoption_status": "Actively used",
+      "current_integration": "Template weapon pickup/equipment and aiming are existing integration points; county-specific systems remain scoped by the design pack.",
+      "reuse_rule": "Extend the existing equipment and damage owners. Keep authority and animation/presentation separate.",
+      "testing_requirements": [
+        "pickup/equip/aim/fire/reload",
+        "ammo and damage consistency",
+        "first/third-person visuals"
+      ]
+    },
+    {
+      "responsibility": "Inventory and equipment",
+      "owner_framework": "Actor Component; structs/Data Assets/Data Tables; Gameplay Tags; authoritative commands",
+      "adoption_status": "Approved for future implementation",
+      "current_integration": "Existing template equipment behavior is present; a persistent county inventory owner is not complete.",
+      "reuse_rule": "Keep one inventory owner and checked integer quantities; keep item definitions data-driven.",
+      "testing_requirements": [
+        "capacity/equip rules",
+        "duplicate commands",
+        "save/load and client authority"
+      ]
+    },
+    {
+      "responsibility": "NPC and police decisions",
+      "owner_framework": "AIController; StateTree or Behavior Tree; AI Perception; Navigation/ZoneGraph; Gameplay Tasks",
+      "adoption_status": "Configured",
+      "current_integration": "StateTree plugins and template use exist; county schedules, dispatch, wanted-level and police behavior are planned.",
+      "reuse_rule": "Choose one main decision framework per NPC class. Pedestrian NavMesh is not a vehicle road-navigation system; keep deterministic simulation inspectable.",
+      "testing_requirements": [
+        "scenario tests for perception, schedule, dispatch and pursuit",
+        "road-controller tests for vehicle AI"
+      ]
+    },
+    {
+      "responsibility": "Traffic and vehicle AI",
+      "owner_framework": "Road graph/ZoneGraph and dedicated vehicle controller over Chaos; StateTree for high-level decisions",
+      "adoption_status": "Approved for future implementation",
+      "current_integration": "No complete traffic simulation is integrated.",
+      "reuse_rule": "Separate high-level intent from low-level steering/braking and lane/road constraints; do not drive vehicles with pedestrian NavMesh alone.",
+      "testing_requirements": [
+        "route completion",
+        "intersection/yield cases",
+        "traffic scale and performance"
+      ]
+    },
+    {
+      "responsibility": "Economy, banking and business simulation",
+      "owner_framework": "Pure C++ CountySimCore; deterministic commands/events; World/GameInstance subsystem adapter",
+      "adoption_status": "Actively used",
+      "current_integration": "CountySimCore is a UObject-free C++20 domain with CMake/CTest coverage; production ledger/UI features are incremental.",
+      "reuse_rule": "Use integer minor currency, stable IDs, revisions and idempotent server commands; presentation never owns balances.",
+      "testing_requirements": [
+        "unit and deterministic replay",
+        "authorization and duplicate command tests",
+        "scenario tests"
+      ]
+    },
+    {
+      "responsibility": "Persistence",
+      "owner_framework": "SaveGame for local/simple state; explicit persistent repository/service for durable economy",
+      "adoption_status": "Approved for future implementation",
+      "current_integration": "SaveGame usage exists for small project state; persistent economy/database architecture is not implemented. SQLite remains a future option, not installed.",
+      "reuse_rule": "Define schema/version/migration and stable IDs before persistence; do not assume SaveGame alone scales to a durable multi-system economy.",
+      "testing_requirements": [
+        "round-trip/migration",
+        "crash/duplicate writes",
+        "restart with open transactions"
+      ]
+    },
+    {
+      "responsibility": "Multiplayer/session",
+      "owner_framework": "Unreal Actor replication, server-authoritative RPCs/properties; provider abstraction after ADR",
+      "adoption_status": "Approved for future implementation",
+      "current_integration": "Server target and authority design exist; dedicated-server/client scenarios are not verified.",
+      "reuse_rule": "Never let a client exclusively own funds, inventory, health, vehicle ownership, or legal outcomes. Select Iris/Replication Graph only after measurement.",
+      "testing_requirements": [
+        "dedicated server/client",
+        "latency/loss and relevancy",
+        "authority and reconnect"
+      ]
+    },
+    {
+      "responsibility": "User interface and accessibility",
+      "owner_framework": "UMG; Enhanced Input; Common UI/Common Input only if navigation requirements justify it",
+      "adoption_status": "Actively used",
+      "current_integration": "UMG controls menu, graphics settings, vehicle HUD and current project widgets; CommonUI is not enabled.",
+      "reuse_rule": "Display state from gameplay owners. Add one menu navigation architecture only when focus/gamepad stack needs it.",
+      "testing_requirements": [
+        "keyboard/gamepad focus",
+        "settings persistence",
+        "accessibility and resolution scaling"
+      ]
+    },
+    {
+      "responsibility": "Audio and visual effects",
+      "owner_framework": "MetaSounds/Audio Mixer; Niagara; materials and physical-material-driven events",
+      "adoption_status": "Approved for future implementation",
+      "current_integration": "Native Unreal capabilities are available; polished per-vehicle audio/VFX integration is not verified.",
+      "reuse_rule": "Drive engine, tire, dust, exhaust, rain and impact feedback from measured simulation state; pool high-frequency effects.",
+      "testing_requirements": [
+        "audio state versus RPM/surface",
+        "Niagara load/performance",
+        "interior/exterior attenuation"
+      ]
+    },
+    {
+      "responsibility": "Open-world environment",
+      "owner_framework": "World Partition, Data Layers, Landscape, PCG, HLOD/streaming, instanced meshes; Water as needed",
+      "adoption_status": "Approved for future implementation",
+      "current_integration": "County sandbox/test map exists; scalable county-wide production world is not complete.",
+      "reuse_rule": "Keep source roads/landscape project-owned and use PCG selectively; rendering features follow measured target hardware.",
+      "testing_requirements": [
+        "cell streaming",
+        "collision/navmesh",
+        "memory/CPU/GPU budgets"
+      ]
+    },
+    {
+      "responsibility": "Regression, functional and performance testing",
+      "owner_framework": "Unreal Automation/Functional Testing; CTest; Gauntlet when multi-process scale is needed; Unreal Insights/Visual Logger and MCP capture",
+      "adoption_status": "Actively used",
+      "current_integration": "Local source build, six Unreal automation checks, C++ tests, plugin audit and offscreen vehicle capture scripts.",
+      "reuse_rule": "Build, logic tests, physics scenarios, packaged tests and rendered acceptance are separate gates; screenshots do not replace dynamic behavior.",
+      "testing_requirements": [
+        "unit",
+        "integration/functional",
+        "scenario-driven gameplay",
+        "regression",
+        "performance/frame pacing",
+        "rendered visual acceptance"
+      ]
+    }
+  ],
+  "sample_project_evaluations": [
+    {
+      "name": "Unreal Third Person and Vehicle Template",
+      "availability": "Installed in the project as template content",
+      "adoption_status": "Actively used",
+      "evaluation": "Retain the existing Vehicle Template / Chaos vehicle foundation as a reference. County vehicles must be derivative project work with their own tuning, map and asset provenance; do not replace with a second solver.",
+      "local_path": "Content/VehicleTemplate",
+      "source_url": "https://dev.epicgames.com/documentation/unreal-engine/how-to-set-up-vehicles-in-unreal-engine?application_version=5.9",
+      "license": "Epic Unreal Engine EULA; preserve template/source notices."
+    },
+    {
+      "name": "Lyra Starter Game",
+      "availability": "UE 5.9 engine sample source checkout present; its README says the content folders are not included in this checkout",
+      "adoption_status": "Deferred",
+      "evaluation": "Reference-only for modular Gameplay Feature Plugins, framework ownership, input, GAS and UI. No Lyra gameplay/content was imported. Its full sample content and UE 5.9 compatibility were not verified. Do not migrate the project to Lyra wholesale.",
+      "engine_relative_path": "Samples/Games/Lyra",
+      "source_url": "https://dev.epicgames.com/documentation/unreal-engine/lyra-sample-game-in-unreal-engine",
+      "license": "Epic sample content terms; verify the exact sample/Fab terms before any content reuse."
+    },
+    {
+      "name": "Game Animation Sample Project",
+      "availability": "Not installed locally; official UE 5.9 docs available",
+      "adoption_status": "Deferred",
+      "evaluation": "Use as an animation architecture and IK retargeting reference when evaluating locomotion/character compatibility. Its documented focus is traversal locomotion and Motion Matching; it is not assumed to contain a suitable vehicle-seat pose. Do not import the whole project for the current seat issue.",
+      "source_url": "https://dev.epicgames.com/documentation/unreal-engine/game-animation-sample-project-in-unreal-engine?application_version=5.9",
+      "license": "Fab/sample project terms must be reviewed before content reuse."
+    },
+    {
+      "name": "City Sample PCG",
+      "availability": "Not installed locally; UE 5.9 official documentation available",
+      "adoption_status": "Deferred",
+      "evaluation": "Reference for PCG, World Partition, curved-road/terrain authoring and the official Unreal MCP workflow. Keep County road and landscape source project-owned. Evaluate runtime/memory cost before copying graphs or content.",
+      "source_url": "https://dev.epicgames.com/documentation/unreal-engine/city-sample-pcg-for-unreal-engine?application_version=5.9",
+      "license": "Epic/Fab sample terms and every included asset license must be checked before reuse."
+    },
+    {
+      "name": "City Sample (Mass AI / World Partition)",
+      "availability": "Not installed locally; official UE 5.9 documentation available",
+      "adoption_status": "Deferred",
+      "evaluation": "Reference for Mass AI, traffic, city scale, World Partition and dynamic lighting. It targets a much larger and heavier scene than the current playable slice; use specific patterns only after scale/performance requirements justify them.",
+      "source_url": "https://dev.epicgames.com/documentation/unreal-engine/city-sample-project-unreal-engine-demonstration?application_version=5.9",
+      "license": "Epic/Fab sample terms and every included asset license must be checked before reuse."
+    },
+    {
+      "name": "Content Examples",
+      "availability": "Not installed locally; official UE 5.9 documentation available",
+      "adoption_status": "Deferred",
+      "evaluation": "Use targeted maps for animation/retargeting, Control Rig, materials, Niagara, audio and physics references. Import only selected relevant examples with provenance; avoid wholesale sample content.",
+      "source_url": "https://dev.epicgames.com/documentation/unreal-engine/content-examples-sample-project-for-unreal-engine?application_version=5.9",
+      "license": "Epic/Fab sample terms and each asset license must be checked before reuse."
+    }
+  ]
+}

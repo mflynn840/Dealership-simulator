@@ -16,6 +16,12 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Audit dependency registry metadata
+        run: python3 Scripts/audit_dependencies.py --metadata-only
+
+      - name: Test vehicle review acceptance calculations
+        run: python3 -m unittest discover -s Scripts -p 'test_*.py' -v
+
       - name: Configure
         run: cmake -S Source/CountySimCore -B build/CountySimCore -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
 

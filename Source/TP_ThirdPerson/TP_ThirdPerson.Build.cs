@@ -20,6 +20,7 @@ public class TP_ThirdPerson : ModuleRules
 			"AIModule",
 			"StateTreeModule",
 			"GameplayStateTreeModule",
+			"IKRig",
 			"UMG",
 			"Slate"
 		});

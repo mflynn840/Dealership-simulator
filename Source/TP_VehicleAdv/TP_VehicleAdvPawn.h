@@ -4,20 +4,22 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "WheeledVehiclePawn.h"
 #include "TP_VehicleAdvPawn.generated.h"
 
 class UCameraComponent;
 class USpringArmComponent;
+class USceneComponent;
 class UInputAction;
 class UChaosWheeledVehicleMovementComponent;
-class UInstancedStaticMeshComponent;
 class UVehicleSeatComponent;
 struct FInputActionValue;
 
 /** Data-driven baseline for automatic light-vehicle gearing. Ratios are normalized by
  * the final drive; the last ratio is calibrated from tire radius, engine redline, and
- * the requested design top speed when the vehicle begins play. */
+ * the requested design top speed when the vehicle begins play. Upshifts are
+ * calibrated from the engine curve's peak-power band, not from RPM alone. */
 USTRUCT(BlueprintType)
 struct FVehicleAutomaticTransmissionProfile
 {
@@ -32,11 +34,11 @@ struct FVehicleAutomaticTransmissionProfile
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Vehicle|Transmission", meta=(ClampMin="1.0"))
 	float FirstGearRatio = 3.9f;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Vehicle|Transmission", meta=(ClampMin="0.1", ClampMax="1.0"))
-	float TargetTopSpeedMPH = 150.0f;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Vehicle|Transmission", meta=(ClampMin="0.1", ClampMax="200.0", Units="mph"))
+	float TargetTopSpeedMPH = 95.0f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Vehicle|Transmission", meta=(ClampMin="0.1", ClampMax="0.98"))
-	float UpshiftRPMFraction = 0.72f;
+	float UpshiftRPMFraction = 0.90f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Vehicle|Transmission", meta=(ClampMin="0.1", ClampMax="0.9"))
 	float DownshiftRPMFraction = 0.45f;
@@ -45,7 +47,7 @@ struct FVehicleAutomaticTransmissionProfile
 	float GearChangeTimeSeconds = 0.28f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Vehicle|Transmission", meta=(ClampMin="1.0"))
-	float ReverseGearRatio = 3.4f;
+	float ReverseGearRatio = 10.5f;
 };
 
 /**
@@ -129,6 +131,7 @@ protected:
 	bool bFrontCameraActive = false;
 	bool bWasMovingForward = false;
 	float VisualSteeringWheelAngleDegrees = 0.0f;
+	FRotator VisualSteeringWheelBaseRotation = FRotator::ZeroRotator;
 	int32 LastTelemetryGear = INDEX_NONE;
 	float VehicleTelemetryLogAccumulator = 0.0f;
 
@@ -150,7 +153,15 @@ public:
 	ATP_VehicleAdvPawn();
 
 	/** Target outside diameter for the reference light-vehicle steering wheel, in centimeters. */
-	static constexpr float SteeringWheelOutsideDiameterCm = 32.0f;
+	static constexpr float SteeringWheelOutsideDiameterCm = 26.0f;
+
+	/** Presentation-only wheel rotation limit; keep hands on their side until hand-over-hand animation exists. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Vehicle|Interior", meta=(ClampMin="15.0", ClampMax="90.0", Units="deg"))
+	float MaxVisualSteeringWheelAngleDegrees = 60.0f;
+
+	/** Maximum wheel/hand-IK angular speed for smooth response to steering input. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Vehicle|Interior", meta=(ClampMin="30.0", ClampMax="360.0", Units="deg/s"))
+	float VisualSteeringWheelTurnRateDegreesPerSecond = 180.0f;
 
 	UFUNCTION(BlueprintPure, Category="Vehicle|Transmission")
 	float GetTargetTopSpeedMPH() const { return AutomaticTransmissionProfile.TargetTopSpeedMPH; }
@@ -276,6 +287,10 @@ public:
 	FORCEINLINE UVehicleSeatComponent* GetDriverSeat() const { return DriverSeat; }
 	/** Returns the procedural-by-instances steering wheel visual. */
 	FORCEINLINE UInstancedStaticMeshComponent* GetSteeringWheelVisual() const { return SteeringWheelVisual; }
+	/** Returns the rotating steering-wheel frame used by occupant hand IK. */
+	virtual USceneComponent* GetDriverSteeringWheelComponent() const { return SteeringWheelVisual.Get(); }
+	/** Returns the model-local axis normal to the steering-wheel plane. */
+	virtual FVector GetDriverSteeringWheelRotationAxisLocal() const { return FVector::ForwardVector; }
 	/** Returns the cast Chaos Vehicle Movement subobject */
 	FORCEINLINE const TObjectPtr<UChaosWheeledVehicleMovementComponent>& GetChaosVehicleMovement() const { return ChaosVehicleMovement; }
 	FORCEINLINE const UInputAction* GetSteeringAction() const { return SteeringAction; }

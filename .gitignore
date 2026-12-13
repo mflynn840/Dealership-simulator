@@ -45,4 +45,12 @@ Desktop.ini
 !.env.example
 .codex-local/
 .cache/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
 Reports/tmp/
+
+# Reproducible Unreal import intermediates; source GLBs and final .uassets are tracked elsewhere.
+Content/County/Characters/MakeHuman/ImportSources/

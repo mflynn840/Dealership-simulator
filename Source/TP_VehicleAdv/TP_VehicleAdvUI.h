@@ -19,12 +19,12 @@ class UTP_VehicleAdvUI : public UUserWidget
 	
 protected:
 
-	/** Controls the display of speed in Km/h or MPH */
+	/** Controls the display of speed in km/h or mph. The County HUD Blueprint label is MPH. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Vehicle")
 	bool bIsMPH = true;
 
 public:
-	/** Explicit unit choice used by the active project HUD; the matching Blueprint label is MPH. */
+	/** Explicit unit choice used by the active project HUD. */
 	void SetSpeedDisplayMPH(bool bInMPH) { bIsMPH = bInMPH; }
 	bool IsSpeedDisplayMPH() const { return bIsMPH; }
 	float ConvertSpeedToDisplayUnits(float SpeedCmPerSecond) const;

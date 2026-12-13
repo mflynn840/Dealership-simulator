@@ -6,6 +6,8 @@
 #include "Animation/AnimInstance.h"
 #include "ChaosWheeledVehicleMovementComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Curves/CurveFloat.h"
@@ -13,6 +15,7 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "Materials/MaterialInterface.h"
 #include "TP_VehicleAdv/Components/VehicleSeatComponent.h"
+#include "TP_VehicleAdv/TP_VehicleAdv.h"
 #include "UObject/ConstructorHelpers.h"
 
 ACountyCargoVanPawn::ACountyCargoVanPawn()
@@ -35,52 +38,49 @@ ACountyCargoVanPawn::ACountyCargoVanPawn()
 		GetMesh()->SetAnimInstanceClass(VehicleAnimation.Class);
 	}
 
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> TireMesh(TEXT("/Game/Vehicles/OffroadCar/SM_Offroad_Tire.SM_Offroad_Tire"));
-	if (TireMesh.Succeeded())
-	{
-		const TArray<FName> TireBones = {TEXT("VisWheel_FL"), TEXT("VisWheel_FR"), TEXT("VisWheel_BL"), TEXT("VisWheel_BR")};
-		for (int32 Index = 0; Index < TireBones.Num(); ++Index)
-		{
-			const FName ComponentName(*FString::Printf(TEXT("VanWheelVisual_%d"), Index));
-			UStaticMeshComponent* Tire = CreateDefaultSubobject<UStaticMeshComponent>(ComponentName);
-			Tire->SetupAttachment(GetMesh(), TireBones[Index]);
-			Tire->SetStaticMesh(TireMesh.Object);
-			Tire->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			Tire->SetCastShadow(true);
-			if (Index == 1 || Index == 3)
-			{
-				Tire->SetRelativeRotation(FRotator(0.0f, 180.0f, 0.0f));
-			}
-			VanWheelVisuals.Add(Tire);
-		}
-	}
-
 	BuildVanVisual();
+
+	// A subtle, non-shadowing interior fill keeps the driver legible through the
+	// existing translucent glass without adding visible props to the model.
+	DriverCabinFillLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("DriverCabinFillLight"));
+	DriverCabinFillLight->SetupAttachment(GetRootComponent());
+	DriverCabinFillLight->SetRelativeLocation(FVector(165.0f, -55.0f, 205.0f));
+	DriverCabinFillLight->SetIntensity(7000.0f);
+	DriverCabinFillLight->SetAttenuationRadius(500.0f);
+	DriverCabinFillLight->SetCastShadows(false);
 
 	if (UVehicleSeatComponent* Seat = GetDriverSeat())
 	{
-		// Quinn's skeletal mesh has a baked -90 degree forward-axis offset. Keep the
-		// actor offset that makes the rendered mesh face the van's +X forward axis.
-		Seat->DriverSeatRelativeTransform = FTransform(FRotator(0.0f, 90.0f, 0.0f), FVector(130.0f, -55.0f, 90.0f));
-		Seat->PelvisReferenceVehicleLocal = FVector(130.0f, -55.0f, 110.0f);
-		Seat->LeftFootPedalTargetVehicleLocal = FVector(190.0f, -72.0f, 96.0f);
-		Seat->RightFootPedalTargetVehicleLocal = FVector(190.0f, -40.0f, 96.0f);
-		Seat->LeftKneePoleVehicleLocal = FVector(182.0f, -75.0f, 125.0f);
-		Seat->RightKneePoleVehicleLocal = FVector(182.0f, -38.0f, 125.0f);
-		Seat->LeftElbowPoleVehicleLocal = FVector(170.0f, -90.0f, 145.0f);
-		Seat->RightElbowPoleVehicleLocal = FVector(170.0f, -20.0f, 145.0f);
-		Seat->FootWellMinimumVehicleLocal = FVector(95.0f, -125.0f, 72.0f);
-		Seat->FootWellMaximumVehicleLocal = FVector(255.0f, 15.0f, 165.0f);
-		Seat->DriverLegsMinimumVehicleLocal = FVector(70.0f, -130.0f, 65.0f);
+		// Quinn's skeletal asset faces along mesh-local +Y; its baked -90 degree mesh
+		// offset converts that axis to the actor's +X forward direction. Keep the
+		// seated actor aligned with the vehicle so the rendered body faces forward.
+		Seat->DriverSeatRelativeTransform = FTransform(FRotator::ZeroRotator, FVector(110.0f, -55.0f, 90.0f));
+		Seat->PelvisReferenceVehicleLocal = FVector(110.0f, -55.0f, 110.0f);
+		// Set the pedal and knee targets from the cabin fit: the feet stay forward
+		// of the seat but inside the footwell, with enough drop for a natural bend.
+		Seat->LeftFootPedalTargetVehicleLocal = FVector(175.0f, -65.0f, 62.0f);
+		Seat->RightFootPedalTargetVehicleLocal = FVector(165.0f, -40.0f, 62.0f);
+		Seat->LeftKneePoleVehicleLocal = FVector(150.0f, -58.0f, 95.0f);
+		Seat->RightKneePoleVehicleLocal = FVector(140.0f, -48.0f, 95.0f);
+		// Keep elbows between the shoulders and wheel plane so IK does not fold
+		// the arms back across the driver's torso.
+		Seat->LeftElbowPoleVehicleLocal = FVector(130.0f, -90.0f, 145.0f);
+		Seat->RightElbowPoleVehicleLocal = FVector(130.0f, -20.0f, 145.0f);
+		Seat->FootWellMinimumVehicleLocal = FVector(90.0f, -110.0f, 55.0f);
+		Seat->FootWellMaximumVehicleLocal = FVector(235.0f, 10.0f, 125.0f);
+		Seat->DriverLegsMinimumVehicleLocal = FVector(65.0f, -120.0f, 45.0f);
 		Seat->DriverLegsMaximumVehicleLocal = FVector(270.0f, 20.0f, 190.0f);
 		Seat->CabinMinimumVehicleLocal = FVector(35.0f, -150.0f, 45.0f);
 		Seat->CabinMaximumVehicleLocal = FVector(305.0f, 45.0f, 270.0f);
+		// The imported wheel's plane is aligned to source-local X/Z and scaled to
+		// the shared 26 cm outside diameter. These are measured contacts in its pivot frame.
+		Seat->LeftHandWheelContact = FVector(10.9f, 0.0f, 6.3f);
+		Seat->RightHandWheelContact = FVector(-10.9f, 0.0f, 6.3f);
 	}
 
-	// Place the wheel in Quinn's measured arm reach and keep it clear of the dash face.
-	GetSteeringWheelVisual()->SetRelativeLocation(FVector(150.0f, -55.0f, 159.5f));
-	GetSteeringWheelVisual()->SetRelativeScale3D(FVector::OneVector);
-	GetFrontSpringArm()->SetRelativeLocation(FVector(130.0f, -55.0f, 194.0f));
+	// Keep the cabin view near the driver's eye line, just behind the calibrated wheel.
+	GetFrontSpringArm()->SetRelativeLocation(FVector(110.0f, -55.0f, 170.0f));
+	GetFrontSpringArm()->SetRelativeRotation(FRotator(-18.0f, 0.0f, 0.0f));
 	GetBackSpringArm()->SetRelativeLocation(FVector(0.0f, 0.0f, 140.0f));
 	GetBackSpringArm()->SetRelativeRotation(FRotator(-12.0f, 0.0f, 0.0f));
 	GetBackSpringArm()->TargetArmLength = 740.0f;
@@ -100,18 +100,16 @@ ACountyCargoVanPawn::ACountyCargoVanPawn()
 	GetMesh()->SetMassOverrideInKg(NAME_None, 3000.0f, true);
 }
 
-UStaticMeshComponent* ACountyCargoVanPawn::AddVanBox(
+UStaticMeshComponent* ACountyCargoVanPawn::AddVanMeshPart(
 	const FName ComponentName,
-	const FVector& Location,
-	const FVector& SizeCm,
+	UStaticMesh* Mesh,
 	UMaterialInterface* Material,
-	const FRotator& Rotation)
+	const FTransform& RelativeTransform)
 {
 	UStaticMeshComponent* Part = CreateDefaultSubobject<UStaticMeshComponent>(ComponentName);
 	Part->SetupAttachment(GetRootComponent());
-	Part->SetRelativeLocation(Location);
-	Part->SetRelativeRotation(Rotation);
-	Part->SetRelativeScale3D(SizeCm / 100.0f);
+	Part->SetRelativeTransform(RelativeTransform);
+	Part->SetStaticMesh(Mesh);
 	Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Part->SetCastShadow(true);
 	Part->SetCanEverAffectNavigation(false);
@@ -125,67 +123,102 @@ UStaticMeshComponent* ACountyCargoVanPawn::AddVanBox(
 
 void ACountyCargoVanPawn::BuildVanVisual()
 {
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> BodyMesh(TEXT("/Game/ThirdParty/Tevy_HighRoofDeliveryVan/enterprise-county-delivery-van-v1-geometry/StaticMeshes/body.body"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> InteriorMesh(TEXT("/Game/ThirdParty/Tevy_HighRoofDeliveryVan/enterprise-county-delivery-van-v1-geometry/StaticMeshes/interior.interior"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> DriverSideGlassMesh(TEXT("/Game/ThirdParty/Tevy_HighRoofDeliveryVan/enterprise-county-delivery-van-v1-geometry/StaticMeshes/glass_side_L.glass_side_L"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> PassengerSideGlassMesh(TEXT("/Game/ThirdParty/Tevy_HighRoofDeliveryVan/enterprise-county-delivery-van-v1-geometry/StaticMeshes/glass_side_R.glass_side_R"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> WindshieldMesh(TEXT("/Game/ThirdParty/Tevy_HighRoofDeliveryVan/enterprise-county-delivery-van-v1-geometry/StaticMeshes/glass_windscreen.glass_windscreen"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> DriverMirrorMesh(TEXT("/Game/ThirdParty/Tevy_HighRoofDeliveryVan/enterprise-county-delivery-van-v1-geometry/StaticMeshes/mirror_L.mirror_L"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> PassengerMirrorMesh(TEXT("/Game/ThirdParty/Tevy_HighRoofDeliveryVan/enterprise-county-delivery-van-v1-geometry/StaticMeshes/mirror_R.mirror_R"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> SteeringWheelMesh(TEXT("/Game/ThirdParty/Tevy_HighRoofDeliveryVan/enterprise-county-delivery-van-v1-geometry/StaticMeshes/steering_wheel_mesh.steering_wheel_mesh"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> WheelFLMesh(TEXT("/Game/ThirdParty/Tevy_HighRoofDeliveryVan/enterprise-county-delivery-van-v1-geometry/StaticMeshes/wheel_FL_mesh.wheel_FL_mesh"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> WheelFRMesh(TEXT("/Game/ThirdParty/Tevy_HighRoofDeliveryVan/enterprise-county-delivery-van-v1-geometry/StaticMeshes/wheel_FR_mesh.wheel_FR_mesh"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> WheelRLMesh(TEXT("/Game/ThirdParty/Tevy_HighRoofDeliveryVan/enterprise-county-delivery-van-v1-geometry/StaticMeshes/wheel_RL_mesh.wheel_RL_mesh"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> WheelRRMesh(TEXT("/Game/ThirdParty/Tevy_HighRoofDeliveryVan/enterprise-county-delivery-van-v1-geometry/StaticMeshes/wheel_RR_mesh.wheel_RR_mesh"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Paint(TEXT("/Game/County/Vehicles/Materials/M_CountyCargoVanPaint.M_CountyCargoVanPaint"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Trim(TEXT("/Game/County/Vehicles/Materials/M_CountyCargoVanTrim.M_CountyCargoVanTrim"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Glass(TEXT("/Game/County/Vehicles/Materials/M_CountyCargoVanGlass.M_CountyCargoVanGlass"));
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Light(TEXT("/Game/County/Vehicles/Materials/M_CountyCargoVanLight.M_CountyCargoVanLight"));
-	if (!CubeMesh.Succeeded())
+	if (!BodyMesh.Succeeded() || !InteriorMesh.Succeeded())
 	{
+		UE_LOG(LogTP_VehicleAdv, Error, TEXT("County cargo van could not load its pinned Tevy body and interior meshes."));
 		return;
 	}
 
-	const auto Add = [this](const TCHAR* Name, const FVector& Position, const FVector& Size, UMaterialInterface* Material)
+	const FRotator ImportAxisConversion(0.0f, -90.0f, 0.0f);
+	const auto Add = [this, &ImportAxisConversion](const TCHAR* Name, const ConstructorHelpers::FObjectFinder<UStaticMesh>& Mesh, UMaterialInterface* Material)
 	{
-		UStaticMeshComponent* Part = AddVanBox(FName(Name), Position, Size, Material);
-		Part->SetStaticMesh(CubeMesh.Object);
-		return Part;
+		return Mesh.Succeeded()
+			? AddVanMeshPart(FName(Name), Mesh.Object, Material, FTransform(ImportAxisConversion, FVector::ZeroVector))
+			: nullptr;
 	};
 	UMaterialInterface* BodyMaterial = Paint.Succeeded() ? Paint.Object : nullptr;
 	UMaterialInterface* DarkMaterial = Trim.Succeeded() ? Trim.Object : nullptr;
 	UMaterialInterface* GlassMaterial = Glass.Succeeded() ? Glass.Object.Get() : DarkMaterial;
-	UMaterialInterface* LampMaterial = Light.Succeeded() ? Light.Object.Get() : BodyMaterial;
+	Add(TEXT("VanBody"), BodyMesh, BodyMaterial);
+	Add(TEXT("VanInterior"), InteriorMesh, DarkMaterial);
+	Add(TEXT("VanDriverSideGlass"), DriverSideGlassMesh, GlassMaterial);
+	Add(TEXT("VanPassengerSideGlass"), PassengerSideGlassMesh, GlassMaterial);
+	Add(TEXT("VanWindshield"), WindshieldMesh, GlassMaterial);
+	Add(TEXT("VanDriverMirror"), DriverMirrorMesh, DarkMaterial);
+	Add(TEXT("VanPassengerMirror"), PassengerMirrorMesh, DarkMaterial);
 
-	// The box is assembled as reusable panels so doors, windows, trim, and cabin fit can be tuned per van.
-	Add(TEXT("CargoRoof"), FVector(-70.0f, 0.0f, 278.0f), FVector(400.0f, 220.0f, 24.0f), BodyMaterial);
-	Add(TEXT("CargoFloor"), FVector(-70.0f, 0.0f, 88.0f), FVector(400.0f, 220.0f, 22.0f), DarkMaterial);
-	Add(TEXT("CargoRear"), FVector(-273.0f, 0.0f, 183.0f), FVector(18.0f, 220.0f, 190.0f), BodyMaterial);
-	Add(TEXT("CargoLeftSide"), FVector(-78.0f, -108.0f, 183.0f), FVector(372.0f, 16.0f, 190.0f), BodyMaterial);
-	Add(TEXT("CargoRightSide"), FVector(-78.0f, 108.0f, 183.0f), FVector(372.0f, 16.0f, 190.0f), BodyMaterial);
-	Add(TEXT("CabinFloor"), FVector(151.0f, 0.0f, 88.0f), FVector(250.0f, 216.0f, 22.0f), DarkMaterial);
-	Add(TEXT("CabinRoof"), FVector(153.0f, 0.0f, 278.0f), FVector(258.0f, 220.0f, 24.0f), BodyMaterial);
-	Add(TEXT("Hood"), FVector(265.0f, 0.0f, 153.0f), FVector(105.0f, 210.0f, 50.0f), BodyMaterial);
-	Add(TEXT("FrontBumper"), FVector(320.0f, 0.0f, 73.0f), FVector(34.0f, 235.0f, 30.0f), DarkMaterial);
-	Add(TEXT("FrontGrille"), FVector(322.0f, 0.0f, 122.0f), FVector(8.0f, 75.0f, 48.0f), DarkMaterial);
-	Add(TEXT("Windshield"), FVector(222.0f, 0.0f, 220.0f), FVector(8.0f, 190.0f, 85.0f), GlassMaterial);
-	Add(TEXT("WindshieldHeader"), FVector(221.0f, 0.0f, 270.0f), FVector(18.0f, 212.0f, 17.0f), BodyMaterial);
-	Add(TEXT("CabinFirewall"), FVector(54.0f, 0.0f, 180.0f), FVector(18.0f, 216.0f, 170.0f), DarkMaterial);
-
-	for (const float Side : {-1.0f, 1.0f})
+	if (GetSteeringWheelVisual())
 	{
-		const float Y = 111.0f * Side;
-		const FString Suffix = Side < 0.0f ? TEXT("Driver") : TEXT("Passenger");
-		Add(*FString::Printf(TEXT("%sDoorLower"), *Suffix), FVector(153.0f, Y, 132.0f), FVector(188.0f, 16.0f, 90.0f), BodyMaterial);
-		Add(*FString::Printf(TEXT("%sDoorWindow"), *Suffix), FVector(153.0f, Y, 216.0f), FVector(128.0f, 5.0f, 67.0f), GlassMaterial);
-		Add(*FString::Printf(TEXT("%sWindowFrontPillar"), *Suffix), FVector(221.0f, Y, 216.0f), FVector(18.0f, 18.0f, 118.0f), BodyMaterial);
-		Add(*FString::Printf(TEXT("%sWindowRearPillar"), *Suffix), FVector(84.0f, Y, 216.0f), FVector(17.0f, 18.0f, 118.0f), BodyMaterial);
-		Add(*FString::Printf(TEXT("%sMirror"), *Suffix), FVector(210.0f, 132.0f * Side, 188.0f), FVector(32.0f, 24.0f, 28.0f), DarkMaterial);
-		Add(*FString::Printf(TEXT("%sDoorHandle"), *Suffix), FVector(114.0f, 122.0f * Side, 143.0f), FVector(24.0f, 8.0f, 6.0f), DarkMaterial);
-		Add(*FString::Printf(TEXT("%sWheelArchTopFront"), *Suffix), FVector(108.0f, 117.0f * Side, 131.0f), FVector(118.0f, 12.0f, 22.0f), DarkMaterial);
-		Add(*FString::Printf(TEXT("%sWheelArchTopRear"), *Suffix), FVector(-125.0f, 117.0f * Side, 131.0f), FVector(118.0f, 12.0f, 22.0f), DarkMaterial);
+		GetSteeringWheelVisual()->SetVisibility(false, true);
+		GetSteeringWheelVisual()->SetHiddenInGame(true, true);
+	}
+	if (SteeringWheelMesh.Succeeded())
+	{
+		VanSteeringWheelPivot = CreateDefaultSubobject<USceneComponent>(TEXT("VanSteeringWheelPivot"));
+		VanSteeringWheelPivot->SetupAttachment(GetRootComponent());
+		// Bring the scaled wheel rearward, toward the driver, and slightly up from
+		// the imported dash position so both adult arm chains retain IK reach at lock.
+		VanSteeringWheelPivot->SetRelativeLocation(FVector(129.0f, -48.0f, 130.0f));
+		VanSteeringWheelPivot->SetRelativeRotation(ImportAxisConversion);
+
+		VanSteeringWheelMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("VanSteeringWheelMesh"));
+		VanSteeringWheelMesh->SetupAttachment(VanSteeringWheelPivot);
+		VanSteeringWheelMesh->SetStaticMesh(SteeringWheelMesh.Object);
+		const FVector SourceWheelSize = SteeringWheelMesh.Object->GetBoundingBox().GetSize();
+		const float SourceWheelOutsideDiameter = SourceWheelSize.GetMax();
+		const float WheelScale = SourceWheelOutsideDiameter > KINDA_SMALL_NUMBER
+			? SteeringWheelOutsideDiameterCm / SourceWheelOutsideDiameter
+			: 1.0f;
+		VanSteeringWheelMesh->SetRelativeScale3D(FVector(WheelScale));
+		VanSteeringWheelMesh->SetRelativeLocation(-SteeringWheelMesh.Object->GetBoundingBox().GetCenter() * WheelScale);
+		VanSteeringWheelMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		VanSteeringWheelMesh->SetCastShadow(true);
+		if (DarkMaterial)
+		{
+			VanSteeringWheelMesh->SetMaterial(0, DarkMaterial);
+		}
 	}
 
-	Add(TEXT("RearDoorSeam"), FVector(-284.0f, 0.0f, 181.0f), FVector(4.0f, 5.0f, 174.0f), DarkMaterial);
-	Add(TEXT("RearStep"), FVector(-290.0f, 0.0f, 73.0f), FVector(42.0f, 150.0f, 14.0f), DarkMaterial);
-	Add(TEXT("FrontLampLeft"), FVector(323.0f, -82.0f, 148.0f), FVector(8.0f, 38.0f, 24.0f), LampMaterial);
-	Add(TEXT("FrontLampRight"), FVector(323.0f, 82.0f, 148.0f), FVector(8.0f, 38.0f, 24.0f), LampMaterial);
-	Add(TEXT("RearLampLeft"), FVector(-286.0f, -94.0f, 165.0f), FVector(10.0f, 24.0f, 68.0f), LampMaterial);
-	Add(TEXT("RearLampRight"), FVector(-286.0f, 94.0f, 165.0f), FVector(10.0f, 24.0f, 68.0f), LampMaterial);
-	Add(TEXT("CabDashboard"), FVector(220.0f, -44.0f, 160.0f), FVector(48.0f, 198.0f, 48.0f), DarkMaterial);
-	Add(TEXT("DriverSeatCushion"), FVector(125.0f, -55.0f, 87.0f), FVector(76.0f, 66.0f, 15.0f), DarkMaterial);
-	Add(TEXT("DriverSeatBack"), FVector(91.0f, -55.0f, 135.0f), FVector(18.0f, 66.0f, 86.0f), DarkMaterial);
-	Add(TEXT("PassengerSeatCushion"), FVector(125.0f, 55.0f, 87.0f), FVector(76.0f, 66.0f, 15.0f), DarkMaterial);
-	Add(TEXT("PassengerSeatBack"), FVector(91.0f, 55.0f, 135.0f), FVector(18.0f, 66.0f, 86.0f), DarkMaterial);
+	const auto AddWheel = [this, DarkMaterial, &ImportAxisConversion](
+		const FName ComponentName, const FName WheelBone, const ConstructorHelpers::FObjectFinder<UStaticMesh>& Mesh)
+	{
+		if (!Mesh.Succeeded())
+		{
+			return;
+		}
+		UStaticMeshComponent* Wheel = CreateDefaultSubobject<UStaticMeshComponent>(ComponentName);
+		Wheel->SetupAttachment(GetMesh(), WheelBone);
+		Wheel->SetStaticMesh(Mesh.Object);
+		Wheel->SetRelativeRotation(ImportAxisConversion);
+		const FVector Center = Mesh.Object->GetBoundingBox().GetCenter();
+		Wheel->SetRelativeLocation(-ImportAxisConversion.RotateVector(Center));
+		Wheel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Wheel->SetCastShadow(true);
+		if (DarkMaterial)
+		{
+			Wheel->SetMaterial(0, DarkMaterial);
+		}
+		VanWheelVisuals.Add(Wheel);
+	};
+	AddWheel(TEXT("VanWheelVisual_FL"), TEXT("VisWheel_FL"), WheelFLMesh);
+	AddWheel(TEXT("VanWheelVisual_FR"), TEXT("VisWheel_FR"), WheelFRMesh);
+	AddWheel(TEXT("VanWheelVisual_RL"), TEXT("VisWheel_BL"), WheelRLMesh);
+	AddWheel(TEXT("VanWheelVisual_RR"), TEXT("VisWheel_BR"), WheelRRMesh);
 }
 
 void ACountyCargoVanPawn::Tick(const float DeltaSeconds)

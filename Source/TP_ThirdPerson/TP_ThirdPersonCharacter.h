@@ -11,6 +11,7 @@
 class USpringArmComponent;
 class UCameraComponent;
 class UInputAction;
+class UCountyCharacterAppearanceComponent;
 struct FInputActionValue;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
@@ -35,6 +36,10 @@ class TP_THIRDPERSON_API ATP_ThirdPersonCharacter : public ACharacter
 	/** Local-only first-person view; vehicles use an independent camera. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	UCameraComponent* FirstPersonCamera;
+
+	/** Reusable appearance owner; only cosmetic state lives here. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UCountyCharacterAppearanceComponent> AppearanceComponent;
 
 	/** Local presentation state. This is intentionally not replicated. */
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category="Camera", meta = (AllowPrivateAccess = "true"))
@@ -109,6 +114,9 @@ public:
 
 	/** Returns the first-person camera subobject. */
 	FORCEINLINE class UCameraComponent* GetFirstPersonCamera() const { return FirstPersonCamera; }
+
+	UFUNCTION(BlueprintPure, Category="Character|Appearance")
+	UCountyCharacterAppearanceComponent* GetAppearanceComponent() const { return AppearanceComponent; }
 
 	/** Selects local on-foot presentation without changing replicated gameplay state. */
 	UFUNCTION(BlueprintCallable, Category = "Camera", meta = (AdvancedDisplay = "bPersistPreference"))

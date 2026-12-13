@@ -18,6 +18,12 @@ Read `Docs/plan/README.md` for the design pack and `Docs/PHASE_0_STATUS.md` for 
 - Use checked integer currency and quantities, stable IDs, idempotent commands, revisions, and server-side permission checks. Preserve the document's safety and license requirements.
 - Record actual build/test results. Mark unavailable Unreal/editor work as NOT RUN with the concrete blocker.
 - Use the official Unreal MCP plugin on the loopback interface. Keep MCP disabled or loopback-only outside active local development; never expose the editor or project files to the network.
+- Before implementing a feature, read [the dependency registry](Docs/engineering/DEPENDENCIES.md) and [framework ownership guide](Docs/engineering/FRAMEWORK_USAGE.md), inspect the existing owner, and prefer installed Unreal frameworks. Do not add a parallel system or a plugin just because it is available.
+- Before enabling or adding a dependency, verify its identifier, modules, UE 5.9 support, platform and license against the installed engine/plugin descriptor and official documentation. Record it in `Docs/engineering/dependencies.json` and the dependency changelog; keep editor-only modules out of runtime targets.
+- Treat plugin states separately: installed, enabled, configured, and actually used. Compilation alone does not prove runtime integration. Run `python3 Scripts/audit_dependencies.py` after dependency changes, then build and run relevant Unreal tests.
+- For dependency discovery, framework selection, plugin/module integration and registry maintenance, follow the repository skill at [`.agents/skills/unreal-dependency-management/SKILL.md`](.agents/skills/unreal-dependency-management/SKILL.md).
+- Preserve existing player movement/customization (including male/female body compatibility), vehicles, animation, combat, health, inventory, UI, save data, and test maps while integrating new frameworks. Before a migration, record the current owner and consumers, justification, migration/regression/compatibility/rollback plan, and targeted test gates in an ADR; do not replace working systems as part of dependency setup alone.
+- Use the checked-in engineering workflow for assets, MCP, tools, architectural decisions, and maintenance. Do not install every evaluated framework at once; document future candidates without enabling them until a feature requires them.
 
 ## Quick references
 
@@ -25,11 +31,21 @@ Read `Docs/plan/README.md` for the design pack and `Docs/PHASE_0_STATUS.md` for 
 - [Phase 0 setup status](Docs/PHASE_0_STATUS.md)
 - [Development references](Docs/references/README.md)
 - [Production architecture](Docs/plan/CORE_ARCHITECTURE.md)
+- [Current vehicle platform goal and gates](Docs/plan/VEHICLE_PLATFORM_GOAL.md)
+- [Character creation and appearance compatibility spec](Docs/plan/CHARACTER_CUSTOMIZATION_DESIGN.md)
 - [Regression test gates](Docs/plan/TESTING_SPECIFICATION.md)
 - [UE 5.9 reference map](Docs/references/UNREAL_ENGINE_5_9.md)
 - [C++ and toolchain](Docs/references/CPP_AND_BUILD.md)
 - [WSL and MCP](Docs/references/WSL_AND_MCP.md)
+- [Dependency registry](Docs/engineering/DEPENDENCIES.md)
+- [Framework ownership and reuse](Docs/engineering/FRAMEWORK_USAGE.md)
+- [Asset pipeline and provenance](Docs/engineering/ASSET_PIPELINE.md)
+- [Development tools](Docs/engineering/DEVELOPMENT_TOOLS.md)
+- [Architecture decisions](Docs/engineering/ARCHITECTURE_DECISIONS.md)
+- [Dependency management workflow](.agents/skills/unreal-dependency-management/SKILL.md)
 
 ## Definition of done
 
 A feature is complete only when its source, configured assets, actual UE build, relevant meaningful tests, and gameplay/visual checks pass. Distinguish implemented, build-verified, tested, playtested, polished, and released.
+
+At the end of every implementation task, report frameworks reused, dependencies introduced or modified (or none), documents updated, tests actually run, and remaining gates with concrete blockers.

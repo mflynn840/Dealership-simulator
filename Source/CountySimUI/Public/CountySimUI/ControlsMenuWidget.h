@@ -8,6 +8,7 @@
 #include "ControlsMenuWidget.generated.h"
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FControlsMenuCloseRequested);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FControlsMenuCharacterCustomizationRequested);
 
 /** Read-only keyboard reference shown in-game with F2. */
 UCLASS()
@@ -21,9 +22,15 @@ public:
 	UPROPERTY(BlueprintAssignable, Category="Controls")
 	FControlsMenuCloseRequested OnCloseRequested;
 
+	UPROPERTY(BlueprintAssignable, Category="Controls")
+	FControlsMenuCharacterCustomizationRequested OnCharacterCustomizationRequested;
+
 protected:
 	UFUNCTION()
 	void CloseMenu();
+
+	UFUNCTION()
+	void RequestCharacterCustomization();
 
 private:
 	void BuildMenu();

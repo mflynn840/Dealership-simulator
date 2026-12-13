@@ -28,6 +28,8 @@ Status: implementation design pack v0.3. The v0.2 master remains the intent sour
 | [CONSTRUCTION_DESIGN.md](CONSTRUCTION_DESIGN.md) | Parcels, building, templates, utilities | Core, items |
 | [WORLD_DESIGN.md](WORLD_DESIGN.md) | Town generation, time, streaming, expansion | Core, economy, NPC |
 | [VEHICLE_DESIGN.md](VEHICLE_DESIGN.md) | Driving, cargo, fueling, damage | Core, production |
+| [VEHICLE_PLATFORM_GOAL.md](VEHICLE_PLATFORM_GOAL.md) | Current production vehicle objective, priority and completion gates | Vehicle design, architecture, testing |
+| [CHARACTER_CUSTOMIZATION_DESIGN.md](CHARACTER_CUSTOMIZATION_DESIGN.md) | Reusable character creation, appearance, body metrics, persistence, animation and compatibility requirements; current slice includes 2 body shapes, 10 faces, 10 hairstyles and 5 choices per wardrobe category | Player life, vehicles, combat, UI, persistence, testing |
 | [PLAYER_LIFE_DESIGN.md](PLAYER_LIFE_DESIGN.md) | Avatar, interactions, health, equipment, progression | Core, items |
 | [LAW_AND_CRIME.md](LAW_AND_CRIME.md) | Fictional crime, police, FBI, IRS, justice | Core, economy |
 | [UI_UX_DESIGN.md](UI_UX_DESIGN.md) | Screens, workflows, controls, accessibility | All gameplay |
@@ -36,6 +38,8 @@ Status: implementation design pack v0.3. The v0.2 master remains the intent sour
 | [ART_DIRECTION.md](ART_DIRECTION.md) | Visual quality, asset workflow, audio | World, items |
 | [TESTING_SPECIFICATION.md](TESTING_SPECIFICATION.md) | Acceptance tests and performance | All specs |
 | [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md) | Work packages and release gates | All specs |
+
+For the actual UE 5.9 plugin/module inventory, framework ownership, local editor/MCP tools, asset provenance and architecture decisions, see the [Engineering references](../engineering/README.md). Keep that implementation inventory distinct from planned design-pack dependencies.
 
 ## Precedence
 

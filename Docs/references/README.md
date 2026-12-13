@@ -15,6 +15,11 @@ Updated 2026-12-11. This index targets the selected Unreal Engine 5.9 baseline a
 | Find the relevant UE 5.9 topic | [UE 5.9 reference map](UNREAL_ENGINE_5_9.md) |
 | C++, UBT, compilers, CMake, .NET | [C++ and build toolchain](CPP_AND_BUILD.md) |
 | WSL installation, Epic sign-in, MCP | [WSL and Unreal MCP](WSL_AND_MCP.md) |
+| Project dependencies, exact plugin/module state | [Dependency registry](../engineering/DEPENDENCIES.md) |
+| Framework ownership and reuse decisions | [Framework usage guide](../engineering/FRAMEWORK_USAGE.md) |
+| Asset import, provenance and validation | [Asset pipeline](../engineering/ASSET_PIPELINE.md) |
+| Build, test, profiling and editor tools | [Development tools](../engineering/DEVELOPMENT_TOOLS.md) |
+| Persistent technical decisions and change history | [Architecture decisions](../engineering/ARCHITECTURE_DECISIONS.md), [dependency changelog](../engineering/DEPENDENCY_CHANGELOG.md) |
 | Project and feature requirements | [Design pack](../plan/README.md) |
 | Gameplay Framework, modular components, data-driven and decoupled design | [Production architecture rules](../plan/CORE_ARCHITECTURE.md) |
 | Regression suites and test acceptance gates | [Testing specification](../plan/TESTING_SPECIFICATION.md) |
