@@ -9,9 +9,13 @@
 #include "Character/CountyCharacterAppearanceComponent.h"
 #include "TP_VehicleAdv/Components/VehicleSeatComponent.h"
 #include "EnhancedInputSubsystems.h"
+#include "EnhancedInputComponent.h"
+#include "InputAction.h"
 #include "InputMappingContext.h"
 #include "ChaosWheeledVehicleMovementComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/SpringArmComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Blueprint/UserWidget.h"
 #include "InputCoreTypes.h"
 #include "TP_VehicleAdv.h"
@@ -20,11 +24,20 @@
 #include "CountySimUI/CharacterCustomizationWidget.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/PlayerStart.h"
+#include "CountyGameplayContracts/CountyVehicleInterfaces.h"
+#include "Combat/CountyEquipmentComponent.h"
+#include "Combat/CountyInteractionComponent.h"
+#include "Combat/CountyFirearm.h"
+#include "Combat/CountyFirearmDefinition.h"
+#include "Combat/CountyCombatHUDWidget.h"
+#include "Combat/CountyTrainingRange.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Widgets/Input/SVirtualJoystick.h"
 
 ATP_VehicleAdvPlayerController::ATP_VehicleAdvPlayerController()
 {
+	CombatEquipment = CreateDefaultSubobject<UCountyEquipmentComponent>(TEXT("CombatEquipment"));
+	WorldInteraction = CreateDefaultSubobject<UCountyInteractionComponent>(TEXT("WorldInteraction"));
 	static ConstructorHelpers::FObjectFinder<UInputMappingContext> OnFootDefaultContext(
 		TEXT("/Game/Input/IMC_Default.IMC_Default"));
 	static ConstructorHelpers::FObjectFinder<UInputMappingContext> OnFootMouseContext(
@@ -33,6 +46,10 @@ ATP_VehicleAdvPlayerController::ATP_VehicleAdvPlayerController()
 		TEXT("/Game/VehicleTemplate/Input/IMC_Vehicle_MouseLook.IMC_Vehicle_MouseLook"));
 	static ConstructorHelpers::FObjectFinder<UInputMappingContext> VehicleDefaultContext(
 		TEXT("/Game/VehicleTemplate/Input/IMC_Vehicle_Default.IMC_Vehicle_Default"));
+	static ConstructorHelpers::FObjectFinder<UInputMappingContext> CountyCombatContext(
+		TEXT("/Game/County/Combat/Input/Contexts/IMC_CountyCombat.IMC_CountyCombat"));
+	static ConstructorHelpers::FObjectFinder<UInputMappingContext> CountyInteractionContext(
+		TEXT("/Game/County/Combat/Input/Contexts/IMC_CountyInteract.IMC_CountyInteract"));
 	if (OnFootDefaultContext.Succeeded())
 	{
 		OnFootMappingContexts.Add(OnFootDefaultContext.Object);
@@ -41,6 +58,15 @@ ATP_VehicleAdvPlayerController::ATP_VehicleAdvPlayerController()
 	{
 		OnFootMappingContexts.Add(OnFootMouseContext.Object);
 	}
+	if (CountyCombatContext.Succeeded())
+	{
+		CombatMappingContext = CountyCombatContext.Object;
+		OnFootMappingContexts.Add(CountyCombatContext.Object);
+	}
+	if (CountyInteractionContext.Succeeded())
+	{
+		InteractionMappingContext = CountyInteractionContext.Object;
+	}
 	if (VehicleMouseLookContext.Succeeded())
 	{
 		VehicleMouseLookMappingContext = VehicleMouseLookContext.Object;
@@ -48,6 +74,38 @@ ATP_VehicleAdvPlayerController::ATP_VehicleAdvPlayerController()
 	if (VehicleDefaultContext.Succeeded())
 	{
 		VehicleDefaultMappingContext = VehicleDefaultContext.Object;
+	}
+
+	static ConstructorHelpers::FObjectFinder<UInputAction> CountyInteractActionAsset(
+		TEXT("/Game/County/Combat/Input/Actions/IA_County_Interact.IA_County_Interact"));
+	static ConstructorHelpers::FObjectFinder<UInputAction> CombatFireActionAsset(
+		TEXT("/Game/County/Combat/Input/Actions/IA_Combat_Fire.IA_Combat_Fire"));
+	static ConstructorHelpers::FObjectFinder<UInputAction> CombatAimActionAsset(
+		TEXT("/Game/County/Combat/Input/Actions/IA_Combat_Aim.IA_Combat_Aim"));
+	static ConstructorHelpers::FObjectFinder<UInputAction> CombatReloadActionAsset(
+		TEXT("/Game/County/Combat/Input/Actions/IA_Combat_Reload.IA_Combat_Reload"));
+	static ConstructorHelpers::FObjectFinder<UInputAction> CombatCycleWeaponActionAsset(
+		TEXT("/Game/County/Combat/Input/Actions/IA_Combat_CycleWeapon.IA_Combat_CycleWeapon"));
+	static ConstructorHelpers::FObjectFinder<UInputAction> CombatDropWeaponActionAsset(
+		TEXT("/Game/County/Combat/Input/Actions/IA_Combat_DropWeapon.IA_Combat_DropWeapon"));
+	static ConstructorHelpers::FObjectFinder<UInputAction> CombatChangeFireModeActionAsset(
+		TEXT("/Game/County/Combat/Input/Actions/IA_Combat_ChangeFireMode.IA_Combat_ChangeFireMode"));
+	if (CountyInteractActionAsset.Succeeded()) CountyInteractAction = CountyInteractActionAsset.Object;
+	if (CombatFireActionAsset.Succeeded()) CombatFireAction = CombatFireActionAsset.Object;
+	if (CombatAimActionAsset.Succeeded()) CombatAimAction = CombatAimActionAsset.Object;
+	if (CombatReloadActionAsset.Succeeded()) CombatReloadAction = CombatReloadActionAsset.Object;
+	if (CombatCycleWeaponActionAsset.Succeeded()) CombatCycleWeaponAction = CombatCycleWeaponActionAsset.Object;
+	if (CombatDropWeaponActionAsset.Succeeded()) CombatDropWeaponAction = CombatDropWeaponActionAsset.Object;
+	if (CombatChangeFireModeActionAsset.Succeeded()) CombatChangeFireModeAction = CombatChangeFireModeActionAsset.Object;
+	const TCHAR* WeaponSlotActionPaths[] = {
+		TEXT("/Game/County/Combat/Input/Actions/IA_Combat_SelectWeapon1.IA_Combat_SelectWeapon1"),
+		TEXT("/Game/County/Combat/Input/Actions/IA_Combat_SelectWeapon2.IA_Combat_SelectWeapon2"),
+		TEXT("/Game/County/Combat/Input/Actions/IA_Combat_SelectWeapon3.IA_Combat_SelectWeapon3"),
+		TEXT("/Game/County/Combat/Input/Actions/IA_Combat_SelectWeapon4.IA_Combat_SelectWeapon4"),
+		TEXT("/Game/County/Combat/Input/Actions/IA_Combat_SelectWeapon5.IA_Combat_SelectWeapon5")};
+	for (const TCHAR* ActionPath : WeaponSlotActionPaths)
+	{
+		CombatWeaponSlotActions.Add(LoadObject<UInputAction>(nullptr, ActionPath));
 	}
 
 	static ConstructorHelpers::FClassFinder<ATP_ThirdPersonCharacter> OnFootCharacterBP(
@@ -75,7 +133,34 @@ void ATP_VehicleAdvPlayerController::SetupInputComponent()
 	InputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleControlsMenu);
 	InputComponent->BindKey(EKeys::C, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleVehicleCamera);
 	InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ATP_VehicleAdvPlayerController::CloseGraphicsSettings);
-	InputComponent->BindKey(EKeys::E, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleVehicleSeat);
+	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(InputComponent))
+	{
+		if (CountyInteractAction)
+		{
+			EnhancedInputComponent->BindAction(CountyInteractAction, ETriggerEvent::Started, this, &ATP_VehicleAdvPlayerController::ToggleVehicleSeat);
+		}
+		if (CombatFireAction)
+		{
+			EnhancedInputComponent->BindAction(CombatFireAction, ETriggerEvent::Started, this, &ATP_VehicleAdvPlayerController::FirePressed);
+			EnhancedInputComponent->BindAction(CombatFireAction, ETriggerEvent::Completed, this, &ATP_VehicleAdvPlayerController::FireReleased);
+			EnhancedInputComponent->BindAction(CombatFireAction, ETriggerEvent::Canceled, this, &ATP_VehicleAdvPlayerController::FireReleased);
+		}
+		if (CombatAimAction)
+		{
+			EnhancedInputComponent->BindAction(CombatAimAction, ETriggerEvent::Started, this, &ATP_VehicleAdvPlayerController::AimPressed);
+			EnhancedInputComponent->BindAction(CombatAimAction, ETriggerEvent::Completed, this, &ATP_VehicleAdvPlayerController::AimReleased);
+			EnhancedInputComponent->BindAction(CombatAimAction, ETriggerEvent::Canceled, this, &ATP_VehicleAdvPlayerController::AimReleased);
+		}
+		if (CombatReloadAction) EnhancedInputComponent->BindAction(CombatReloadAction, ETriggerEvent::Started, this, &ATP_VehicleAdvPlayerController::ReloadPressed);
+		if (CombatCycleWeaponAction) EnhancedInputComponent->BindAction(CombatCycleWeaponAction, ETriggerEvent::Started, this, &ATP_VehicleAdvPlayerController::CycleWeaponPressed);
+		if (CombatDropWeaponAction) EnhancedInputComponent->BindAction(CombatDropWeaponAction, ETriggerEvent::Started, this, &ATP_VehicleAdvPlayerController::DropWeaponPressed);
+		if (CombatChangeFireModeAction) EnhancedInputComponent->BindAction(CombatChangeFireModeAction, ETriggerEvent::Started, this, &ATP_VehicleAdvPlayerController::CycleFireModePressed);
+		if (CombatWeaponSlotActions.IsValidIndex(0)) EnhancedInputComponent->BindAction(CombatWeaponSlotActions[0], ETriggerEvent::Started, this, &ATP_VehicleAdvPlayerController::SelectWeapon1);
+		if (CombatWeaponSlotActions.IsValidIndex(1)) EnhancedInputComponent->BindAction(CombatWeaponSlotActions[1], ETriggerEvent::Started, this, &ATP_VehicleAdvPlayerController::SelectWeapon2);
+		if (CombatWeaponSlotActions.IsValidIndex(2)) EnhancedInputComponent->BindAction(CombatWeaponSlotActions[2], ETriggerEvent::Started, this, &ATP_VehicleAdvPlayerController::SelectWeapon3);
+		if (CombatWeaponSlotActions.IsValidIndex(3)) EnhancedInputComponent->BindAction(CombatWeaponSlotActions[3], ETriggerEvent::Started, this, &ATP_VehicleAdvPlayerController::SelectWeapon4);
+		if (CombatWeaponSlotActions.IsValidIndex(4)) EnhancedInputComponent->BindAction(CombatWeaponSlotActions[4], ETriggerEvent::Started, this, &ATP_VehicleAdvPlayerController::SelectWeapon5);
+	}
 	
 	// only add IMCs for local player controllers
 	if (IsLocalPlayerController())
@@ -120,6 +205,15 @@ void ATP_VehicleAdvPlayerController::SetupInputComponent()
 
 			UE_LOG(LogTP_VehicleAdv, Error, TEXT("Could not spawn vehicle UI widget."));
 
+		}
+
+		CombatHUD = CreateWidget<UCountyCombatHUDWidget>(this, UCountyCombatHUDWidget::StaticClass());
+		if (CombatHUD)
+		{
+			CombatHUD->AddToPlayerScreen(10);
+			CombatHUD->SetVisibility(Cast<ATP_ThirdPersonCharacter>(GetPawn())
+				? ESlateVisibility::Visible
+				: ESlateVisibility::Collapsed);
 		}
 	}
 }
@@ -253,6 +347,7 @@ void ATP_VehicleAdvPlayerController::ToggleCharacterCustomization()
 
 	Character->GetCharacterMovement()->StopMovementImmediately();
 	CloseMenus();
+	BeginCustomizationView(Character);
 	CharacterCustomizationWidget->SetSelection(
 		Character->GetAppearanceComponent()->GetBodyPresetIndex(),
 		Character->GetAppearanceComponent()->GetFacePresetIndex(),
@@ -260,7 +355,8 @@ void ATP_VehicleAdvPlayerController::ToggleCharacterCustomization()
 		Character->GetAppearanceComponent()->GetShirtStyleIndex(),
 		Character->GetAppearanceComponent()->GetPantsStyleIndex(),
 		Character->GetAppearanceComponent()->GetShoesStyleIndex(),
-		Character->GetAppearanceComponent()->GetHatStyleIndex());
+		Character->GetAppearanceComponent()->GetHatStyleIndex(),
+		Character->GetAppearanceComponent()->GetOccupationOutfitIndex());
 	CharacterCustomizationWidget->AddToViewport(100);
 	SetShowMouseCursor(true);
 	SetIgnoreMoveInput(true);
@@ -276,7 +372,50 @@ void ATP_VehicleAdvPlayerController::CloseCharacterCustomization()
 	CloseMenus();
 }
 
-void ATP_VehicleAdvPlayerController::ApplyCharacterAppearance(const int32 BodyIndex, const int32 FaceIndex, const int32 HairIndex, const int32 ShirtIndex, const int32 PantsIndex, const int32 ShoesIndex, const int32 HatIndex)
+void ATP_VehicleAdvPlayerController::BeginCustomizationView(ATP_ThirdPersonCharacter* Character)
+{
+	if (!IsValid(Character) || bCustomizationViewStateCaptured)
+	{
+		return;
+	}
+
+	bCustomizationViewStateCaptured = true;
+	bCustomizationWasFirstPerson = Character->IsFirstPersonView();
+	CustomizationSavedControlRotation = GetControlRotation();
+	if (USpringArmComponent* CameraBoom = Character->GetCameraBoom())
+	{
+		CustomizationSavedCameraTargetOffset = CameraBoom->TargetOffset;
+		CustomizationSavedCameraArmLength = CameraBoom->TargetArmLength;
+		CameraBoom->TargetOffset = CustomizationSavedCameraTargetOffset + FVector(0.0f, 0.0f, -40.0f);
+		CameraBoom->TargetArmLength = 350.0f;
+	}
+
+	Character->SetFootCameraMode(false, false);
+	SetControlRotation(FRotator(-5.0f, Character->GetActorRotation().Yaw + 225.0f, 0.0f));
+}
+
+void ATP_VehicleAdvPlayerController::RestoreCustomizationView()
+{
+	if (!bCustomizationViewStateCaptured)
+	{
+		return;
+	}
+
+	if (ATP_ThirdPersonCharacter* Character = Cast<ATP_ThirdPersonCharacter>(GetPawn()))
+	{
+		if (USpringArmComponent* CameraBoom = Character->GetCameraBoom())
+		{
+			CameraBoom->TargetOffset = CustomizationSavedCameraTargetOffset;
+			CameraBoom->TargetArmLength = CustomizationSavedCameraArmLength;
+		}
+		SetControlRotation(CustomizationSavedControlRotation);
+		Character->SetFootCameraMode(bCustomizationWasFirstPerson, false);
+	}
+
+	bCustomizationViewStateCaptured = false;
+}
+
+void ATP_VehicleAdvPlayerController::ApplyCharacterAppearance(const int32 BodyIndex, const int32 FaceIndex, const int32 HairIndex, const int32 ShirtIndex, const int32 PantsIndex, const int32 ShoesIndex, const int32 HatIndex, const int32 OutfitIndex)
 {
 	ATP_ThirdPersonCharacter* Character = Cast<ATP_ThirdPersonCharacter>(GetPawn());
 	UCountyCharacterAppearanceComponent* Appearance = Character ? Character->GetAppearanceComponent() : nullptr;
@@ -285,11 +424,11 @@ void ATP_VehicleAdvPlayerController::ApplyCharacterAppearance(const int32 BodyIn
 		return;
 	}
 
-	if (Appearance->ApplyCustomizationIndices(BodyIndex, FaceIndex, HairIndex, ShirtIndex, PantsIndex, ShoesIndex, HatIndex, true))
+	if (Appearance->ApplyCustomizationIndices(BodyIndex, FaceIndex, HairIndex, ShirtIndex, PantsIndex, ShoesIndex, HatIndex, true, OutfitIndex))
 	{
 		CharacterCustomizationWidget->SetSelection(
 			Appearance->GetBodyPresetIndex(), Appearance->GetFacePresetIndex(), Appearance->GetHairStyleIndex(),
-			Appearance->GetShirtStyleIndex(), Appearance->GetPantsStyleIndex(), Appearance->GetShoesStyleIndex(), Appearance->GetHatStyleIndex());
+			Appearance->GetShirtStyleIndex(), Appearance->GetPantsStyleIndex(), Appearance->GetShoesStyleIndex(), Appearance->GetHatStyleIndex(), Appearance->GetOccupationOutfitIndex());
 		CharacterCustomizationWidget->SetStatus(FText::FromString(TEXT("Appearance saved.")));
 	}
 	else
@@ -312,6 +451,7 @@ void ATP_VehicleAdvPlayerController::CloseMenus()
 	if (CharacterCustomizationWidget && CharacterCustomizationWidget->IsInViewport())
 	{
 		CharacterCustomizationWidget->RemoveFromParent();
+		RestoreCustomizationView();
 	}
 
 	SetShowMouseCursor(false);
@@ -328,32 +468,27 @@ void ATP_VehicleAdvPlayerController::ToggleVehicleSeat()
 		return;
 	}
 
-	ATP_VehicleAdvPawn* CurrentVehicle = Cast<ATP_VehicleAdvPawn>(GetPawn());
-	if (IsValid(CurrentVehicle))
+	AActor* CurrentVehicle = GetPawn();
+	if (IsValid(CurrentVehicle) && CurrentVehicle->GetClass()->ImplementsInterface(UCountyVehicleInterface::StaticClass()))
 	{
-		if (!CurrentVehicle->GetDriverSeat() || !CurrentVehicle->GetChaosVehicleMovement())
-		{
-			return;
-		}
-		VehiclePawn = CurrentVehicle;
-		const float VehicleSpeed = FMath::Abs(CurrentVehicle->GetChaosVehicleMovement()->GetForwardSpeed());
+		VehiclePawn = Cast<ATP_VehicleAdvPawn>(CurrentVehicle);
+		const float VehicleSpeed = FMath::Abs(CountyGameplayContracts::Vehicle::GetForwardSpeedCmPerSecond(CurrentVehicle));
+		const float TransitionSpeed = CountyGameplayContracts::Vehicle::GetSeatTransitionSpeedCmPerSecond(CurrentVehicle);
 		if (bPendingVehicleExit)
 		{
-			if (VehicleSpeed <= CurrentVehicle->GetDriverSeat()->MaximumSeatTransitionSpeed)
+			if (VehicleSpeed <= TransitionSpeed)
 			{
 				TryCompleteVehicleExit();
 			}
 			return;
 		}
 
-		if (VehicleSpeed > CurrentVehicle->GetDriverSeat()->MaximumSeatTransitionSpeed)
+		if (VehicleSpeed > TransitionSpeed)
 		{
 			// Make the safe exit discoverable: one E press brakes the vehicle and
 			// completes the exit as soon as the stop threshold is reached.
 			bPendingVehicleExit = true;
-			CurrentVehicle->DoThrottle(0.0f);
-			CurrentVehicle->DoBrake(1.0f);
-			CurrentVehicle->DoBrakeStart();
+			CountyGameplayContracts::Vehicle::RequestSafeDriverExitStop(CurrentVehicle);
 			return;
 		}
 
@@ -363,42 +498,47 @@ void ATP_VehicleAdvPlayerController::ToggleVehicleSeat()
 		return;
 	}
 
-	ATP_ThirdPersonCharacter* OnFootCharacter = Cast<ATP_ThirdPersonCharacter>(GetPawn());
-	if (!IsValid(OnFootCharacter))
+	ACharacter* OnFootCharacter = Cast<ACharacter>(GetPawn());
+	if (!IsValid(OnFootCharacter) || !OnFootCharacter->GetClass()->ImplementsInterface(UCountyVehicleOccupantInterface::StaticClass()))
 	{
+		return;
+	}
+	if (WorldInteraction && WorldInteraction->GetFocusedActor())
+	{
+		WorldInteraction->TryInteract();
 		return;
 	}
 
 	TArray<AActor*> VehicleActors;
-	UGameplayStatics::GetAllActorsOfClass(GetWorld(), ATP_VehicleAdvPawn::StaticClass(), VehicleActors);
-	ATP_VehicleAdvPawn* NearestFreeVehicle = nullptr;
+	UGameplayStatics::GetAllActorsWithInterface(GetWorld(), UCountyVehicleInterface::StaticClass(), VehicleActors);
+	AActor* NearestFreeVehicle = nullptr;
 	float NearestVehicleDistanceSquared = FMath::Square(650.0f);
 	for (AActor* Actor : VehicleActors)
 	{
-		ATP_VehicleAdvPawn* Candidate = Cast<ATP_VehicleAdvPawn>(Actor);
-		if (!IsValid(Candidate) || !Candidate->GetDriverSeat() || !Candidate->GetChaosVehicleMovement() || Candidate->GetDriverSeat()->GetOccupant())
+		if (!IsValid(Actor) || !Cast<APawn>(Actor)
+			|| !CountyGameplayContracts::Vehicle::CanAcceptDriver(Actor, OnFootCharacter))
 		{
 			continue;
 		}
 
-		const float DistanceSquared = FVector::DistSquared(OnFootCharacter->GetActorLocation(), Candidate->GetActorLocation());
+		const float DistanceSquared = FVector::DistSquared(OnFootCharacter->GetActorLocation(), Actor->GetActorLocation());
 		if (DistanceSquared < NearestVehicleDistanceSquared)
 		{
 			NearestVehicleDistanceSquared = DistanceSquared;
-			NearestFreeVehicle = Candidate;
+			NearestFreeVehicle = Actor;
 		}
 	}
 
-	if (IsValid(NearestFreeVehicle) && NearestFreeVehicle->GetDriverSeat()->TryEnter(OnFootCharacter))
+	if (IsValid(NearestFreeVehicle) && CountyGameplayContracts::Vehicle::TryEnter(NearestFreeVehicle, OnFootCharacter))
 	{
-		VehiclePawn = NearestFreeVehicle;
-		Possess(NearestFreeVehicle);
+		VehiclePawn = Cast<ATP_VehicleAdvPawn>(NearestFreeVehicle);
+		Possess(Cast<APawn>(NearestFreeVehicle));
 	}
 }
 
 void ATP_VehicleAdvPlayerController::TryCompleteVehicleExit()
 {
-	ATP_VehicleAdvPawn* CurrentVehicle = Cast<ATP_VehicleAdvPawn>(GetPawn());
+	AActor* CurrentVehicle = GetPawn();
 	if (!bPendingVehicleExit && !IsValid(CurrentVehicle))
 	{
 		return;
@@ -407,21 +547,22 @@ void ATP_VehicleAdvPlayerController::TryCompleteVehicleExit()
 	{
 		CurrentVehicle = VehiclePawn;
 	}
-	if (!IsValid(CurrentVehicle) || !IsValid(OnFootPawn) || !CurrentVehicle->GetDriverSeat() || !CurrentVehicle->GetChaosVehicleMovement())
+	if (!IsValid(CurrentVehicle) || !CurrentVehicle->GetClass()->ImplementsInterface(UCountyVehicleInterface::StaticClass()) || !IsValid(OnFootPawn))
 	{
 		bPendingVehicleExit = false;
 		return;
 	}
-	if (FMath::Abs(CurrentVehicle->GetChaosVehicleMovement()->GetForwardSpeed()) > CurrentVehicle->GetDriverSeat()->MaximumSeatTransitionSpeed)
+	if (FMath::Abs(CountyGameplayContracts::Vehicle::GetForwardSpeedCmPerSecond(CurrentVehicle))
+		> CountyGameplayContracts::Vehicle::GetSeatTransitionSpeedCmPerSecond(CurrentVehicle))
 	{
 		return;
 	}
 
-	if (CurrentVehicle->GetDriverSeat()->TryExit(OnFootPawn))
+	if (CountyGameplayContracts::Vehicle::TryExit(CurrentVehicle, OnFootPawn))
 	{
 		bPendingVehicleExit = false;
 		NextVehicleExitAttemptTime = 0.0f;
-		CurrentVehicle->SecureAfterDriverExit();
+		CountyGameplayContracts::Vehicle::SecureAfterDriverExit(CurrentVehicle);
 		Possess(OnFootPawn);
 		return;
 	}
@@ -433,11 +574,101 @@ void ATP_VehicleAdvPlayerController::ToggleVehicleCamera()
 {
 	if (IsLocalPlayerController())
 	{
-		if (ATP_VehicleAdvPawn* CurrentVehicle = Cast<ATP_VehicleAdvPawn>(GetPawn()))
+		AActor* CurrentVehicle = GetPawn();
+		if (IsValid(CurrentVehicle) && CurrentVehicle->GetClass()->ImplementsInterface(UCountyVehicleInterface::StaticClass()))
 		{
-			CurrentVehicle->DoToggleCamera();
+			CountyGameplayContracts::Vehicle::ToggleCamera(CurrentVehicle);
 		}
 	}
+}
+
+void ATP_VehicleAdvPlayerController::FirePressed()
+{
+	if (CombatEquipment)
+	{
+		CombatEquipment->StartFire();
+	}
+}
+
+void ATP_VehicleAdvPlayerController::FireReleased()
+{
+	if (CombatEquipment)
+	{
+		CombatEquipment->StopFire();
+	}
+}
+
+void ATP_VehicleAdvPlayerController::AimPressed()
+{
+	if (CombatEquipment)
+	{
+		CombatEquipment->SetAiming(true);
+	}
+}
+
+void ATP_VehicleAdvPlayerController::AimReleased()
+{
+	if (CombatEquipment)
+	{
+		CombatEquipment->SetAiming(false);
+	}
+}
+
+void ATP_VehicleAdvPlayerController::ReloadPressed()
+{
+	if (CombatEquipment)
+	{
+		CombatEquipment->ReloadCurrentWeapon();
+	}
+}
+
+void ATP_VehicleAdvPlayerController::CycleWeaponPressed()
+{
+	if (CombatEquipment)
+	{
+		CombatEquipment->CycleWeapon();
+	}
+}
+
+void ATP_VehicleAdvPlayerController::DropWeaponPressed()
+{
+	if (CombatEquipment)
+	{
+		CombatEquipment->DropCurrentWeapon();
+	}
+}
+
+void ATP_VehicleAdvPlayerController::CycleFireModePressed()
+{
+	if (CombatEquipment)
+	{
+		CombatEquipment->CycleFireMode();
+	}
+}
+
+void ATP_VehicleAdvPlayerController::SelectWeapon1() { if (CombatEquipment) CombatEquipment->SelectWeaponSlot(0); }
+void ATP_VehicleAdvPlayerController::SelectWeapon2() { if (CombatEquipment) CombatEquipment->SelectWeaponSlot(1); }
+void ATP_VehicleAdvPlayerController::SelectWeapon3() { if (CombatEquipment) CombatEquipment->SelectWeaponSlot(2); }
+void ATP_VehicleAdvPlayerController::SelectWeapon4() { if (CombatEquipment) CombatEquipment->SelectWeaponSlot(3); }
+void ATP_VehicleAdvPlayerController::SelectWeapon5() { if (CombatEquipment) CombatEquipment->SelectWeaponSlot(4); }
+
+void ATP_VehicleAdvPlayerController::EnsureTrainingRange(APawn* OnFootCharacter)
+{
+	if (!HasAuthority() || IsValid(TrainingRange) || !IsValid(OnFootCharacter))
+	{
+		return;
+	}
+	const ACharacter* Character = Cast<ACharacter>(OnFootCharacter);
+	const float HalfHeight = Character && Character->GetCapsuleComponent()
+		? Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()
+		: 96.0f;
+	const FVector RangeOrigin = OnFootCharacter->GetActorLocation() - FVector::UpVector * HalfHeight;
+	FActorSpawnParameters SpawnParameters;
+	SpawnParameters.Owner = this;
+	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	TrainingRange = GetWorld()->SpawnActor<ACountyTrainingRange>(
+		ACountyTrainingRange::StaticClass(), RangeOrigin,
+		FRotator(0.0f, OnFootCharacter->GetActorRotation().Yaw, 0.0f), SpawnParameters);
 }
 
 void ATP_VehicleAdvPlayerController::SetOnFootMappingsActive(const bool bActive)
@@ -469,6 +700,17 @@ void ATP_VehicleAdvPlayerController::SetOnFootMappingsActive(const bool bActive)
 		else
 		{
 			Subsystem->RemoveMappingContext(Context);
+		}
+	}
+	if (IsValid(InteractionMappingContext))
+	{
+		if (bActive && !Subsystem->HasMappingContext(InteractionMappingContext))
+		{
+			Subsystem->AddMappingContext(InteractionMappingContext, 2);
+		}
+		else if (!bActive && Subsystem->HasMappingContext(InteractionMappingContext))
+		{
+			Subsystem->RemoveMappingContext(InteractionMappingContext);
 		}
 	}
 
@@ -525,6 +767,17 @@ void ATP_VehicleAdvPlayerController::SetVehicleMappingsActive(const bool bActive
 	{
 		SetContexts(MobileExcludedMappingContexts, 0);
 	}
+	if (IsValid(InteractionMappingContext))
+	{
+		if (bActive && !Subsystem->HasMappingContext(InteractionMappingContext))
+		{
+			Subsystem->AddMappingContext(InteractionMappingContext, 2);
+		}
+		else if (!bActive && Subsystem->HasMappingContext(InteractionMappingContext))
+		{
+			Subsystem->RemoveMappingContext(InteractionMappingContext);
+		}
+	}
 	if (bUseSteeringWheelControls && IsValid(SteeringWheelInputMappingContext))
 	{
 		if (bActive)
@@ -569,9 +822,10 @@ void ATP_VehicleAdvPlayerController::Tick(float Delta)
 	Super::Tick(Delta);
 	if (bPendingVehicleExit)
 	{
-		ATP_VehicleAdvPawn* CurrentVehicle = Cast<ATP_VehicleAdvPawn>(GetPawn());
-		if (CurrentVehicle && CurrentVehicle->GetDriverSeat() && CurrentVehicle->GetChaosVehicleMovement() &&
-			FMath::Abs(CurrentVehicle->GetChaosVehicleMovement()->GetForwardSpeed()) <= CurrentVehicle->GetDriverSeat()->MaximumSeatTransitionSpeed &&
+		AActor* CurrentVehicle = GetPawn();
+		if (CurrentVehicle && CurrentVehicle->GetClass()->ImplementsInterface(UCountyVehicleInterface::StaticClass()) &&
+			FMath::Abs(CountyGameplayContracts::Vehicle::GetForwardSpeedCmPerSecond(CurrentVehicle)) <=
+				CountyGameplayContracts::Vehicle::GetSeatTransitionSpeedCmPerSecond(CurrentVehicle) &&
 			GetWorld() && GetWorld()->GetTimeSeconds() >= NextVehicleExitAttemptTime)
 		{
 			TryCompleteVehicleExit();
@@ -592,26 +846,37 @@ void ATP_VehicleAdvPlayerController::OnPossess(APawn* InPawn)
 {
 	Super::OnPossess(InPawn);
 
-	if (ATP_VehicleAdvPawn* PossessedVehicle = Cast<ATP_VehicleAdvPawn>(InPawn))
+	if (IsValid(InPawn) && InPawn->GetClass()->ImplementsInterface(UCountyVehicleInterface::StaticClass()))
 	{
+		if (CombatEquipment)
+		{
+			CombatEquipment->HolsterCurrentWeapon();
+		}
 		SetOnFootMappingsActive(false);
 		SetVehicleMappingsActive(true);
 		SetVehicleMouseLookMappingActive(true);
-		VehiclePawn = PossessedVehicle;
-		VehiclePawn->OnDestroyed.AddUniqueDynamic(this, &ATP_VehicleAdvPlayerController::OnPawnDestroyed);
+		VehiclePawn = Cast<ATP_VehicleAdvPawn>(InPawn);
+		if (VehiclePawn)
+		{
+			VehiclePawn->OnDestroyed.AddUniqueDynamic(this, &ATP_VehicleAdvPlayerController::OnPawnDestroyed);
+		}
 		if (VehicleUI)
 		{
-			VehicleUI->SetVisibility(ESlateVisibility::Visible);
+			VehicleUI->SetVisibility(VehiclePawn ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+		}
+		if (CombatHUD)
+		{
+			CombatHUD->SetVisibility(ESlateVisibility::Collapsed);
 		}
 
 		// Start outside the single GameMode-spawned vehicle. Keep and reuse this character for
 		// every later seat transition instead of spawning replacement copies.
 		if (!IsValid(OnFootPawn) && OnFootPawnClass)
 		{
-			const FVector CharacterLocation = VehiclePawn->GetActorLocation()
-				- VehiclePawn->GetActorRightVector() * 260.0f
+			const FVector CharacterLocation = InPawn->GetActorLocation()
+				- InPawn->GetActorRightVector() * 260.0f
 				+ FVector::UpVector * 96.0f;
-			const FRotator CharacterRotation(0.0f, VehiclePawn->GetActorRotation().Yaw + 90.0f, 0.0f);
+			const FRotator CharacterRotation(0.0f, InPawn->GetActorRotation().Yaw + 90.0f, 0.0f);
 			FActorSpawnParameters SpawnParameters;
 			SpawnParameters.Owner = this;
 			SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
@@ -626,8 +891,10 @@ void ATP_VehicleAdvPlayerController::OnPossess(APawn* InPawn)
 				Possess(OnFootPawn);
 			}
 		}
+		return;
 	}
-	else if (ATP_ThirdPersonCharacter* PossessedCharacter = Cast<ATP_ThirdPersonCharacter>(InPawn))
+	else if (ACharacter* PossessedCharacter = Cast<ACharacter>(InPawn);
+		PossessedCharacter && PossessedCharacter->GetClass()->ImplementsInterface(UCountyVehicleOccupantInterface::StaticClass()))
 	{
 		bPendingVehicleExit = false;
 		SetVehicleMouseLookMappingActive(false);
@@ -638,13 +905,21 @@ void ATP_VehicleAdvPlayerController::OnPossess(APawn* InPawn)
 		// uses control yaw to calculate its forward/right vectors.
 		SetControlRotation(FRotator(0.0f, PossessedCharacter->GetActorRotation().Yaw, 0.0f));
 		OnFootPawn = PossessedCharacter;
-		if (UCountyCharacterAppearanceComponent* Appearance = PossessedCharacter->GetAppearanceComponent())
+		EnsureTrainingRange(PossessedCharacter);
+		if (ATP_ThirdPersonCharacter* CustomizableCharacter = Cast<ATP_ThirdPersonCharacter>(PossessedCharacter))
 		{
-			Appearance->LoadPlayerAppearance();
+			if (UCountyCharacterAppearanceComponent* Appearance = CustomizableCharacter->GetAppearanceComponent())
+			{
+				Appearance->LoadPlayerAppearance();
+			}
 		}
 		if (VehicleUI)
 		{
 			VehicleUI->SetVisibility(ESlateVisibility::Collapsed);
+		}
+		if (CombatHUD)
+		{
+			CombatHUD->SetVisibility(ESlateVisibility::Visible);
 		}
 	}
 }

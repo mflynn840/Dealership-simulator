@@ -8,12 +8,17 @@
 #include "TP_VehicleAdvPlayerController.generated.h"
 
 class UInputMappingContext;
+class UInputAction;
 class ATP_VehicleAdvPawn;
 class ATP_ThirdPersonCharacter;
 class UTP_VehicleAdvUI;
 class UGraphicsSettingsWidget;
 class UControlsMenuWidget;
 class UCharacterCustomizationWidget;
+class UCountyEquipmentComponent;
+class UCountyInteractionComponent;
+class UCountyCombatHUDWidget;
+class ACountyTrainingRange;
 
 /**
  *  Vehicle Player Controller class
@@ -48,6 +53,37 @@ protected:
 	/** Shared vehicle keyboard/gamepad context, always active while a vehicle is possessed. */
 	UPROPERTY()
 	TObjectPtr<UInputMappingContext> VehicleDefaultMappingContext;
+
+	/** On-foot-only firearm action mappings and shared contextual interaction mapping. */
+	UPROPERTY()
+	TObjectPtr<UInputMappingContext> CombatMappingContext;
+
+	UPROPERTY()
+	TObjectPtr<UInputMappingContext> InteractionMappingContext;
+
+	UPROPERTY()
+	TObjectPtr<UInputAction> CombatFireAction;
+
+	UPROPERTY()
+	TObjectPtr<UInputAction> CombatAimAction;
+
+	UPROPERTY()
+	TObjectPtr<UInputAction> CombatReloadAction;
+
+	UPROPERTY()
+	TObjectPtr<UInputAction> CombatCycleWeaponAction;
+
+	UPROPERTY()
+	TObjectPtr<UInputAction> CombatDropWeaponAction;
+
+	UPROPERTY()
+	TObjectPtr<UInputAction> CombatChangeFireModeAction;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UInputAction>> CombatWeaponSlotActions;
+
+	UPROPERTY()
+	TObjectPtr<UInputAction> CountyInteractAction;
 
 	/** Mobile controls widget to spawn */
 	UPROPERTY(EditAnywhere, Category="Input|Touch Controls")
@@ -85,7 +121,7 @@ protected:
 
 	/** The one player character associated with this controller and vehicle. */
 	UPROPERTY(Transient)
-	TObjectPtr<ATP_ThirdPersonCharacter> OnFootPawn;
+	TObjectPtr<ACharacter> OnFootPawn;
 
 	/** Type of the UI to spawn */
 	UPROPERTY(EditAnywhere, Category="Vehicle|UI")
@@ -106,6 +142,25 @@ protected:
 	/** Local appearance screen. It is only available while the player is on foot. */
 	UPROPERTY()
 	TObjectPtr<UCharacterCustomizationWidget> CharacterCustomizationWidget;
+
+	/** Temporary local camera state used to keep the character visible while editing appearance. */
+	bool bCustomizationViewStateCaptured = false;
+	bool bCustomizationWasFirstPerson = false;
+	FRotator CustomizationSavedControlRotation = FRotator::ZeroRotator;
+	FVector CustomizationSavedCameraTargetOffset = FVector::ZeroVector;
+	float CustomizationSavedCameraArmLength = 0.0f;
+
+	UPROPERTY(VisibleAnywhere, Category="Combat")
+	TObjectPtr<UCountyEquipmentComponent> CombatEquipment;
+
+	UPROPERTY(VisibleAnywhere, Category="Interaction")
+	TObjectPtr<UCountyInteractionComponent> WorldInteraction;
+
+	UPROPERTY()
+	TObjectPtr<UCountyCombatHUDWidget> CombatHUD;
+
+	UPROPERTY(Transient)
+	TObjectPtr<ACountyTrainingRange> TrainingRange;
 
 	bool bPendingVehicleExit = false;
 	float NextVehicleExitAttemptTime = 0.0f;
@@ -157,19 +212,35 @@ protected:
 	void CloseCharacterCustomization();
 
 	UFUNCTION()
-	void ApplyCharacterAppearance(int32 BodyIndex, int32 FaceIndex, int32 HairIndex, int32 ShirtIndex, int32 PantsIndex, int32 ShoesIndex, int32 HatIndex);
+	void ApplyCharacterAppearance(int32 BodyIndex, int32 FaceIndex, int32 HairIndex, int32 ShirtIndex, int32 PantsIndex, int32 ShoesIndex, int32 HatIndex, int32 OutfitIndex);
 
 	UFUNCTION()
 	void ToggleVehicleSeat();
 
 	UFUNCTION()
 	void ToggleVehicleCamera();
+	void FirePressed();
+	void FireReleased();
+	void AimPressed();
+	void AimReleased();
+	void ReloadPressed();
+	void CycleWeaponPressed();
+	void DropWeaponPressed();
+	void CycleFireModePressed();
+	void SelectWeapon1();
+	void SelectWeapon2();
+	void SelectWeapon3();
+	void SelectWeapon4();
+	void SelectWeapon5();
+	void EnsureTrainingRange(APawn* OnFootCharacter);
 
 	void TryCompleteVehicleExit();
 
 	void SetOnFootMappingsActive(bool bActive);
 	void SetVehicleMappingsActive(bool bActive);
 	void SetVehicleMouseLookMappingActive(bool bActive);
+	void BeginCustomizationView(ATP_ThirdPersonCharacter* Character);
+	void RestoreCustomizationView();
 
 	void CloseMenus();
 };

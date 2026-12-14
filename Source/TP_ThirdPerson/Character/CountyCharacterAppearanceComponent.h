@@ -6,17 +6,31 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "GameFramework/SaveGame.h"
+#include "CountyGameplayContracts/CountyVehicleInterfaces.h"
 #include "CountyCharacterAppearanceComponent.generated.h"
 
 class USkeletalMesh;
 class USkeletalMeshComponent;
 class UMaterialInterface;
+class UIKRetargeter;
 
 UENUM(BlueprintType)
 enum class ECountyCharacterBodyPreset : uint8
 {
 	Male UMETA(DisplayName="Male body"),
 	Female UMETA(DisplayName="Female body")
+};
+
+/** Cosmetic clothing set. This never grants a gameplay role or permission. */
+UENUM(BlueprintType)
+enum class ECountyCharacterOutfitPreset : uint8
+{
+	Everyday UMETA(DisplayName="Everyday"),
+	PoliceOfficer UMETA(DisplayName="Police officer"),
+	Paramedic UMETA(DisplayName="Paramedic"),
+	Judge UMETA(DisplayName="Judge"),
+	Criminal UMETA(DisplayName="Criminal"),
+	Custom UMETA(DisplayName="Custom")
 };
 
 /** Named value stored with a cosmetic profile and applied to a real mesh morph target. */
@@ -38,7 +52,7 @@ struct FCountyCharacterAppearance
 {
 	GENERATED_BODY()
 
-	static constexpr int32 CurrentVersion = 3;
+	static constexpr int32 CurrentVersion = 4;
 
 	UPROPERTY(SaveGame, BlueprintReadOnly, Category="Appearance")
 	int32 Version = CurrentVersion;
@@ -63,6 +77,9 @@ struct FCountyCharacterAppearance
 
 	UPROPERTY(SaveGame, BlueprintReadOnly, Category="Appearance")
 	FName HatStyleId = TEXT("county.hat.none");
+
+	UPROPERTY(SaveGame, BlueprintReadOnly, Category="Appearance")
+	ECountyCharacterOutfitPreset OutfitPreset = ECountyCharacterOutfitPreset::Everyday;
 
 	UPROPERTY(SaveGame, BlueprintReadOnly, Category="Appearance" , meta=(ClampMin="0.0", ClampMax="1.0"))
 	float Height = 0.5f;
@@ -123,6 +140,7 @@ public:
 	int32 GetPantsStyleIndex() const;
 	int32 GetShoesStyleIndex() const;
 	int32 GetHatStyleIndex() const;
+	int32 GetOccupationOutfitIndex() const { return static_cast<int32>(Appearance.OutfitPreset); }
 
 	UFUNCTION(BlueprintPure, Category="Character|Appearance")
 	FName GetBodyPresetId() const;
@@ -139,6 +157,16 @@ public:
 	UFUNCTION(BlueprintPure, Category="Character|Appearance")
 	USkeletalMeshComponent* GetPresentationMesh() const { return PresentationMesh; }
 
+	/** Retargets the appearance body from the active seat animation source while occupied. */
+	bool BeginVehiclePosePresentation(USkeletalMeshComponent* VehiclePoseSource);
+
+	/** Restores the normal on-foot retarget source when the character leaves a vehicle. */
+	void EndVehiclePosePresentation();
+
+	bool IsVehiclePosePresentationActive() const { return bVehiclePosePresentationActive; }
+	USkeletalMeshComponent* GetVehiclePoseSource() const { return VehiclePoseSource; }
+	FCountyCharacterVehicleFitMetrics GetVehicleFitMetrics() const;
+
 	UFUNCTION(BlueprintPure, Category="Character|Appearance")
 	USkeletalMeshComponent* GetHairMesh() const { return HairMesh; }
 
@@ -146,7 +174,7 @@ public:
 	bool ApplyPresetIndices(int32 BodyIndex, int32 FaceIndex, int32 HairIndex, bool bSave = true);
 
 	UFUNCTION(BlueprintCallable, Category="Character|Appearance")
-	bool ApplyCustomizationIndices(int32 BodyIndex, int32 FaceIndex, int32 HairIndex, int32 ShirtIndex, int32 PantsIndex, int32 ShoesIndex, int32 HatIndex, bool bSave = true);
+	bool ApplyCustomizationIndices(int32 BodyIndex, int32 FaceIndex, int32 HairIndex, int32 ShirtIndex, int32 PantsIndex, int32 ShoesIndex, int32 HatIndex, bool bSave = true, int32 OutfitIndex = 5);
 
 	UFUNCTION(BlueprintCallable, Category="Character|Appearance")
 	bool LoadPlayerAppearance();
@@ -202,6 +230,12 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<USkeletalMeshComponent> SourceMesh;
 
+	UPROPERTY(Transient)
+	TObjectPtr<USkeletalMeshComponent> VehiclePoseSource;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UIKRetargeter> Retargeter;
+
 	/** Hard references keep the imported face materials in cooked builds and fix material slots on the runtime presentation mesh. */
 	UPROPERTY(VisibleDefaultsOnly, Category="Character|Appearance")
 	TArray<TObjectPtr<UMaterialInterface>> BodyMaterials;
@@ -211,5 +245,9 @@ private:
 
 	UPROPERTY(Transient)
 	bool bSourceWasHiddenInGame = false;
+
+	UPROPERTY(Transient)
+	bool bVehiclePosePresentationActive = false;
+
 };
 

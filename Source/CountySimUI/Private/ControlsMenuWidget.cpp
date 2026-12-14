@@ -11,6 +11,7 @@
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/SizeBox.h"
+#include "Components/ScrollBox.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
@@ -44,20 +45,22 @@ void UControlsMenuWidget::BuildMenu()
 
 	USizeBox* CardSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("ControlsCardSize"));
 	CardSize->SetWidthOverride(680.0f);
-	CardSize->SetHeightOverride(640.0f);
+	CardSize->SetHeightOverride(700.0f);
 	UCanvasPanelSlot* CardSlot = RootCanvas->AddChildToCanvas(CardSize);
 	CardSlot->SetAnchors(FAnchors(0.5f, 0.5f));
 	CardSlot->SetAlignment(FVector2D(0.5f, 0.5f));
 	CardSlot->SetPosition(FVector2D::ZeroVector);
-	CardSlot->SetSize(FVector2D(680.0f, 640.0f));
+	CardSlot->SetSize(FVector2D(680.0f, 700.0f));
 
 	UBorder* Card = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("ControlsCard"));
 	Card->SetBrushColor(ControlsMenuUI::PanelColor);
 	Card->SetPadding(FMargin(32.0f, 26.0f));
 	CardSize->SetContent(Card);
 
+	UScrollBox* Scroll = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass(), TEXT("ControlsScroll"));
+	Card->SetContent(Scroll);
 	UVerticalBox* Content = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("ControlsContent"));
-	Card->SetContent(Content);
+	Scroll->AddChild(Content);
 
 	auto MakeText = [this](const FName Name, const FText& Value, const int32 Size, const FLinearColor Color)
 	{
@@ -103,7 +106,13 @@ void UControlsMenuWidget::BuildMenu()
 	AddRow(TEXT("Look"), TEXT("Mouse"));
 	AddRow(TEXT("Jump"), TEXT("Space"));
 	AddRow(TEXT("First / third person"), TEXT("V"));
-	AddRow(TEXT("Enter / exit nearby car"), TEXT("E  (car must be stopped)"));
+	AddRow(TEXT("Interact / enter / exit nearby car"), TEXT("E  (context sensitive)"));
+
+	AddSection(TEXT("Combat"));
+	AddRow(TEXT("Fire / aim"), TEXT("Left / right mouse"));
+	AddRow(TEXT("Reload / fire mode"), TEXT("R / B"));
+	AddRow(TEXT("Switch / drop weapon"), TEXT("1–5 or Q / G"));
+	AddRow(TEXT("Interact / reset range"), TEXT("E"));
 
 	AddSection(TEXT("Vehicle"));
 	AddRow(TEXT("Accelerate"), TEXT("W"));

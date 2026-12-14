@@ -6,6 +6,8 @@
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "PhysicsEngine/PhysicsConstraintComponent.h"
+#include "Combat/CountyDamageTypes.h"
+#include "Combat/CountyHealthComponent.h"
 
 ACombatDummy::ACombatDummy()
 {
@@ -30,10 +32,27 @@ ACombatDummy::ACombatDummy()
 	PhysicsConstraint->SetupAttachment(RootComponent);
 
 	PhysicsConstraint->SetConstrainedComponents(BasePlate, NAME_None, Dummy, NAME_None);
+
+	HealthComponent = CreateDefaultSubobject<UCountyHealthComponent>(TEXT("Health"));
+	HealthComponent->OnDeath.AddUniqueDynamic(this, &ACombatDummy::HandleHealthDeath);
 }
 
 void ACombatDummy::ApplyDamage(float Damage, AActor* DamageCauser, const FVector& DamageLocation, const FVector& DamageImpulse)
 {
+	FCountyDamageEvent DamageEvent;
+	DamageEvent.DamageAmount = FMath::IsFinite(Damage)
+		? static_cast<int32>(FMath::Clamp(static_cast<double>(Damage) + 0.5, 0.0, static_cast<double>(TNumericLimits<int32>::Max())))
+		: 0;
+	DamageEvent.Category = ECountyDamageCategory::Melee;
+	DamageEvent.DamageInstigator = DamageCauser ? DamageCauser->GetInstigator() : nullptr;
+	DamageEvent.DamageCauser = DamageCauser;
+	DamageEvent.HitLocation = DamageLocation;
+	DamageEvent.HitDirection = DamageImpulse.GetSafeNormal();
+	if (!HealthComponent || !HealthComponent->ApplyDamage(DamageEvent))
+	{
+		return;
+	}
+
 	// apply impulse to the dummy
 	Dummy->AddImpulseAtLocation(DamageImpulse, DamageLocation);
 
@@ -43,12 +62,28 @@ void ACombatDummy::ApplyDamage(float Damage, AActor* DamageCauser, const FVector
 
 void ACombatDummy::HandleDeath()
 {
-	// unused
+	if (PhysicsConstraint)
+	{
+		PhysicsConstraint->BreakConstraint();
+	}
 }
 
 void ACombatDummy::ApplyHealing(float Healing, AActor* Healer)
 {
-	// unused
+	if (HealthComponent && FMath::IsFinite(Healing))
+	{
+		const int32 HealingAmount = static_cast<int32>(FMath::Clamp(
+			static_cast<double>(Healing) + 0.5,
+			0.0,
+			static_cast<double>(TNumericLimits<int32>::Max())));
+		HealthComponent->ApplyHealing(HealingAmount, Healer);
+	}
+}
+
+void ACombatDummy::HandleHealthDeath(const FCountyDamageEvent& FatalDamageEvent)
+{
+	(void)FatalDamageEvent;
+	HandleDeath();
 }
 
 void ACombatDummy::NotifyDanger(const FVector& DangerLocation, AActor* DangerSource)

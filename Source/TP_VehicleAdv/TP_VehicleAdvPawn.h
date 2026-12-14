@@ -6,6 +6,7 @@
 #include "CoreMinimal.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "WheeledVehiclePawn.h"
+#include "CountyGameplayContracts/CountyVehicleInterfaces.h"
 #include "TP_VehicleAdvPawn.generated.h"
 
 class UCameraComponent;
@@ -35,7 +36,7 @@ struct FVehicleAutomaticTransmissionProfile
 	float FirstGearRatio = 3.9f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Vehicle|Transmission", meta=(ClampMin="0.1", ClampMax="200.0", Units="mph"))
-	float TargetTopSpeedMPH = 95.0f;
+	float TargetTopSpeedMPH = 150.0f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Vehicle|Transmission", meta=(ClampMin="0.1", ClampMax="0.98"))
 	float UpshiftRPMFraction = 0.90f;
@@ -58,7 +59,7 @@ struct FVehicleAutomaticTransmissionProfile
  *  Specific vehicle configurations are handled in subclasses.
  */
 UCLASS(abstract)
-class ATP_VehicleAdvPawn : public AWheeledVehiclePawn
+class ATP_VehicleAdvPawn : public AWheeledVehiclePawn, public ICountyVehicleInterface
 {
 	GENERATED_BODY()
 
@@ -130,6 +131,9 @@ protected:
 	/** Keeps track of which camera is active */
 	bool bFrontCameraActive = false;
 	bool bWasMovingForward = false;
+	/** Keep the safe egress stop from becoming an automatic reverse launch. */
+	bool bSafeDriverExitStopPending = false;
+	bool bReverseAsBrakeBeforeSafeExit = true;
 	float VisualSteeringWheelAngleDegrees = 0.0f;
 	FRotator VisualSteeringWheelBaseRotation = FRotator::ZeroRotator;
 	int32 LastTelemetryGear = INDEX_NONE;
@@ -152,7 +156,7 @@ protected:
 public:
 	ATP_VehicleAdvPawn();
 
-	/** Target outside diameter for the reference light-vehicle steering wheel, in centimeters. */
+	/** Default outside diameter for the procedural reference wheel, in centimeters. */
 	static constexpr float SteeringWheelOutsideDiameterCm = 26.0f;
 
 	/** Presentation-only wheel rotation limit; keep hands on their side until hand-over-hand animation exists. */
@@ -263,6 +267,22 @@ public:
 
 	/** Clears driving input and secures the vehicle after the driver exits. */
 	void SecureAfterDriverExit();
+
+	/** Applies the cockpit profile's wheel-frame transform after model components are constructed. */
+	virtual void ApplyCockpitLayoutToVehicle();
+
+	virtual FCountyVehicleCockpitLayout GetVehicleCockpitLayout_Implementation() const override;
+	virtual USceneComponent* GetVehicleCockpitFrame_Implementation() const override;
+	virtual USceneComponent* GetVehicleSteeringWheelFrame_Implementation() const override;
+	virtual ACharacter* GetVehicleDriver_Implementation() const override;
+	virtual bool CanAcceptVehicleDriver_Implementation(ACharacter* Character) const override;
+	virtual bool TryEnterVehicle_Implementation(ACharacter* Character) override;
+	virtual bool TryExitVehicle_Implementation(ACharacter* Character) override;
+	virtual float GetVehicleForwardSpeedCmPerSecond_Implementation() const override;
+	virtual float GetVehicleSeatTransitionSpeedCmPerSecond_Implementation() const override;
+	virtual void RequestSafeDriverExitStop_Implementation() override;
+	virtual void SecureVehicleAfterDriverExit_Implementation() override;
+	virtual void ToggleVehicleCamera_Implementation() override;
 
 protected:
 

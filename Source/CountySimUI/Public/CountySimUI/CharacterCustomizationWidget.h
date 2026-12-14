@@ -7,7 +7,7 @@
 #include "Blueprint/UserWidget.h"
 #include "CharacterCustomizationWidget.generated.h"
 
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_SevenParams(FCountyCharacterPresetApplyRequested, int32, BodyIndex, int32, FaceIndex, int32, HairIndex, int32, ShirtIndex, int32, PantsIndex, int32, ShoesIndex, int32, HatIndex);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_EightParams(FCountyCharacterPresetApplyRequested, int32, BodyIndex, int32, FaceIndex, int32, HairIndex, int32, ShirtIndex, int32, PantsIndex, int32, ShoesIndex, int32, HatIndex, int32, OutfitIndex);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FCountyCharacterCustomizationCloseRequested);
 
 /** Local body, face and hair selection; the appearance component owns and saves the profile. */
@@ -17,9 +17,9 @@ class COUNTYSIMUI_API UCharacterCustomizationWidget : public UUserWidget
 	GENERATED_BODY()
 
 public:
-	virtual void NativeConstruct() override;
+	virtual void NativeOnInitialized() override;
 
-	void SetSelection(int32 BodyIndex, int32 FaceIndex, int32 HairIndex, int32 ShirtIndex, int32 PantsIndex, int32 ShoesIndex, int32 HatIndex);
+	void SetSelection(int32 BodyIndex, int32 FaceIndex, int32 HairIndex, int32 ShirtIndex, int32 PantsIndex, int32 ShoesIndex, int32 HatIndex, int32 OutfitIndex);
 	void SetStatus(const FText& Status, bool bIsError = false);
 
 	UPROPERTY(BlueprintAssignable, Category="Character")
@@ -43,6 +43,8 @@ protected:
 	UFUNCTION() void SelectNextShoes();
 	UFUNCTION() void SelectPreviousHat();
 	UFUNCTION() void SelectNextHat();
+	UFUNCTION() void SelectPreviousOutfit();
+	UFUNCTION() void SelectNextOutfit();
 	UFUNCTION() void ApplySelection();
 	UFUNCTION() void CloseMenu();
 
@@ -58,6 +60,7 @@ private:
 	int32 SelectedPantsIndex = 0;
 	int32 SelectedShoesIndex = 0;
 	int32 SelectedHatIndex = 0;
+	int32 SelectedOutfitIndex = 0;
 	TObjectPtr<class UTextBlock> BodySelectionLabel;
 	TObjectPtr<class UTextBlock> FaceSelectionLabel;
 	TObjectPtr<class UTextBlock> HairSelectionLabel;
@@ -65,6 +68,7 @@ private:
 	TObjectPtr<class UTextBlock> PantsSelectionLabel;
 	TObjectPtr<class UTextBlock> ShoesSelectionLabel;
 	TObjectPtr<class UTextBlock> HatSelectionLabel;
+	TObjectPtr<class UTextBlock> OutfitSelectionLabel;
 	TObjectPtr<class UTextBlock> StatusLabel;
 };
 

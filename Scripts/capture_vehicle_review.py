@@ -55,6 +55,7 @@ VEHICLE_CLASSES = {
     "buggy": "/Game/County/Vehicles/BP_CountyStarterCar.BP_CountyStarterCar_C",
     "van": "/Script/TP_VehicleAdv.CountyCargoVanPawn",
 }
+CHARACTER_CLASS = "/Game/ThirdPerson/Blueprints/BP_ThirdPersonCharacter.BP_ThirdPersonCharacter_C"
 
 
 class UnrealMCP:
@@ -281,6 +282,126 @@ def get_actor_transform(mcp: UnrealMCP, actor_name: str) -> dict[str, Any]:
     return value
 
 
+def is_empty_object_reference(value: Any) -> bool:
+    if value is None or value is False or value == "":
+        return True
+    if isinstance(value, str):
+        return value.strip().lower() in {"none", "null", "nullptr", ""}
+    if isinstance(value, dict):
+        if "Occupant" in value:
+            return is_empty_object_reference(value["Occupant"])
+        reference = value.get("refPath", value.get("path", value.get("value")))
+        if reference is None:
+            return not value
+        return is_empty_object_reference(reference)
+    return False
+
+
+def find_live_character_actor(mcp: UnrealMCP) -> str | None:
+    actors = mcp.value(
+        mcp.call(
+            "EditorToolset.LevelToolset.FindActors",
+            {"filter": {"ActorType": {"refPath": CHARACTER_CLASS}, "bLoadedOnly": True}},
+        )
+    ) or []
+    names = []
+    for actor in actors:
+        actor_path = actor.get("actorPath", "")
+        if actor_path.startswith(mcp.pie_map_prefix):
+            name = actor_path.split(":PersistentLevel.", 1)[-1]
+            if name.startswith("BP_ThirdPersonCharacter_C_"):
+                suffix = name.rsplit("_", 1)[-1]
+                names.append((int(suffix) if suffix.isdigit() else -1, name))
+    return max(names)[1] if names else None
+
+
+def get_attached_parent_actor(mcp: UnrealMCP, actor_name: str) -> Any:
+    """Resolve the actor attached above the character root, if it has one."""
+    actor_ref = mcp.pie_map_prefix + actor_name
+    root_component = mcp.value(
+        mcp.call("EditorToolset.ActorToolset.GetRootComponent", {"actor": {"refPath": actor_ref}})
+    )
+    if is_empty_object_reference(root_component):
+        return None
+    parent_component = mcp.value(
+        mcp.call(
+            "EditorToolset.ActorToolset.GetParentComponent",
+            {"component": root_component},
+        )
+    )
+    if is_empty_object_reference(parent_component):
+        return None
+    return mcp.value(
+        mcp.call(
+            "EditorToolset.ActorToolset.GetComponentActor",
+            {"component": parent_component},
+        )
+    )
+
+
+def is_attached_to_vehicle(parent_actor: Any, vehicle_actor: str) -> bool:
+    if is_empty_object_reference(parent_actor) or not isinstance(parent_actor, dict):
+        return False
+    ref_path = str(parent_actor.get("refPath", ""))
+    return f"PersistentLevel.{vehicle_actor}." in ref_path
+
+
+def actor_translation_distance(first: dict[str, Any], second: dict[str, Any]) -> float:
+    a = first["translation"]
+    b = second["translation"]
+    return math.sqrt(sum((float(a[axis]) - float(b[axis])) ** 2 for axis in ("x", "y", "z")))
+
+
+def verify_exit_and_walk(mcp: UnrealMCP, world: str, vehicle_actor: str,
+                         output_dir: Path, resolution: int) -> dict[str, Any]:
+    """Exercise the live exit path, then prove both the car and player state recover."""
+    result: dict[str, Any] = {"attempted": True, "exited": False, "walked_after_exit": False}
+    character_actor = find_live_character_actor(mcp)
+    if not character_actor:
+        result["failure"] = "could not resolve the seated character before exit"
+        return result
+    hold_key(mcp, world, "E", 0.1)
+    deadline = time.monotonic() + 20.0
+    parent_actor = get_attached_parent_actor(mcp, character_actor)
+    while is_attached_to_vehicle(parent_actor, vehicle_actor) and time.monotonic() < deadline:
+        time.sleep(0.25)
+        parent_actor = get_attached_parent_actor(mcp, character_actor)
+    result["parent_actor_after_exit_request"] = parent_actor
+    result["exited"] = not is_attached_to_vehicle(parent_actor, vehicle_actor)
+    if not result["exited"]:
+        result["failure"] = "driver remained in the seat after the 20 second safe-exit window"
+        return result
+
+    result["vehicle_actor"] = vehicle_actor
+    vehicle_before_settle = get_actor_transform(mcp, vehicle_actor)
+    time.sleep(1.0)
+    vehicle_after_settle = get_actor_transform(mcp, vehicle_actor)
+    result["vehicle_drift_after_exit_cm"] = actor_translation_distance(vehicle_before_settle, vehicle_after_settle)
+    result["vehicle_stayed_parked"] = result["vehicle_drift_after_exit_cm"] <= 50.0
+
+    result["on_foot_character_actor"] = character_actor
+    character_before_walk = get_actor_transform(mcp, character_actor)
+    hold_key(mcp, world, "W", 0.75)
+    character_after_walk = get_actor_transform(mcp, character_actor)
+    result["on_foot_walk_distance_cm"] = actor_translation_distance(character_before_walk, character_after_walk)
+    result["walked_after_exit"] = result["on_foot_walk_distance_cm"] >= 50.0
+    result["passed"] = result["exited"] and result["vehicle_stayed_parked"] and result["walked_after_exit"]
+    mcp.capture(world, output_dir / "08-on-foot-after-exit.png", resolution)
+    return result
+
+
+def set_actor_transform(mcp: UnrealMCP, actor_name: str, transform: dict[str, Any]) -> None:
+    """Set a PIE actor's translation and rotation without changing its scale."""
+    mcp.call(
+        "EditorToolset.ActorToolset.SetActorTransform",
+        {
+            "actor": {"refPath": mcp.pie_map_prefix + actor_name},
+            "translation": transform["translation"],
+            "rotation": transform["rotation"],
+        },
+    )
+
+
 def find_live_vehicle_actors(mcp: UnrealMCP, vehicle: str) -> list[str]:
     """List matching PIE pawn paths, newest actor instance first.
 
@@ -334,7 +455,7 @@ def resolve_live_vehicle(mcp: UnrealMCP, vehicle: str) -> tuple[str | None, dict
             except RuntimeError as error:
                 if not any(token in str(error).lower() for token in (
                     "has been destroyed", "could not resolve", "not found", "no object",
-                    "not valid actor", "parameter error",
+                    "not valid actor",
                 )):
                     raise
         if attempt < 4:
@@ -346,7 +467,7 @@ def is_stale_actor_error(error: RuntimeError) -> bool:
     message = str(error).lower()
     return any(token in message for token in (
         "has been destroyed", "could not resolve", "not found", "no object",
-        "not valid actor", "parameter error",
+        "not valid actor",
     ))
 
 
@@ -383,13 +504,10 @@ def prepare_vehicle_selection(mcp: UnrealMCP, vehicle: str) -> None:
         "y": target_location["y"] + dy / distance * 400.0,
         "z": character["translation"]["z"],
     }
-    mcp.call(
-        "EditorToolset.ActorToolset.SetActorTransform",
-        {
-            "actor": {"refPath": mcp.pie_map_prefix + "BP_ThirdPersonCharacter_C_0"},
-            "translation": location,
-            "rotation": target["rotation"],
-        },
+    set_actor_transform(
+        mcp,
+        "BP_ThirdPersonCharacter_C_0",
+        {"translation": location, "rotation": target["rotation"]},
     )
 
 
@@ -467,25 +585,41 @@ def component_hidden_state(mcp: UnrealMCP, component_ref: str) -> bool:
 def set_actor_rendering_hidden(mcp: UnrealMCP, actor_name: str, hidden: bool) -> dict[str, bool]:
     """Temporarily hide an actor's primitive components without stopping gameplay."""
     actor_ref = mcp.pie_map_prefix + actor_name
-    components = mcp.value(
-        mcp.call(
-            "EditorToolset.ActorToolset.GetComponents",
-            {
-                "actor": {"refPath": actor_ref},
-                "componentType": {"refPath": "/Script/Engine.PrimitiveComponent"},
-            },
-        )
-    ) or []
+    try:
+        components = mcp.value(
+            mcp.call(
+                "EditorToolset.ActorToolset.GetComponents",
+                {
+                    "actor": {"refPath": actor_ref},
+                    "componentType": {"refPath": "/Script/Engine.PrimitiveComponent"},
+                },
+            )
+        ) or []
+    except RuntimeError as error:
+        # PIE can replace a pawn while this diagnostic pass is collecting
+        # references. A missing secondary vehicle has nothing to hide.
+        if is_stale_actor_error(error):
+            return {}
+        raise
     previous: dict[str, bool] = {}
     for component in components:
         ref = component["refPath"]
-        prior_hidden = component_hidden_state(mcp, ref)
-        previous[ref] = prior_hidden
-        if hidden and not prior_hidden:
-            mcp.call(
-                "EditorToolset.ObjectToolset.SetProperties",
-                {"instance": component, "values": json.dumps({"bHiddenInGame": True})},
-            )
+        try:
+            prior_hidden = component_hidden_state(mcp, ref)
+            previous[ref] = prior_hidden
+            if hidden and not prior_hidden:
+                mcp.call(
+                    "EditorToolset.ObjectToolset.SetProperties",
+                    {"instance": component, "values": json.dumps({"bHiddenInGame": True})},
+                )
+        except RuntimeError as error:
+            # Transient components (camera proxies in particular) can be
+            # destroyed and recreated between GetComponents and GetProperties.
+            # They are neither visible render geometry nor required gameplay
+            # state, so skip only the stale reference and retain strict errors
+            # for every other MCP failure.
+            if not is_stale_actor_error(error):
+                raise
     return previous
 
 
@@ -499,6 +633,20 @@ def restore_component_rendering(mcp: UnrealMCP, previous: dict[str, bool]) -> No
         except RuntimeError as error:
             if not is_stale_actor_error(error):
                 raise
+
+
+def stop_pie_and_wait(mcp: UnrealMCP, timeout_seconds: float = 15.0) -> None:
+    """Stop PIE and wait until the editor has completed asynchronous teardown."""
+    is_running = "EditorToolset.EditorAppToolset.IsPIERunning"
+    if not mcp.value(mcp.call(is_running)):
+        return
+    mcp.call("EditorToolset.EditorAppToolset.StopPIE")
+    deadline = time.monotonic() + timeout_seconds
+    while time.monotonic() < deadline:
+        time.sleep(0.1)
+        if not mcp.value(mcp.call(is_running)):
+            return
+    raise RuntimeError(f"Unreal Editor did not stop PIE within {timeout_seconds:.1f} seconds")
 
 
 def hide_named_components(mcp: UnrealMCP, actor_name: str, component_names: tuple[str, ...]) -> dict[str, bool]:
@@ -614,24 +762,35 @@ def capture_vehicle_component_transforms(mcp: UnrealMCP, actor_name: str) -> dic
 
 def capture_seat_runtime_properties(mcp: UnrealMCP, actor_name: str) -> dict[str, Any]:
     seat_ref = mcp.pie_map_prefix + actor_name + ".DriverSeat"
-    result = mcp.value(
-        mcp.call(
-            "EditorToolset.ObjectToolset.GetProperties",
-            {"instance": {"refPath": seat_ref}, "properties": [
-                "DriverSeatRelativeTransform", "PelvisReferenceVehicleLocal",
-                "LeftKneePoleVehicleLocal", "RightKneePoleVehicleLocal",
-                "LeftFootPedalTargetVehicleLocal", "RightFootPedalTargetVehicleLocal",
-                "SeatedDriverAnimation", "SeatedDriverPoseTimeSeconds",
-                "bDrawSeatPoseDebug", "bLogSeatPoseDiagnostics", "bDriverPoseTargetsReachable",
-            ]},
-        )
-    )
-    if isinstance(result, str):
+    # Keep this diagnostic aligned with the shared layout contract. Read one
+    # reflected field at a time so an optional field from a future UE version
+    # cannot discard the rest of the review report.
+    properties: dict[str, Any] = {}
+    for property_name in (
+        "CockpitLayout",
+        "MaximumSeatTransitionSpeed",
+        "SeatedDriverAnimation",
+        "SeatedDriverPoseTimeSeconds",
+        "bDrawSeatPoseDebug",
+        "bLogSeatPoseDiagnostics",
+        "bDriverPoseTargetsReachable",
+    ):
         try:
-            return json.loads(result)
-        except json.JSONDecodeError:
-            return {"value": result}
-    return result if isinstance(result, dict) else {"value": result}
+            value = mcp.value(
+                mcp.call(
+                    "EditorToolset.ObjectToolset.GetProperties",
+                    {"instance": {"refPath": seat_ref}, "properties": [property_name]},
+                )
+            )
+            if isinstance(value, str):
+                try:
+                    value = json.loads(value)
+                except json.JSONDecodeError:
+                    pass
+            properties[property_name] = value
+        except RuntimeError as error:
+            properties[property_name] = {"unavailable": str(error)}
+    return properties
 
 
 def occupant_side_camera(transform: dict[str, Any], vehicle: str, width: int, height: int) -> dict[str, Any]:
@@ -641,8 +800,10 @@ def occupant_side_camera(transform: dict[str, Any], vehicle: str, width: int, he
         camera_local = (140.0, -390.0, 212.0)
         target_local = (130.0, -55.0, 176.0)
     else:
-        camera_local = (10.0, -360.0, 136.0)
-        target_local = (10.0, -30.0, 105.0)
+        # Front-quarter view looks through the cockpit opening instead of
+        # placing a side-cage rail across the driver's face and hands.
+        camera_local = (450.0, -220.0, 300.0)
+        target_local = (0.0, -5.0, 120.0)
 
     def world(local: tuple[float, float, float]) -> dict[str, float]:
         x, y, z = local
@@ -768,6 +929,7 @@ def main() -> int:
     parser.add_argument("--require-all-forward-gears", action="store_true", help="Fail unless gears 1 through 6 are observed during the W test")
     parser.add_argument("--require-reverse", action="store_true", help="Fail unless S produces reverse gear and reverse movement")
     parser.add_argument("--require-top-speed", action="store_true", help="Fail unless measured forward speed reaches the configured target with every wheel grounded")
+    parser.add_argument("--require-exit-walk", action="store_true", help="Fail unless E exits safely, the car remains stopped, and W moves the on-foot character")
     parser.add_argument("--max-reverse-speed-mph", type=float, default=20.0, help="Maximum allowed reverse speed for the reverse acceptance gate")
     args = parser.parse_args()
     if args.steering_key and abs(args.steering_input) > 0.001:
@@ -793,9 +955,7 @@ def main() -> int:
     hidden_other_vehicle_components: dict[str, bool] = {}
     hidden_cutaway_components: dict[str, bool] = {}
     try:
-        active_pie = mcp.value(mcp.call("EditorToolset.EditorAppToolset.IsPIERunning"))
-        if active_pie:
-            mcp.call("EditorToolset.EditorAppToolset.StopPIE")
+        stop_pie_and_wait(mcp)
         mcp.call(
             "EditorToolset.LevelToolset.LoadLevel",
             {"levelPath": args.map, "unsavedChangesPolicy": "Fail"},
@@ -1096,6 +1256,20 @@ def main() -> int:
              if row["phase"] == "braking_reverse" and row["direction"] == "reverse"),
             default=0.0,
         )
+        exit_walk_check = None
+        if args.require_exit_walk:
+            if active_actor_after_reverse:
+                exit_walk_check = verify_exit_and_walk(
+                    mcp, world, active_actor_after_reverse, output_dir, args.resolution
+                )
+                if exit_walk_check.get("exited"):
+                    images["08-on-foot-after-exit.png"] = "on-foot movement restored after vehicle exit"
+            else:
+                exit_walk_check = {
+                    "attempted": False,
+                    "passed": False,
+                    "failure": "no live vehicle actor remained after the drive scenario",
+                }
         for filename, source in mcp.capture_sources.items():
             if "no UMG" in source and filename in images:
                 images[filename] += "; offscreen fallback excludes UMG/HUD"
@@ -1122,6 +1296,7 @@ def main() -> int:
             "automatic_reverse_gear_observed": reverse_observed,
             "reverse_motion_observed": reverse_motion_observed,
             "reverse_peak_speed_mph": reverse_peak_speed,
+            "exit_walk_check": exit_walk_check,
             "drive_hold_seconds": args.drive_seconds,
             "seated_animation_pose_time_seconds": args.pose_time,
             "seated_animation_asset": seat_runtime_properties.get("SeatedDriverAnimation"),
@@ -1138,6 +1313,10 @@ def main() -> int:
             "active_vehicle_actor_after_forward_drive": active_actor_name,
             "active_vehicle_actor_after_brake_reverse": active_actor_after_reverse,
             "vehicle_actor_transform_after_entry": seated_vehicle_transform,
+            "occupant_capture_staging": {
+                "vehicle_transform_changed_for_capture": False,
+                "changes_saved_map": False,
+            },
             "vehicle_actor_transform_before_drive": vehicle_actor_transform_before_drive,
             "vehicle_actor_transform_after_drive": vehicle_actor_transform_after_drive,
             "occupant_pose_component_transforms": pose_diagnostics,
@@ -1172,6 +1351,9 @@ def main() -> int:
                 file=sys.stderr,
             )
             return 1
+        if args.require_exit_walk and not exit_walk_check.get("passed", False):
+            print(f"FAIL: vehicle exit/walk regression check failed: {exit_walk_check}", file=sys.stderr)
+            return 1
         target_top_speed = configured_profile["target_top_speed_mph"] if configured_profile else 95.0
         if args.require_top_speed and grounded_peak_speed < target_top_speed:
             print(
@@ -1193,7 +1375,7 @@ def main() -> int:
                 print(f"Warning: secondary vehicle visibility restore failed: {error}", file=sys.stderr)
         if pie_started:
             try:
-                mcp.call("EditorToolset.EditorAppToolset.StopPIE")
+                stop_pie_and_wait(mcp)
             except Exception as error:  # keep the captured review if PIE shutdown itself fails
                 print(f"Warning: PIE cleanup failed: {error}", file=sys.stderr)
 

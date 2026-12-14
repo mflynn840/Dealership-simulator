@@ -12,6 +12,7 @@ public class TP_VehicleAdv : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[] {
 			"Core",
 			"CountySimUI",
+			"CountyGameplayContracts",
 			"CoreUObject",
 			"Engine",
 			"AnimationCore",

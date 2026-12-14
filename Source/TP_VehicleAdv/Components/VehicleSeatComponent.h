@@ -6,10 +6,11 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "Components/SkinnedMeshComponent.h"
+#include "CountyGameplayContracts/CountyVehicleInterfaces.h"
 #include "VehicleSeatComponent.generated.h"
 
 class ACharacter;
-class ATP_VehicleAdvPawn;
+class AActor;
 class UAnimSequence;
 class UPoseableMeshComponent;
 class USkeletalMeshComponent;
@@ -32,6 +33,9 @@ public:
 	/** Returns the sole current driver, if any. */
 	ACharacter* GetOccupant() const { return Occupant; }
 
+	/** Evaluates the occupant against the vehicle's shared cockpit layout and body-space frame. */
+	FCountyVehicleCockpitFitReport EvaluateOccupantFit(const ACharacter* Character) const;
+
 	/** Returns the temporary poseable mesh used to keep the seated driver visible. */
 	UPoseableMeshComponent* GetDriverPoseMesh() const { return DriverPoseMesh; }
 
@@ -45,13 +49,9 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Seat", meta=(ClampMin="0.0", Units="cm/s"))
 	float MaximumSeatTransitionSpeed = 25.0f;
 
-	/** Character orientation and fallback anchor relative to the vehicle skeletal mesh. The final actor location is solved from PelvisReferenceVehicleLocal. */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Seat")
-	FTransform DriverSeatRelativeTransform = FTransform(FRotator::ZeroRotator, FVector(-15.0f, -30.0f, 60.0f));
-
-	/** The seated pelvis reference, in the vehicle skeletal mesh's local space. */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Seat|Pose", meta=(Units="cm"))
-	FVector PelvisReferenceVehicleLocal = FVector(-15.0f, -30.0f, 68.0f);
+	/** Model-authored cockpit anchors and limits. Every value uses the interface's vehicle cockpit frame. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Seat|Cockpit")
+	FCountyVehicleCockpitLayout CockpitLayout;
 
 	/** Reusable seated base animation for this seat. It must use the occupant mesh's skeleton. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Driver Seat|Pose")
@@ -93,65 +93,6 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Seat", meta=(ClampMin="120.0", Units="cm"))
 	float ExitSideDistance = 260.0f;
 
-	/** Hand contact points in the configured steering wheel component's local space. */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Steering Wheel", meta=(Units="cm"))
-	FVector LeftHandWheelContact = FVector(0.0f, -10.9f, 6.3f);
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Steering Wheel", meta=(Units="cm"))
-	FVector RightHandWheelContact = FVector(0.0f, 10.9f, 6.3f);
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Steering Wheel", meta=(Units="deg"))
-	FRotator LeftHandWheelContactRotation = FRotator::ZeroRotator;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Steering Wheel", meta=(Units="deg"))
-	FRotator RightHandWheelContactRotation = FRotator::ZeroRotator;
-
-	/** Elbow pole vectors in vehicle skeletal mesh space, to keep the arms bending toward the wheel. */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Steering Wheel", meta=(Units="cm"))
-	FVector LeftElbowPoleVehicleLocal = FVector(5.0f, -65.0f, 125.0f);
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Steering Wheel", meta=(Units="cm"))
-	FVector RightElbowPoleVehicleLocal = FVector(5.0f, 5.0f, 125.0f);
-
-	/** Pedal target points in the vehicle skeletal mesh's local space. Configure inside each model's footwell. */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Pedals", meta=(Units="cm"))
-	FVector LeftFootPedalTargetVehicleLocal = FVector(23.0f, -45.0f, 70.0f);
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Pedals", meta=(Units="cm"))
-	FVector RightFootPedalTargetVehicleLocal = FVector(23.0f, -15.0f, 70.0f);
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Pedals", meta=(Units="deg"))
-	FRotator LeftFootTargetRotationVehicleLocal = FRotator::ZeroRotator;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Pedals", meta=(Units="deg"))
-	FRotator RightFootTargetRotationVehicleLocal = FRotator::ZeroRotator;
-
-	/** Knee pole vectors in the vehicle skeletal mesh's local space; position each toward the cabin front. */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Pedals", meta=(Units="cm"))
-	FVector LeftKneePoleVehicleLocal = FVector(70.0f, -65.0f, 115.0f);
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Pedals", meta=(Units="cm"))
-	FVector RightKneePoleVehicleLocal = FVector(70.0f, -30.0f, 115.0f);
-
-	/** Inclusive footwell bounds in the vehicle skeletal mesh's local space. */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Pedals", meta=(Units="cm"))
-	FVector FootWellMinimumVehicleLocal = FVector(20.0f, -85.0f, 60.0f);
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Pedals", meta=(Units="cm"))
-	FVector FootWellMaximumVehicleLocal = FVector(120.0f, 10.0f, 120.0f);
-
-	/** Permitted envelope for knee, calf and foot joints, relative to the vehicle skeletal mesh. */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Pedals", meta=(Units="cm"))
-	FVector DriverLegsMinimumVehicleLocal = FVector(-60.0f, -95.0f, 40.0f);
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Pedals", meta=(Units="cm"))
-	FVector DriverLegsMaximumVehicleLocal = FVector(130.0f, 25.0f, 150.0f);
-
-	/** Local-space cabin envelope shown by the seating debugger. */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Debug", meta=(Units="cm"))
-	FVector CabinMinimumVehicleLocal = FVector(-60.0f, -130.0f, 20.0f);
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Driver Pose|Debug", meta=(Units="cm"))
-	FVector CabinMaximumVehicleLocal = FVector(180.0f, 40.0f, 200.0f);
-
 	/** Enable seat anchors, limb targets, joint positions and reach measurements during PIE. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Driver Pose|Debug")
 	bool bDrawSeatPoseDebug = false;
@@ -181,13 +122,13 @@ private:
 	bool CreateDriverPoseMesh(ACharacter* Character);
 	void DestroyDriverPoseMesh(ACharacter* Character);
 	FTransform GetResolvedSeatTransform(const ACharacter* Character) const;
-	FVector VehicleLocalToPoseComponent(const FVector& VehicleLocalPoint, const ATP_VehicleAdvPawn* Vehicle) const;
+	FVector VehicleLocalToPoseComponent(const FVector& VehicleLocalPoint, const AActor* Vehicle) const;
 	bool SolveTwoBoneLimb(const FName RootBone, const FName JointBone, const FName EndBone,
 		const FVector& JointTarget, const FVector& EffectorTarget, const FQuat& EffectorRotation);
-	void DrawSeatPoseDebug(const ATP_VehicleAdvPawn* Vehicle) const;
+	void DrawSeatPoseDebug(const AActor* Vehicle) const;
 	TSet<FName> WarnedUnreachableTargets;
 	float PoseDiagnosticLogAccumulator = 0.0f;
-	void LogDriverPoseDiagnostics(const ATP_VehicleAdvPawn* Vehicle);
+	void LogDriverPoseDiagnostics(const AActor* Vehicle);
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 };

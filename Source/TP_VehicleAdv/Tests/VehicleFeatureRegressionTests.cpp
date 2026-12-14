@@ -24,6 +24,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/PoseableMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Animation/AnimSingleNodeInstance.h"
 #include "InputMappingContext.h"
 #include "InputCoreTypes.h"
@@ -187,15 +188,15 @@ bool FEnterpriseCountyVehicleControlsTest::RunTest(const FString& Parameters)
 		Movement->TransmissionSetup.ChangeDownRPM < Movement->TransmissionSetup.ChangeUpRPM);
 	TestTrue(TEXT("The automatic upshift threshold is reachable below the buggy's tested RPM ceiling"),
 		Movement->TransmissionSetup.ChangeUpRPM <= 0.75f * Movement->EngineSetup.MaxRPM);
-	TestTrue(TEXT("The configured target top speed is 95 mph"), FMath::IsNearlyEqual(Vehicle->GetTargetTopSpeedMPH(), 95.0f));
+	TestTrue(TEXT("The configured target top speed is 150 mph"), FMath::IsNearlyEqual(Vehicle->GetTargetTopSpeedMPH(), 150.0f));
 	TestTrue(TEXT("The buggy uses its model-specific 670 Nm powertrain profile"),
 		FMath::IsNearlyEqual(Vehicle->GetChaosVehicleMovement()->EngineSetup.MaxTorque, 670.0f));
 	TestTrue(TEXT("The shared driver animation uses the measured bent-arm sample"),
 		Vehicle->GetDriverSeat() && FMath::IsNearlyEqual(Vehicle->GetDriverSeat()->SeatedDriverPoseTimeSeconds, 0.5f));
 	const FProperty* TargetTopSpeedProperty = FindFProperty<FProperty>(FVehicleAutomaticTransmissionProfile::StaticStruct(),
 		GET_MEMBER_NAME_CHECKED(FVehicleAutomaticTransmissionProfile, TargetTopSpeedMPH));
-	TestTrue(TEXT("The vehicle target-speed editor range permits the 95 mph design target"),
-		TargetTopSpeedProperty && FCString::Atof(*TargetTopSpeedProperty->GetMetaData(TEXT("ClampMax"))) >= 95.0f);
+	TestTrue(TEXT("The vehicle target-speed editor range permits the 150 mph design target"),
+		TargetTopSpeedProperty && FCString::Atof(*TargetTopSpeedProperty->GetMetaData(TEXT("ClampMax"))) >= 150.0f);
 	TestTrue(TEXT("The automatic upshift uses engine output before the effective redline"),
 		Movement->TransmissionSetup.ChangeUpRPM < Movement->EngineSetup.MaxRPM);
 	const UTP_VehicleAdvUI* VehicleHUDDefaults = GetDefault<UTP_VehicleAdvUI>();
@@ -219,7 +220,7 @@ bool FEnterpriseCountyVehicleControlsTest::RunTest(const FString& Parameters)
 		const float TopWheelRPM = Movement->EngineSetup.MaxRPM /
 			(Movement->TransmissionSetup.ForwardGearRatios.Last() * Movement->TransmissionSetup.FinalRatio);
 		const float TheoreticalTopSpeedMPH = TopWheelRPM / 60.0f * 2.0f * PI * LargestConfiguredWheelRadiusCm / 44.704f;
-		TestTrue(FString::Printf(TEXT("Top gear is calibrated to the 95 mph redline target (%.1f mph)"), TheoreticalTopSpeedMPH),
+		TestTrue(FString::Printf(TEXT("Top gear is calibrated to the 150 mph redline target (%.1f mph)"), TheoreticalTopSpeedMPH),
 			FMath::IsNearlyEqual(TheoreticalTopSpeedMPH, Vehicle->GetTargetTopSpeedMPH(), 0.5f));
 		TestTrue(TEXT("The shared automatic reverse gear is present and geared for low-speed control"),
 			Movement->TransmissionSetup.ReverseGearRatios.Num() == 1 &&
@@ -439,18 +440,127 @@ bool FEnterpriseCountyVehicleSeatTest::RunTest(const FString& Parameters)
 		Character->Destroy();
 		return false;
 	}
+	TestTrue(TEXT("The vehicle implements the shared interface instead of requiring a model cast"),
+		Vehicle->GetClass()->ImplementsInterface(UCountyVehicleInterface::StaticClass()));
+	TestTrue(TEXT("The character implements the shared occupant contract"),
+		Character->GetClass()->ImplementsInterface(UCountyVehicleOccupantInterface::StaticClass()));
+	USceneComponent* ContractCockpitFrame = CountyGameplayContracts::Vehicle::GetCockpitFrame(Vehicle);
+	USceneComponent* ContractWheelFrame = CountyGameplayContracts::Vehicle::GetSteeringWheelFrame(Vehicle);
+	const FCountyVehicleCockpitLayout ContractLayout = CountyGameplayContracts::Vehicle::GetCockpitLayout(Vehicle);
+	ICountyVehicleInterface* NativeVehicleInterface = Cast<ICountyVehicleInterface>(Vehicle);
+	const UFunction* CockpitFrameFunction = Vehicle->FindFunction(FName(TEXT("GetVehicleCockpitFrame")));
+	TestNotNull(TEXT("The Blueprint vehicle retains its inherited native interface address"), NativeVehicleInterface);
+	TestTrue(TEXT("The native interface getter returns the vehicle body frame"), NativeVehicleInterface &&
+		NativeVehicleInterface->GetVehicleCockpitFrame_Implementation() == Vehicle->GetMesh());
+	TestTrue(FString::Printf(TEXT("The vehicle exposes its body frame (returned %s, expected %s, function owner %s)"),
+		*GetNameSafe(ContractCockpitFrame), *GetNameSafe(Vehicle->GetMesh()),
+		*GetNameSafe(CockpitFrameFunction ? CockpitFrameFunction->GetOuter() : nullptr)), ContractCockpitFrame == Vehicle->GetMesh());
+	TestTrue(FString::Printf(TEXT("The vehicle exposes its live wheel frame (returned %s, expected %s)"),
+		*GetNameSafe(ContractWheelFrame), *GetNameSafe(Vehicle->GetDriverSteeringWheelComponent())),
+		ContractWheelFrame == Vehicle->GetDriverSteeringWheelComponent());
+	TestTrue(TEXT("The interface and reusable seat component expose the same model-authored cockpit layout"),
+		ContractLayout.SteeringWheelOutsideDiameterCm == Seat->CockpitLayout.SteeringWheelOutsideDiameterCm &&
+		ContractLayout.DriverSeatTransform.Equals(Seat->CockpitLayout.DriverSeatTransform) &&
+		ContractLayout.PelvisContact.Equals(Seat->CockpitLayout.PelvisContact) &&
+		ContractLayout.LeftPedalContact.Equals(Seat->CockpitLayout.LeftPedalContact) &&
+		ContractLayout.RightPedalContact.Equals(Seat->CockpitLayout.RightPedalContact) &&
+		ContractLayout.CabinMinimum.Equals(Seat->CockpitLayout.CabinMinimum) &&
+		ContractLayout.CabinMaximum.Equals(Seat->CockpitLayout.CabinMaximum));
+	const FCountyVehicleCockpitFitReport DefaultFit = Seat->EvaluateOccupantFit(Character);
+	TestTrue(TEXT("The current driver profile is compatible with the buggy cockpit envelope"), DefaultFit.IsCompatible());
+	TestTrue(TEXT("The fit adjustment remains inside authored seat travel"),
+		DefaultFit.RecommendedSeatAdjustment.X >= Seat->CockpitLayout.SeatAdjustmentMinimum.X &&
+		DefaultFit.RecommendedSeatAdjustment.X <= Seat->CockpitLayout.SeatAdjustmentMaximum.X &&
+		DefaultFit.RecommendedSeatAdjustment.Z >= Seat->CockpitLayout.SeatAdjustmentMinimum.Z &&
+		DefaultFit.RecommendedSeatAdjustment.Z <= Seat->CockpitLayout.SeatAdjustmentMaximum.Z);
+	TestTrue(TEXT("The fit adjustment remains inside authored pedal travel"),
+		DefaultFit.RecommendedPedalAdjustment.X >= Seat->CockpitLayout.PedalAdjustmentMinimum.X &&
+		DefaultFit.RecommendedPedalAdjustment.X <= Seat->CockpitLayout.PedalAdjustmentMaximum.X &&
+		DefaultFit.RecommendedPedalAdjustment.Z >= Seat->CockpitLayout.PedalAdjustmentMinimum.Z &&
+		DefaultFit.RecommendedPedalAdjustment.Z <= Seat->CockpitLayout.PedalAdjustmentMaximum.Z);
+	const FCountyVehicleCockpitLayout ValidBuggyLayout = Seat->CockpitLayout;
+	const bool bOriginalBuggyFootView = CountyGameplayContracts::Occupant::IsFirstPersonOnFoot(Character);
+	const bool bOriginalBuggyMeshVisibility = Character->GetMesh()->IsVisible();
+	USceneComponent* OriginalBuggyAttachParent = Character->GetRootComponent()->GetAttachParent();
+	Seat->CockpitLayout.CabinMaximum.Z = Seat->CockpitLayout.PelvisContact.Z + 20.0f;
+	TestFalse(TEXT("An incompatible buggy rejects the seat attempt before changing the character"), Seat->TryEnter(Character));
+	TestTrue(TEXT("Rejected buggy seating preserves attachment, visibility, and foot-camera preference"),
+		Seat->GetOccupant() == nullptr && Character->GetRootComponent()->GetAttachParent() == OriginalBuggyAttachParent &&
+		Character->GetMesh()->IsVisible() == bOriginalBuggyMeshVisibility &&
+		CountyGameplayContracts::Occupant::IsFirstPersonOnFoot(Character) == bOriginalBuggyFootView);
+	Seat->CockpitLayout = ValidBuggyLayout;
+	FCountyCharacterVehicleFitMetrics SmallAdult;
+	SmallAdult.StandingHeightCm = 155.0f;
+	SmallAdult.SeatedHeadAbovePelvisCm = 74.0f;
+	SmallAdult.ShoulderAbovePelvisCm = 45.0f;
+	SmallAdult.ShoulderWidthCm = 39.0f;
+	SmallAdult.HipWidthCm = 36.0f;
+	SmallAdult.UpperArmLengthCm = 29.0f;
+	SmallAdult.ForearmLengthCm = 24.0f;
+	SmallAdult.ThighLengthCm = 38.0f;
+	SmallAdult.LowerLegLengthCm = 38.0f;
+	SmallAdult.FootLengthCm = 23.0f;
+	FCountyCharacterVehicleFitMetrics LargeAdult;
+	LargeAdult.StandingHeightCm = 195.0f;
+	LargeAdult.SeatedHeadAbovePelvisCm = 94.0f;
+	LargeAdult.ShoulderAbovePelvisCm = 57.0f;
+	LargeAdult.ShoulderWidthCm = 58.0f;
+	LargeAdult.HipWidthCm = 52.0f;
+	LargeAdult.UpperArmLengthCm = 36.0f;
+	LargeAdult.ForearmLengthCm = 30.0f;
+	LargeAdult.ThighLengthCm = 48.0f;
+	LargeAdult.LowerLegLengthCm = 48.0f;
+	LargeAdult.FootLengthCm = 29.0f;
+	TestTrue(TEXT("The buggy fit contract accepts the lower supported adult body profile"),
+		Seat->CockpitLayout.EvaluateFit(SmallAdult).IsCompatible());
+	TestTrue(TEXT("The buggy fit contract accepts the upper supported adult body profile"),
+		Seat->CockpitLayout.EvaluateFit(LargeAdult).IsCompatible());
+	FCountyVehicleCockpitLayout RotatedSeatLayout = Seat->CockpitLayout;
+	RotatedSeatLayout.DriverSeatTransform.SetRotation(FRotator(0.0f, 90.0f, 0.0f).Quaternion());
+	TestTrue(TEXT("Fit screening follows the seat's rotated body axes inside the shared vehicle frame"),
+		RotatedSeatLayout.EvaluateFit(SmallAdult).IsCompatible());
+	FCountyCharacterVehicleFitMetrics OversizedDriver = LargeAdult;
+	OversizedDriver.SeatedHeadAbovePelvisCm = 220.0f;
+	TestFalse(TEXT("A driver outside the supported cabin envelope is rejected before entry"),
+		Seat->CockpitLayout.EvaluateFit(OversizedDriver).IsCompatible());
+	FCountyVehicleCockpitLayout InvalidLayout = Seat->CockpitLayout;
+	InvalidLayout.CabinMaximum.X = InvalidLayout.CabinMinimum.X;
+	TestFalse(TEXT("Malformed or reversed cabin bounds invalidate a vehicle profile"),
+		InvalidLayout.EvaluateFit(SmallAdult).bProfileValid);
+	FCountyVehicleCockpitLayout NarrowShoulderCabin = Seat->CockpitLayout;
+	NarrowShoulderCabin.CabinMinimum.Y = -53.0f;
+	NarrowShoulderCabin.CabinMaximum.Y = -7.0f;
+	TestFalse(TEXT("The contract rejects a shoulder profile with insufficient cross-cabin clearance"),
+		NarrowShoulderCabin.EvaluateFit(LargeAdult).bShoulderClearanceValid);
+	FCountyCharacterVehicleFitMetrics BroadHipDriver = SmallAdult;
+	BroadHipDriver.HipWidthCm = 58.0f;
+	TestFalse(TEXT("The contract rejects a broad hip profile even when its shoulders fit"),
+		NarrowShoulderCabin.EvaluateFit(BroadHipDriver).bHipClearanceValid);
+	FCountyVehicleCockpitLayout OutOfCabinHandLayout = Seat->CockpitLayout;
+	OutOfCabinHandLayout.LeftHandContact.X = 200.0f;
+	TestFalse(TEXT("The contract rejects a steering grip outside the model's cabin envelope"),
+		OutOfCabinHandLayout.EvaluateFit(SmallAdult).IsCompatible());
+	FCountyVehicleCockpitLayout TooShortFootwellLayout = Seat->CockpitLayout;
+	TooShortFootwellLayout.FootwellMaximum.X = 72.0f;
+	TestFalse(TEXT("The contract accounts for foot length beyond the ankle contact in the pedal cubby"),
+		TooShortFootwellLayout.EvaluateFit(SmallAdult).IsCompatible());
+	FCountyVehicleCockpitLayout OutOfEnvelopeKneeLayout = Seat->CockpitLayout;
+	OutOfEnvelopeKneeLayout.LeftKneePole.X = OutOfEnvelopeKneeLayout.DriverLegsMaximum.X
+		+ OutOfEnvelopeKneeLayout.PedalAdjustmentMaximum.X + 1.0f;
+	TestFalse(TEXT("The contract rejects a knee pole outside the vehicle's lower-body envelope"),
+		OutOfEnvelopeKneeLayout.EvaluateFit(SmallAdult).IsCompatible());
 	TestTrue(TEXT("The County starter car uses its model-specific widened-cubby class"), Cast<ACountyStarterCarPawn>(Vehicle) != nullptr);
 	TestTrue(TEXT("The buggy keeps its pedal targets inside its lowered, widened footwell"),
-		Seat->LeftFootPedalTargetVehicleLocal.Z >= Seat->FootWellMinimumVehicleLocal.Z &&
-		Seat->RightFootPedalTargetVehicleLocal.Z >= Seat->FootWellMinimumVehicleLocal.Z);
+		Seat->CockpitLayout.LeftPedalContact.Z >= Seat->CockpitLayout.FootwellMinimum.Z &&
+		Seat->CockpitLayout.RightPedalContact.Z >= Seat->CockpitLayout.FootwellMinimum.Z);
 	TestTrue(TEXT("The spawned Blueprint applies the measured buggy bent-knee profile"),
-		FVector::Distance(Seat->LeftFootPedalTargetVehicleLocal, FVector(80.0f, -50.0f, 42.0f)) < 1.0f &&
-		FVector::Distance(Seat->RightFootPedalTargetVehicleLocal, FVector(70.0f, -20.0f, 42.0f)) < 1.0f &&
-		FVector::Distance(Seat->LeftKneePoleVehicleLocal, FVector(35.0f, -35.0f, 75.0f)) < 1.0f &&
-		FVector::Distance(Seat->RightKneePoleVehicleLocal, FVector(65.0f, -5.0f, 75.0f)) < 1.0f);
+		FVector::Distance(Seat->CockpitLayout.LeftPedalContact, FVector(80.0f, -50.0f, 42.0f)) < 1.0f &&
+		FVector::Distance(Seat->CockpitLayout.RightPedalContact, FVector(70.0f, -20.0f, 42.0f)) < 1.0f &&
+		FVector::Distance(Seat->CockpitLayout.LeftKneePole, FVector(35.0f, -35.0f, 75.0f)) < 1.0f &&
+		FVector::Distance(Seat->CockpitLayout.RightKneePole, FVector(65.0f, -5.0f, 75.0f)) < 1.0f);
 	TestTrue(TEXT("The buggy pedal targets do not pull either foot outside the driver's lower-body envelope"),
-		FMath::Abs(Seat->LeftFootPedalTargetVehicleLocal.Y - Seat->PelvisReferenceVehicleLocal.Y) <= 25.0f &&
-		FMath::Abs(Seat->RightFootPedalTargetVehicleLocal.Y - Seat->PelvisReferenceVehicleLocal.Y) <= 15.0f);
+		FMath::Abs(Seat->CockpitLayout.LeftPedalContact.Y - Seat->CockpitLayout.PelvisContact.Y) <= 25.0f &&
+		FMath::Abs(Seat->CockpitLayout.RightPedalContact.Y - Seat->CockpitLayout.PelvisContact.Y) <= 15.0f);
 	TestNotNull(TEXT("The buggy configures a reusable seated animation"), Seat->SeatedDriverAnimation.Get());
 	TestTrue(TEXT("The shared wheel presentation stays within the no-regrip hand range"),
 		FMath::IsNearlyEqual(Vehicle->MaxVisualSteeringWheelAngleDegrees, 60.0f) &&
@@ -461,11 +571,11 @@ bool FEnterpriseCountyVehicleSeatTest::RunTest(const FString& Parameters)
 		Seat->SeatedDriverAnimation && Seat->SeatedDriverAnimation->GetName() == TEXT("AS_QuaterniusDrivingLoop_Quinn") &&
 		Seat->SeatedDriverAnimation->GetSkeleton() == Character->GetMesh()->GetSkeletalMeshAsset()->GetSkeleton());
 	TestTrue(TEXT("The buggy configures its pelvis reference inside the body"),
-		Seat->PelvisReferenceVehicleLocal.Z >= Seat->CabinMinimumVehicleLocal.Z &&
-		Seat->PelvisReferenceVehicleLocal.Z <= Seat->CabinMaximumVehicleLocal.Z);
+		Seat->CockpitLayout.PelvisContact.Z >= Seat->CockpitLayout.CabinMinimum.Z &&
+		Seat->CockpitLayout.PelvisContact.Z <= Seat->CockpitLayout.CabinMaximum.Z);
 	TestTrue(TEXT("The buggy places the wheel ahead of the seat without crowding the driver's torso"),
 		FVector::Distance(Vehicle->GetSteeringWheelVisual()->GetRelativeLocation(), FVector(40.0f, -30.0f, 115.0f)) < 1.0f &&
-		Seat->PelvisReferenceVehicleLocal.Z >= 80.0f);
+		Seat->CockpitLayout.PelvisContact.Z >= 80.0f);
 	TestTrue(TEXT("The buggy cockpit camera uses the calibrated driver eye-line offset"),
 		FVector::Distance(Vehicle->GetFrontSpringArm()->GetRelativeLocation(), FVector(25.0f, -30.0f, 145.0f)) < 1.0f);
 	TestTrue(TEXT("Seat transitions wait until the vehicle is nearly stopped"), Seat->MaximumSeatTransitionSpeed <= 25.0f);
@@ -479,9 +589,16 @@ bool FEnterpriseCountyVehicleSeatTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("The buggy has no added box panels cluttering the vehicle"), FootwellPanelCount, 0);
 
 	Character->SetFootCameraMode(true, false);
+	ICountyVehicleOccupantInterface* NativeOccupantInterface = Cast<ICountyVehicleOccupantInterface>(Character);
+	TestNotNull(TEXT("The Blueprint character retains its inherited native occupant interface address"), NativeOccupantInterface);
+	TestTrue(TEXT("The native occupant getter returns the active character mesh"), NativeOccupantInterface &&
+		NativeOccupantInterface->GetVehicleOccupantMesh_Implementation() == Character->GetMesh());
+	TestTrue(TEXT("The occupant contract exposes the active character skeletal mesh"),
+		CountyGameplayContracts::Occupant::GetMesh(Character) == Character->GetMesh());
 	TestTrue(TEXT("E can attach the nearby character to the driver seat"), Seat->TryEnter(Character));
 	TestTrue(TEXT("The same character is the seat occupant"), Seat->GetOccupant() == Character);
-	TestTrue(TEXT("The character is attached to the vehicle mesh"), Character->GetAttachParentActor() == Vehicle);
+	TestTrue(TEXT("The character attaches through the vehicle's declared cockpit frame"),
+		Character->GetRootComponent()->GetAttachParent() == CountyGameplayContracts::Vehicle::GetCockpitFrame(Vehicle));
 	TestFalse(TEXT("The seated character does not block vehicle collision"), Character->GetActorEnableCollision());
 	TestFalse(TEXT("The seated driver keeps the third-person chase camera presentation"), Character->IsFirstPersonView());
 	TestTrue(TEXT("The seated actor faces the vehicle's forward direction"),
@@ -490,9 +607,15 @@ bool FEnterpriseCountyVehicleSeatTest::RunTest(const FString& Parameters)
 		FVector::DotProduct(Character->GetMesh()->GetRightVector(), Vehicle->GetMesh()->GetForwardVector()) > 0.98f);
 	UPoseableMeshComponent* DriverPose = Seat->GetDriverPoseMesh();
 	USkeletalMeshComponent* AnimationSource = Seat->GetDriverAnimationSourceMesh();
+	UCountyCharacterAppearanceComponent* Appearance = Character->GetAppearanceComponent();
 	TestNotNull(TEXT("Entering creates a separate seated driver pose"), DriverPose);
 	TestNotNull(TEXT("The seat evaluates its seated sequence on a hidden skeletal mesh"), AnimationSource);
-	TestTrue(TEXT("The seated driver pose is rendered"), DriverPose && DriverPose->IsVisible());
+	TestNotNull(TEXT("The player keeps the reusable appearance component while driving"), Appearance);
+	TestTrue(TEXT("The appearance retargets from the active vehicle seat animation"), Appearance &&
+		Appearance->IsVehiclePosePresentationActive() && Appearance->GetVehiclePoseSource() == AnimationSource &&
+		Appearance->GetPresentationMesh() && Appearance->GetPresentationMesh()->IsVisible());
+	TestFalse(TEXT("The IK-only driver pose is hidden while the retargeted appearance is rendered"),
+		DriverPose && DriverPose->IsVisible());
 	TestFalse(TEXT("The standing animation mesh is hidden while seated"), Character->GetMesh()->IsVisible());
 	TestTrue(TEXT("The hidden pose source plays the configured animation"), AnimationSource &&
 		AnimationSource->GetSingleNodeInstance() && AnimationSource->GetSingleNodeInstance()->GetCurrentAsset() == Seat->SeatedDriverAnimation &&
@@ -525,29 +648,35 @@ bool FEnterpriseCountyVehicleSeatTest::RunTest(const FString& Parameters)
 			FName(TEXT("spine_03")), RTS_Component).GetRotation();
 		const FQuat SeatedSpineRotation = DriverPose->GetBoneTransformByName(
 			TEXT("spine_03"), EBoneSpaces::ComponentSpace).GetRotation();
-		TestTrue(TEXT("The rendered seated pose copies the actual seated animation spine"),
+		TestTrue(TEXT("The IK driver pose copies the actual seated animation spine"),
 			SourceSpineRotation.AngularDistance(SeatedSpineRotation) < FMath::DegreesToRadians(1.0f));
 		const FVector PelvisInVehicle = GetBonePositionInVehicleSpace(DriverPose, Vehicle->GetMesh(), Seat->PelvisBoneName);
 		TestTrue(TEXT("The solved pelvis rests at its configured model-local anchor"),
-			FVector::Distance(PelvisInVehicle, Seat->PelvisReferenceVehicleLocal) < 3.0f);
+			FVector::Distance(PelvisInVehicle, Seat->CockpitLayout.PelvisContact) < 3.0f);
 		const FVector HeadInVehicle = GetBonePositionInVehicleSpace(DriverPose, Vehicle->GetMesh(), TEXT("head"));
 		TestTrue(FString::Printf(TEXT("The buggy driver keeps at least 62 cm from pelvis to crown (measured %.1f cm)"),
 			HeadInVehicle.Z - PelvisInVehicle.Z), HeadInVehicle.Z - PelvisInVehicle.Z >= 62.0f);
 		TestTrue(TEXT("The buggy driver's head stays inside the open cockpit envelope"),
-			IsInsideVehicleBounds(HeadInVehicle, Seat->CabinMinimumVehicleLocal, Seat->CabinMaximumVehicleLocal));
+			IsInsideVehicleBounds(HeadInVehicle, Seat->CockpitLayout.CabinMinimum, Seat->CockpitLayout.CabinMaximum));
 		const FVector LeftFoot = GetBonePositionInVehicleSpace(DriverPose, Vehicle->GetMesh(), TEXT("foot_l"));
 		const FVector RightFoot = GetBonePositionInVehicleSpace(DriverPose, Vehicle->GetMesh(), TEXT("foot_r"));
 		const FVector LeftKnee = GetBonePositionInVehicleSpace(DriverPose, Vehicle->GetMesh(), TEXT("calf_l"));
 		const FVector RightKnee = GetBonePositionInVehicleSpace(DriverPose, Vehicle->GetMesh(), TEXT("calf_r"));
-		TestTrue(TEXT("The left foot rests at its configured pedal target inside the cabin"),
-			FVector::Distance(LeftFoot, Seat->LeftFootPedalTargetVehicleLocal) < 4.0f);
-		TestTrue(TEXT("The right foot rests at its configured pedal target inside the cabin"),
-			FVector::Distance(RightFoot, Seat->RightFootPedalTargetVehicleLocal) < 4.0f);
+		const FVector LeftPedalTarget = (Seat->CockpitLayout.LeftPedalContact + Seat->CockpitLayout.CurrentPedalAdjustment)
+			.ComponentMax(Seat->CockpitLayout.FootwellMinimum).ComponentMin(Seat->CockpitLayout.FootwellMaximum);
+		const FVector RightPedalTarget = (Seat->CockpitLayout.RightPedalContact + Seat->CockpitLayout.CurrentPedalAdjustment)
+			.ComponentMax(Seat->CockpitLayout.FootwellMinimum).ComponentMin(Seat->CockpitLayout.FootwellMaximum);
+		TestTrue(TEXT("The left foot rests at its fit-adjusted pedal target inside the cabin"),
+			FVector::Distance(LeftFoot, LeftPedalTarget) < 4.0f);
+		TestTrue(TEXT("The right foot rests at its fit-adjusted pedal target inside the cabin"),
+			FVector::Distance(RightFoot, RightPedalTarget) < 4.0f);
 		TestTrue(TEXT("Both feet stay within the model-specific footwell"),
-			IsInsideVehicleBounds(LeftFoot, Seat->FootWellMinimumVehicleLocal, Seat->FootWellMaximumVehicleLocal) &&
-			IsInsideVehicleBounds(RightFoot, Seat->FootWellMinimumVehicleLocal, Seat->FootWellMaximumVehicleLocal));
-		TestTrue(FString::Printf(TEXT("Buggy left knee stays between the seat centerline and pedal (Y %.1f cm)"), LeftKnee.Y),
-			LeftKnee.Y > Seat->LeftFootPedalTargetVehicleLocal.Y && LeftKnee.Y < PelvisInVehicle.Y);
+			IsInsideVehicleBounds(LeftFoot, Seat->CockpitLayout.FootwellMinimum, Seat->CockpitLayout.FootwellMaximum) &&
+			IsInsideVehicleBounds(RightFoot, Seat->CockpitLayout.FootwellMinimum, Seat->CockpitLayout.FootwellMaximum));
+		const float BuggyKneeYMinimum = FMath::Min(LeftPedalTarget.Y, PelvisInVehicle.Y) - 3.0f;
+		const float BuggyKneeYMaximum = FMath::Max(LeftPedalTarget.Y, PelvisInVehicle.Y) + 3.0f;
+		TestTrue(FString::Printf(TEXT("Buggy left knee stays between the seat and pedal path (Y %.1f cm)"), LeftKnee.Y),
+			LeftKnee.Y >= BuggyKneeYMinimum && LeftKnee.Y <= BuggyKneeYMaximum);
 		TestTrue(FString::Printf(TEXT("Buggy knees sit near pelvis and pedal height (L %s R %s pelvis %s feet %s/%s)"),
 			*LeftKnee.ToCompactString(), *RightKnee.ToCompactString(), *PelvisInVehicle.ToCompactString(),
 			*LeftFoot.ToCompactString(), *RightFoot.ToCompactString()),
@@ -562,15 +691,15 @@ bool FEnterpriseCountyVehicleSeatTest::RunTest(const FString& Parameters)
 			LeftKneeAngle >= 85.0f && LeftKneeAngle <= 140.0f &&
 			RightKneeAngle >= 85.0f && RightKneeAngle <= 140.0f);
 		TestTrue(TEXT("Both buggy hands stay on their wheel contacts before steering"),
-			GetHandContactErrorCm(DriverPose, Vehicle->GetDriverSteeringWheelComponent(), TEXT("hand_l"), Seat->LeftHandWheelContact) < 3.0f &&
-			GetHandContactErrorCm(DriverPose, Vehicle->GetDriverSteeringWheelComponent(), TEXT("hand_r"), Seat->RightHandWheelContact) < 3.0f);
+			GetHandContactErrorCm(DriverPose, Vehicle->GetDriverSteeringWheelComponent(), TEXT("hand_l"), Seat->CockpitLayout.LeftHandContact) < 3.0f &&
+			GetHandContactErrorCm(DriverPose, Vehicle->GetDriverSteeringWheelComponent(), TEXT("hand_r"), Seat->CockpitLayout.RightHandContact) < 3.0f);
 		TestTrue(TEXT("Both legs and steering arms can reach their contacts without stretching"), Seat->bDriverPoseTargetsReachable);
 		for (const FName LegBone : {FName(TEXT("thigh_l")), FName(TEXT("calf_l")), FName(TEXT("foot_l")),
 			FName(TEXT("thigh_r")), FName(TEXT("calf_r")), FName(TEXT("foot_r"))})
 		{
 			TestTrue(FString::Printf(TEXT("%s remains inside the car's lower-cabin envelope"), *LegBone.ToString()),
 				IsInsideVehicleBounds(GetBonePositionInVehicleSpace(DriverPose, Vehicle->GetMesh(), LegBone),
-					Seat->DriverLegsMinimumVehicleLocal, Seat->DriverLegsMaximumVehicleLocal));
+					Seat->CockpitLayout.DriverLegsMinimum, Seat->CockpitLayout.DriverLegsMaximum));
 		}
 	}
 	Vehicle->DoSteering(0.65f);
@@ -610,8 +739,8 @@ bool FEnterpriseCountyVehicleSeatTest::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("The driver's left hand moves smoothly without IK jumps (max step %.2f cm)"), MaximumLeftHandStep), MaximumLeftHandStep < 4.0f);
 		TestTrue(FString::Printf(TEXT("The driver's right hand moves smoothly without IK jumps (max step %.2f cm)"), MaximumRightHandStep), MaximumRightHandStep < 4.0f);
 		TestTrue(TEXT("Both buggy hands continue following the rotated steering-wheel contacts"),
-			GetHandContactErrorCm(DriverPose, Vehicle->GetDriverSteeringWheelComponent(), TEXT("hand_l"), Seat->LeftHandWheelContact) < 3.0f &&
-			GetHandContactErrorCm(DriverPose, Vehicle->GetDriverSteeringWheelComponent(), TEXT("hand_r"), Seat->RightHandWheelContact) < 3.0f);
+			GetHandContactErrorCm(DriverPose, Vehicle->GetDriverSteeringWheelComponent(), TEXT("hand_l"), Seat->CockpitLayout.LeftHandContact) < 3.0f &&
+			GetHandContactErrorCm(DriverPose, Vehicle->GetDriverSteeringWheelComponent(), TEXT("hand_r"), Seat->CockpitLayout.RightHandContact) < 3.0f);
 
 		Vehicle->DoSteering(-0.65f);
 		for (int32 Frame = 0; Frame < 30; ++Frame)
@@ -628,8 +757,8 @@ bool FEnterpriseCountyVehicleSeatTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Left steering raises the buggy driver's right hand along the wheel rim"),
 			RightHandAfterLeftSteer.Z > RightHandBeforeSteerInVehicle.Z + 2.0f);
 		TestTrue(TEXT("Both hands remain attached to the rim after changing steering direction"),
-			GetHandContactErrorCm(DriverPose, Vehicle->GetDriverSteeringWheelComponent(), TEXT("hand_l"), Seat->LeftHandWheelContact) < 3.0f &&
-			GetHandContactErrorCm(DriverPose, Vehicle->GetDriverSteeringWheelComponent(), TEXT("hand_r"), Seat->RightHandWheelContact) < 3.0f);
+			GetHandContactErrorCm(DriverPose, Vehicle->GetDriverSteeringWheelComponent(), TEXT("hand_l"), Seat->CockpitLayout.LeftHandContact) < 3.0f &&
+			GetHandContactErrorCm(DriverPose, Vehicle->GetDriverSteeringWheelComponent(), TEXT("hand_r"), Seat->CockpitLayout.RightHandContact) < 3.0f);
 	}
 
 	const FVector VehicleRight = Vehicle->GetActorRightVector().GetSafeNormal2D();
@@ -658,13 +787,25 @@ bool FEnterpriseCountyVehicleSeatTest::RunTest(const FString& Parameters)
 	if (NegativeSideBlocker) { NegativeSideBlocker->Destroy(); }
 	TestNull(TEXT("The seat is unoccupied after exit"), Seat->GetOccupant());
 	TestNull(TEXT("The character is detached after exit"), Character->GetAttachParentActor());
+	TestTrue(TEXT("Exiting restores the appearance retarget to the normal on-foot animation source"), Appearance &&
+		!Appearance->IsVehiclePosePresentationActive() && Appearance->GetVehiclePoseSource() == nullptr &&
+		Appearance->GetPresentationMesh() && Appearance->GetPresentationMesh()->IsVisible());
 	TestTrue(TEXT("On-foot collision is restored after exit"), Character->GetActorEnableCollision());
 	TestTrue(TEXT("The previous first-person preference is restored on exit"), Character->IsFirstPersonView());
 	TestNull(TEXT("The temporary seated pose is removed after exit"), Seat->GetDriverPoseMesh());
-	TestTrue(TEXT("The normal character mesh is visible after exit"), Character->GetMesh()->IsVisible());
+	TestTrue(TEXT("The original animation source stays hidden behind the restored on-foot appearance"),
+		!Character->GetMesh()->IsVisible() && Appearance->GetPresentationMesh()->IsVisible());
 	TestNull(TEXT("The hidden seated animation source is removed after exit"), Seat->GetDriverAnimationSourceMesh());
+	Vehicle->RequestSafeDriverExitStop_Implementation();
+	Vehicle->DoBrake(1.0f);
+	TestFalse(TEXT("The egress service brake cannot select automatic reverse"), Vehicle->GetChaosVehicleMovement()->bReverseAsBrake);
+	TestTrue(TEXT("A pending egress stop keeps full service brake and zero throttle"),
+		FMath::IsNearlyEqual(Vehicle->GetChaosVehicleMovement()->GetBrakeInput(), 1.0f) &&
+		FMath::IsNearlyZero(Vehicle->GetChaosVehicleMovement()->GetThrottleInput()));
 	Vehicle->SecureAfterDriverExit();
 	TestTrue(TEXT("The exited vehicle remains in park"), Vehicle->GetChaosVehicleMovement()->IsParked());
+	TestTrue(TEXT("Normal automatic brake-to-reverse behavior is restored after the vehicle is secured"),
+		Vehicle->GetChaosVehicleMovement()->bReverseAsBrake);
 	TestTrue(TEXT("The exited vehicle keeps the parking brake applied"), Vehicle->GetChaosVehicleMovement()->GetHandbrakeInput());
 	TestTrue(TEXT("The exited vehicle has no residual throttle"), FMath::IsNearlyZero(Vehicle->GetChaosVehicleMovement()->GetThrottleInput()));
 	TestTrue(TEXT("The exited vehicle holds the service brake to prevent rolling"),
@@ -690,8 +831,8 @@ bool FEnterpriseCountyVehicleSeatTest::RunTest(const FString& Parameters)
 				OtherMovement && OtherMovement->GetUseAutoGears() && OtherMovement->TransmissionSetup.bUseAutoReverse);
 			TestEqual(FString::Printf(TEXT("The %s has six forward gears"), *VehicleAsset.Value),
 				OtherMovement ? OtherMovement->TransmissionSetup.ForwardGearRatios.Num() : 0, 6);
-			TestTrue(FString::Printf(TEXT("The %s has a 95 mph gearing target"), *VehicleAsset.Value),
-				FMath::IsNearlyEqual(OtherVehicle->GetTargetTopSpeedMPH(), 95.0f));
+			TestTrue(FString::Printf(TEXT("The %s has a 150 mph gearing target"), *VehicleAsset.Value),
+				FMath::IsNearlyEqual(OtherVehicle->GetTargetTopSpeedMPH(), 150.0f));
 			OtherVehicle->Destroy();
 		}
 	}
@@ -827,11 +968,44 @@ bool FEnterpriseCountyCargoVanModelTest::RunTest(const FString& Parameters)
 	}
 	TestTrue(TEXT("The van shifts below its 4200 RPM redline"),
 		Van->GetChaosVehicleMovement()->TransmissionSetup.ChangeUpRPM < Van->GetChaosVehicleMovement()->EngineSetup.MaxRPM);
-	TestTrue(TEXT("The van automatic transmission is calibrated to the 95 mph target"), FMath::IsNearlyEqual(Van->GetTargetTopSpeedMPH(), 95.0f));
+	TestTrue(TEXT("The van automatic transmission is calibrated to the 150 mph target"), FMath::IsNearlyEqual(Van->GetTargetTopSpeedMPH(), 150.0f));
 	TestTrue(TEXT("The cargo van has a populated engine torque curve so Chaos mechanical simulation stays enabled"),
 		Van->GetChaosVehicleMovement()->EngineSetup.TorqueCurve.GetRichCurveConst() &&
 		!Van->GetChaosVehicleMovement()->EngineSetup.TorqueCurve.GetRichCurveConst()->IsEmpty());
 	TestNotNull(TEXT("The cargo van has the shared reusable driver seat component"), Van->GetDriverSeat());
+	const FCountyVehicleCockpitLayout VanContractLayout = CountyGameplayContracts::Vehicle::GetCockpitLayout(Van);
+	TestTrue(TEXT("The van interface returns its exact seat component cockpit profile"),
+		VanContractLayout.DriverSeatTransform.Equals(Van->GetDriverSeat()->CockpitLayout.DriverSeatTransform) &&
+		VanContractLayout.SteeringWheelOutsideDiameterCm == Van->GetDriverSeat()->CockpitLayout.SteeringWheelOutsideDiameterCm &&
+		VanContractLayout.LeftPedalContact.Equals(Van->GetDriverSeat()->CockpitLayout.LeftPedalContact) &&
+		VanContractLayout.CabinMinimum.Equals(Van->GetDriverSeat()->CockpitLayout.CabinMinimum) &&
+		VanContractLayout.CabinMaximum.Equals(Van->GetDriverSeat()->CockpitLayout.CabinMaximum));
+	FCountyCharacterVehicleFitMetrics SmallVanDriver;
+	SmallVanDriver.StandingHeightCm = 155.0f;
+	SmallVanDriver.SeatedHeadAbovePelvisCm = 74.0f;
+	SmallVanDriver.ShoulderAbovePelvisCm = 45.0f;
+	SmallVanDriver.ShoulderWidthCm = 39.0f;
+	SmallVanDriver.HipWidthCm = 36.0f;
+	SmallVanDriver.UpperArmLengthCm = 29.0f;
+	SmallVanDriver.ForearmLengthCm = 24.0f;
+	SmallVanDriver.ThighLengthCm = 38.0f;
+	SmallVanDriver.LowerLegLengthCm = 38.0f;
+	SmallVanDriver.FootLengthCm = 23.0f;
+	FCountyCharacterVehicleFitMetrics LargeVanDriver;
+	LargeVanDriver.StandingHeightCm = 195.0f;
+	LargeVanDriver.SeatedHeadAbovePelvisCm = 94.0f;
+	LargeVanDriver.ShoulderAbovePelvisCm = 57.0f;
+	LargeVanDriver.ShoulderWidthCm = 58.0f;
+	LargeVanDriver.HipWidthCm = 52.0f;
+	LargeVanDriver.UpperArmLengthCm = 36.0f;
+	LargeVanDriver.ForearmLengthCm = 30.0f;
+	LargeVanDriver.ThighLengthCm = 48.0f;
+	LargeVanDriver.LowerLegLengthCm = 48.0f;
+	LargeVanDriver.FootLengthCm = 29.0f;
+	TestTrue(TEXT("The van fit screen accepts the lower supported adult profile"),
+		VanContractLayout.EvaluateFit(SmallVanDriver).IsCompatible());
+	TestTrue(TEXT("The van fit screen accepts the upper supported adult profile"),
+		VanContractLayout.EvaluateFit(LargeVanDriver).IsCompatible());
 	TestFalse(TEXT("The cargo van physics mesh stays hidden behind its own rendered body"), Van->GetMesh()->IsVisible());
 	TestEqual(TEXT("The cargo van retains four configured Chaos wheel setups"), Van->GetChaosVehicleMovement()->WheelSetups.Num(), 4);
 	TArray<UStaticMeshComponent*> StaticParts;
@@ -873,28 +1047,28 @@ bool FEnterpriseCountyCargoVanModelTest::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("Imported cargo-van steering wheel fits the 26 cm target (%.1f cm)"), RenderedDiameter),
 			RenderedDiameter >= 25.5f && RenderedDiameter <= 26.5f);
 	}
-	TestTrue(TEXT("The van positions its driver seat for the larger cabin"), Van->GetDriverSeat()->DriverSeatRelativeTransform.GetLocation().X > 100.0f);
+	TestTrue(TEXT("The van positions its driver seat for the larger cabin"), Van->GetDriverSeat()->CockpitLayout.DriverSeatTransform.GetLocation().X > 100.0f);
 	TestTrue(TEXT("The van's cockpit camera sits at the driver's eye line instead of above the roofline"),
 		FVector::Distance(Van->GetFrontSpringArm()->GetRelativeLocation(), FVector(110.0f, -55.0f, 170.0f)) < 1.0f);
 	TestTrue(TEXT("The van places pedal targets inside its vehicle-local raised footwell"),
-		Van->GetDriverSeat()->LeftFootPedalTargetVehicleLocal.Z >= Van->GetDriverSeat()->FootWellMinimumVehicleLocal.Z &&
-		Van->GetDriverSeat()->LeftFootPedalTargetVehicleLocal.Z <= Van->GetDriverSeat()->FootWellMaximumVehicleLocal.Z);
+		Van->GetDriverSeat()->CockpitLayout.LeftPedalContact.Z >= Van->GetDriverSeat()->CockpitLayout.FootwellMinimum.Z &&
+		Van->GetDriverSeat()->CockpitLayout.LeftPedalContact.Z <= Van->GetDriverSeat()->CockpitLayout.FootwellMaximum.Z);
 	TestNotNull(TEXT("The van configures its own seated base animation"), Van->GetDriverSeat()->SeatedDriverAnimation.Get());
 		TestTrue(TEXT("The van configures its pelvis above the footwell and inside its cabin"),
-		Van->GetDriverSeat()->PelvisReferenceVehicleLocal.Z > Van->GetDriverSeat()->FootWellMaximumVehicleLocal.Z * 0.5f &&
-		Van->GetDriverSeat()->PelvisReferenceVehicleLocal.Z < Van->GetDriverSeat()->CabinMaximumVehicleLocal.Z);
+		Van->GetDriverSeat()->CockpitLayout.PelvisContact.Z > Van->GetDriverSeat()->CockpitLayout.FootwellMaximum.Z * 0.5f &&
+		Van->GetDriverSeat()->CockpitLayout.PelvisContact.Z < Van->GetDriverSeat()->CockpitLayout.CabinMaximum.Z);
 	TestTrue(TEXT("The van pelvis gives the driver a raised, upright seated anchor"),
-		Van->GetDriverSeat()->PelvisReferenceVehicleLocal.Z >= 110.0f);
+		Van->GetDriverSeat()->CockpitLayout.PelvisContact.Z >= 110.0f);
 	TestTrue(TEXT("The van uses its own measured bent-knee profile"),
-		FVector::Distance(Van->GetDriverSeat()->LeftFootPedalTargetVehicleLocal, FVector(175.0f, -65.0f, 62.0f)) < 1.0f &&
-		FVector::Distance(Van->GetDriverSeat()->RightFootPedalTargetVehicleLocal, FVector(165.0f, -40.0f, 62.0f)) < 1.0f &&
-		FVector::Distance(Van->GetDriverSeat()->LeftKneePoleVehicleLocal, FVector(150.0f, -58.0f, 95.0f)) < 1.0f &&
-		FVector::Distance(Van->GetDriverSeat()->RightKneePoleVehicleLocal, FVector(140.0f, -48.0f, 95.0f)) < 1.0f);
+		FVector::Distance(Van->GetDriverSeat()->CockpitLayout.LeftPedalContact, FVector(170.0f, -65.0f, 62.0f)) < 1.0f &&
+		FVector::Distance(Van->GetDriverSeat()->CockpitLayout.RightPedalContact, FVector(165.0f, -40.0f, 62.0f)) < 1.0f &&
+		FVector::Distance(Van->GetDriverSeat()->CockpitLayout.LeftKneePole, FVector(150.0f, -58.0f, 95.0f)) < 1.0f &&
+		FVector::Distance(Van->GetDriverSeat()->CockpitLayout.RightKneePole, FVector(140.0f, -48.0f, 95.0f)) < 1.0f);
 	TestTrue(TEXT("The van foot targets stay close to the driver seat centerline"),
-		FMath::Abs(Van->GetDriverSeat()->LeftFootPedalTargetVehicleLocal.Y -
-			Van->GetDriverSeat()->PelvisReferenceVehicleLocal.Y) <= 15.0f &&
-		FMath::Abs(Van->GetDriverSeat()->RightFootPedalTargetVehicleLocal.Y -
-			Van->GetDriverSeat()->PelvisReferenceVehicleLocal.Y) <= 15.0f);
+		FMath::Abs(Van->GetDriverSeat()->CockpitLayout.LeftPedalContact.Y -
+			Van->GetDriverSeat()->CockpitLayout.PelvisContact.Y) <= 15.0f &&
+		FMath::Abs(Van->GetDriverSeat()->CockpitLayout.RightPedalContact.Y -
+			Van->GetDriverSeat()->CockpitLayout.PelvisContact.Y) <= 15.0f);
 	TestFalse(TEXT("The van does not render a duplicate procedural steering wheel"), Van->GetSteeringWheelVisual()->IsVisible());
 
 	UClass* CharacterClass = LoadClass<ATP_ThirdPersonCharacter>(nullptr,
@@ -908,11 +1082,28 @@ bool FEnterpriseCountyCargoVanModelTest::RunTest(const FString& Parameters)
 	}
 
 	UVehicleSeatComponent* Seat = Van->GetDriverSeat();
+	TestTrue(TEXT("The van implements the generic vehicle contract"),
+		Van->GetClass()->ImplementsInterface(UCountyVehicleInterface::StaticClass()));
+	TestTrue(TEXT("The van screens the active character before attempting a seat transition"),
+		Seat->EvaluateOccupantFit(Character).IsCompatible());
+	const FCountyVehicleCockpitLayout ValidVanLayout = Seat->CockpitLayout;
+	const bool bOriginalVanFootView = CountyGameplayContracts::Occupant::IsFirstPersonOnFoot(Character);
+	const bool bOriginalVanMeshVisibility = Character->GetMesh()->IsVisible();
+	USceneComponent* OriginalVanAttachParent = Character->GetRootComponent()->GetAttachParent();
+	Seat->CockpitLayout.CabinMaximum.Z = Seat->CockpitLayout.PelvisContact.Z + 20.0f;
+	TestFalse(TEXT("An incompatible van rejects the seat attempt before changing the character"), Seat->TryEnter(Character));
+	TestTrue(TEXT("Rejected van seating preserves attachment, visibility, and foot-camera preference"),
+		Seat->GetOccupant() == nullptr && Character->GetRootComponent()->GetAttachParent() == OriginalVanAttachParent &&
+		Character->GetMesh()->IsVisible() == bOriginalVanMeshVisibility &&
+		CountyGameplayContracts::Occupant::IsFirstPersonOnFoot(Character) == bOriginalVanFootView);
+	Seat->CockpitLayout = ValidVanLayout;
 	TestNotNull(TEXT("The native van inherits the shared steering action"), Van->GetSteeringAction());
 	TestNotNull(TEXT("The native van inherits the shared throttle action"), Van->GetThrottleAction());
 	TestNotNull(TEXT("The native van inherits the shared brake/reverse action"), Van->GetBrakeAction());
 	TestNotNull(TEXT("The native van inherits the shared mouse-look action"), Van->GetLookAroundAction());
 	TestTrue(TEXT("The shared seat component attaches the player to the van"), Seat->TryEnter(Character));
+	TestTrue(TEXT("The van occupant attaches to the declared cockpit frame"),
+		Character->GetRootComponent()->GetAttachParent() == CountyGameplayContracts::Vehicle::GetCockpitFrame(Van));
 	TestTrue(TEXT("The seated van driver actor faces the vehicle's forward direction"),
 		FVector::DotProduct(Character->GetActorForwardVector(), Van->GetMesh()->GetForwardVector()) > 0.98f);
 	TestTrue(TEXT("Quinn's mesh-local +Y facing axis points through the van windshield"),
@@ -924,7 +1115,12 @@ bool FEnterpriseCountyCargoVanModelTest::RunTest(const FString& Parameters)
 	Seat->UpdateDriverPose();
 	UPoseableMeshComponent* DriverPose = Seat->GetDriverPoseMesh();
 	USkeletalMeshComponent* AnimationSource = Seat->GetDriverAnimationSourceMesh();
+	UCountyCharacterAppearanceComponent* Appearance = Character->GetAppearanceComponent();
 	TestNotNull(TEXT("The cargo van displays the seated driver pose"), DriverPose);
+	TestTrue(TEXT("The van retargets its appearance body from the active seated source"), Appearance &&
+		Appearance->IsVehiclePosePresentationActive() && Appearance->GetVehiclePoseSource() == AnimationSource &&
+		Appearance->GetPresentationMesh() && Appearance->GetPresentationMesh()->IsVisible() &&
+		DriverPose && !DriverPose->IsVisible());
 	TestTrue(TEXT("The cargo van evaluates the same configured seated sequence on the shared skeleton"), AnimationSource &&
 		AnimationSource->GetSingleNodeInstance() && AnimationSource->GetSingleNodeInstance()->GetCurrentAsset() == Seat->SeatedDriverAnimation);
 	TestTrue(TEXT("The cargo van uses the same frozen base pose to prevent driver twitch"), AnimationSource &&
@@ -934,7 +1130,7 @@ bool FEnterpriseCountyCargoVanModelTest::RunTest(const FString& Parameters)
 	{
 		const FVector PelvisInVehicle = GetBonePositionInVehicleSpace(DriverPose, Van->GetMesh(), Seat->PelvisBoneName);
 		TestTrue(TEXT("Van-specific seat configuration anchors the pelvis on its cushion"),
-			FVector::Distance(PelvisInVehicle, Seat->PelvisReferenceVehicleLocal) < 3.0f);
+			FVector::Distance(PelvisInVehicle, Seat->CockpitLayout.PelvisContact) < 3.0f);
 		if (DriverSideGlass && DriverSideGlass->GetStaticMesh())
 		{
 			const FVector HeadInVehicle = GetBonePositionInVehicleSpace(DriverPose, Van->GetMesh(), TEXT("head"));
@@ -949,15 +1145,21 @@ bool FEnterpriseCountyCargoVanModelTest::RunTest(const FString& Parameters)
 		const FVector RightFoot = GetBonePositionInVehicleSpace(DriverPose, Van->GetMesh(), TEXT("foot_r"));
 		const FVector LeftKnee = GetBonePositionInVehicleSpace(DriverPose, Van->GetMesh(), TEXT("calf_l"));
 		const FVector RightKnee = GetBonePositionInVehicleSpace(DriverPose, Van->GetMesh(), TEXT("calf_r"));
-		TestTrue(TEXT("Van driver left foot reaches its vehicle-local pedal target inside the cabin"),
-			FVector::Distance(LeftFoot, Seat->LeftFootPedalTargetVehicleLocal) < 4.0f);
-		TestTrue(TEXT("Van driver right foot reaches its vehicle-local pedal target inside the cabin"),
-			FVector::Distance(RightFoot, Seat->RightFootPedalTargetVehicleLocal) < 4.0f);
+		const FVector LeftPedalTarget = (Seat->CockpitLayout.LeftPedalContact + Seat->CockpitLayout.CurrentPedalAdjustment)
+			.ComponentMax(Seat->CockpitLayout.FootwellMinimum).ComponentMin(Seat->CockpitLayout.FootwellMaximum);
+		const FVector RightPedalTarget = (Seat->CockpitLayout.RightPedalContact + Seat->CockpitLayout.CurrentPedalAdjustment)
+			.ComponentMax(Seat->CockpitLayout.FootwellMinimum).ComponentMin(Seat->CockpitLayout.FootwellMaximum);
+		TestTrue(TEXT("Van driver left foot reaches its fit-adjusted pedal target inside the cabin"),
+			FVector::Distance(LeftFoot, LeftPedalTarget) < 4.0f);
+		TestTrue(TEXT("Van driver right foot reaches its fit-adjusted pedal target inside the cabin"),
+			FVector::Distance(RightFoot, RightPedalTarget) < 4.0f);
 		TestTrue(TEXT("Both van feet stay inside the raised model-specific footwell"),
-			IsInsideVehicleBounds(LeftFoot, Seat->FootWellMinimumVehicleLocal, Seat->FootWellMaximumVehicleLocal) &&
-			IsInsideVehicleBounds(RightFoot, Seat->FootWellMinimumVehicleLocal, Seat->FootWellMaximumVehicleLocal));
-		TestTrue(FString::Printf(TEXT("Van left knee stays between the seat centerline and pedal (Y %.1f cm)"), LeftKnee.Y),
-			LeftKnee.Y > Seat->LeftFootPedalTargetVehicleLocal.Y && LeftKnee.Y < PelvisInVehicle.Y);
+			IsInsideVehicleBounds(LeftFoot, Seat->CockpitLayout.FootwellMinimum, Seat->CockpitLayout.FootwellMaximum) &&
+			IsInsideVehicleBounds(RightFoot, Seat->CockpitLayout.FootwellMinimum, Seat->CockpitLayout.FootwellMaximum));
+		const float VanKneeYMinimum = FMath::Min(LeftPedalTarget.Y, PelvisInVehicle.Y) - 3.0f;
+		const float VanKneeYMaximum = FMath::Max(LeftPedalTarget.Y, PelvisInVehicle.Y) + 3.0f;
+		TestTrue(FString::Printf(TEXT("Van left knee stays between the seat and pedal path (Y %.1f cm)"), LeftKnee.Y),
+			LeftKnee.Y >= VanKneeYMinimum && LeftKnee.Y <= VanKneeYMaximum);
 		TestTrue(FString::Printf(TEXT("Van knees remain near pelvis and pedal height (L %s R %s pelvis %s feet %s/%s)"),
 			*LeftKnee.ToCompactString(), *RightKnee.ToCompactString(), *PelvisInVehicle.ToCompactString(),
 			*LeftFoot.ToCompactString(), *RightFoot.ToCompactString()),
@@ -972,15 +1174,15 @@ bool FEnterpriseCountyCargoVanModelTest::RunTest(const FString& Parameters)
 			LeftKneeAngle >= 85.0f && LeftKneeAngle <= 140.0f &&
 			RightKneeAngle >= 85.0f && RightKneeAngle <= 140.0f);
 		TestTrue(TEXT("Both van hands stay on their wheel contacts before steering"),
-			GetHandContactErrorCm(DriverPose, Van->GetDriverSteeringWheelComponent(), TEXT("hand_l"), Seat->LeftHandWheelContact) < 3.0f &&
-			GetHandContactErrorCm(DriverPose, Van->GetDriverSteeringWheelComponent(), TEXT("hand_r"), Seat->RightHandWheelContact) < 3.0f);
+			GetHandContactErrorCm(DriverPose, Van->GetDriverSteeringWheelComponent(), TEXT("hand_l"), Seat->CockpitLayout.LeftHandContact) < 3.0f &&
+			GetHandContactErrorCm(DriverPose, Van->GetDriverSteeringWheelComponent(), TEXT("hand_r"), Seat->CockpitLayout.RightHandContact) < 3.0f);
 		TestTrue(TEXT("Van leg and arm contacts are reachable without stretching"), Seat->bDriverPoseTargetsReachable);
 		for (const FName LegBone : {FName(TEXT("thigh_l")), FName(TEXT("calf_l")), FName(TEXT("foot_l")),
 			FName(TEXT("thigh_r")), FName(TEXT("calf_r")), FName(TEXT("foot_r"))})
 		{
 			TestTrue(FString::Printf(TEXT("Van %s remains inside the lower-cabin envelope"), *LegBone.ToString()),
 				IsInsideVehicleBounds(GetBonePositionInVehicleSpace(DriverPose, Van->GetMesh(), LegBone),
-					Seat->DriverLegsMinimumVehicleLocal, Seat->DriverLegsMaximumVehicleLocal));
+					Seat->CockpitLayout.DriverLegsMinimum, Seat->CockpitLayout.DriverLegsMaximum));
 		}
 		const FVector LeftHandAtCenter = GetBonePositionInVehicleSpace(DriverPose, Van->GetMesh(), TEXT("hand_l"));
 		const FVector RightHandAtCenter = GetBonePositionInVehicleSpace(DriverPose, Van->GetMesh(), TEXT("hand_r"));
@@ -1013,8 +1215,8 @@ bool FEnterpriseCountyCargoVanModelTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Van driver's hand moves smoothly with wheel steering"),
 			FVector::Distance(LeftHandAtCenter, LeftHandWhileSteeringInVehicle) < 26.0f);
 		TestTrue(TEXT("Both van hands remain on their wheel contacts while steering"),
-			GetHandContactErrorCm(DriverPose, Van->GetDriverSteeringWheelComponent(), TEXT("hand_l"), Seat->LeftHandWheelContact) < 3.0f &&
-			GetHandContactErrorCm(DriverPose, Van->GetDriverSteeringWheelComponent(), TEXT("hand_r"), Seat->RightHandWheelContact) < 3.0f);
+			GetHandContactErrorCm(DriverPose, Van->GetDriverSteeringWheelComponent(), TEXT("hand_l"), Seat->CockpitLayout.LeftHandContact) < 3.0f &&
+			GetHandContactErrorCm(DriverPose, Van->GetDriverSteeringWheelComponent(), TEXT("hand_r"), Seat->CockpitLayout.RightHandContact) < 3.0f);
 
 		Van->DoSteering(-0.5f);
 		FVector PreviousLeftHand = LeftHandWhileSteeringInVehicle;
@@ -1053,13 +1255,23 @@ bool FEnterpriseCountyCargoVanModelTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Negative left steering rotates the van wheel counterclockwise from the driver's view"),
 			VanLeftSignedWheelAngle * FVector::DotProduct(VanLeftWheelAxisWorld, Van->GetMesh()->GetForwardVector()) > 0.0f);
 		TestTrue(TEXT("Both van hands remain on their wheel contacts after changing from right to left steering"),
-			GetHandContactErrorCm(DriverPose, Van->GetDriverSteeringWheelComponent(), TEXT("hand_l"), Seat->LeftHandWheelContact) < 3.0f &&
-			GetHandContactErrorCm(DriverPose, Van->GetDriverSteeringWheelComponent(), TEXT("hand_r"), Seat->RightHandWheelContact) < 3.0f);
+			GetHandContactErrorCm(DriverPose, Van->GetDriverSteeringWheelComponent(), TEXT("hand_l"), Seat->CockpitLayout.LeftHandContact) < 3.0f &&
+			GetHandContactErrorCm(DriverPose, Van->GetDriverSteeringWheelComponent(), TEXT("hand_r"), Seat->CockpitLayout.RightHandContact) < 3.0f);
 	}
 	TestTrue(TEXT("The driver can exit the stopped cargo van"), Seat->TryExit(Character));
+	TestTrue(TEXT("Leaving the van restores the appearance to its walking animation source"), Appearance &&
+		!Appearance->IsVehiclePosePresentationActive() && Appearance->GetVehiclePoseSource() == nullptr &&
+		Appearance->GetPresentationMesh() && Appearance->GetPresentationMesh()->IsVisible());
+	Van->RequestSafeDriverExitStop_Implementation();
+	Van->DoBrake(1.0f);
+	TestFalse(TEXT("The van egress stop cannot select reverse while waiting to exit"), Van->GetChaosVehicleMovement()->bReverseAsBrake);
+	TestTrue(TEXT("The van egress stop holds the service brake without throttle"),
+		FMath::IsNearlyEqual(Van->GetChaosVehicleMovement()->GetBrakeInput(), 1.0f) &&
+		FMath::IsNearlyZero(Van->GetChaosVehicleMovement()->GetThrottleInput()));
 	Van->SecureAfterDriverExit();
 	TestTrue(TEXT("The cargo van remains secured after driver exit"), Van->GetChaosVehicleMovement()->IsParked() &&
 		Van->GetChaosVehicleMovement()->GetHandbrakeInput() &&
+		Van->GetChaosVehicleMovement()->bReverseAsBrake &&
 		FMath::IsNearlyEqual(Van->GetChaosVehicleMovement()->GetBrakeInput(), 1.0f) &&
 		FMath::IsNearlyZero(Van->GetChaosVehicleMovement()->GetThrottleInput()));
 	Character->Destroy();
@@ -1138,6 +1350,70 @@ bool FEnterpriseCountyFootCameraTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Changing the body preset retains the selected shoes"), Appearance->GetShoesStyleIndex(), 2);
 		TestEqual(TEXT("Changing the body preset retains the selected hat"), Appearance->GetHatStyleIndex(), 5);
 		TestTrue(TEXT("Appearance selection does not change first-person camera preference"), Character->IsFirstPersonView());
+
+		const auto ApplyOutfit = [Appearance](const ECountyCharacterOutfitPreset Outfit)
+		{
+			return Appearance->ApplyCustomizationIndices(
+				Appearance->GetBodyPresetIndex(), Appearance->GetFacePresetIndex(), Appearance->GetHairStyleIndex(),
+				Appearance->GetShirtStyleIndex(), Appearance->GetPantsStyleIndex(), Appearance->GetShoesStyleIndex(),
+				Appearance->GetHatStyleIndex(), false, static_cast<int32>(Outfit));
+		};
+		TestTrue(TEXT("Police uniform applies"), ApplyOutfit(ECountyCharacterOutfitPreset::PoliceOfficer));
+		TestEqual(TEXT("Police uniform selects a button-up and cap"), Appearance->GetShirtStyleIndex(), 1);
+		TestEqual(TEXT("Police uniform selects cargo trousers and boots"), Appearance->GetPantsStyleIndex(), 2);
+		TestEqual(TEXT("Police uniform selects the baseball cap"), Appearance->GetHatStyleIndex(), 5);
+		TArray<USkeletalMeshComponent*> SkinnedComponents;
+		Character->GetComponents(SkinnedComponents);
+		USkeletalMeshComponent* ShirtMesh = nullptr;
+		USkeletalMeshComponent* HatMesh = nullptr;
+		for (USkeletalMeshComponent* Component : SkinnedComponents)
+		{
+			if (Component && Component->GetFName() == TEXT("CountyAppearanceShirt"))
+			{
+				ShirtMesh = Component;
+			}
+			else if (Component && Component->GetFName() == TEXT("CountyAppearanceHat"))
+			{
+				HatMesh = Component;
+			}
+		}
+		TestNotNull(TEXT("The selected shirt has a live clothing component"), ShirtMesh);
+		TestNotNull(TEXT("Occupation outfits have a live hat component"), HatMesh);
+		if (HatMesh)
+		{
+			TestNotNull(TEXT("Police uniform loads the baseball-cap mesh"), HatMesh->GetSkeletalMeshAsset());
+			TestTrue(TEXT("Police baseball cap is visible on the character"), HatMesh->IsVisible());
+		}
+		if (ShirtMesh)
+		{
+			UMaterialInstanceDynamic* UniformMaterial = Cast<UMaterialInstanceDynamic>(ShirtMesh->GetMaterial(0));
+			TestNotNull(TEXT("Occupation clothing uses a tinted dynamic material"), UniformMaterial);
+			if (UniformMaterial)
+			{
+				const FLinearColor PoliceShirtColor = UniformMaterial->K2_GetVectorParameterValue(TEXT("BaseColorFactor"));
+				TestTrue(TEXT("Police shirt reads navy in the uniform palette"), PoliceShirtColor.B > PoliceShirtColor.R * 3.0f);
+			}
+		}
+		TestTrue(TEXT("Paramedic uniform applies"), ApplyOutfit(ECountyCharacterOutfitPreset::Paramedic));
+		TestEqual(TEXT("Paramedic uniform selects the polo shirt"), Appearance->GetShirtStyleIndex(), 4);
+		TestEqual(TEXT("Paramedic uniform selects the bright baseball cap"), Appearance->GetHatStyleIndex(), 5);
+		if (HatMesh)
+		{
+			TestNotNull(TEXT("Paramedic uniform loads its baseball-cap mesh"), HatMesh->GetSkeletalMeshAsset());
+			TestTrue(TEXT("Paramedic baseball cap is visible on the character"), HatMesh->IsVisible());
+		}
+		TestTrue(TEXT("Judge outfit applies"), ApplyOutfit(ECountyCharacterOutfitPreset::Judge));
+		TestEqual(TEXT("Judge outfit selects a formal button-up"), Appearance->GetShirtStyleIndex(), 1);
+		TestEqual(TEXT("Judge outfit selects formal wool trousers"), Appearance->GetPantsStyleIndex(), 3);
+		if (HatMesh)
+		{
+			TestFalse(TEXT("Judge outfit clears the occupation cap"), HatMesh->IsVisible());
+		}
+		TestTrue(TEXT("Criminal outfit applies"), ApplyOutfit(ECountyCharacterOutfitPreset::Criminal));
+		TestEqual(TEXT("Criminal outfit selects a hoodie and jeans"), Appearance->GetShirtStyleIndex(), 2);
+		TestEqual(TEXT("Criminal outfit selects the knit cap"), Appearance->GetHatStyleIndex(), 3);
+		TestEqual(TEXT("The selected occupation outfit is saved in the appearance profile"),
+			Appearance->GetOccupationOutfitIndex(), static_cast<int32>(ECountyCharacterOutfitPreset::Criminal));
 	}
 	Character->SetFootCameraMode(false, false);
 	TestFalse(TEXT("Third-person view deactivates the head camera"), Character->GetFirstPersonCamera()->IsActive());

@@ -6,11 +6,13 @@
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimTypes.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "PhysicalMaterials/PhysicalMaterial.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "GameFramework/Character.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 #include "TP_ThirdPersonCharacter.h"
 #include "Character/CountyCharacterRetargetAnimInstance.h"
@@ -116,6 +118,15 @@ namespace CountyCharacterAppearance
 	static_assert(UE_ARRAY_COUNT(ShoesOptions) == UCountyCharacterAppearanceComponent::ShoesStyleCount);
 	static_assert(UE_ARRAY_COUNT(HatOptions) == UCountyCharacterAppearanceComponent::HatStyleCount);
 	static_assert(UE_ARRAY_COUNT(ClothingComponentNames) == 4);
+	struct FOutfitStyles { int32 Shirt; int32 Pants; int32 Shoes; int32 Hat; };
+	constexpr FOutfitStyles OutfitStyles[] = {
+		{0, 0, 0, 0}, // Everyday
+		{1, 2, 1, 5}, // Police officer
+		{4, 2, 1, 5}, // Paramedic
+		{1, 3, 0, 0}, // Judge
+		{2, 0, 1, 3}  // Criminal
+	};
+	static_assert(UE_ARRAY_COUNT(OutfitStyles) == static_cast<int32>(ECountyCharacterOutfitPreset::Custom));
 
 	template <size_t Count>
 	int32 FindStyleIndex(const FStyleOption (&Options)[Count], const FName Id)
@@ -144,6 +155,28 @@ namespace CountyCharacterAppearance
 	{
 		if (Index < 0 || Index >= static_cast<int32>(Count) || !Options[Index].AssetPath) return nullptr;
 		return Cast<USkeletalMesh>(FSoftObjectPath(Options[Index].AssetPath).TryLoad());
+	}
+
+	bool GetOccupationClothingColor(const ECountyCharacterOutfitPreset Outfit, const int32 ClothingSlot, FLinearColor& OutColor)
+	{
+		// Slot order is shirt, trousers, shoes, hat. The albedo maps retain their
+		// fabric grain and seams; these tones make each occupation read at a glance.
+		static const FLinearColor UniformColors[5][4] = {
+			{{0.0f, 0.0f, 0.0f, 1.0f}},
+			{{0.050f, 0.090f, 0.20f, 1.0f}, {0.075f, 0.090f, 0.12f, 1.0f}, {0.018f, 0.020f, 0.025f, 1.0f}, {0.035f, 0.060f, 0.13f, 1.0f}},
+			{{0.90f, 0.22f, 0.045f, 1.0f}, {0.060f, 0.075f, 0.09f, 1.0f}, {0.018f, 0.020f, 0.025f, 1.0f}, {0.72f, 0.12f, 0.02f, 1.0f}},
+			{{0.72f, 0.67f, 0.56f, 1.0f}, {0.055f, 0.065f, 0.085f, 1.0f}, {0.018f, 0.020f, 0.025f, 1.0f}, {0.0f, 0.0f, 0.0f, 1.0f}},
+			{{0.028f, 0.032f, 0.045f, 1.0f}, {0.075f, 0.095f, 0.14f, 1.0f}, {0.045f, 0.03f, 0.025f, 1.0f}, {0.025f, 0.025f, 0.03f, 1.0f}}
+		};
+		const int32 OutfitIndex = static_cast<int32>(Outfit);
+		if (OutfitIndex < static_cast<int32>(ECountyCharacterOutfitPreset::PoliceOfficer)
+			|| OutfitIndex > static_cast<int32>(ECountyCharacterOutfitPreset::Criminal)
+			|| ClothingSlot < 0 || ClothingSlot >= UE_ARRAY_COUNT(UniformColors[0]))
+		{
+			return false;
+		}
+		OutColor = UniformColors[OutfitIndex][ClothingSlot];
+	return ClothingSlot != 3 || OutColor.GetLuminance() > KINDA_SMALL_NUMBER;
 	}
 
 	float ApplyRangeMorph(USkeletalMeshComponent* Mesh, const TCHAR* MinTarget, const TCHAR* MaxTarget, const float Value)
@@ -193,8 +226,100 @@ void UCountyCharacterAppearanceComponent::BeginPlay()
 
 void UCountyCharacterAppearanceComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	EndVehiclePosePresentation();
 	RestoreSourceMeshState();
 	Super::EndPlay(EndPlayReason);
+}
+
+bool UCountyCharacterAppearanceComponent::BeginVehiclePosePresentation(USkeletalMeshComponent* InVehiclePoseSource)
+{
+	if (!IsValid(InVehiclePoseSource))
+	{
+		return false;
+	}
+	if ((!IsValid(PresentationMesh) || !IsValid(Retargeter)) && !EnsurePresentationMeshes())
+	{
+		return false;
+	}
+
+	UCountyCharacterRetargetAnimInstance* AnimInstance = Cast<UCountyCharacterRetargetAnimInstance>(PresentationMesh->GetAnimInstance());
+	if (!AnimInstance)
+	{
+		return false;
+	}
+
+	if (bVehiclePosePresentationActive && VehiclePoseSource == InVehiclePoseSource)
+	{
+		return true;
+	}
+	if (bVehiclePosePresentationActive)
+	{
+		EndVehiclePosePresentation();
+	}
+
+	if (IsValid(SourceMesh))
+	{
+		PresentationMesh->RemoveTickPrerequisiteComponent(SourceMesh);
+	}
+	if (IsValid(VehiclePoseSource))
+	{
+		PresentationMesh->RemoveTickPrerequisiteComponent(VehiclePoseSource);
+	}
+
+	VehiclePoseSource = InVehiclePoseSource;
+	PresentationMesh->AddTickPrerequisiteComponent(VehiclePoseSource);
+	AnimInstance->ConfigureRetargetSource(VehiclePoseSource, Retargeter);
+	bVehiclePosePresentationActive = true;
+	return true;
+}
+
+FCountyCharacterVehicleFitMetrics UCountyCharacterAppearanceComponent::GetVehicleFitMetrics() const
+{
+	// These are normalized design-screening dimensions for the supported body catalog.
+	// The slider bounds are authored by the character spec (155-195 cm); fit is
+	// re-evaluated whenever the appearance changes and is never achieved by scaling
+	// the occupant to match a vehicle.
+	const float HeightCm = FMath::Lerp(155.0f, 195.0f, FMath::Clamp(Appearance.Height, 0.0f, 1.0f));
+	const bool bMale = Appearance.BodyPreset == ECountyCharacterBodyPreset::Male;
+	const float BodyFat = FMath::Clamp(Appearance.BodyFat, 0.0f, 1.0f);
+	const float Muscularity = FMath::Clamp(Appearance.Muscularity, 0.0f, 1.0f);
+
+	FCountyCharacterVehicleFitMetrics Metrics;
+	Metrics.StandingHeightCm = HeightCm;
+	Metrics.SeatedHeadAbovePelvisCm = HeightCm * 0.48f;
+	Metrics.ShoulderAbovePelvisCm = HeightCm * 0.29f;
+	Metrics.ShoulderWidthCm = (bMale ? 43.0f : 39.0f) + BodyFat * 5.0f + Muscularity * 5.0f;
+	Metrics.HipWidthCm = (bMale ? 36.0f : 39.0f) + BodyFat * 7.0f;
+	Metrics.UpperArmLengthCm = HeightCm * 0.185f;
+	Metrics.ForearmLengthCm = HeightCm * 0.155f;
+	Metrics.ThighLengthCm = HeightCm * 0.245f;
+	Metrics.LowerLegLengthCm = HeightCm * 0.245f;
+	Metrics.FootLengthCm = HeightCm * 0.15f;
+	return Metrics;
+}
+
+void UCountyCharacterAppearanceComponent::EndVehiclePosePresentation()
+{
+	if (!bVehiclePosePresentationActive)
+	{
+		return;
+	}
+
+	if (IsValid(VehiclePoseSource) && IsValid(PresentationMesh))
+	{
+		PresentationMesh->RemoveTickPrerequisiteComponent(VehiclePoseSource);
+	}
+	VehiclePoseSource = nullptr;
+	bVehiclePosePresentationActive = false;
+
+	if (IsValid(PresentationMesh) && IsValid(SourceMesh) && IsValid(Retargeter))
+	{
+		PresentationMesh->AddTickPrerequisiteComponent(SourceMesh);
+		if (UCountyCharacterRetargetAnimInstance* AnimInstance = Cast<UCountyCharacterRetargetAnimInstance>(PresentationMesh->GetAnimInstance()))
+		{
+			AnimInstance->ConfigureRetargetSource(SourceMesh, Retargeter);
+		}
+	}
 }
 
 void UCountyCharacterAppearanceComponent::RestoreSourceMeshState()
@@ -383,6 +508,10 @@ bool UCountyCharacterAppearanceComponent::NormalizeAppearance(FCountyCharacterAp
 	{
 		InOutAppearance.HatStyleId = GetHatStyleIdForIndex(0);
 	}
+	if (static_cast<uint8>(InOutAppearance.OutfitPreset) > static_cast<uint8>(ECountyCharacterOutfitPreset::Custom))
+	{
+		InOutAppearance.OutfitPreset = ECountyCharacterOutfitPreset::Everyday;
+	}
 	InOutAppearance.Height = FMath::Clamp(InOutAppearance.Height, 0.0f, 1.0f);
 	InOutAppearance.BodyFat = FMath::Clamp(InOutAppearance.BodyFat, 0.0f, 1.0f);
 	InOutAppearance.Muscularity = FMath::Clamp(InOutAppearance.Muscularity, 0.0f, 1.0f);
@@ -424,12 +553,13 @@ bool UCountyCharacterAppearanceComponent::EnsurePresentationMeshes()
 	ACharacter* Character = Cast<ACharacter>(GetOwner());
 	SourceMesh = Character ? Character->GetMesh() : nullptr;
 	USkeletalMesh* BodyAsset = LoadBodyMesh();
-	UIKRetargeter* Retargeter = Cast<UIKRetargeter>(FSoftObjectPath(CountyCharacterAppearance::RetargeterPath).TryLoad());
-	if (!Character || !SourceMesh || !BodyAsset || !BodyAsset->GetSkeleton() || !Retargeter)
+	UIKRetargeter* LoadedRetargeter = Cast<UIKRetargeter>(FSoftObjectPath(CountyCharacterAppearance::RetargeterPath).TryLoad());
+	if (!Character || !SourceMesh || !BodyAsset || !BodyAsset->GetSkeleton() || !LoadedRetargeter)
 	{
 		UE_LOG(LogTemp, Error, TEXT("Character appearance could not load the body, source mesh, or runtime IK retargeter for %s."), *GetNameSafe(Character));
 		return false;
 	}
+	Retargeter = LoadedRetargeter;
 
 	if (!PresentationMesh)
 	{
@@ -440,7 +570,15 @@ bool UCountyCharacterAppearanceComponent::EnsurePresentationMeshes()
 		}
 		PresentationMesh->SetupAttachment(Character->GetRootComponent());
 		PresentationMesh->SetRelativeTransform(SourceMesh->GetRelativeTransform());
-		PresentationMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		PresentationMesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		PresentationMesh->SetCollisionObjectType(ECC_Pawn);
+		PresentationMesh->SetCollisionResponseToAllChannels(ECR_Ignore);
+		PresentationMesh->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
+		if (UPhysicalMaterial* CharacterSurface = NewObject<UPhysicalMaterial>(Character, TEXT("CountyCharacterSurface")))
+		{
+			CharacterSurface->SurfaceType = SurfaceType8;
+			PresentationMesh->SetPhysMaterialOverride(CharacterSurface);
+		}
 		PresentationMesh->SetGenerateOverlapEvents(false);
 		PresentationMesh->SetCanEverAffectNavigation(false);
 		PresentationMesh->SetReceivesDecals(false);
@@ -454,6 +592,7 @@ bool UCountyCharacterAppearanceComponent::EnsurePresentationMeshes()
 		PresentationMesh->AddTickPrerequisiteComponent(SourceMesh);
 		bSourceWasVisible = SourceMesh->IsVisible();
 		bSourceWasHiddenInGame = SourceMesh->bHiddenInGame;
+		SourceMesh->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Ignore);
 		SourceMesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 		SourceMesh->SetVisibility(false, true);
 		SourceMesh->SetHiddenInGame(true, true);
@@ -461,7 +600,9 @@ bool UCountyCharacterAppearanceComponent::EnsurePresentationMeshes()
 
 	if (UCountyCharacterRetargetAnimInstance* AnimInstance = Cast<UCountyCharacterRetargetAnimInstance>(PresentationMesh->GetAnimInstance()))
 	{
-		AnimInstance->ConfigureRetargetSource(SourceMesh, Retargeter);
+		AnimInstance->ConfigureRetargetSource(
+			bVehiclePosePresentationActive && IsValid(VehiclePoseSource) ? VehiclePoseSource.Get() : SourceMesh.Get(),
+			Retargeter);
 	}
 	else
 	{
@@ -638,6 +779,17 @@ void UCountyCharacterAppearanceComponent::ApplySelectedClothing()
 		ClothingMesh->SetSkeletalMesh(ClothingAsset);
 		ClothingMesh->SetLeaderPoseComponent(PresentationMesh, true);
 		ClothingMesh->SetVisibility(ClothingAsset != nullptr, true);
+		FLinearColor OutfitColor;
+		if (ClothingAsset && CountyCharacterAppearance::GetOccupationClothingColor(Appearance.OutfitPreset, Index, OutfitColor))
+		{
+			for (int32 MaterialIndex = 0; MaterialIndex < ClothingMesh->GetNumMaterials(); ++MaterialIndex)
+			{
+				if (UMaterialInstanceDynamic* DynamicMaterial = ClothingMesh->CreateAndSetMaterialInstanceDynamic(MaterialIndex))
+				{
+					DynamicMaterial->SetVectorParameterValue(TEXT("BaseColorFactor"), OutfitColor);
+				}
+			}
+		}
 	}
 }
 
@@ -670,7 +822,7 @@ bool UCountyCharacterAppearanceComponent::ApplyPresetIndices(
 	const int32 HairIndex,
 	const bool bSave)
 {
-	return ApplyCustomizationIndices(BodyIndex, FaceIndex, HairIndex, GetShirtStyleIndex(), GetPantsStyleIndex(), GetShoesStyleIndex(), GetHatStyleIndex(), bSave);
+	return ApplyCustomizationIndices(BodyIndex, FaceIndex, HairIndex, GetShirtStyleIndex(), GetPantsStyleIndex(), GetShoesStyleIndex(), GetHatStyleIndex(), bSave, GetOccupationOutfitIndex());
 }
 
 bool UCountyCharacterAppearanceComponent::ApplyCustomizationIndices(
@@ -681,11 +833,28 @@ bool UCountyCharacterAppearanceComponent::ApplyCustomizationIndices(
 	const int32 PantsIndex,
 	const int32 ShoesIndex,
 	const int32 HatIndex,
-	const bool bSave)
+	const bool bSave,
+	int32 OutfitIndex)
 {
+	if (OutfitIndex < 0 || OutfitIndex > static_cast<int32>(ECountyCharacterOutfitPreset::Custom))
+	{
+		return false;
+	}
+	int32 ResolvedShirtIndex = ShirtIndex;
+	int32 ResolvedPantsIndex = PantsIndex;
+	int32 ResolvedShoesIndex = ShoesIndex;
+	int32 ResolvedHatIndex = HatIndex;
+	if (OutfitIndex < static_cast<int32>(ECountyCharacterOutfitPreset::Custom))
+	{
+		const CountyCharacterAppearance::FOutfitStyles& Outfit = CountyCharacterAppearance::OutfitStyles[OutfitIndex];
+		ResolvedShirtIndex = Outfit.Shirt;
+		ResolvedPantsIndex = Outfit.Pants;
+		ResolvedShoesIndex = Outfit.Shoes;
+		ResolvedHatIndex = Outfit.Hat;
+	}
 	if (!IsValidBodyPresetIndex(BodyIndex) || !IsValidFacePresetIndex(FaceIndex) || !IsValidHairStyleIndex(HairIndex)
-		|| !IsValidShirtStyleIndex(ShirtIndex) || !IsValidPantsStyleIndex(PantsIndex)
-		|| !IsValidShoesStyleIndex(ShoesIndex) || !IsValidHatStyleIndex(HatIndex))
+		|| !IsValidShirtStyleIndex(ResolvedShirtIndex) || !IsValidPantsStyleIndex(ResolvedPantsIndex)
+		|| !IsValidShoesStyleIndex(ResolvedShoesIndex) || !IsValidHatStyleIndex(ResolvedHatIndex))
 	{
 		return false;
 	}
@@ -694,10 +863,11 @@ bool UCountyCharacterAppearanceComponent::ApplyCustomizationIndices(
 	NewAppearance.Height = Appearance.Height;
 	NewAppearance.BodyFat = Appearance.BodyFat;
 	NewAppearance.Muscularity = Appearance.Muscularity;
-	NewAppearance.ShirtStyleId = GetShirtStyleIdForIndex(ShirtIndex);
-	NewAppearance.PantsStyleId = GetPantsStyleIdForIndex(PantsIndex);
-	NewAppearance.ShoesStyleId = GetShoesStyleIdForIndex(ShoesIndex);
-	NewAppearance.HatStyleId = GetHatStyleIdForIndex(HatIndex);
+	NewAppearance.ShirtStyleId = GetShirtStyleIdForIndex(ResolvedShirtIndex);
+	NewAppearance.PantsStyleId = GetPantsStyleIdForIndex(ResolvedPantsIndex);
+	NewAppearance.ShoesStyleId = GetShoesStyleIdForIndex(ResolvedShoesIndex);
+	NewAppearance.HatStyleId = GetHatStyleIdForIndex(ResolvedHatIndex);
+	NewAppearance.OutfitPreset = static_cast<ECountyCharacterOutfitPreset>(OutfitIndex);
 	if (!ApplyAppearance(NewAppearance))
 	{
 		ApplyAppearance(PreviousAppearance);

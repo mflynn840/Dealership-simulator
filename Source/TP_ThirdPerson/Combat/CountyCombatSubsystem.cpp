@@ -1,0 +1,222 @@
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+#include "Combat/CountyCombatSubsystem.h"
+
+#include "Perception/AISense_Hearing.h"
+#include "Components/DecalComponent.h"
+#include "Components/SceneComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "Engine/Attenuation.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
+#include "PhysicalMaterials/PhysicalMaterial.h"
+#include "Sound/SoundBase.h"
+#include "Sound/SoundAttenuation.h"
+
+namespace
+{
+	FLinearColor GetImpactMarkColor(const EPhysicalSurface Surface)
+	{
+		switch (Surface)
+		{
+		case SurfaceType1: return FLinearColor(0.20f, 0.22f, 0.24f, 1.0f);
+		case SurfaceType2: return FLinearColor(0.18f, 0.17f, 0.15f, 1.0f);
+		case SurfaceType3: return FLinearColor(0.24f, 0.15f, 0.09f, 1.0f);
+		case SurfaceType4: return FLinearColor(0.23f, 0.16f, 0.11f, 1.0f);
+		case SurfaceType5: return FLinearColor(0.12f, 0.17f, 0.10f, 1.0f);
+		case SurfaceType6: return FLinearColor(0.14f, 0.23f, 0.27f, 1.0f);
+		case SurfaceType8: return FLinearColor(0.68f, 0.54f, 0.34f, 1.0f);
+		default: return FLinearColor(0.045f, 0.045f, 0.05f, 1.0f);
+		}
+	}
+}
+
+void UCountyCombatSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	CombatSoundAttenuation = NewObject<USoundAttenuation>(this, TEXT("CountyCombatSpatialAttenuation"));
+	if (CombatSoundAttenuation)
+	{
+		FSoundAttenuationSettings& Settings = CombatSoundAttenuation->Attenuation;
+		Settings.bAttenuate = true;
+		Settings.bSpatialize = true;
+		Settings.bAttenuateWithLPF = true;
+		Settings.AttenuationShape = EAttenuationShape::Sphere;
+		Settings.AttenuationShapeExtents = FVector(6500.0f, 0.0f, 0.0f);
+		Settings.FalloffDistance = 9500.0f;
+	}
+}
+
+void UCountyCombatSubsystem::SpawnImpactEffects(const FHitResult& Hit, const UCountyFirearmDefinition* Definition)
+{
+	const EPhysicalSurface Surface = Hit.PhysMaterial.IsValid()
+		? UPhysicalMaterial::DetermineSurfaceType(Hit.PhysMaterial.Get())
+		: SurfaceType_Default;
+	SpawnImpactEffectsForSurface(Hit, Definition, Surface);
+}
+
+void UCountyCombatSubsystem::SpawnImpactEffectsForSurface(
+	const FHitResult& Hit,
+	const UCountyFirearmDefinition* Definition,
+	const EPhysicalSurface Surface)
+{
+	if (!GetWorld() || !Hit.bBlockingHit)
+	{
+		return;
+	}
+	const FCountySurfaceImpactEffect* Effect = Definition ? Definition->FindImpactEffect(Surface) : nullptr;
+	if (Effect && Effect->Particle)
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), Effect->Particle, Hit.ImpactPoint, Hit.ImpactNormal.Rotation());
+	}
+	if (Effect && Effect->Sound)
+	{
+		PlaySpatialSound(Effect->Sound, Hit.ImpactPoint, 0.8f);
+	}
+
+	if (!Hit.GetComponent() || !Hit.GetActor())
+	{
+		return;
+	}
+	while (ImpactMarks.Num() >= MaximumImpactMarks)
+	{
+		FActiveImpactMark Oldest = ImpactMarks[0];
+		if (Oldest.Component.IsValid())
+		{
+			Oldest.Component->DestroyComponent();
+		}
+		GetWorld()->GetTimerManager().ClearTimer(Oldest.ExpiryTimer);
+		ImpactMarks.RemoveAt(0, 1, EAllowShrinking::No);
+	}
+
+	USceneComponent* MarkComponent = nullptr;
+	if (Effect && Effect->ImpactMarkMaterial)
+	{
+		const float Size = FMath::Clamp(Effect->ImpactMarkSizeCm, 1.0f, 24.0f);
+		MarkComponent = UGameplayStatics::SpawnDecalAttached(
+			Effect->ImpactMarkMaterial,
+			FVector(Size, Size, 3.0f),
+			Hit.GetComponent(),
+			Hit.BoneName,
+			Hit.ImpactPoint + Hit.ImpactNormal * 0.5f,
+			Hit.ImpactNormal.Rotation(),
+			EAttachLocation::KeepWorldPosition,
+			DefaultImpactMarkLifetimeSeconds);
+	}
+	else
+	{
+		static UStaticMesh* MarkMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+		static UMaterialInterface* MarkBaseMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+		UStaticMeshComponent* MeshMark = NewObject<UStaticMeshComponent>(Hit.GetActor());
+		if (MeshMark && MarkMesh)
+		{
+			MeshMark->SetMobility(EComponentMobility::Movable);
+			MeshMark->SetStaticMesh(MarkMesh);
+			MeshMark->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			MeshMark->SetCastShadow(false);
+			MeshMark->SetReceivesDecals(false);
+			MeshMark->SetRelativeScale3D(FVector(0.07f, 0.07f, 0.012f));
+			MeshMark->SetupAttachment(Hit.GetComponent(), Hit.BoneName);
+			MeshMark->RegisterComponent();
+			const FTransform MarkTransform(
+				FRotationMatrix::MakeFromZ(Hit.ImpactNormal).Rotator(), Hit.ImpactPoint + Hit.ImpactNormal * 0.8f);
+			MeshMark->SetWorldTransform(MarkTransform);
+			if (MarkBaseMaterial)
+			{
+				if (UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(MarkBaseMaterial, MeshMark))
+				{
+					Material->SetVectorParameterValue(TEXT("Color"), GetImpactMarkColor(Surface));
+					MeshMark->SetMaterial(0, Material);
+				}
+			}
+			MarkComponent = MeshMark;
+		}
+	}
+
+	if (MarkComponent)
+	{
+		FActiveImpactMark Entry;
+		Entry.Component = MarkComponent;
+		GetWorld()->GetTimerManager().SetTimer(
+			Entry.ExpiryTimer,
+			FTimerDelegate::CreateUObject(this, &UCountyCombatSubsystem::ExpireImpactMark, Entry.Component),
+			DefaultImpactMarkLifetimeSeconds,
+			false);
+		ImpactMarks.Add(Entry);
+	}
+}
+
+void UCountyCombatSubsystem::PlaySpatialSound(
+	USoundBase* Sound,
+	const FVector& Location,
+	const float Volume,
+	const float Pitch) const
+{
+	if (GetWorld() && Sound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(
+			GetWorld(), Sound, Location, FRotator::ZeroRotator, Volume, Pitch, 0.0f, CombatSoundAttenuation);
+	}
+}
+
+void UCountyCombatSubsystem::ClearImpactMarks()
+{
+	if (GetWorld())
+	{
+		for (FActiveImpactMark& Mark : ImpactMarks)
+		{
+			GetWorld()->GetTimerManager().ClearTimer(Mark.ExpiryTimer);
+			if (Mark.Component.IsValid())
+			{
+				Mark.Component->DestroyComponent();
+			}
+		}
+	}
+	ImpactMarks.Reset();
+}
+
+void UCountyCombatSubsystem::ReportNoise(
+	AActor* Instigator,
+	const FVector& Location,
+	const float Loudness,
+	const float MaxRangeCm,
+	const FName NoiseType)
+{
+	if (!GetWorld())
+	{
+		return;
+	}
+
+	FCountyNoiseEvent Event;
+	Event.Location = Location;
+	Event.Loudness = FMath::Max(0.0f, Loudness);
+	Event.MaxRangeCm = FMath::Max(0.0f, MaxRangeCm);
+	Event.NoiseType = NoiseType;
+	Event.Instigator = Instigator;
+	OnNoiseEmitted.Broadcast(Event);
+	UAISense_Hearing::ReportNoiseEvent(GetWorld(), Location, Event.Loudness, Instigator, Event.MaxRangeCm, NoiseType);
+}
+
+void UCountyCombatSubsystem::Deinitialize()
+{
+	ClearImpactMarks();
+	Super::Deinitialize();
+}
+
+void UCountyCombatSubsystem::ExpireImpactMark(TWeakObjectPtr<USceneComponent> Component)
+{
+	if (Component.IsValid())
+	{
+		Component->DestroyComponent();
+	}
+	ImpactMarks.RemoveAll([Component](const FActiveImpactMark& Entry)
+	{
+		return !Entry.Component.IsValid() || Entry.Component == Component;
+	});
+}
+

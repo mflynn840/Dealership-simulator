@@ -10,6 +10,7 @@
 #include "Materials/MaterialInterface.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Camera/CameraComponent.h"
+#include "GameFramework/Character.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "InputAction.h"
@@ -130,10 +131,9 @@ void ATP_VehicleAdvPawn::PreRegisterAllComponents()
 void ATP_VehicleAdvPawn::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
-	// Blueprint assets serialize inherited ISM instance arrays. Rebuild the
-	// procedural wheel from current dimensions so stale pre-calibration instances
-	// cannot reintroduce the oversized rim or duplicate geometry.
-	RebuildSteeringWheelGeometry();
+	ApplyCockpitLayoutToVehicle();
+	// Blueprint assets serialize inherited ISM instance arrays. Rebuild above from
+	// the active cockpit profile so stale dimensions cannot return.
 }
 
 void ATP_VehicleAdvPawn::RebuildSteeringWheelGeometry()
@@ -146,7 +146,10 @@ void ATP_VehicleAdvPawn::RebuildSteeringWheelGeometry()
 	SteeringWheelVisual->ClearInstances();
 	constexpr int32 RimSegments = 24;
 	constexpr float RimTubeRadiusCm = 1.5f;
-	constexpr float RimRadius = SteeringWheelOutsideDiameterCm * 0.5f - RimTubeRadiusCm;
+	const float OutsideDiameterCm = DriverSeat
+		? DriverSeat->CockpitLayout.SteeringWheelOutsideDiameterCm
+		: SteeringWheelOutsideDiameterCm;
+	const float RimRadius = OutsideDiameterCm * 0.5f - RimTubeRadiusCm;
 	const FVector CylinderSize = SteeringWheelVisual->GetStaticMesh()->GetBoundingBox().GetSize();
 	const float SegmentHalfAngle = PI / static_cast<float>(RimSegments);
 	const float SegmentLength = 2.0f * RimRadius * FMath::Sin(SegmentHalfAngle);
@@ -173,16 +176,115 @@ void ATP_VehicleAdvPawn::RebuildSteeringWheelGeometry()
 		const FVector Radial(0.0f, FMath::Cos(Angle), FMath::Sin(Angle));
 		const FTransform SpokeTransform(
 			FRotationMatrix::MakeFromZ(Radial).Rotator(),
-			Radial * 7.25f,
-			FVector(0.025f, 0.025f, 0.16f));
+			Radial * (RimRadius * 0.55f),
+			FVector(0.025f, 0.025f, (RimRadius * 0.32f) / FMath::Max(CylinderSize.Z, KINDA_SMALL_NUMBER)));
 		SteeringWheelVisual->AddInstance(SpokeTransform);
 	}
 
 	const FTransform HubTransform(
 		FRotationMatrix::MakeFromZ(FVector(1.0f, 0.0f, 0.0f)).Rotator(),
 		FVector::ZeroVector,
-		FVector(0.05f, 0.05f, 0.04f));
+		FVector(0.05f, 0.05f, 0.04f) * (OutsideDiameterCm / SteeringWheelOutsideDiameterCm));
 	SteeringWheelVisual->AddInstance(HubTransform);
+}
+
+void ATP_VehicleAdvPawn::ApplyCockpitLayoutToVehicle()
+{
+	if (!DriverSeat)
+	{
+		return;
+	}
+	if (USceneComponent* WheelFrame = GetDriverSteeringWheelComponent())
+	{
+		WheelFrame->SetRelativeTransform(DriverSeat->CockpitLayout.SteeringWheelTransform);
+	}
+	if (SteeringWheelVisual)
+	{
+		RebuildSteeringWheelGeometry();
+	}
+}
+
+FCountyVehicleCockpitLayout ATP_VehicleAdvPawn::GetVehicleCockpitLayout_Implementation() const
+{
+	return DriverSeat ? DriverSeat->CockpitLayout : FCountyVehicleCockpitLayout();
+}
+
+USceneComponent* ATP_VehicleAdvPawn::GetVehicleCockpitFrame_Implementation() const
+{
+	return GetMesh();
+}
+
+USceneComponent* ATP_VehicleAdvPawn::GetVehicleSteeringWheelFrame_Implementation() const
+{
+	return GetDriverSteeringWheelComponent();
+}
+
+ACharacter* ATP_VehicleAdvPawn::GetVehicleDriver_Implementation() const
+{
+	return DriverSeat ? DriverSeat->GetOccupant() : nullptr;
+}
+
+bool ATP_VehicleAdvPawn::CanAcceptVehicleDriver_Implementation(ACharacter* Character) const
+{
+	return IsValid(Character) && DriverSeat && !DriverSeat->GetOccupant() && ChaosVehicleMovement
+		&& FMath::Abs(ChaosVehicleMovement->GetForwardSpeed()) <= DriverSeat->MaximumSeatTransitionSpeed
+		&& DriverSeat->EvaluateOccupantFit(Character).IsCompatible();
+}
+
+bool ATP_VehicleAdvPawn::TryEnterVehicle_Implementation(ACharacter* Character)
+{
+	return CanAcceptVehicleDriver_Implementation(Character) && DriverSeat->TryEnter(Character);
+}
+
+bool ATP_VehicleAdvPawn::TryExitVehicle_Implementation(ACharacter* Character)
+{
+	return DriverSeat && DriverSeat->TryExit(Character);
+}
+
+float ATP_VehicleAdvPawn::GetVehicleForwardSpeedCmPerSecond_Implementation() const
+{
+	return ChaosVehicleMovement ? ChaosVehicleMovement->GetForwardSpeed() : 0.0f;
+}
+
+float ATP_VehicleAdvPawn::GetVehicleSeatTransitionSpeedCmPerSecond_Implementation() const
+{
+	return DriverSeat ? DriverSeat->MaximumSeatTransitionSpeed : 0.0f;
+}
+
+void ATP_VehicleAdvPawn::RequestSafeDriverExitStop_Implementation()
+{
+	if (!ChaosVehicleMovement)
+	{
+		return;
+	}
+
+	if (!bSafeDriverExitStopPending)
+	{
+		bReverseAsBrakeBeforeSafeExit = ChaosVehicleMovement->bReverseAsBrake;
+	}
+	bSafeDriverExitStopPending = true;
+
+	// S normally brakes while moving and automatically selects reverse at rest.
+	// Egress needs an unambiguous service-brake stop: if the reverse rule remains
+	// active, the vehicle can begin backing up before the exit request completes.
+	ChaosVehicleMovement->bReverseAsBrake = false;
+	ChaosVehicleMovement->SetThrottleInput(0.0f);
+	ChaosVehicleMovement->SetSteeringInput(0.0f);
+	ChaosVehicleMovement->SetBrakeInput(1.0f);
+	ChaosVehicleMovement->SetHandbrakeInput(false);
+	ChaosVehicleMovement->SetParked(false);
+	ChaosVehicleMovement->SetSleeping(false);
+	BrakeLights(true);
+}
+
+void ATP_VehicleAdvPawn::SecureVehicleAfterDriverExit_Implementation()
+{
+	SecureAfterDriverExit();
+}
+
+void ATP_VehicleAdvPawn::ToggleVehicleCamera_Implementation()
+{
+	DoToggleCamera();
 }
 
 void ATP_VehicleAdvPawn::SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent)
@@ -527,12 +629,23 @@ void ATP_VehicleAdvPawn::ResetVehicle(const FInputActionValue& Value)
 
 void ATP_VehicleAdvPawn::DoSteering(float SteeringValue)
 {
+	if (bSafeDriverExitStopPending)
+	{
+		ChaosVehicleMovement->SetSteeringInput(0.0f);
+		return;
+	}
 	// add the input
 	ChaosVehicleMovement->SetSteeringInput(SteeringValue);
 }
 
 void ATP_VehicleAdvPawn::DoThrottle(float ThrottleValue)
 {
+	if (bSafeDriverExitStopPending)
+	{
+		ChaosVehicleMovement->SetThrottleInput(0.0f);
+		ChaosVehicleMovement->SetBrakeInput(1.0f);
+		return;
+	}
 	const float DriveInput = FMath::Clamp(ThrottleValue, 0.0f, 1.0f);
 	if (DriveInput > KINDA_SMALL_NUMBER)
 	{
@@ -546,6 +659,12 @@ void ATP_VehicleAdvPawn::DoThrottle(float ThrottleValue)
 
 void ATP_VehicleAdvPawn::DoBrake(float BrakeValue)
 {
+	if (bSafeDriverExitStopPending)
+	{
+		ChaosVehicleMovement->SetThrottleInput(0.0f);
+		ChaosVehicleMovement->SetBrakeInput(1.0f);
+		return;
+	}
 	const float ReverseInput = FMath::Clamp(BrakeValue, 0.0f, 1.0f);
 	if (ReverseInput <= KINDA_SMALL_NUMBER)
 	{
@@ -591,6 +710,8 @@ void ATP_VehicleAdvPawn::SecureAfterDriverExit()
 	ChaosVehicleMovement->SetBrakeInput(1.0f);
 	ChaosVehicleMovement->SetSteeringInput(0.0f);
 	ChaosVehicleMovement->SetHandbrakeInput(true);
+	ChaosVehicleMovement->bReverseAsBrake = bReverseAsBrakeBeforeSafeExit;
+	bSafeDriverExitStopPending = false;
 	ChaosVehicleMovement->SetParked(true);
 	if (GetMesh() && GetMesh()->IsSimulatingPhysics())
 	{

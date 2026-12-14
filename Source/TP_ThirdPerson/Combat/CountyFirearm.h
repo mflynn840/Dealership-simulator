@@ -1,0 +1,142 @@
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Combat/CountyFirearmDefinition.h"
+#include "Combat/CountyInteractable.h"
+#include "CountyFirearm.generated.h"
+
+class ACountyProjectile;
+class APlayerController;
+class USphereComponent;
+class UStaticMeshComponent;
+class UPointLightComponent;
+class UCountyEquipmentComponent;
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FCountyWeaponStateChanged, ECountyFirearmState, NewState);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FCountyWeaponAmmoChanged, int32, MagazineAmmo, int32, MagazineCapacity);
+
+/** One firearm instance. Its magazine survives switching, storage and dropping. */
+UCLASS()
+class TP_THIRDPERSON_API ACountyFirearm : public AActor, public ICountyInteractable
+{
+	GENERATED_BODY()
+
+public:
+	ACountyFirearm();
+	virtual void BeginPlay() override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	UPROPERTY(BlueprintAssignable, Category="Weapon|Events")
+	FCountyWeaponStateChanged OnStateChanged;
+
+	UPROPERTY(BlueprintAssignable, Category="Weapon|Events")
+	FCountyWeaponAmmoChanged OnAmmoChanged;
+
+	UFUNCTION(BlueprintPure, Category="Weapon")
+	UCountyFirearmDefinition* GetDefinition() const { return Definition; }
+
+	UFUNCTION(BlueprintPure, Category="Weapon")
+	int32 GetMagazineAmmo() const { return CurrentMagazineAmmo; }
+
+	UFUNCTION(BlueprintPure, Category="Weapon")
+	ECountyFirearmState GetFirearmState() const { return FirearmState; }
+
+	UFUNCTION(BlueprintPure, Category="Weapon")
+	ECountyFireMode GetCurrentFireMode() const;
+
+	UFUNCTION(BlueprintPure, Category="Weapon")
+	bool IsEquipped() const { return bEquipped; }
+
+	UFUNCTION(BlueprintCallable, Category="Weapon")
+	void SetDefinition(UCountyFirearmDefinition* NewDefinition);
+	int32 ClaimStartingReserveAmmo();
+	void StopFiring(bool bAiming);
+
+	bool TryFire(APlayerController* FiringController, bool bAiming, bool bMoving, int32 ShotsFiredThisTrigger, bool& bOutMuzzleObstructed);
+	void BeginReload();
+	int32 CompleteReload(int32 AvailableReserveAmmo);
+	void CancelReload();
+	void CycleFireMode();
+	void SetEquipped(APawn* NewOwnerPawn, bool bNewEquipped);
+	void SetStored();
+	void DropToWorld();
+	void ResetToInitialPickupState();
+	void UpdateAimingPresentation(APawn* OwnerPawn, bool bAiming, bool bFirstPerson);
+	bool IsMuzzleObstructed(APlayerController* PlayerController) const;
+
+	virtual FText GetInteractionPrompt_Implementation(AActor* Interactor) const override;
+	virtual bool Interact_Implementation(AActor* Interactor) override;
+
+protected:
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
+	TObjectPtr<USphereComponent> PickupCollision;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
+	TObjectPtr<UStaticMeshComponent> MainMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
+	TObjectPtr<UStaticMeshComponent> BarrelMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
+	TObjectPtr<UStaticMeshComponent> GripMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
+	TObjectPtr<UStaticMeshComponent> StockMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
+	TObjectPtr<UStaticMeshComponent> SightMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
+	TObjectPtr<UStaticMeshComponent> MuzzleFlashMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
+	TObjectPtr<UPointLightComponent> MuzzleFlashLight;
+
+private:
+	UPROPERTY(EditInstanceOnly, Replicated, BlueprintReadOnly, Category="Weapon", meta=(AllowPrivateAccess="true"))
+	TObjectPtr<UCountyFirearmDefinition> Definition;
+
+	UPROPERTY(VisibleInstanceOnly, ReplicatedUsing=OnRep_WeaponRuntimeState, BlueprintReadOnly, Category="Weapon", meta=(AllowPrivateAccess="true"))
+	int32 CurrentMagazineAmmo = 0;
+
+	UPROPERTY(VisibleInstanceOnly, ReplicatedUsing=OnRep_WeaponRuntimeState, BlueprintReadOnly, Category="Weapon", meta=(AllowPrivateAccess="true"))
+	ECountyFirearmState FirearmState = ECountyFirearmState::Unequipped;
+
+	UPROPERTY(VisibleInstanceOnly, Replicated, BlueprintReadOnly, Category="Weapon", meta=(AllowPrivateAccess="true"))
+	int32 CurrentFireModeIndex = 0;
+
+	UPROPERTY(VisibleInstanceOnly, Replicated, BlueprintReadOnly, Category="Weapon", meta=(AllowPrivateAccess="true"))
+	bool bEquipped = false;
+
+	TWeakObjectPtr<APawn> EquippedPawn;
+	FTransform InitialPickupTransform = FTransform::Identity;
+	bool bMagazineInitialized = false;
+	bool bInitialPickupTransformCaptured = false;
+	bool bStartingReserveGranted = false;
+	bool bUsingGeneratedMesh = true;
+	FTimerHandle MuzzleFlashTimer;
+
+	UFUNCTION()
+	void OnRep_WeaponRuntimeState();
+
+	void SetFirearmState(ECountyFirearmState NewState);
+	void ApplyDefinitionPresentation();
+	void SetCollisionForWorldPickup(bool bEnablePhysics);
+	FVector GetMuzzleLocation() const;
+	FTransform GetMuzzleWorldTransform() const;
+	void TraceIntendedAim(APlayerController* FiringController, FVector& OutTarget, bool& bOutMuzzleObstructed) const;
+	void HideMuzzleFlash();
+
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastPlayFiringPresentation(bool bPlayCharacterFireAnimation);
+
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastPlayReloadPresentation();
+
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastPlayEmptyPresentation();
+};
+

@@ -21,6 +21,7 @@ class TP_VEHICLEADV_API ACountyCargoVanPawn : public ATP_VehicleAdvOffroadCar
 public:
 	ACountyCargoVanPawn();
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void ApplyCockpitLayoutToVehicle() override;
 	virtual USceneComponent* GetDriverSteeringWheelComponent() const override { return VanSteeringWheelPivot.Get(); }
 	virtual FVector GetDriverSteeringWheelRotationAxisLocal() const override { return FVector::RightVector; }
 

@@ -6,12 +6,15 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "Logging/LogMacros.h"
+#include "CountyGameplayContracts/CountyVehicleInterfaces.h"
 #include "TP_ThirdPersonCharacter.generated.h"
 
 class USpringArmComponent;
 class UCameraComponent;
 class UInputAction;
 class UCountyCharacterAppearanceComponent;
+class UCountyHealthComponent;
+class UCountyCombatLifeComponent;
 struct FInputActionValue;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
@@ -21,7 +24,7 @@ DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
  *  Implements a controllable orbiting camera
  */
 UCLASS(abstract)
-class TP_THIRDPERSON_API ATP_ThirdPersonCharacter : public ACharacter
+class TP_THIRDPERSON_API ATP_ThirdPersonCharacter : public ACharacter, public ICountyVehicleOccupantInterface
 {
 	GENERATED_BODY()
 
@@ -40,6 +43,14 @@ class TP_THIRDPERSON_API ATP_ThirdPersonCharacter : public ACharacter
 	/** Reusable appearance owner; only cosmetic state lives here. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UCountyCharacterAppearanceComponent> AppearanceComponent;
+
+	/** Reusable authoritative health state; UI observes its delegates instead of owning health. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UCountyHealthComponent> HealthComponent;
+
+	/** Character death presentation and temporary development respawn. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UCountyCombatLifeComponent> CombatLifeComponent;
 
 	/** Local presentation state. This is intentionally not replicated. */
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category="Camera", meta = (AllowPrivateAccess = "true"))
@@ -118,11 +129,21 @@ public:
 	UFUNCTION(BlueprintPure, Category="Character|Appearance")
 	UCountyCharacterAppearanceComponent* GetAppearanceComponent() const { return AppearanceComponent; }
 
+	UFUNCTION(BlueprintPure, Category="Character|Health")
+	UCountyHealthComponent* GetHealthComponent() const { return HealthComponent; }
+
 	/** Selects local on-foot presentation without changing replicated gameplay state. */
 	UFUNCTION(BlueprintCallable, Category = "Camera", meta = (AdvancedDisplay = "bPersistPreference"))
 	void SetFootCameraMode(bool bUseFirstPerson, bool bPersistPreference = true);
 
 	UFUNCTION(BlueprintPure, Category = "Camera")
 	FORCEINLINE bool IsFirstPersonView() const { return bFirstPersonView; }
+
+	virtual FCountyCharacterVehicleFitMetrics GetVehicleFitMetrics_Implementation() const override;
+	virtual USkeletalMeshComponent* GetVehicleOccupantMesh_Implementation() const override;
+	virtual bool BeginVehicleSeatPresentation_Implementation(USkeletalMeshComponent* SeatPoseSource) override;
+	virtual void EndVehicleSeatPresentation_Implementation() override;
+	virtual bool IsFirstPersonOnFootView_Implementation() const override;
+	virtual void SetFirstPersonOnFootView_Implementation(bool bFirstPerson, bool bBlend) override;
 };
 

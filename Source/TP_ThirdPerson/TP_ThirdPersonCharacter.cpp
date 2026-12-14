@@ -15,6 +15,8 @@
 #include "Misc/ConfigCacheIni.h"
 #include "TP_ThirdPerson.h"
 #include "Character/CountyCharacterAppearanceComponent.h"
+#include "Combat/CountyHealthComponent.h"
+#include "Combat/CountyCombatLifeComponent.h"
 
 ATP_ThirdPersonCharacter::ATP_ThirdPersonCharacter()
 {
@@ -38,6 +40,7 @@ ATP_ThirdPersonCharacter::ATP_ThirdPersonCharacter()
 	GetCharacterMovement()->MinAnalogWalkSpeed = 20.f;
 	GetCharacterMovement()->BrakingDecelerationWalking = 2000.f;
 	GetCharacterMovement()->BrakingDecelerationFalling = 1500.0f;
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Ignore);
 
 	// Create a camera boom (pulls in towards the player if there is a collision)
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
@@ -63,6 +66,8 @@ ATP_ThirdPersonCharacter::ATP_ThirdPersonCharacter()
 	FirstPersonCamera->SetActive(false);
 
 	AppearanceComponent = CreateDefaultSubobject<UCountyCharacterAppearanceComponent>(TEXT("CharacterAppearance"));
+	HealthComponent = CreateDefaultSubobject<UCountyHealthComponent>(TEXT("CharacterHealth"));
+	CombatLifeComponent = CreateDefaultSubobject<UCountyCombatLifeComponent>(TEXT("CombatLife"));
 
 	// Note: The skeletal mesh and anim blueprint references on the Mesh component (inherited from Character) 
 	// are set in the derived blueprint asset named ThirdPersonCharacter (to avoid direct content references in C++)
@@ -151,6 +156,41 @@ void ATP_ThirdPersonCharacter::SetFootCameraMode(bool bUseFirstPerson, const boo
 			GGameUserSettingsIni);
 		GConfig->Flush(false, GGameUserSettingsIni);
 	}
+}
+
+FCountyCharacterVehicleFitMetrics ATP_ThirdPersonCharacter::GetVehicleFitMetrics_Implementation() const
+{
+	return AppearanceComponent
+		? AppearanceComponent->GetVehicleFitMetrics()
+		: FCountyCharacterVehicleFitMetrics();
+}
+
+USkeletalMeshComponent* ATP_ThirdPersonCharacter::GetVehicleOccupantMesh_Implementation() const
+{
+	return GetMesh();
+}
+
+bool ATP_ThirdPersonCharacter::BeginVehicleSeatPresentation_Implementation(USkeletalMeshComponent* SeatPoseSource)
+{
+	return AppearanceComponent && AppearanceComponent->BeginVehiclePosePresentation(SeatPoseSource);
+}
+
+void ATP_ThirdPersonCharacter::EndVehicleSeatPresentation_Implementation()
+{
+	if (AppearanceComponent)
+	{
+		AppearanceComponent->EndVehiclePosePresentation();
+	}
+}
+
+bool ATP_ThirdPersonCharacter::IsFirstPersonOnFootView_Implementation() const
+{
+	return IsFirstPersonView();
+}
+
+void ATP_ThirdPersonCharacter::SetFirstPersonOnFootView_Implementation(const bool bFirstPerson, const bool bBlend)
+{
+	SetFootCameraMode(bFirstPerson, false);
 }
 
 void ATP_ThirdPersonCharacter::Move(const FInputActionValue& Value)

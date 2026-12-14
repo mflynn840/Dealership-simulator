@@ -1,0 +1,47 @@
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Blueprint/UserWidget.h"
+#include "CountyCombatHUDWidget.generated.h"
+
+class UCountyHealthComponent;
+class UProgressBar;
+class UTextBlock;
+
+/** Compact runtime HUD for the shooting-range prototype. */
+UCLASS()
+class TP_THIRDPERSON_API UCountyCombatHUDWidget : public UUserWidget
+{
+	GENERATED_BODY()
+
+protected:
+	virtual void NativeConstruct() override;
+	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
+
+private:
+	UPROPERTY(Transient)
+	TObjectPtr<UProgressBar> HealthBar;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> HealthText;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> AmmoText;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> ReticleText;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> InteractionText;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> ObstructionText;
+
+	float UpdateAccumulator = 0.0f;
+	TWeakObjectPtr<UCountyHealthComponent> BoundHealth;
+
+	void BuildWidgetTree();
+	void UpdateDisplayedState();
+};

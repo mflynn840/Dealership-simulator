@@ -749,6 +749,68 @@
       "adoption_status": "Actively used",
       "decision": "Use UE IK Rig/IK Retargeter for offline conversion to the project Quinn skeleton; keep runtime seat adjustment in the existing seat owner and use engine solvers.",
       "project_enabled": true
+    },
+    {
+      "name": "Niagara",
+      "plugin_id": "Niagara",
+      "exact_module_ids": [
+        "Niagara"
+      ],
+      "installed_version": "1.0 (UE plugin descriptor; EnabledByDefault)",
+      "supported_unreal_versions": [
+        "5.9"
+      ],
+      "official_documentation": "https://dev.epicgames.com/documentation/unreal-engine/overview-of-niagara-effects-for-unreal-engine?application_version=5.9",
+      "local_documentation": [
+        "Docs/engineering/FRAMEWORK_USAGE.md",
+        "Docs/plan/VEHICLE_DESIGN.md",
+        "Docs/engineering/COMBAT_FOUNDATION.md"
+      ],
+      "descriptor": "Engine/Plugins/FX/Niagara/Niagara.uplugin",
+      "installation_procedure": "Included with UE 5.9; no external install.",
+      "activation_procedure": "Engine plugin is enabled by default in installed descriptor; project does not duplicate the default in its plugin list.",
+      "build_cs_dependencies": [
+        {
+          "file": "Source/TP_ThirdPerson/TP_ThirdPerson.Build.cs",
+          "modules": [
+            "Niagara"
+          ]
+        }
+      ],
+      "relevant_headers_apis": [
+        "NiagaraFunctionLibrary.h",
+        "UNiagaraSystem",
+        "SpawnSystemAtLocation"
+      ],
+      "configuration": [
+        "Combat definitions and code expose optional Niagara system hooks for muzzle and surface effects; no game-specific Niagara effect asset is configured in this foundation pass. Current impact marks use bounded primitive components."
+      ],
+      "intended_subsystem": "Data-driven muzzle and surface impact particle presentation.",
+      "integration_points": [
+        "Source/TP_ThirdPerson/Combat/CountyFirearm.cpp",
+        "Source/TP_ThirdPerson/Combat/CountyCombatSubsystem.cpp"
+      ],
+      "classification": "Runtime plugin",
+      "platform_compatibility": {
+        "declared_restrictions": "None in installed descriptor",
+        "verified_here": [
+          "Linux UE 5.9 editor build"
+        ],
+        "not_verified_here": [
+          "shipping platform performance and packaged particle rendering"
+        ]
+      },
+      "license_requirements": "Unreal Engine EULA; preserve asset provenance for effect systems.",
+      "performance_considerations": "Use pooled/spawned systems appropriately; profile particle counts and GPU/CPU use per target.",
+      "known_limitations": [
+        "No licensed or tuned project impact/muzzle Niagara content is verified."
+      ],
+      "alternatives": [
+        "No parallel particle framework is needed for these presentation effects."
+      ],
+      "adoption_status": "Actively used",
+      "decision": "Use UE Niagara API hooks for configured combat effects and future measured vehicle effects; only use authored effect assets when they are created and reviewed.",
+      "project_enabled": true
     }
   ],
   "module_owners": [
@@ -779,6 +841,18 @@
       "runtime_or_editor": "Runtime"
     },
     {
+      "project_module": "CountyGameplayContracts",
+      "build_cs": "Source/CountyGameplayContracts/CountyGameplayContracts.Build.cs",
+      "public_dependencies": [
+        "Core",
+        "CoreUObject",
+        "Engine"
+      ],
+      "private_dependencies": [],
+      "domain": "Shared Unreal reflected gameplay contracts; no renderer, Chaos, UI, or feature-module dependency",
+      "runtime_or_editor": "Runtime"
+    },
+    {
       "project_module": "TP_ThirdPerson",
       "build_cs": "Source/TP_ThirdPerson/TP_ThirdPerson.Build.cs",
       "public_dependencies": [
@@ -793,7 +867,9 @@
         "StateTreeModule",
         "GameplayStateTreeModule",
         "UMG",
-        "Slate"
+        "Slate",
+        "CountyGameplayContracts",
+        "Niagara"
       ],
       "private_dependencies": [],
       "domain": "Player, camera, template combat/AI",
@@ -815,7 +891,8 @@
         "PhysicsCore",
         "TP_ThirdPerson",
         "UMG",
-        "Slate"
+        "Slate",
+        "CountyGameplayContracts"
       ],
       "private_dependencies": [
         "UnrealEd (Target.bBuildEditor only)"
@@ -1287,17 +1364,6 @@
       "license_and_platform": "UE 5.9 engine plugin; verify packaged target support."
     },
     {
-      "name": "Niagara",
-      "plugin_id": "Niagara",
-      "exact_module_ids": [
-        "Niagara"
-      ],
-      "adoption_status": "Approved for future implementation",
-      "reason": "Use native Niagara for tire smoke, dust, exhaust, impact and weather effects when those vehicle effects are built; do not create per-tick Blueprint actors for high-frequency particles.",
-      "official_documentation": "https://dev.epicgames.com/documentation/unreal-engine/overview-of-niagara-effects-for-unreal-engine?lang=en-US",
-      "license_and_platform": "UE 5.9 engine plugin; profile GPU/CPU cost per target."
-    },
-    {
       "name": "PCG Framework",
       "plugin_id": "PCG",
       "exact_module_ids": [
@@ -1434,6 +1500,7 @@
       "target_cs": "Source/EnterpriseCounty.Target.cs",
       "modules": [
         "CountySimCore",
+        "CountyGameplayContracts",
         "TP_ThirdPerson",
         "TP_VehicleAdv"
       ]
@@ -1444,6 +1511,7 @@
       "target_cs": "Source/EnterpriseCountyEditor.Target.cs",
       "modules": [
         "CountySimCore",
+        "CountyGameplayContracts",
         "TP_ThirdPerson",
         "TP_VehicleAdv"
       ]
@@ -1454,6 +1522,7 @@
       "target_cs": "Source/EnterpriseCountyServer.Target.cs",
       "modules": [
         "CountySimCore",
+        "CountyGameplayContracts",
         "TP_ThirdPerson",
         "TP_VehicleAdv"
       ]
@@ -1519,6 +1588,19 @@
         "W/S gameplay drive",
         "steering, braking, traction, collision, reset",
         "packaged target verification"
+      ]
+    },
+    {
+      "responsibility": "Vehicle and occupant compatibility contract",
+      "owner_framework": "CountyGameplayContracts; ICountyVehicleInterface; ICountyVehicleOccupantInterface; UVehicleSeatComponent",
+      "adoption_status": "Actively used",
+      "current_integration": "One vehicle-body cockpit layout carries seat, pelvis, pedal, footwell, limb, and clearance anchors. A live steering-wheel frame carries hand contacts. Fit evaluation selects bounded seat/pedal adjustments and gates seat entry; metrics are approximate screening values and visual fit remains open.",
+      "reuse_rule": "Future models implement the shared interfaces and author a measured layout. Reject incompatible cabins; change vehicle geometry rather than scale the character. Other physics systems must adapt speed and safe-stop operations.",
+      "testing_requirements": [
+        "supported body-profile boundaries",
+        "malformed layout and incompatible-profile rejection",
+        "interface-driven enter/exit and camera/input restoration",
+        "lit cabin clearance and seated-pose review"
       ]
     },
     {
@@ -1769,6 +1851,14 @@
       "evaluation": "Use targeted maps for animation/retargeting, Control Rig, materials, Niagara, audio and physics references. Import only selected relevant examples with provenance; avoid wholesale sample content.",
       "source_url": "https://dev.epicgames.com/documentation/unreal-engine/content-examples-sample-project-for-unreal-engine?application_version=5.9",
       "license": "Epic/Fab sample terms and each asset license must be checked before reuse."
+    },
+    {
+      "name": "Fab City Sample Vehicles",
+      "availability": "Fab listing; not claimed or downloaded",
+      "adoption_status": "Under evaluation",
+      "evaluation": "13 drivable City Sample vehicle models are a compatibility candidate for the shared cockpit interface. Treat them as reference/package inputs only; make a project-owned derivative, verify each asset license and skeletal/Chaos setup, and preserve the project-owned county map. The listing is currently permanently free rather than a time-limited discount, so it is outside the free-sale claim assistant filter.",
+      "source_url": "https://www.fab.com/listings/2909157b-ddfa-4cef-a925-69dc2467021f",
+      "license": "Fab Standard License / item terms; verify the exact license and account ownership before use."
     }
   ]
 }

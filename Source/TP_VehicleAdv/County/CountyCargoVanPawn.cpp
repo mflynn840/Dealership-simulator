@@ -54,28 +54,29 @@ ACountyCargoVanPawn::ACountyCargoVanPawn()
 		// Quinn's skeletal asset faces along mesh-local +Y; its baked -90 degree mesh
 		// offset converts that axis to the actor's +X forward direction. Keep the
 		// seated actor aligned with the vehicle so the rendered body faces forward.
-		Seat->DriverSeatRelativeTransform = FTransform(FRotator::ZeroRotator, FVector(110.0f, -55.0f, 90.0f));
-		Seat->PelvisReferenceVehicleLocal = FVector(110.0f, -55.0f, 110.0f);
+		Seat->CockpitLayout.DriverSeatTransform = FTransform(FRotator::ZeroRotator, FVector(110.0f, -55.0f, 90.0f));
+		Seat->CockpitLayout.PelvisContact = FVector(110.0f, -55.0f, 110.0f);
+		Seat->CockpitLayout.SteeringWheelTransform = FTransform(FRotator(0.0f, -90.0f, 0.0f), FVector(129.0f, -48.0f, 130.0f));
 		// Set the pedal and knee targets from the cabin fit: the feet stay forward
 		// of the seat but inside the footwell, with enough drop for a natural bend.
-		Seat->LeftFootPedalTargetVehicleLocal = FVector(175.0f, -65.0f, 62.0f);
-		Seat->RightFootPedalTargetVehicleLocal = FVector(165.0f, -40.0f, 62.0f);
-		Seat->LeftKneePoleVehicleLocal = FVector(150.0f, -58.0f, 95.0f);
-		Seat->RightKneePoleVehicleLocal = FVector(140.0f, -48.0f, 95.0f);
+		Seat->CockpitLayout.LeftPedalContact = FVector(170.0f, -65.0f, 62.0f);
+		Seat->CockpitLayout.RightPedalContact = FVector(165.0f, -40.0f, 62.0f);
+		Seat->CockpitLayout.LeftKneePole = FVector(150.0f, -58.0f, 95.0f);
+		Seat->CockpitLayout.RightKneePole = FVector(140.0f, -48.0f, 95.0f);
 		// Keep elbows between the shoulders and wheel plane so IK does not fold
 		// the arms back across the driver's torso.
-		Seat->LeftElbowPoleVehicleLocal = FVector(130.0f, -90.0f, 145.0f);
-		Seat->RightElbowPoleVehicleLocal = FVector(130.0f, -20.0f, 145.0f);
-		Seat->FootWellMinimumVehicleLocal = FVector(90.0f, -110.0f, 55.0f);
-		Seat->FootWellMaximumVehicleLocal = FVector(235.0f, 10.0f, 125.0f);
-		Seat->DriverLegsMinimumVehicleLocal = FVector(65.0f, -120.0f, 45.0f);
-		Seat->DriverLegsMaximumVehicleLocal = FVector(270.0f, 20.0f, 190.0f);
-		Seat->CabinMinimumVehicleLocal = FVector(35.0f, -150.0f, 45.0f);
-		Seat->CabinMaximumVehicleLocal = FVector(305.0f, 45.0f, 270.0f);
+		Seat->CockpitLayout.LeftElbowPole = FVector(130.0f, -90.0f, 145.0f);
+		Seat->CockpitLayout.RightElbowPole = FVector(130.0f, -20.0f, 145.0f);
+		Seat->CockpitLayout.FootwellMinimum = FVector(90.0f, -110.0f, 55.0f);
+		Seat->CockpitLayout.FootwellMaximum = FVector(235.0f, 10.0f, 125.0f);
+		Seat->CockpitLayout.DriverLegsMinimum = FVector(65.0f, -120.0f, 45.0f);
+		Seat->CockpitLayout.DriverLegsMaximum = FVector(270.0f, 20.0f, 190.0f);
+		Seat->CockpitLayout.CabinMinimum = FVector(35.0f, -150.0f, 45.0f);
+		Seat->CockpitLayout.CabinMaximum = FVector(305.0f, 45.0f, 270.0f);
 		// The imported wheel's plane is aligned to source-local X/Z and scaled to
 		// the shared 26 cm outside diameter. These are measured contacts in its pivot frame.
-		Seat->LeftHandWheelContact = FVector(10.9f, 0.0f, 6.3f);
-		Seat->RightHandWheelContact = FVector(-10.9f, 0.0f, 6.3f);
+		Seat->CockpitLayout.LeftHandContact = FVector(10.9f, 0.0f, 6.3f);
+		Seat->CockpitLayout.RightHandContact = FVector(-10.9f, 0.0f, 6.3f);
 	}
 
 	// Keep the cabin view near the driver's eye line, just behind the calibrated wheel.
@@ -98,6 +99,22 @@ ACountyCargoVanPawn::ACountyCargoVanPawn()
 	GetChaosVehicleMovement()->CenterOfMassOverride = FVector(-15.0f, 0.0f, 48.0f);
 	GetChaosVehicleMovement()->bEnableCenterOfMassOverride = true;
 	GetMesh()->SetMassOverrideInKg(NAME_None, 3000.0f, true);
+}
+
+void ACountyCargoVanPawn::ApplyCockpitLayoutToVehicle()
+{
+	Super::ApplyCockpitLayoutToVehicle();
+	if (VanSteeringWheelMesh && GetDriverSeat())
+	{
+		UStaticMesh* WheelMesh = VanSteeringWheelMesh->GetStaticMesh();
+		const float SourceDiameter = WheelMesh ? WheelMesh->GetBoundingBox().GetSize().GetMax() : 0.0f;
+		if (SourceDiameter > KINDA_SMALL_NUMBER)
+		{
+			const float WheelScale = GetDriverSeat()->CockpitLayout.SteeringWheelOutsideDiameterCm / SourceDiameter;
+			VanSteeringWheelMesh->SetRelativeScale3D(FVector(WheelScale));
+			VanSteeringWheelMesh->SetRelativeLocation(-WheelMesh->GetBoundingBox().GetCenter() * WheelScale);
+		}
+	}
 }
 
 UStaticMeshComponent* ACountyCargoVanPawn::AddVanMeshPart(
@@ -170,19 +187,21 @@ void ACountyCargoVanPawn::BuildVanVisual()
 	if (SteeringWheelMesh.Succeeded())
 	{
 		VanSteeringWheelPivot = CreateDefaultSubobject<USceneComponent>(TEXT("VanSteeringWheelPivot"));
-		VanSteeringWheelPivot->SetupAttachment(GetRootComponent());
+		VanSteeringWheelPivot->SetupAttachment(GetMesh());
 		// Bring the scaled wheel rearward, toward the driver, and slightly up from
 		// the imported dash position so both adult arm chains retain IK reach at lock.
-		VanSteeringWheelPivot->SetRelativeLocation(FVector(129.0f, -48.0f, 130.0f));
-		VanSteeringWheelPivot->SetRelativeRotation(ImportAxisConversion);
+		VanSteeringWheelPivot->SetRelativeTransform(FTransform(ImportAxisConversion, FVector(129.0f, -48.0f, 130.0f)));
 
 		VanSteeringWheelMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("VanSteeringWheelMesh"));
 		VanSteeringWheelMesh->SetupAttachment(VanSteeringWheelPivot);
 		VanSteeringWheelMesh->SetStaticMesh(SteeringWheelMesh.Object);
 		const FVector SourceWheelSize = SteeringWheelMesh.Object->GetBoundingBox().GetSize();
 		const float SourceWheelOutsideDiameter = SourceWheelSize.GetMax();
+		const float ProfileDiameterCm = GetDriverSeat()
+			? GetDriverSeat()->CockpitLayout.SteeringWheelOutsideDiameterCm
+			: SteeringWheelOutsideDiameterCm;
 		const float WheelScale = SourceWheelOutsideDiameter > KINDA_SMALL_NUMBER
-			? SteeringWheelOutsideDiameterCm / SourceWheelOutsideDiameter
+			? ProfileDiameterCm / SourceWheelOutsideDiameter
 			: 1.0f;
 		VanSteeringWheelMesh->SetRelativeScale3D(FVector(WheelScale));
 		VanSteeringWheelMesh->SetRelativeLocation(-SteeringWheelMesh.Object->GetBoundingBox().GetCenter() * WheelScale);
