@@ -161,6 +161,8 @@ public:
 	bool BeginVehiclePosePresentation(USkeletalMeshComponent* VehiclePoseSource);
 	/** Supplies component-space hand and foot targets to the rendered-body retarget animation instance. */
 	void SetVehicleSeatPoseTargets(const FCountyVehicleSeatPoseTargets& Targets);
+	/** Shows the animated arms to the owning player and hides their head/hair in first person. */
+	void SetFirstPersonCameraPresentation(bool bFirstPerson);
 
 	/** Restores the normal on-foot retarget source when the character leaves a vehicle. */
 	void EndVehiclePosePresentation();

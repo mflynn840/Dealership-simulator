@@ -4,6 +4,7 @@
 
 #include "Combat/CountyFirearmDefinition.h"
 
+#include "Engine/StaticMesh.h"
 #include "Misc/AutomationTest.h"
 #include "UObject/UObjectGlobals.h"
 
@@ -42,6 +43,20 @@ bool FCountyFirearmDefinitionsTest::RunTest(const FString& Parameters)
 		Definitions.Add(Definition);
 		TestTrue(FString::Printf(TEXT("Training firearm %s has a valid definition"), *Definition->GetName()),
 			Definition->IsDefinitionValid());
+		TestNotNull(FString::Printf(TEXT("Training firearm %s has a pickup mesh"), *Definition->GetName()), Definition->WorldMesh.Get());
+		TestNotNull(FString::Printf(TEXT("Training firearm %s has an equipped mesh"), *Definition->GetName()), Definition->EquippedMesh.Get());
+		TestTrue(FString::Printf(TEXT("Training firearm %s has valid pickup, aim and grip presentation"), *Definition->GetName()),
+			Definition->HasValidPresentation());
+		if (Definition->WorldMesh)
+		{
+			const FBox MeshBounds = Definition->WorldMesh->GetBoundingBox();
+			TestTrue(FString::Printf(TEXT("Training firearm %s muzzle is on the forward-facing mesh"), *Definition->GetName()),
+				Definition->MuzzleTransform.GetLocation().X > 0.0f
+					&& MeshBounds.IsInsideOrOn(Definition->MuzzleTransform.GetLocation()));
+			TestTrue(FString::Printf(TEXT("Training firearm %s hand contacts are on the mesh"), *Definition->GetName()),
+				MeshBounds.IsInsideOrOn(Definition->RightHandGripTransform.GetLocation())
+				&& (!Definition->bUseSupportHand || MeshBounds.IsInsideOrOn(Definition->LeftHandGripTransform.GetLocation())));
+		}
 		TestEqual(FString::Printf(TEXT("Training firearm %s has the intended category"), *Definition->GetName()),
 			static_cast<uint8>(Definition->Category), static_cast<uint8>(ExpectedCategories[Index]));
 		TestFalse(FString::Printf(TEXT("Training firearm %s has an identity"), *Definition->GetName()), Definition->DefinitionId.IsNone());
@@ -53,6 +68,12 @@ bool FCountyFirearmDefinitionsTest::RunTest(const FString& Parameters)
 			Definition->GetDamageAtDistance(Definition->EffectiveRangeCm * 2.0f) > 0);
 		TestTrue(FString::Printf(TEXT("Training firearm %s has finite surface feedback tuning"), *Definition->GetName()),
 			Definition->SurfaceImpactEffects.Num() >= 8);
+		TestTrue(FString::Printf(TEXT("Training firearm %s keeps its first-person grip within natural arm reach"), *Definition->GetName()),
+			Definition->FirstPersonHipGripOffset.X >= 20.0f && Definition->FirstPersonHipGripOffset.X <= 50.0f
+				&& Definition->FirstPersonHipGripOffset.Y > 0.0f
+				&& Definition->FirstPersonHipGripOffset.Z < 0.0f);
+		TestTrue(FString::Printf(TEXT("Training firearm %s aligns its first-person sight at a usable eye distance"), *Definition->GetName()),
+			Definition->FirstPersonSightDistanceCm >= 40.0f && Definition->FirstPersonSightDistanceCm <= 150.0f);
 		TestFalse(FString::Printf(TEXT("Training firearm %s has a unique id"), *Definition->GetName()),
 			DefinitionIds.Contains(Definition->DefinitionId));
 		DefinitionIds.Add(Definition->DefinitionId);

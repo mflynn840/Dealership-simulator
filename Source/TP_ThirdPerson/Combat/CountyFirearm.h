@@ -10,6 +10,9 @@
 
 class ACountyProjectile;
 class APlayerController;
+class UCameraComponent;
+class UAnimMontage;
+class USkeletalMeshComponent;
 class USphereComponent;
 class UStaticMeshComponent;
 class UPointLightComponent;
@@ -50,6 +53,8 @@ public:
 	UFUNCTION(BlueprintPure, Category="Weapon")
 	bool IsEquipped() const { return bEquipped; }
 
+	UStaticMeshComponent* GetFirstPersonViewmodel() const { return FirstPersonViewmodel; }
+
 	UFUNCTION(BlueprintCallable, Category="Weapon")
 	void SetDefinition(UCountyFirearmDefinition* NewDefinition);
 	int32 ClaimStartingReserveAmmo();
@@ -76,6 +81,10 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
 	TObjectPtr<UStaticMeshComponent> MainMesh;
+
+	/** Local camera-space copy; the replicated firearm stays attached to the hand. */
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> FirstPersonViewmodel;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
 	TObjectPtr<UStaticMeshComponent> BarrelMesh;
@@ -116,14 +125,25 @@ private:
 	bool bMagazineInitialized = false;
 	bool bInitialPickupTransformCaptured = false;
 	bool bStartingReserveGranted = false;
-	bool bUsingGeneratedMesh = true;
 	FTimerHandle MuzzleFlashTimer;
+	FTimerHandle AimPoseResumeTimer;
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimMontage> AimPoseMontage;
+	TWeakObjectPtr<USkeletalMeshComponent> AimPoseMesh;
+	bool bAimPoseRequested = false;
 
 	UFUNCTION()
 	void OnRep_WeaponRuntimeState();
 
 	void SetFirearmState(ECountyFirearmState NewState);
 	void ApplyDefinitionPresentation();
+	void UpdateFirstPersonViewmodel(UCameraComponent* Camera, USkeletalMeshComponent* PresentationMesh, bool bAiming);
+	void ClearFirstPersonViewmodel();
+	void UpdateWeaponPoseTargets(APawn* OwnerPawn, bool bUseTargets, bool bUseAimAnimationHandRotations = false);
+	void UpdateAimPose(APawn* OwnerPawn, bool bAiming);
+	void StopAimPose();
+	void ScheduleAimPoseResume(float DelaySeconds);
+	void ResumeAimPose();
 	void SetCollisionForWorldPickup(bool bEnablePhysics);
 	FVector GetMuzzleLocation() const;
 	FTransform GetMuzzleWorldTransform() const;

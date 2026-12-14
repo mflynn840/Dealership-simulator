@@ -105,6 +105,10 @@ struct COUNTYGAMEPLAYCONTRACTS_API FCountyVehicleCockpitLayout
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cockpit|Steering Wheel", meta=(Units="deg"))
 	FRotator RightHandContactRotation = FRotator::ZeroRotator;
 
+	/** Apply explicit wheel-local wrist rotations. When false, preserve the authored driving pose's hand orientation. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cockpit|Steering Wheel")
+	bool bUseHandContactRotations = false;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cockpit|Steering Wheel", meta=(Units="cm"))
 	FVector LeftElbowPole = FVector(5.0f, -65.0f, 125.0f);
 
@@ -239,6 +243,8 @@ struct COUNTYGAMEPLAYCONTRACTS_API FCountyVehicleSeatPoseTargets
 	FVector LeftElbowPole = FVector::ZeroVector;
 	UPROPERTY(BlueprintReadWrite, Category="Vehicle Pose", meta=(Units="deg"))
 	FRotator LeftHandRotation = FRotator::ZeroRotator;
+	UPROPERTY(BlueprintReadWrite, Category="Vehicle Pose")
+	bool bOverrideHandRotation = false;
 
 	UPROPERTY(BlueprintReadWrite, Category="Vehicle Pose", meta=(Units="cm"))
 	FVector RightHandTarget = FVector::ZeroVector;
@@ -375,6 +381,9 @@ namespace CountyGameplayContracts
 	// unimplemented interface stub instead of the inherited native _Implementation method.
 	namespace Vehicle
 	{
+		// Shared range keeps the entry prompt, controller selection, and vehicle validation aligned.
+		inline constexpr float DriverInteractionRangeCm = 450.0f;
+
 		inline FCountyVehicleCockpitLayout GetCockpitLayout(UObject* Object)
 		{
 			return DispatchInterfaceEvent<ICountyVehicleInterface>(Object, TEXT("GetVehicleCockpitLayout"),

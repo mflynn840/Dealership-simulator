@@ -26,6 +26,7 @@
 #include "Components/PoseableMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Animation/AnimSingleNodeInstance.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "InputMappingContext.h"
 #include "InputCoreTypes.h"
 #include "ChaosWheeledVehicleMovementComponent.h"
@@ -451,6 +452,14 @@ bool FEnterpriseCountyVehicleSeatTest::RunTest(const FString& Parameters)
 		Vehicle->GetClass()->ImplementsInterface(UCountyVehicleInterface::StaticClass()));
 	TestTrue(TEXT("The character implements the shared occupant contract"),
 		Character->GetClass()->ImplementsInterface(UCountyVehicleOccupantInterface::StaticClass()));
+	const FVector CharacterStart = Character->GetActorLocation();
+	Character->SetActorLocation(Vehicle->GetActorLocation() + Vehicle->GetActorForwardVector()
+		* (CountyGameplayContracts::Vehicle::DriverInteractionRangeCm + 50.0f));
+	TestFalse(TEXT("The vehicle rejects a driver approaching from beyond its interaction range"),
+		CountyGameplayContracts::Vehicle::CanAcceptDriver(Vehicle, Character));
+	Character->SetActorLocation(CharacterStart);
+	TestTrue(TEXT("The vehicle accepts a compatible driver inside its interaction range"),
+		CountyGameplayContracts::Vehicle::CanAcceptDriver(Vehicle, Character));
 	USceneComponent* ContractCockpitFrame = CountyGameplayContracts::Vehicle::GetCockpitFrame(Vehicle);
 	USceneComponent* ContractWheelFrame = CountyGameplayContracts::Vehicle::GetSteeringWheelFrame(Vehicle);
 	const FCountyVehicleCockpitLayout ContractLayout = CountyGameplayContracts::Vehicle::GetCockpitLayout(Vehicle);
@@ -1105,8 +1114,12 @@ bool FEnterpriseCountyCargoVanModelTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("The van keeps enough shoulder-to-wheel space for the shared reach constraint"),
 		Van->GetDriverSeat()->CockpitLayout.SteeringWheelTransform.GetLocation().X -
 			Van->GetDriverSeat()->CockpitLayout.DriverSeatTransform.GetLocation().X >= 40.0f);
-	TestTrue(TEXT("The van's cockpit camera sits at the driver's eye line instead of above the roofline"),
-		FVector::Distance(Van->GetFrontSpringArm()->GetRelativeLocation(), FVector(110.0f, -55.0f, 170.0f)) < 1.0f);
+	const FVector VanCockpitCameraLocation = Van->GetFrontSpringArm()->GetRelativeLocation();
+	TestTrue(TEXT("The van's cockpit camera clears the driver's head and stays behind the steering wheel"),
+		FMath::IsNearlyEqual(VanCockpitCameraLocation.X,
+			Van->GetDriverSeat()->CockpitLayout.DriverSeatTransform.GetLocation().X, 1.0f) &&
+		VanCockpitCameraLocation.X < Van->GetDriverSeat()->CockpitLayout.SteeringWheelTransform.GetLocation().X &&
+		VanCockpitCameraLocation.Z > Van->GetDriverSeat()->CockpitLayout.DriverSeatTransform.GetLocation().Z + 90.0f);
 	TestTrue(TEXT("The van places pedal targets inside its vehicle-local raised footwell"),
 		Van->GetDriverSeat()->CockpitLayout.LeftPedalContact.Z >= Van->GetDriverSeat()->CockpitLayout.FootwellMinimum.Z &&
 		Van->GetDriverSeat()->CockpitLayout.LeftPedalContact.Z <= Van->GetDriverSeat()->CockpitLayout.FootwellMaximum.Z);
@@ -1173,7 +1186,8 @@ bool FEnterpriseCountyCargoVanModelTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Van cockpit framing keeps the wheel ahead and below the camera"),
 		Van->GetFrontSpringArm()->GetRelativeLocation().X < Van->GetDriverSteeringWheelComponent()->GetRelativeLocation().X &&
 		Van->GetFrontSpringArm()->GetRelativeLocation().Z > Van->GetDriverSteeringWheelComponent()->GetRelativeLocation().Z &&
-		Van->GetFrontSpringArm()->GetRelativeRotation().Pitch <= -15.0f);
+		Van->GetFrontSpringArm()->GetRelativeRotation().Pitch >= -40.0f &&
+		Van->GetFrontSpringArm()->GetRelativeRotation().Pitch <= -30.0f);
 	Seat->UpdateDriverPose();
 	UPoseableMeshComponent* DriverPose = Seat->GetDriverPoseMesh();
 	USkeletalMeshComponent* AnimationSource = Seat->GetDriverAnimationSourceMesh();
@@ -1382,6 +1396,11 @@ bool FEnterpriseCountyFootCameraTest::RunTest(const FString& Parameters)
 	Character->SetFootCameraMode(true, false);
 	TestTrue(TEXT("First-person view activates the head camera"), Character->GetFirstPersonCamera()->IsActive());
 	TestFalse(TEXT("First-person view deactivates the follow camera"), Character->GetFollowCamera()->IsActive());
+	TestTrue(TEXT("First-person body rotation follows the view yaw"), Character->bUseControllerRotationYaw);
+	TestFalse(TEXT("First-person movement does not turn the body away from the view"),
+		Character->GetCharacterMovement()->bOrientRotationToMovement);
+	Character->ApplyCombatRotationPolicy(true);
+	TestTrue(TEXT("First-person aiming keeps the arms aligned to the controller yaw"), Character->bUseControllerRotationYaw);
 	UCountyCharacterAppearanceComponent* Appearance = Character->GetAppearanceComponent();
 	TestNotNull(TEXT("The player character owns the reusable appearance component"), Appearance);
 	if (Appearance)
@@ -1390,6 +1409,15 @@ bool FEnterpriseCountyFootCameraTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Applying the male body, face morphs and afro succeeds"), Appearance->ApplyPresetIndices(0, 3, 1, false));
 		TestNotNull(TEXT("A separate retargeted presentation body is created"), Appearance->GetPresentationMesh());
 		TestNotNull(TEXT("The selected hairstyle is a separate skinned component"), Appearance->GetHairMesh());
+		TestFalse(TEXT("First-person owner view keeps the retargeted arms visible for weapon IK"),
+			Appearance->GetPresentationMesh() && Appearance->GetPresentationMesh()->bOwnerNoSee);
+		TestTrue(TEXT("First-person camera is forward of the chest and above the capsule center"),
+			Character->GetFirstPersonCamera()->GetRelativeLocation().X > 0.0f
+				&& Character->GetFirstPersonCamera()->GetRelativeLocation().Z > 64.0f);
+		TestTrue(TEXT("First-person owner view hides the head inside the camera"),
+			Appearance->GetPresentationMesh() && Appearance->GetPresentationMesh()->IsBoneHiddenByName(TEXT("head")));
+		TestTrue(TEXT("First-person owner view also hides the selected hair mesh"),
+			Appearance->GetHairMesh() && Appearance->GetHairMesh()->bOwnerNoSee);
 		if (Appearance->GetPresentationMesh())
 		{
 			TestEqual(TEXT("The male body uses the MakeHuman shape mesh"),
@@ -1527,6 +1555,18 @@ bool FEnterpriseCountyFootCameraTest::RunTest(const FString& Parameters)
 	Character->SetFootCameraMode(false, false);
 	TestFalse(TEXT("Third-person view deactivates the head camera"), Character->GetFirstPersonCamera()->IsActive());
 	TestTrue(TEXT("Third-person view restores the follow camera"), Character->GetFollowCamera()->IsActive());
+	TestFalse(TEXT("Third-person view restores the authored controller-yaw policy"), Character->bUseControllerRotationYaw);
+	TestTrue(TEXT("Third-person movement restores turn-to-movement"),
+		Character->GetCharacterMovement()->bOrientRotationToMovement);
+	if (Appearance)
+	{
+		TestFalse(TEXT("Third-person owner view restores body visibility"),
+			Appearance->GetPresentationMesh() && Appearance->GetPresentationMesh()->bOwnerNoSee);
+		TestFalse(TEXT("Third-person owner view restores the head"),
+			Appearance->GetPresentationMesh() && Appearance->GetPresentationMesh()->IsBoneHiddenByName(TEXT("head")));
+		TestFalse(TEXT("Third-person owner view restores hair visibility"),
+			Appearance->GetHairMesh() && Appearance->GetHairMesh()->bOwnerNoSee);
+	}
 
 	Character->Destroy();
 	return true;

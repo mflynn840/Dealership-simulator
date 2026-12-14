@@ -69,6 +69,7 @@ class UnrealMCP:
         self.session_id: str | None = None
         self.request_id = 0
         self.capture_sources: dict[str, str] = {}
+        self.capture_warnings: dict[str, str] = {}
         self.pie_map_prefix = make_pie_map_prefix(DEFAULT_MAP)
 
     def _post(self, payload: dict[str, Any]) -> tuple[dict[str, Any], str | None]:
@@ -233,6 +234,63 @@ class UnrealMCP:
                 self.capture_sources[output_path.name] = f"offscreen SceneCapture ({mode})"
                 return self.value(result) or {}
         raise RuntimeError(f"Custom camera capture returned no PNG image block: {self.value(result)}")
+
+    def capture_slate_window(self, output_path: Path) -> dict[str, Any] | None:
+        """Capture a visible PIE window, recording when offscreen mode has no Slate window."""
+        try:
+            windows_value = self.value(
+                self.call("SlateInspectorToolset.SlateInspectorToolset.Windows", {"action": "list"})
+            ) or []
+        except (RuntimeError, urllib.error.URLError, TimeoutError) as error:
+            self.capture_warnings[output_path.name] = str(error)
+            return None
+        if isinstance(windows_value, str):
+            try:
+                windows_value = json.loads(windows_value)
+            except json.JSONDecodeError as error:
+                self.capture_warnings[output_path.name] = f"Slate window listing was not JSON: {windows_value}"
+                return None
+        if not isinstance(windows_value, list):
+            self.capture_warnings[output_path.name] = f"Slate window listing has an unexpected value: {windows_value}"
+            return None
+
+        pie_window = next(
+            (window for window in windows_value
+             if window.get("regular") and "pie" in str(window.get("title", "")).lower()),
+            None,
+        )
+        target_window = pie_window or next(
+            (window for window in windows_value if window.get("regular") and window.get("active")),
+            None,
+        )
+        if not target_window:
+            self.capture_warnings[output_path.name] = f"Slate reported no visible PIE or editor window: {windows_value}"
+            return None
+
+        try:
+            result = self.call(
+                "SlateInspectorToolset.SlateInspectorToolset.Screenshot",
+                {"ref": target_window.get("ref", "")},
+            )
+        except (RuntimeError, urllib.error.URLError, TimeoutError) as error:
+            self.capture_warnings[output_path.name] = str(error)
+            return None
+        for block in result.get("content", []):
+            if block.get("type") != "image":
+                continue
+            image_data = base64.b64decode(block["data"])
+            if len(image_data) < 24 or image_data[:8] != b"\x89PNG\r\n\x1a\n":
+                raise RuntimeError("Slate window screenshot returned an invalid PNG image")
+            output_path.write_bytes(image_data)
+            width = int.from_bytes(image_data[16:20], "big")
+            height = int.from_bytes(image_data[20:24], "big")
+            title = str(target_window.get("title") or "untitled window")
+            self.capture_sources[output_path.name] = (
+                f"SlateInspector window screenshot ({title}); includes on-screen UMG when visible"
+            )
+            return {"window": target_window, "width": width, "height": height}
+        self.capture_warnings[output_path.name] = f"Slate screenshot returned no PNG image: {self.value(result)}"
+        return None
 
 
 MAX_INPUT_HOLD_SECONDS = 12.0
@@ -484,6 +542,7 @@ def verify_exit_and_walk(mcp: UnrealMCP, world: str, vehicle_actor: str,
     result["passed"] = (result["exited"] and result["vehicle_stayed_parked"]
                         and result["exit_location_reasonable"] and result["walked_after_exit"])
     mcp.capture(world, output_dir / "08-on-foot-after-exit.png", resolution)
+    mcp.capture_slate_window(output_dir / "08-on-foot-after-exit-slate.png")
     return result
 
 
@@ -1208,6 +1267,8 @@ def main() -> int:
         for filename in ("01-on-foot.png",):
             mcp.capture(world, output_dir / filename, args.resolution)
             images[filename] = "on-foot spawn"
+        if mcp.capture_slate_window(output_dir / "01-on-foot-slate.png"):
+            images["01-on-foot-slate.png"] = "on-foot gameplay window with UMG HUD"
 
         hidden_other_vehicle_components = set_actor_rendering_hidden(mcp, other_actor_name, True)
         hold_key(mcp, world, "E", 0.1)
@@ -1221,6 +1282,8 @@ def main() -> int:
         camera_frame = get_vehicle_mesh_transform(mcp, actor_name)
         mcp.capture(world, output_dir / "02-chase-entered.png", args.resolution)
         images["02-chase-entered.png"] = f"{vehicle_display_name}, chase camera"
+        if mcp.capture_slate_window(output_dir / "02-chase-entered-slate.png"):
+            images["02-chase-entered-slate.png"] = f"{vehicle_display_name}, seated HUD prompt in PIE window"
         default_arm_length = 740.0 if args.vehicle == "van" else 500.0
         review_arm_length = 480.0 if args.vehicle == "van" else 330.0
         set_vehicle_review_zoom(mcp, actor_name, review_arm_length)
@@ -1296,6 +1359,8 @@ def main() -> int:
         hold_key(mcp, world, "C", 0.1)
         mcp.capture(world, output_dir / "05-cockpit.png", args.resolution)
         images["05-cockpit.png"] = "cockpit camera"
+        if mcp.capture_slate_window(output_dir / "05-cockpit-slate.png"):
+            images["05-cockpit-slate.png"] = f"{vehicle_display_name}, cockpit gameplay window with UMG HUD"
         hold_key(mcp, world, "C", 0.1)
         restore_component_rendering(mcp, hidden_other_vehicle_components)
         hidden_other_vehicle_components = {}
@@ -1337,10 +1402,13 @@ def main() -> int:
             steering_pose_bone_telemetry = seat_pose_telemetry_lines(mcp, actor_name, sample_count=5)
             steering_wheel_transform_after_drive = None
         mcp.capture(world, output_dir / "06-driving-hud.png", args.resolution)
+        has_driving_slate = mcp.capture_slate_window(output_dir / "06-driving-hud-slate.png") is not None
         steering_description = (
             f"keyboard {args.steering_key}" if args.steering_key else f"axis {args.steering_input:.2f}"
         )
         images["06-driving-hud.png"] = f"sustained throttle, steering {steering_description}"
+        if has_driving_slate:
+            images["06-driving-hud-slate.png"] = f"sustained driving HUD, steering {steering_description}"
         if (args.steering_key or abs(args.steering_input) > 0.001) and active_actor_name:
             # The Chaos skeletal mesh can move relative to the pawn root while
             # suspension and steering are active. Frame occupant captures from
@@ -1381,7 +1449,10 @@ def main() -> int:
         forward_logs = [line for line in vehicle_telemetry_lines(mcp, args.vehicle) if line not in baseline_logs]
         reverse_input = hold_key(mcp, world, "S", args.brake_seconds)
         mcp.capture(world, output_dir / "07-braking-reverse-hud.png", args.resolution)
+        has_reverse_slate = mcp.capture_slate_window(output_dir / "07-braking-reverse-hud-slate.png") is not None
         images["07-braking-reverse-hud.png"] = "S brake, automatic reverse and reverse drive"
+        if has_reverse_slate:
+            images["07-braking-reverse-hud-slate.png"] = "reverse-driving HUD and interaction prompt"
         active_actor_after_reverse, _ = resolve_live_vehicle(mcp, args.vehicle)
         seat_runtime_properties = (
             capture_seat_runtime_properties(mcp, active_actor_after_reverse)
@@ -1560,6 +1631,7 @@ def main() -> int:
             "steering_wheel_transform_after_drive": steering_wheel_transform_after_drive,
             "screenshots": images,
             "capture_sources": mcp.capture_sources,
+            "capture_warnings": mcp.capture_warnings,
             "screenshot_directory": str(output_dir),
         }
         (output_dir / "vehicle-review.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

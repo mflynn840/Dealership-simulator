@@ -34,7 +34,22 @@ Use these exact states in the JSON registry: `Required`, `Installed`, `Configure
 | UI | UMG widgets, C++ state, project HUD/settings | `UMG`, `Slate`, `SlateCore` modules in Build.cs | Keep authoritative values in gameplay state; HUD is presentation. CommonUI is not enabled. |
 | Simulation | `CountySimCore`, pure C++20, independent CMake/CTest build | project module `CountySimCore`, no UObject dependency; `CountySimCoreTests` | Do not move renderer, Actor, or Unreal object APIs into the simulation core. |
 | Editor automation | Epic Unreal MCP plus EditorToolset; custom loopback capture/test scripts | `ModelContextProtocol`, `EditorToolset`; editor-only target allowlists; port bound to loopback in Config | MCP is experimental. Tool availability is per running editor, and MCP is not a shipping runtime dependency. |
+| Unreal automation tests | UE Automation Framework, isolated transient worlds, C++ assertions | `UnrealEd` privately linked to `TP_ThirdPerson` only when `Target.bBuildEditor` is true; module source is `Engine/Source/Editor/UnrealEd/UnrealEd.Build.cs` | `UnrealEd` must not enter Game or Server targets. Tests still require Windows and Linux editor links; gameplay and visual acceptance remain separate gates. |
 | Editor Python | UE Python and Editor Scripting Utilities are enabled for local editor work | `PythonScriptPlugin`, `EditorScriptingUtilities` editor allowlists | Repository automation currently uses Python standard library and MCP; the Python editor APIs are not a gameplay dependency. |
+
+## County map asset sources
+
+These source packs are installed in separate `Content` folders and licensed CC BY 4.0. Required credits and imported-source hashes are kept with each pack; the map still needs saved-level, runtime, visual, and target-platform validation before the sources count as an accepted map integration.
+
+| Source | Project path | Intended map use |
+|---|---|---|
+| [Desktop Trees Pack 60](https://www.fab.com/listings/43b47da3-b552-4b6f-9deb-d638c26d3021) by Tree Master | `Content/Desktop_Trees_60/` | Instanced tree source meshes; County-specific optimization belongs under `Content/County/`. |
+| [Roads 05 — Scanned Photogrammetry Materials](https://www.fab.com/listings/c3c8f49c-c7d1-4b7e-9ef0-4b57bedbee0f) by ScansMatter | `Content/SM_Roads_05/` | Asphalt surface material for authored county roads. |
+| [Realistic Bush Flower — Verdant Worlds Vol.08](https://www.fab.com/listings/d28716d3-202b-4192-a82a-e18f95914295) by Toro Studio | `Content/Foliage_Vol01/` | Instanced shrubs and civic garden dressing; Linux support is not listed by Fab. |
+| [Modular Urban Houses](https://www.fab.com/listings/c6a42d9c-f2c5-4155-8ced-b1d6d1592f41) by Replex | `Content/Buildings04/` | Modular civic exterior shells; add and validate project-owned floors, access, signage and room dressing. |
+| [Old Furniture Pack](https://www.fab.com/listings/2e77512a-87a4-4992-8d80-02f0e8d07b7f) by BB Arts | `Content/OldFurniturePack_01/` | Civic interior furniture; Fab lists Windows support, while Linux support is unverified. |
+
+No plugin or runtime module was added for these imports. UE-native Landscape, editor scripting and instanced foliage are the selected owners; source imports remain intact, and map integration is not accepted until the current editor pass is reviewed and saved.
 
 ## Install and upgrade procedure
 

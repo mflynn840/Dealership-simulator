@@ -239,7 +239,7 @@ protected:
 	void SetOnFootMappingsActive(bool bActive);
 	void SetVehicleMappingsActive(bool bActive);
 	void SetVehicleMouseLookMappingActive(bool bActive);
-	void BeginCustomizationView(ATP_ThirdPersonCharacter* Character);
+	void BeginCustomizationView(ATP_ThirdPersonCharacter* OnFootCharacter);
 	void RestoreCustomizationView();
 
 	void CloseMenus();

@@ -26,6 +26,7 @@
 #include "GameFramework/PlayerStart.h"
 #include "CountyGameplayContracts/CountyVehicleInterfaces.h"
 #include "Combat/CountyEquipmentComponent.h"
+#include "Combat/CountyInteractable.h"
 #include "Combat/CountyInteractionComponent.h"
 #include "Combat/CountyFirearm.h"
 #include "Combat/CountyFirearmDefinition.h"
@@ -211,9 +212,11 @@ void ATP_VehicleAdvPlayerController::SetupInputComponent()
 		if (CombatHUD)
 		{
 			CombatHUD->AddToPlayerScreen(10);
-			CombatHUD->SetVisibility(Cast<ATP_ThirdPersonCharacter>(GetPawn())
-				? ESlateVisibility::Visible
-				: ESlateVisibility::Collapsed);
+			CombatHUD->SetVisibility(ESlateVisibility::Visible);
+			if (const ATP_ThirdPersonCharacter* CountyCharacter = Cast<ATP_ThirdPersonCharacter>(OnFootPawn))
+			{
+				CombatHUD->SetHealthSource(CountyCharacter->GetHealthComponent());
+			}
 		}
 	}
 }
@@ -322,8 +325,8 @@ void ATP_VehicleAdvPlayerController::ToggleCharacterCustomization()
 		return;
 	}
 
-	ATP_ThirdPersonCharacter* Character = Cast<ATP_ThirdPersonCharacter>(GetPawn());
-	if (!IsValid(Character) || !Character->GetAppearanceComponent())
+	ATP_ThirdPersonCharacter* OnFootCharacter = Cast<ATP_ThirdPersonCharacter>(GetPawn());
+	if (!IsValid(OnFootCharacter) || !OnFootCharacter->GetAppearanceComponent())
 	{
 		UE_LOG(LogTP_VehicleAdv, Warning, TEXT("Character customization is only available while the player is on foot."));
 		return;
@@ -345,18 +348,18 @@ void ATP_VehicleAdvPlayerController::ToggleCharacterCustomization()
 		return;
 	}
 
-	Character->GetCharacterMovement()->StopMovementImmediately();
+	OnFootCharacter->GetCharacterMovement()->StopMovementImmediately();
 	CloseMenus();
-	BeginCustomizationView(Character);
+	BeginCustomizationView(OnFootCharacter);
 	CharacterCustomizationWidget->SetSelection(
-		Character->GetAppearanceComponent()->GetBodyPresetIndex(),
-		Character->GetAppearanceComponent()->GetFacePresetIndex(),
-		Character->GetAppearanceComponent()->GetHairStyleIndex(),
-		Character->GetAppearanceComponent()->GetShirtStyleIndex(),
-		Character->GetAppearanceComponent()->GetPantsStyleIndex(),
-		Character->GetAppearanceComponent()->GetShoesStyleIndex(),
-		Character->GetAppearanceComponent()->GetHatStyleIndex(),
-		Character->GetAppearanceComponent()->GetOccupationOutfitIndex());
+		OnFootCharacter->GetAppearanceComponent()->GetBodyPresetIndex(),
+		OnFootCharacter->GetAppearanceComponent()->GetFacePresetIndex(),
+		OnFootCharacter->GetAppearanceComponent()->GetHairStyleIndex(),
+		OnFootCharacter->GetAppearanceComponent()->GetShirtStyleIndex(),
+		OnFootCharacter->GetAppearanceComponent()->GetPantsStyleIndex(),
+		OnFootCharacter->GetAppearanceComponent()->GetShoesStyleIndex(),
+		OnFootCharacter->GetAppearanceComponent()->GetHatStyleIndex(),
+		OnFootCharacter->GetAppearanceComponent()->GetOccupationOutfitIndex());
 	CharacterCustomizationWidget->AddToViewport(100);
 	SetShowMouseCursor(true);
 	SetIgnoreMoveInput(true);
@@ -372,17 +375,17 @@ void ATP_VehicleAdvPlayerController::CloseCharacterCustomization()
 	CloseMenus();
 }
 
-void ATP_VehicleAdvPlayerController::BeginCustomizationView(ATP_ThirdPersonCharacter* Character)
+void ATP_VehicleAdvPlayerController::BeginCustomizationView(ATP_ThirdPersonCharacter* OnFootCharacter)
 {
-	if (!IsValid(Character) || bCustomizationViewStateCaptured)
+	if (!IsValid(OnFootCharacter) || bCustomizationViewStateCaptured)
 	{
 		return;
 	}
 
 	bCustomizationViewStateCaptured = true;
-	bCustomizationWasFirstPerson = Character->IsFirstPersonView();
+	bCustomizationWasFirstPerson = OnFootCharacter->IsFirstPersonView();
 	CustomizationSavedControlRotation = GetControlRotation();
-	if (USpringArmComponent* CameraBoom = Character->GetCameraBoom())
+	if (USpringArmComponent* CameraBoom = OnFootCharacter->GetCameraBoom())
 	{
 		CustomizationSavedCameraTargetOffset = CameraBoom->TargetOffset;
 		CustomizationSavedCameraArmLength = CameraBoom->TargetArmLength;
@@ -390,8 +393,8 @@ void ATP_VehicleAdvPlayerController::BeginCustomizationView(ATP_ThirdPersonChara
 		CameraBoom->TargetArmLength = 500.0f;
 	}
 
-	Character->SetFootCameraMode(false, false);
-	SetControlRotation(FRotator(-5.0f, Character->GetActorRotation().Yaw + 150.0f, 0.0f));
+	OnFootCharacter->SetFootCameraMode(false, false);
+	SetControlRotation(FRotator(-5.0f, OnFootCharacter->GetActorRotation().Yaw + 150.0f, 0.0f));
 }
 
 void ATP_VehicleAdvPlayerController::RestoreCustomizationView()
@@ -401,15 +404,15 @@ void ATP_VehicleAdvPlayerController::RestoreCustomizationView()
 		return;
 	}
 
-	if (ATP_ThirdPersonCharacter* Character = Cast<ATP_ThirdPersonCharacter>(GetPawn()))
+	if (ATP_ThirdPersonCharacter* OnFootCharacter = Cast<ATP_ThirdPersonCharacter>(GetPawn()))
 	{
-		if (USpringArmComponent* CameraBoom = Character->GetCameraBoom())
+		if (USpringArmComponent* CameraBoom = OnFootCharacter->GetCameraBoom())
 		{
 			CameraBoom->TargetOffset = CustomizationSavedCameraTargetOffset;
 			CameraBoom->TargetArmLength = CustomizationSavedCameraArmLength;
 		}
 		SetControlRotation(CustomizationSavedControlRotation);
-		Character->SetFootCameraMode(bCustomizationWasFirstPerson, false);
+		OnFootCharacter->SetFootCameraMode(bCustomizationWasFirstPerson, false);
 	}
 
 	bCustomizationViewStateCaptured = false;
@@ -417,8 +420,8 @@ void ATP_VehicleAdvPlayerController::RestoreCustomizationView()
 
 void ATP_VehicleAdvPlayerController::ApplyCharacterAppearance(const int32 BodyIndex, const int32 FaceIndex, const int32 HairIndex, const int32 ShirtIndex, const int32 PantsIndex, const int32 ShoesIndex, const int32 HatIndex, const int32 OutfitIndex)
 {
-	ATP_ThirdPersonCharacter* Character = Cast<ATP_ThirdPersonCharacter>(GetPawn());
-	UCountyCharacterAppearanceComponent* Appearance = Character ? Character->GetAppearanceComponent() : nullptr;
+	ATP_ThirdPersonCharacter* OnFootCharacter = Cast<ATP_ThirdPersonCharacter>(GetPawn());
+	UCountyCharacterAppearanceComponent* Appearance = OnFootCharacter ? OnFootCharacter->GetAppearanceComponent() : nullptr;
 	if (!Appearance || !CharacterCustomizationWidget)
 	{
 		return;
@@ -503,7 +506,8 @@ void ATP_VehicleAdvPlayerController::ToggleVehicleSeat()
 	{
 		return;
 	}
-	if (WorldInteraction && WorldInteraction->GetFocusedActor())
+	if (WorldInteraction && IsValid(WorldInteraction->GetFocusedActor())
+		&& WorldInteraction->GetFocusedActor()->Implements<UCountyInteractable>())
 	{
 		WorldInteraction->TryInteract();
 		return;
@@ -512,7 +516,7 @@ void ATP_VehicleAdvPlayerController::ToggleVehicleSeat()
 	TArray<AActor*> VehicleActors;
 	UGameplayStatics::GetAllActorsWithInterface(GetWorld(), UCountyVehicleInterface::StaticClass(), VehicleActors);
 	AActor* NearestFreeVehicle = nullptr;
-	float NearestVehicleDistanceSquared = FMath::Square(650.0f);
+	float NearestVehicleDistanceSquared = FMath::Square(CountyGameplayContracts::Vehicle::DriverInteractionRangeCm);
 	for (AActor* Actor : VehicleActors)
 	{
 		if (!IsValid(Actor) || !Cast<APawn>(Actor)
@@ -658,9 +662,9 @@ void ATP_VehicleAdvPlayerController::EnsureTrainingRange(APawn* OnFootCharacter)
 	{
 		return;
 	}
-	const ACharacter* Character = Cast<ACharacter>(OnFootCharacter);
-	const float HalfHeight = Character && Character->GetCapsuleComponent()
-		? Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()
+	const ACharacter* SpawnedCharacter = Cast<ACharacter>(OnFootCharacter);
+	const float HalfHeight = SpawnedCharacter && SpawnedCharacter->GetCapsuleComponent()
+		? SpawnedCharacter->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()
 		: 96.0f;
 	const FVector RangeOrigin = OnFootCharacter->GetActorLocation() - FVector::UpVector * HalfHeight;
 	FActorSpawnParameters SpawnParameters;
@@ -866,7 +870,11 @@ void ATP_VehicleAdvPlayerController::OnPossess(APawn* InPawn)
 		}
 		if (CombatHUD)
 		{
-			CombatHUD->SetVisibility(ESlateVisibility::Collapsed);
+			CombatHUD->SetVisibility(ESlateVisibility::Visible);
+				if (const ATP_ThirdPersonCharacter* CountyCharacter = Cast<ATP_ThirdPersonCharacter>(OnFootPawn))
+			{
+					CombatHUD->SetHealthSource(CountyCharacter->GetHealthComponent());
+			}
 		}
 
 		// Start outside the single GameMode-spawned vehicle. Keep and reuse this character for
@@ -920,6 +928,10 @@ void ATP_VehicleAdvPlayerController::OnPossess(APawn* InPawn)
 		if (CombatHUD)
 		{
 			CombatHUD->SetVisibility(ESlateVisibility::Visible);
+			if (const ATP_ThirdPersonCharacter* CountyCharacter = Cast<ATP_ThirdPersonCharacter>(PossessedCharacter))
+			{
+				CombatHUD->SetHealthSource(CountyCharacter->GetHealthComponent());
+			}
 		}
 	}
 }

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-13",
+  "updated": "2026-12-14",
   "engine": {
     "association": "5.9",
     "installed_version": "5.9.0-0+UE5",
@@ -864,6 +864,7 @@
         "InputCore",
         "EnhancedInput",
         "AIModule",
+        "PhysicsCore",
         "StateTreeModule",
         "GameplayStateTreeModule",
         "UMG",
@@ -873,10 +874,12 @@
         "IKRig"
       ],
       "private_dependencies": [
-        "AnimationCore"
+        "AnimationCore",
+        "SlateCore",
+        "UnrealEd (Target.bBuildEditor only)"
       ],
       "domain": "Player, camera, template combat/AI",
-      "runtime_or_editor": "Runtime"
+      "runtime_or_editor": "Runtime with conditional editor-only dependency"
     },
     {
       "project_module": "TP_VehicleAdv",
@@ -1345,6 +1348,111 @@
       "adoption_status": "Actively used",
       "license_status": "CC0 1.0 asset data. Individual generated wardrobe provenance and creator/source node recorded in Content/ThirdParty/MakeHuman_CC0/Source/asset_licenses.json and CharacterCreator-LICENSE-NOTES.md. MPFB/GPL generator source is not shipped as a runtime dependency.",
       "provenance_action": "Preserve CC0 source GLBs and attribution records, generated Unreal assets, and Scripts/prepare_character_assets.py. The playable catalog contains five distinct meshes each for shirts, pants, shoes and hats plus a no-hat slot; keep the asset catalog, tests and category counts in sync."
+    },
+    {
+      "name": "Desktop Trees Pack 60 (PC/Console)",
+      "paths": [
+        "Content/Desktop_Trees_60/"
+      ],
+      "source_url": "https://www.fab.com/listings/43b47da3-b552-4b6f-9deb-d638c26d3021",
+      "creator": "Tree Master",
+      "version": "Fab listing package; imported with UE 5.9 Fab integration",
+      "adoption_status": "Installed",
+      "license_status": "CC BY 4.0; per-file attribution and source-package hashes recorded in Content/Desktop_Trees_60/.",
+      "provenance_action": "Use native InstancedFoliageActor HISM instances. Original Fab source assets remain unmodified; generated LOD copies, if adopted, live under Content/County/."
+    },
+    {
+      "name": "Roads 05 — Scanned Photogrammetry Materials",
+      "paths": [
+        "Content/SM_Roads_05/"
+      ],
+      "source_url": "https://www.fab.com/listings/c3c8f49c-c7d1-4b7e-9ef0-4b57bedbee0f",
+      "creator": "ScansMatter",
+      "version": "Fab listing package; selected asphalt material imported with UE 5.9 Fab integration",
+      "adoption_status": "Installed",
+      "license_status": "CC BY 4.0; attribution and hashes recorded in Content/SM_Roads_05/.",
+      "provenance_action": "Only the selected scanned asphalt material and its dependencies are retained for map use. Preserve the source package and required credit."
+    },
+    {
+      "name": "Realistic Bush Flower — Verdant Worlds Vol.08",
+      "paths": [
+        "Content/Foliage_Vol01/"
+      ],
+      "source_url": "https://www.fab.com/listings/d28716d3-202b-4192-a82a-e18f95914295",
+      "creator": "Toro Studio",
+      "version": "Fab listing asset pack; authored for UE 5.0–5.8 and opened in UE 5.9",
+      "adoption_status": "Installed",
+      "license_status": "CC BY 4.0; preserve required credit and source hashes recorded in Content/Foliage_Vol01/.",
+      "provenance_action": "Use low-triangle shrub variants as native instanced foliage. Fab target-platform metadata lists Mac and Windows; Linux use needs separate verification."
+    },
+    {
+      "name": "Modular Urban Houses",
+      "paths": [
+        "Content/Buildings04/"
+      ],
+      "source_url": "https://www.fab.com/listings/c6a42d9c-f2c5-4155-8ced-b1d6d1592f41",
+      "creator": "Replex",
+      "version": "Ten Blueprint buildings, modular meshes and materials; source authored for UE 5.0–5.4 and opened in UE 5.9",
+      "adoption_status": "Installed",
+      "license_status": "CC BY 4.0; required credit and source hashes recorded in Content/Buildings04/.",
+      "provenance_action": "Project-authored placements, walkable floors, interior partitions, furnishing and labels are planned for the map pass. Keep source meshes and blueprints intact."
+    },
+    {
+      "name": "Old Furniture Pack",
+      "paths": [
+        "Content/OldFurniturePack_01/"
+      ],
+      "source_url": "https://www.fab.com/listings/2e77512a-87a4-4992-8d80-02f0e8d07b7f",
+      "creator": "BB Arts",
+      "version": "Fab listing asset pack; imported in UE 5.9",
+      "adoption_status": "Installed",
+      "license_status": "CC BY 4.0; required credit and source hashes recorded in Content/OldFurniturePack_01/.",
+      "provenance_action": "Use selected mesh props inside the authored civic shells. Fab metadata lists Windows target support; Linux runtime compatibility remains unverified."
+    },
+    {
+      "name": "Poly Haven Service Pistol 4K",
+      "paths": [
+        "Content/ThirdParty/WeaponSources/PolyHaven_ServicePistol_4K/",
+        "Content/County/Combat/WeaponSkins/Source/UECompatible/SM_ServicePistol_Wood_4K.glb",
+        "Content/County/Combat/WeaponSkins/Runtime/Pistol/"
+      ],
+      "source_url": "https://polyhaven.com/a/service_pistol",
+      "creator": "Mateusz Sadek",
+      "version": "4K PBR glTF source; accessed 2026-12-14",
+      "adoption_status": "Actively used",
+      "license_status": "CC0 1.0; source and derivative hashes recorded in Content/ThirdParty/WeaponSources/ASSET_HASHES.sha256.",
+      "provenance_action": "Keeps the wood-grip pistol variant and attached parts. The display-only alternate variant, loose magazine and loose bullet are omitted. Imported with UE 5.9 Interchange; no runtime plugin."
+    },
+    {
+      "name": "Stein Games Classic Weapons Pack v1.5",
+      "paths": [
+        "Content/ThirdParty/WeaponSources/ClassicWeaponsPack_v1.5/",
+        "Content/County/Combat/WeaponSkins/Source/UECompatible/",
+        "Content/County/Combat/WeaponSkins/Runtime/AK47/",
+        "Content/County/Combat/WeaponSkins/Runtime/M700/",
+        "Content/County/Combat/WeaponSkins/Runtime/MP5/"
+      ],
+      "source_url": "https://stein-indie.itch.io/classic-weapons-pack",
+      "creator": "Stein Games",
+      "version": "v1.5; three selected 2K PBR weapon models",
+      "adoption_status": "Actively used",
+      "license_status": "CC0 1.0; local source includes its license text; source and derivative hashes recorded in Content/ThirdParty/WeaponSources/ASSET_HASHES.sha256.",
+      "provenance_action": "AK-47, M700 and MP5 FBX meshes and included maps are retained. Blender preparation assembles color, normal, roughness, metal and AO maps, rotates barrel direction to +X, and exports UE-compatible GLB. Source and runtime assets remain separate."
+    },
+    {
+      "name": "Tevy Pump Shotgun v1",
+      "paths": [
+        "Content/ThirdParty/WeaponSources/Tevy_PumpShotgun_v1.glb",
+        "Content/County/Combat/WeaponSkins/Source/SM_PumpShotgun_UE_Compatible.glb",
+        "Content/County/Combat/WeaponSkins/Source/UECompatible/SM_PumpShotgun_PBR.glb",
+        "Content/County/Combat/WeaponSkins/Runtime/PumpShotgun/"
+      ],
+      "source_url": "https://tevy.dev/models/pump-shotgun",
+      "creator": "Tevy",
+      "version": "Pinned v1; source 23,528 triangles, 1.04 m length",
+      "adoption_status": "Actively used",
+      "license_status": "CC0 1.0; source and derivative hashes recorded in Content/ThirdParty/WeaponSources/ASSET_HASHES.sha256.",
+      "provenance_action": "Original meshopt/KTX2 GLB is retained. A derivative is decompressed for UE 5.9, rotates the barrel to +X, preserves source PBR maps, and imports through Interchange. Khronos decoder is an offline authoring tool only."
     }
   ],
   "future_candidates": [

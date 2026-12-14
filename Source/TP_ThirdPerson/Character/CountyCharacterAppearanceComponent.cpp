@@ -312,6 +312,42 @@ void UCountyCharacterAppearanceComponent::SetVehicleSeatPoseTargets(const FCount
 	}
 }
 
+void UCountyCharacterAppearanceComponent::SetFirstPersonCameraPresentation(const bool bFirstPerson)
+{
+	if (PresentationMesh)
+	{
+		// The retargeted body supplies first-person arms. The camera is forward of
+		// the chest and the head is hidden to prevent face clipping.
+		PresentationMesh->SetVisibility(true, false);
+		PresentationMesh->SetHiddenInGame(false, false);
+		PresentationMesh->SetOnlyOwnerSee(false);
+		PresentationMesh->SetOwnerNoSee(false);
+		if (bFirstPerson)
+		{
+			if (PresentationMesh->GetBoneIndex(TEXT("head")) != INDEX_NONE)
+			{
+				PresentationMesh->HideBoneByName(TEXT("head"), PBO_None);
+			}
+		}
+		else
+		{
+			PresentationMesh->UnHideBoneByName(TEXT("head"));
+		}
+	}
+	if (HairMesh)
+	{
+		HairMesh->SetOwnerNoSee(bFirstPerson);
+	}
+	for (int32 Index = 0; Index < ClothingMeshes.Num(); ++Index)
+	{
+		USkeletalMeshComponent* ClothingMesh = ClothingMeshes[Index];
+		if (ClothingMesh)
+		{
+			ClothingMesh->SetOwnerNoSee(bFirstPerson && Index == 3);
+		}
+	}
+}
+
 FCountyCharacterVehicleFitMetrics UCountyCharacterAppearanceComponent::GetVehicleFitMetrics() const
 {
 	// These are normalized design-screening dimensions for the supported body catalog.

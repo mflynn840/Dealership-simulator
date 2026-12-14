@@ -19,6 +19,7 @@ public class TP_ThirdPerson : ModuleRules
 			"InputCore",
 			"EnhancedInput",
 			"AIModule",
+			"PhysicsCore",
 			"Niagara",
 			"StateTreeModule",
 			"GameplayStateTreeModule",
@@ -28,8 +29,16 @@ public class TP_ThirdPerson : ModuleRules
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] {
-			"AnimationCore"
+			"AnimationCore",
+			"SlateCore"
 		});
+
+		if (Target.bBuildEditor)
+		{
+			// Editor automation tests use GEditor to create isolated test worlds.
+			// Keep UnrealEd out of Game and Server target link graphs.
+			PrivateDependencyModuleNames.Add("UnrealEd");
+		}
 
 		PublicIncludePaths.AddRange(new string[] {
 			"TP_ThirdPerson",

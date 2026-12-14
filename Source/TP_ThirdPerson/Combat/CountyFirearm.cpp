@@ -6,12 +6,14 @@
 #include "Combat/CountyEquipmentComponent.h"
 #include "Combat/CountyProjectile.h"
 #include "Character/CountyCharacterAppearanceComponent.h"
+#include "Character/CountyCharacterRetargetAnimInstance.h"
 #include "TP_ThirdPersonCharacter.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimSequenceBase.h"
 #include "Camera/CameraComponent.h"
 #include "Components/SphereComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "NiagaraFunctionLibrary.h"
@@ -25,27 +27,101 @@
 #include "Materials/MaterialInterface.h"
 #include "Net/UnrealNetwork.h"
 #include "Sound/SoundBase.h"
+#include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
 {
-	void PlayCharacterAnimation(APawn* Pawn, UAnimSequenceBase* Animation, const float PlayRate = 1.0f)
+	constexpr float FirstPersonArmReachFraction = 0.9f;
+
+	bool GetComfortableArmReach(
+		USkeletalMeshComponent* Mesh,
+		const FName UpperArmBone,
+		const FName LowerArmBone,
+		const FName HandBone,
+		FVector& OutShoulderWorld,
+		float& OutReachCm)
+	{
+		if (!Mesh || Mesh->GetBoneIndex(UpperArmBone) == INDEX_NONE
+			|| Mesh->GetBoneIndex(LowerArmBone) == INDEX_NONE || Mesh->GetBoneIndex(HandBone) == INDEX_NONE)
+		{
+			return false;
+		}
+
+		const FVector Shoulder = Mesh->GetSocketLocation(UpperArmBone);
+		const FVector Elbow = Mesh->GetSocketLocation(LowerArmBone);
+		const FVector Wrist = Mesh->GetSocketLocation(HandBone);
+		const float UpperLength = FVector::Distance(Shoulder, Elbow);
+		const float LowerLength = FVector::Distance(Elbow, Wrist);
+		if (UpperLength <= KINDA_SMALL_NUMBER || LowerLength <= KINDA_SMALL_NUMBER)
+		{
+			return false;
+		}
+
+		OutShoulderWorld = Shoulder;
+		OutReachCm = (UpperLength + LowerLength) * FirstPersonArmReachFraction;
+		return true;
+	}
+
+	FVector ProjectOntoReachSphere(const FVector& Target, const FVector& Center, const float ReachCm)
+	{
+		const FVector Offset = Target - Center;
+		return Offset.SizeSquared() > FMath::Square(ReachCm)
+			? Center + Offset.GetSafeNormal() * ReachCm
+			: Target;
+	}
+
+	bool GetCameraSpaceSightDistanceRange(
+		UCameraComponent* Camera,
+		USkeletalMeshComponent* Mesh,
+		const FName UpperArmBone,
+		const FName LowerArmBone,
+		const FName HandBone,
+		const FVector& GripOffsetFromSight,
+		float& OutMinimumDistance,
+		float& OutMaximumDistance)
+	{
+		FVector ShoulderWorld;
+		float ReachCm = 0.0f;
+		if (!Camera || !GetComfortableArmReach(Mesh, UpperArmBone, LowerArmBone, HandBone, ShoulderWorld, ReachCm))
+		{
+			return false;
+		}
+
+		const FVector Shoulder = Camera->GetComponentTransform().InverseTransformPosition(ShoulderWorld);
+		const FVector LateralOffset = GripOffsetFromSight - Shoulder;
+		const float ReachSquared = FMath::Square(ReachCm) - FMath::Square(LateralOffset.Y) - FMath::Square(LateralOffset.Z);
+		if (ReachSquared <= 0.0f)
+		{
+			return false;
+		}
+
+		const float ForwardHalfRange = FMath::Sqrt(ReachSquared);
+		OutMinimumDistance = Shoulder.X - GripOffsetFromSight.X - ForwardHalfRange;
+		OutMaximumDistance = Shoulder.X - GripOffsetFromSight.X + ForwardHalfRange;
+		return OutMinimumDistance <= OutMaximumDistance;
+	}
+
+	UAnimMontage* PlayCharacterAnimation(
+		APawn* Pawn,
+		UAnimSequenceBase* Animation,
+		const float PlayRate = 1.0f,
+		const int32 LoopCount = 1)
 	{
 		ACharacter* Character = Cast<ACharacter>(Pawn);
 		USkeletalMeshComponent* CharacterMesh = Character ? Character->GetMesh() : nullptr;
 		UAnimInstance* AnimInstance = CharacterMesh ? CharacterMesh->GetAnimInstance() : nullptr;
 		if (!AnimInstance || !Animation)
 		{
-			return;
+			return nullptr;
 		}
 		if (UAnimMontage* Montage = Cast<UAnimMontage>(Animation))
 		{
 			AnimInstance->Montage_Play(Montage, PlayRate);
+			return Montage;
 		}
-		else
-		{
-			AnimInstance->PlaySlotAnimationAsDynamicMontage(Animation, TEXT("DefaultSlot"), 0.08f, 0.12f, PlayRate, 1);
-		}
+		return AnimInstance->PlaySlotAnimationAsDynamicMontage(
+			Animation, TEXT("DefaultSlot"), 0.08f, 0.12f, PlayRate, LoopCount);
 	}
 }
 
@@ -249,7 +325,6 @@ bool ACountyFirearm::TryFire(
 		Parameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		return Parameters;
 	}();
-	const float DamageScale = 1.0f;
 	int32 SpawnedCount = 0;
 	for (int32 Index = 0; Index < ProjectileCount; ++Index)
 	{
@@ -264,7 +339,7 @@ bool ACountyFirearm::TryFire(
 				FiringController->GetPawn(),
 				this,
 				Definition,
-				FMath::Max(1, FMath::RoundToInt(static_cast<float>(Definition->BaseDamage) * DamageScale)),
+				FMath::Max(1, Definition->BaseDamage),
 				Definition->EffectiveRangeCm,
 				Definition->MinimumDamageScaleBeyondEffectiveRange,
 				Definition->ProjectileGravityScale,
@@ -334,6 +409,12 @@ void ACountyFirearm::CycleFireMode()
 
 void ACountyFirearm::SetEquipped(APawn* NewOwnerPawn, const bool bNewEquipped)
 {
+	if (bNewEquipped)
+	{
+		// A first-person view uses a camera-space scale. World and hand-socket
+		// presentation always starts from the definition's authored mesh scale.
+		SetActorScale3D(FVector::OneVector);
+	}
 	if (!HasAuthority())
 	{
 		if (!bNewEquipped || !IsValid(NewOwnerPawn))
@@ -406,9 +487,13 @@ void ACountyFirearm::SetStored()
 	{
 		return;
 	}
+	bAimPoseRequested = false;
+	GetWorld()->GetTimerManager().ClearTimer(AimPoseResumeTimer);
+	StopAimPose();
 	CancelReload();
 	bEquipped = false;
 	EquippedPawn.Reset();
+	SetActorScale3D(FVector::OneVector);
 	SetReplicateMovement(false);
 	DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
 	SetActorHiddenInGame(true);
@@ -426,6 +511,7 @@ void ACountyFirearm::DropToWorld()
 	bEquipped = false;
 	EquippedPawn.Reset();
 	DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+	SetActorScale3D(FVector::OneVector);
 	ApplyDefinitionPresentation();
 	SetActorHiddenInGame(false);
 	SetReplicateMovement(true);
@@ -445,6 +531,7 @@ void ACountyFirearm::ResetToInitialPickupState()
 	EquippedPawn.Reset();
 	SetOwner(nullptr);
 	DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+	SetActorScale3D(FVector::OneVector);
 	SetActorTransform(InitialPickupTransform, false, nullptr, ETeleportType::TeleportPhysics);
 	CurrentMagazineAmmo = Definition->MagazineCapacity;
 	bMagazineInitialized = true;
@@ -465,32 +552,321 @@ void ACountyFirearm::UpdateAimingPresentation(APawn* OwnerPawn, const bool bAimi
 {
 	if (!IsValid(OwnerPawn) || !bEquipped)
 	{
+		bAimPoseRequested = false;
+		StopAimPose();
+		ClearFirstPersonViewmodel();
+		if (IsValid(OwnerPawn))
+		{
+			UpdateWeaponPoseTargets(OwnerPawn, false);
+		}
 		return;
 	}
+	UpdateAimPose(OwnerPawn, bAiming);
 	if (HasAuthority() && FirearmState != ECountyFirearmState::Reloading)
 	{
 		SetFirearmState(bAiming ? ECountyFirearmState::Aiming : (CurrentMagazineAmmo > 0 ? ECountyFirearmState::Ready : ECountyFirearmState::Empty));
 	}
-	if (!bFirstPerson || !bAiming || !Definition)
+	if (!bFirstPerson)
 	{
-		if (GetAttachParentActor() != OwnerPawn)
+		ClearFirstPersonViewmodel();
+		SetActorScale3D(FVector::OneVector);
+		USceneComponent* DesiredHandParent = nullptr;
+		if (ATP_ThirdPersonCharacter* CountyCharacter = Cast<ATP_ThirdPersonCharacter>(OwnerPawn))
+		{
+			DesiredHandParent = CountyCharacter->GetAppearanceComponent()
+				? CountyCharacter->GetAppearanceComponent()->GetPresentationMesh()
+				: CountyCharacter->GetMesh();
+		}
+		if (!DesiredHandParent)
+		{
+			if (ACharacter* Character = Cast<ACharacter>(OwnerPawn))
+			{
+				DesiredHandParent = Character->GetMesh();
+			}
+		}
+		if (DesiredHandParent && GetRootComponent()->GetAttachParent() != DesiredHandParent)
 		{
 			SetEquipped(OwnerPawn, true);
 		}
+		if (!bAiming || !Definition)
+		{
+			SetActorRelativeTransform(Definition ? Definition->HandGripTransform : FTransform::Identity);
+			UpdateWeaponPoseTargets(OwnerPawn, false);
+			return;
+		}
+
+		// Align the mesh-authored grip point to the live hand socket while the weapon
+		// follows the controller's aim direction. This works for imported meshes with
+		// different pivots instead of relying on the blockout GripMesh component.
+		USceneComponent* HandParent = GetRootComponent() ? GetRootComponent()->GetAttachParent() : nullptr;
+		AController* AimController = OwnerPawn->GetController();
+		if (HandParent && AimController)
+		{
+			const FTransform HandTransform = HandParent->GetSocketTransform(
+				GetRootComponent()->GetAttachSocketName(), RTS_World);
+			const FRotator AimRotation = AimController->GetControlRotation();
+			const FVector GripLocalLocation = Definition->RightHandGripTransform.GetLocation()
+				* Definition->WorldMeshScale * GetActorScale3D();
+			const FVector WeaponLocation = HandTransform.GetLocation()
+				- AimRotation.RotateVector(GripLocalLocation);
+			SetActorLocationAndRotation(WeaponLocation, AimRotation, false, nullptr, ETeleportType::TeleportPhysics);
+		}
+		UpdateWeaponPoseTargets(OwnerPawn, true, bAiming);
+		return;
+	}
+	if (ATP_ThirdPersonCharacter* CountyCharacter = Cast<ATP_ThirdPersonCharacter>(OwnerPawn))
+	{
+		UCameraComponent* Camera = CountyCharacter->GetFirstPersonCamera();
+		UCountyCharacterAppearanceComponent* Appearance = CountyCharacter->GetAppearanceComponent();
+		USkeletalMeshComponent* PresentationMesh = Appearance ? Appearance->GetPresentationMesh() : CountyCharacter->GetMesh();
+		if (Camera && PresentationMesh && Definition)
+		{
+			// The networked weapon remains attached to the hand for third-person
+			// observers. This local mesh follows the camera continuously in view space.
+			UpdateFirstPersonViewmodel(Camera, PresentationMesh, bAiming);
+			UpdateWeaponPoseTargets(OwnerPawn, true, bAiming);
+		}
+	}
+}
+
+void ACountyFirearm::UpdateFirstPersonViewmodel(
+	UCameraComponent* Camera,
+	USkeletalMeshComponent* PresentationMesh,
+	const bool bAiming)
+{
+	if (!Camera || !Definition)
+	{
+		ClearFirstPersonViewmodel();
 		return;
 	}
 
-	if (ATP_ThirdPersonCharacter* CountyCharacter = Cast<ATP_ThirdPersonCharacter>(OwnerPawn))
+	if (!FirstPersonViewmodel)
 	{
-		UCameraComponent* Camera = CountyCharacter->IsFirstPersonView()
-			? CountyCharacter->GetFirstPersonCamera()
-			: CountyCharacter->GetFollowCamera();
-		if (Camera)
+		FirstPersonViewmodel = NewObject<UStaticMeshComponent>(this, TEXT("FirstPersonWeaponViewmodel"), RF_Transient);
+		if (!FirstPersonViewmodel)
 		{
-			DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
-			const FTransform SightWorldTransform = Camera->GetComponentTransform();
-			SetActorTransform(SightWorldTransform * Definition->SightAlignmentTransform.Inverse());
+			return;
 		}
+		FirstPersonViewmodel->SetMobility(EComponentMobility::Movable);
+		FirstPersonViewmodel->SetupAttachment(Camera);
+		FirstPersonViewmodel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		FirstPersonViewmodel->SetGenerateOverlapEvents(false);
+		FirstPersonViewmodel->SetCanEverAffectNavigation(false);
+		FirstPersonViewmodel->SetReceivesDecals(false);
+		FirstPersonViewmodel->SetCastShadow(false);
+		FirstPersonViewmodel->SetIsReplicated(false);
+		FirstPersonViewmodel->RegisterComponent();
+	}
+	else if (FirstPersonViewmodel->GetAttachParent() != Camera)
+	{
+		FirstPersonViewmodel->AttachToComponent(Camera, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+	}
+
+	UStaticMesh* EquippedMesh = Definition->EquippedMesh ? Definition->EquippedMesh : Definition->WorldMesh;
+	FirstPersonViewmodel->SetStaticMesh(EquippedMesh);
+	FirstPersonViewmodel->SetVisibility(EquippedMesh != nullptr, true);
+	MainMesh->SetOwnerNoSee(EquippedMesh != nullptr);
+
+	const float PresentationScale = FMath::Max(0.01f, Definition->WorldMeshScale * Definition->FirstPersonWeaponScale);
+	FVector SightTarget(FMath::Clamp(Definition->FirstPersonSightDistanceCm, 40.0f, 150.0f), 0.0f, 0.0f);
+	FVector GripTarget = Definition->FirstPersonHipGripOffset;
+	if (bAiming && PresentationMesh)
+	{
+		float MinimumSightDistance = 20.0f;
+		float MaximumSightDistance = 150.0f;
+		const FVector RightGripOffsetFromSight =
+			(Definition->RightHandGripTransform.GetLocation() - Definition->SightAlignmentTransform.GetLocation())
+			* PresentationScale;
+		bool bReachRangeFound = GetCameraSpaceSightDistanceRange(
+			Camera, PresentationMesh, TEXT("upperarm_r"), TEXT("lowerarm_r"), TEXT("hand_r"),
+			RightGripOffsetFromSight, MinimumSightDistance, MaximumSightDistance);
+		if (Definition->bUseSupportHand)
+		{
+			float SupportMinimum = 20.0f;
+			float SupportMaximum = 150.0f;
+			const FVector LeftGripOffsetFromSight =
+				(Definition->LeftHandGripTransform.GetLocation() - Definition->SightAlignmentTransform.GetLocation())
+				* PresentationScale;
+			if (GetCameraSpaceSightDistanceRange(
+				Camera, PresentationMesh, TEXT("upperarm_l"), TEXT("lowerarm_l"), TEXT("hand_l"),
+				LeftGripOffsetFromSight, SupportMinimum, SupportMaximum))
+			{
+				MinimumSightDistance = FMath::Max(MinimumSightDistance, SupportMinimum);
+				MaximumSightDistance = FMath::Min(MaximumSightDistance, SupportMaximum);
+				bReachRangeFound = bReachRangeFound && MinimumSightDistance <= MaximumSightDistance;
+			}
+			else
+			{
+				bReachRangeFound = false;
+			}
+		}
+		if (bReachRangeFound)
+		{
+			const float ReachableMaximum = FMath::Max(1.0f, MaximumSightDistance);
+			const float ReachableMinimum = FMath::Min(FMath::Max(1.0f, MinimumSightDistance), ReachableMaximum);
+			SightTarget.X = FMath::Clamp(SightTarget.X, ReachableMinimum, ReachableMaximum);
+		}
+	}
+	else if (!bAiming && PresentationMesh)
+	{
+		FVector RightShoulder;
+		FVector LeftShoulder;
+		float RightReach = 0.0f;
+		float LeftReach = 0.0f;
+		const bool bHasRightReach = GetComfortableArmReach(
+			PresentationMesh, TEXT("upperarm_r"), TEXT("lowerarm_r"), TEXT("hand_r"), RightShoulder, RightReach);
+		const bool bHasLeftReach = Definition->bUseSupportHand && GetComfortableArmReach(
+			PresentationMesh, TEXT("upperarm_l"), TEXT("lowerarm_l"), TEXT("hand_l"), LeftShoulder, LeftReach);
+		if (bHasRightReach)
+		{
+			const FTransform CameraTransform = Camera->GetComponentTransform();
+			const FVector LeftGripOffset = CameraTransform.TransformVectorNoScale(
+				(Definition->LeftHandGripTransform.GetLocation() - Definition->RightHandGripTransform.GetLocation())
+				* PresentationScale);
+			FVector RightGripTarget = CameraTransform.TransformPosition(GripTarget);
+			for (int32 Iteration = 0; Iteration < 12; ++Iteration)
+			{
+				RightGripTarget = ProjectOntoReachSphere(RightGripTarget, RightShoulder, RightReach);
+				if (bHasLeftReach)
+				{
+					RightGripTarget = ProjectOntoReachSphere(
+						RightGripTarget, LeftShoulder - LeftGripOffset, LeftReach);
+				}
+			}
+			GripTarget = CameraTransform.InverseTransformPosition(RightGripTarget);
+		}
+	}
+	const FVector ContactPoint = bAiming
+		? Definition->SightAlignmentTransform.GetLocation()
+		: Definition->RightHandGripTransform.GetLocation();
+	const FVector TargetPoint = bAiming ? SightTarget : GripTarget;
+	FirstPersonViewmodel->SetRelativeRotation(FRotator::ZeroRotator);
+	FirstPersonViewmodel->SetRelativeScale3D(FVector(PresentationScale));
+	FirstPersonViewmodel->SetRelativeLocation(TargetPoint - ContactPoint * PresentationScale);
+}
+
+void ACountyFirearm::ClearFirstPersonViewmodel()
+{
+	if (FirstPersonViewmodel)
+	{
+		FirstPersonViewmodel->DestroyComponent();
+		FirstPersonViewmodel = nullptr;
+	}
+	if (MainMesh)
+	{
+		MainMesh->SetOwnerNoSee(false);
+	}
+}
+
+void ACountyFirearm::UpdateWeaponPoseTargets(APawn* OwnerPawn, const bool bUseTargets, const bool bUseAimAnimationHandRotations)
+{
+	ATP_ThirdPersonCharacter* Character = Cast<ATP_ThirdPersonCharacter>(OwnerPawn);
+	UCountyCharacterAppearanceComponent* Appearance = Character ? Character->GetAppearanceComponent() : nullptr;
+	USkeletalMeshComponent* PresentationMesh = Appearance ? Appearance->GetPresentationMesh() : nullptr;
+	UCountyCharacterRetargetAnimInstance* RetargetAnim = PresentationMesh
+		? Cast<UCountyCharacterRetargetAnimInstance>(PresentationMesh->GetAnimInstance())
+		: nullptr;
+	if (!RetargetAnim)
+	{
+		return;
+	}
+
+	FCountyWeaponPoseTargets Targets;
+	if (bUseTargets && Definition && PresentationMesh)
+	{
+		const float MeshScale = Definition->WorldMeshScale;
+		const bool bUseFirstPersonMesh = FirstPersonViewmodel && FirstPersonViewmodel->IsVisible();
+		const FTransform WeaponTransform = bUseFirstPersonMesh
+			? FirstPersonViewmodel->GetComponentTransform()
+			: GetActorTransform();
+		const FTransform MeshTransform = PresentationMesh->GetComponentTransform();
+		const FVector RightGripLocation = bUseFirstPersonMesh
+			? Definition->RightHandGripTransform.GetLocation()
+			: Definition->RightHandGripTransform.GetLocation() * MeshScale;
+		Targets.bEnabled = true;
+		Targets.bUseSupportHand = Definition->bUseSupportHand;
+		// Aim montages already author a weapon-specific wrist pose. Let that pose
+		// orient both hands while IK only moves them onto the imported weapon grips.
+		Targets.bOverrideLeftHandRotation = !bUseAimAnimationHandRotations;
+		Targets.bOverrideRightHandRotation = !bUseAimAnimationHandRotations;
+		Targets.RightHandTarget = MeshTransform.InverseTransformPosition(
+			WeaponTransform.TransformPosition(RightGripLocation));
+		Targets.RightHandRotation = MeshTransform.InverseTransformRotation(
+			WeaponTransform.TransformRotation(Definition->RightHandGripTransform.GetRotation())).Rotator();
+		Targets.RightElbowPole = PresentationMesh->GetSocketTransform(TEXT("lowerarm_r"), RTS_Component).GetLocation();
+
+		const FVector LeftGripLocation = bUseFirstPersonMesh
+			? Definition->LeftHandGripTransform.GetLocation()
+			: Definition->LeftHandGripTransform.GetLocation() * MeshScale;
+		Targets.LeftHandTarget = MeshTransform.InverseTransformPosition(
+			WeaponTransform.TransformPosition(LeftGripLocation));
+		Targets.LeftHandRotation = MeshTransform.InverseTransformRotation(
+			WeaponTransform.TransformRotation(Definition->LeftHandGripTransform.GetRotation())).Rotator();
+		Targets.LeftElbowPole = PresentationMesh->GetSocketTransform(TEXT("lowerarm_l"), RTS_Component).GetLocation();
+	}
+	RetargetAnim->SetWeaponPoseTargets(Targets);
+}
+
+
+void ACountyFirearm::UpdateAimPose(APawn* OwnerPawn, const bool bAiming)
+{
+	bAimPoseRequested = bAiming && Definition && Definition->AimPose;
+	if (!bAimPoseRequested)
+	{
+		GetWorld()->GetTimerManager().ClearTimer(AimPoseResumeTimer);
+		StopAimPose();
+		return;
+	}
+
+	ACharacter* Character = Cast<ACharacter>(OwnerPawn);
+	USkeletalMeshComponent* CharacterMesh = Character ? Character->GetMesh() : nullptr;
+	UAnimInstance* AnimInstance = CharacterMesh ? CharacterMesh->GetAnimInstance() : nullptr;
+	if (!AnimInstance)
+	{
+		return;
+	}
+	if (AimPoseMesh.Get() == CharacterMesh && AimPoseMontage && AnimInstance->Montage_IsPlaying(AimPoseMontage))
+	{
+		return;
+	}
+
+	StopAimPose();
+	AimPoseMesh = CharacterMesh;
+	// Dynamic montage segments with LoopingCount 0 have zero duration in UE 5.9.
+	// A large finite loop keeps the authored ADS pose active until aim is released.
+	AimPoseMontage = PlayCharacterAnimation(OwnerPawn, Definition->AimPose, 1.0f, 10000);
+}
+
+void ACountyFirearm::StopAimPose()
+{
+	if (USkeletalMeshComponent* CharacterMesh = AimPoseMesh.Get())
+	{
+		if (UAnimInstance* AnimInstance = CharacterMesh->GetAnimInstance(); AnimInstance && AimPoseMontage
+			&& AnimInstance->Montage_IsPlaying(AimPoseMontage))
+		{
+			AnimInstance->Montage_Stop(0.1f, AimPoseMontage);
+		}
+	}
+	AimPoseMontage = nullptr;
+	AimPoseMesh.Reset();
+}
+
+void ACountyFirearm::ScheduleAimPoseResume(const float DelaySeconds)
+{
+	if (!bAimPoseRequested || !GetWorld())
+	{
+		return;
+	}
+	GetWorld()->GetTimerManager().SetTimer(
+		AimPoseResumeTimer, this, &ACountyFirearm::ResumeAimPose,
+		FMath::Clamp(DelaySeconds, 0.05f, 3.0f), false);
+}
+
+void ACountyFirearm::ResumeAimPose()
+{
+	if (bAimPoseRequested)
+	{
+		UpdateAimPose(EquippedPawn.Get(), true);
 	}
 }
 
@@ -521,6 +897,10 @@ void ACountyFirearm::MulticastPlayFiringPresentation_Implementation(const bool b
 	if (bPlayCharacterFireAnimation)
 	{
 		PlayCharacterAnimation(PresentationPawn, Definition->FireAnimation);
+		if (Definition->FireAnimation)
+		{
+			ScheduleAimPoseResume(Definition->FireAnimation->GetPlayLength());
+		}
 	}
 	if (Definition->FireSound)
 	{
@@ -554,6 +934,10 @@ void ACountyFirearm::MulticastPlayReloadPresentation_Implementation()
 		PresentationPawn = EquippedPawn.Get();
 	}
 	PlayCharacterAnimation(PresentationPawn, Definition->ReloadAnimation);
+	if (Definition->ReloadAnimation)
+	{
+		ScheduleAimPoseResume(Definition->ReloadAnimation->GetPlayLength());
+	}
 	if (Definition->ReloadSound)
 	{
 		if (UCountyCombatSubsystem* CombatSubsystem = GetWorld()->GetSubsystem<UCountyCombatSubsystem>())
@@ -607,6 +991,10 @@ void ACountyFirearm::OnRep_WeaponRuntimeState()
 		OnAmmoChanged.Broadcast(CurrentMagazineAmmo, Definition->MagazineCapacity);
 	}
 	SetActorHiddenInGame(!bEquipped && GetOwner() != nullptr);
+	if (!bEquipped)
+	{
+		ClearFirstPersonViewmodel();
+	}
 }
 
 void ACountyFirearm::SetFirearmState(const ECountyFirearmState NewState)
@@ -630,17 +1018,21 @@ void ACountyFirearm::ApplyDefinitionPresentation()
 	if (SelectedMesh)
 	{
 		MainMesh->SetStaticMesh(const_cast<UStaticMesh*>(SelectedMesh));
+		// The fallback blockout tint is an override material. Static mesh components
+		// keep overrides when SetStaticMesh changes the mesh, which would otherwise
+		// mask every imported PBR skin with a flat colored material.
+		MainMesh->EmptyOverrideMaterials();
+		MainMesh->SetRelativeScale3D(FVector(Definition ? Definition->WorldMeshScale : 1.0f));
 		MainMesh->SetVisibility(true, true);
 		BarrelMesh->SetVisibility(false, true);
 		GripMesh->SetVisibility(false, true);
 		StockMesh->SetVisibility(false, true);
 		SightMesh->SetVisibility(false, true);
-		bUsingGeneratedMesh = false;
 		return;
 	}
 
-	bUsingGeneratedMesh = true;
 	MainMesh->SetVisibility(true, true);
+	MainMesh->SetRelativeScale3D(FVector::OneVector);
 	BarrelMesh->SetVisibility(true, true);
 	GripMesh->SetVisibility(true, true);
 	const ECountyFirearmCategory Category = Definition ? Definition->Category : ECountyFirearmCategory::Handgun;

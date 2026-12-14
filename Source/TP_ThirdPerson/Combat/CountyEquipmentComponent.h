@@ -8,6 +8,7 @@
 #include "CountyEquipmentComponent.generated.h"
 
 class ACountyFirearm;
+class ATP_ThirdPersonCharacter;
 class UCameraComponent;
 class USpringArmComponent;
 
@@ -128,6 +129,7 @@ private:
 	float DefaultFirstPersonFov = 90.0f;
 	float DefaultBoomLength = 400.0f;
 	FVector DefaultBoomSocketOffset = FVector::ZeroVector;
+	TWeakObjectPtr<ATP_ThirdPersonCharacter> AimRotationPawn;
 
 	UFUNCTION(Server, Reliable)
 	void ServerStartFire();
@@ -164,6 +166,7 @@ private:
 
 	void FireNextShot();
 	void UpdateAimPresentation();
+	void UpdateAimCharacterRotation(ATP_ThirdPersonCharacter* Character, bool bShouldAim);
 	void RefreshAimObstruction();
 	void SetObstruction(bool bNewObstructed);
 	void EquipWeapon(ACountyFirearm* Weapon);

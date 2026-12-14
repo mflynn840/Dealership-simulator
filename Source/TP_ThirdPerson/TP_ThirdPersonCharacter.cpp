@@ -20,6 +20,9 @@
 
 ATP_ThirdPersonCharacter::ATP_ThirdPersonCharacter()
 {
+	// The existing combat AI uses this tag to identify player-controlled actors.
+	Tags.AddUnique(FName(TEXT("Player")));
+
 	// Set size for collision capsule
 	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.0f);
 		
@@ -40,7 +43,7 @@ ATP_ThirdPersonCharacter::ATP_ThirdPersonCharacter()
 	GetCharacterMovement()->MinAnalogWalkSpeed = 20.f;
 	GetCharacterMovement()->BrakingDecelerationWalking = 2000.f;
 	GetCharacterMovement()->BrakingDecelerationFalling = 1500.0f;
-	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Ignore);
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
 
 	// Create a camera boom (pulls in towards the player if there is a collision)
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
@@ -61,7 +64,7 @@ ATP_ThirdPersonCharacter::ATP_ThirdPersonCharacter()
 	FirstPersonCamera->SetupAttachment(GetCapsuleComponent());
 	// The default mesh/head pose sits too low for a first-person eye point and can
 	// drift with appearance retargeting. Keep the view stable above the capsule.
-	FirstPersonCamera->SetRelativeLocation(FVector(0.0f, 0.0f, 64.0f));
+	FirstPersonCamera->SetRelativeLocation(FirstPersonCameraRelativeLocation);
 	FirstPersonCamera->SetFieldOfView(90.0f);
 	FirstPersonCamera->bUsePawnControlRotation = true;
 	FirstPersonCamera->bAutoActivate = false;
@@ -78,6 +81,12 @@ ATP_ThirdPersonCharacter::ATP_ThirdPersonCharacter()
 void ATP_ThirdPersonCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+	bDefaultControllerRotationYaw = bUseControllerRotationYaw;
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		bDefaultOrientRotationToMovement = Movement->bOrientRotationToMovement;
+		bDefaultUseControllerDesiredRotation = Movement->bUseControllerDesiredRotation;
+	}
 
 	bool bPreferredFirstPerson = false;
 	if (GConfig)
@@ -125,31 +134,34 @@ void ATP_ThirdPersonCharacter::SetFootCameraMode(bool bUseFirstPerson, const boo
 	bFirstPersonView = bUseFirstPerson;
 	FirstPersonCamera->SetActive(bFirstPersonView);
 	FollowCamera->SetActive(!bFirstPersonView);
+	ApplyCombatRotationPolicy(false);
 
 	if (FirstPersonCamera->GetAttachParent() != GetCapsuleComponent())
 	{
 		FirstPersonCamera->AttachToComponent(
 			GetCapsuleComponent(), FAttachmentTransformRules::SnapToTargetNotIncludingScale);
-		FirstPersonCamera->SetRelativeLocation(FVector(0.0f, 0.0f, 64.0f));
 	}
+	FVector FirstPersonLocation = FirstPersonCameraRelativeLocation;
+	if (bFirstPersonView)
+	{
+		// Keep the lens just ahead of the chest and place it from the active body
+		// height, so the same view works across the 155-195 cm appearance range.
+		FirstPersonLocation.X = FMath::Max(FirstPersonLocation.X, 28.0f);
+		if (AppearanceComponent)
+		{
+			const float EyeHeightCm = AppearanceComponent->GetVehicleFitMetrics().StandingHeightCm * 0.94f;
+			const float CapsuleHalfHeightCm = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+			FirstPersonLocation.Z = FMath::Clamp(EyeHeightCm - CapsuleHalfHeightCm, 40.0f, CapsuleHalfHeightCm - 8.0f);
+		}
+	}
+	FirstPersonCamera->SetRelativeLocation(bFirstPersonView ? FirstPersonLocation : FVector(0.0f, 0.0f, 64.0f));
 
-	// Hide the head on the rendered presentation mesh, while the camera itself
-	// stays attached to the capsule so its eye height does not depend on pose.
-	USkeletalMeshComponent* CameraMesh = AppearanceComponent ? AppearanceComponent->GetPresentationMesh() : nullptr;
-	if (!CameraMesh)
+	// The inherited source mesh stays hidden by the appearance system. Its
+	// retargeted presentation mesh keeps the arms visible in first person.
+	GetMesh()->SetOwnerNoSee(bFirstPersonView);
+	if (AppearanceComponent)
 	{
-		CameraMesh = GetMesh();
-	}
-	if (CameraMesh)
-	{
-		if (bFirstPersonView)
-		{
-			CameraMesh->HideBoneByName(TEXT("head"), PBO_None);
-		}
-		else
-		{
-			CameraMesh->UnHideBoneByName(TEXT("head"));
-		}
+		AppearanceComponent->SetFirstPersonCameraPresentation(bFirstPersonView);
 	}
 
 	if (bPersistPreference && GConfig)
@@ -160,6 +172,40 @@ void ATP_ThirdPersonCharacter::SetFootCameraMode(bool bUseFirstPerson, const boo
 			bFirstPersonView,
 			GGameUserSettingsIni);
 		GConfig->Flush(false, GGameUserSettingsIni);
+	}
+}
+
+void ATP_ThirdPersonCharacter::ApplyCombatRotationPolicy(const bool bAiming)
+{
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	if (bFirstPersonView)
+	{
+		// Keep the body and hand IK under the view while standing still or walking.
+		bUseControllerRotationYaw = true;
+		if (Movement)
+		{
+			Movement->bOrientRotationToMovement = false;
+			Movement->bUseControllerDesiredRotation = false;
+		}
+		return;
+	}
+
+	if (bAiming)
+	{
+		bUseControllerRotationYaw = false;
+		if (Movement)
+		{
+			Movement->bOrientRotationToMovement = false;
+			Movement->bUseControllerDesiredRotation = true;
+		}
+		return;
+	}
+
+	bUseControllerRotationYaw = bDefaultControllerRotationYaw;
+	if (Movement)
+	{
+		Movement->bOrientRotationToMovement = bDefaultOrientRotationToMovement;
+		Movement->bUseControllerDesiredRotation = bDefaultUseControllerDesiredRotation;
 	}
 }
 

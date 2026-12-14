@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import math
 import unittest
 
 from validate_county_world_layout import DEFAULT_LAYOUT, load_layout, validate_layout
@@ -46,8 +47,15 @@ class CountyWorldLayoutTests(unittest.TestCase):
             )
         )
 
-    def test_civic_pois_are_reserved_near_the_campus(self) -> None:
+    def test_civic_pois_are_reserved_in_the_campus_adjacent_public_district(self) -> None:
         pois = {poi["poi_id"]: poi for poi in self.layout["points_of_interest"]}
+        civic_boundary = next(
+            district["boundary_local_m"]
+            for district in self.layout["districts"]
+            if district["district_id"] == "county.downtown_civic"
+        )
+        from county_world_setdressing import _point_in_polygon
+
         for poi_id in (
             "county.town_hall",
             "county.police_station",
@@ -55,10 +63,22 @@ class CountyWorldLayoutTests(unittest.TestCase):
             "county.jail",
         ):
             self.assertEqual(
-                "planned_post_v1_physical_building_with_interior",
+                "planned_v1_walkable_civic_building",
                 pois[poi_id]["status"],
             )
-            self.assertLess(pois[poi_id]["local_position_m"][1], 1000)
+            self.assertLess(math.dist(pois[poi_id]["local_position_m"], (0.0, 0.0)), 500.0)
+            self.assertTrue(_point_in_polygon(*pois[poi_id]["local_position_m"], civic_boundary))
+
+    def test_every_authored_building_site_is_within_500_m_of_spawn(self) -> None:
+        building_categories = {"civic", "commercial", "industrial"}
+        for poi in self.layout["points_of_interest"]:
+            if poi["category"] not in building_categories:
+                continue
+            self.assertLessEqual(
+                math.dist(poi["local_position_m"], (0.0, 0.0)),
+                500.0,
+                poi["poi_id"],
+            )
 
     def test_runtime_gameplay_is_not_claimed_for_planned_sites(self) -> None:
         pois = {poi["poi_id"]: poi for poi in self.layout["points_of_interest"]}

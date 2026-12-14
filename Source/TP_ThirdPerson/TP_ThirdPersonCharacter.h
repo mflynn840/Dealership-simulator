@@ -55,6 +55,14 @@ class TP_THIRDPERSON_API ATP_ThirdPersonCharacter : public ACharacter, public IC
 	/** Local presentation state. This is intentionally not replicated. */
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category="Camera", meta = (AllowPrivateAccess = "true"))
 	bool bFirstPersonView = false;
+
+	/** Camera-local eye point in the capsule frame, just forward of the chest. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Camera|First Person", meta=(AllowPrivateAccess="true", Units="cm"))
+	FVector FirstPersonCameraRelativeLocation = FVector(28.0f, 0.0f, 68.0f);
+
+	bool bDefaultControllerRotationYaw = false;
+	bool bDefaultOrientRotationToMovement = true;
+	bool bDefaultUseControllerDesiredRotation = false;
 	
 protected:
 
@@ -138,6 +146,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Camera")
 	FORCEINLINE bool IsFirstPersonView() const { return bFirstPersonView; }
+
+	/** Applies the rotation policy for the active on-foot view and combat aim state. */
+	void ApplyCombatRotationPolicy(bool bAiming);
 
 	virtual FCountyCharacterVehicleFitMetrics GetVehicleFitMetrics_Implementation() const override;
 	virtual USkeletalMeshComponent* GetVehicleOccupantMesh_Implementation() const override;

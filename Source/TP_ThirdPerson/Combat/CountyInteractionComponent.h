@@ -47,6 +47,7 @@ private:
 	void ServerInteract(AActor* RequestedTarget);
 
 	bool TraceForInteractable(AActor*& OutTarget) const;
+	bool FindNearbyVehicle(AActor*& OutVehicle) const;
 	void SetFocus(AActor* NewTarget);
 };
 

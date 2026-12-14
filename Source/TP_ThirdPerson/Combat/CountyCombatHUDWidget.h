@@ -16,7 +16,12 @@ class TP_THIRDPERSON_API UCountyCombatHUDWidget : public UUserWidget
 {
 	GENERATED_BODY()
 
+public:
+	/** Keeps the on-foot health readout bound while the controller possesses a vehicle. */
+	void SetHealthSource(UCountyHealthComponent* InHealthSource);
+
 protected:
+	virtual void NativeOnInitialized() override;
 	virtual void NativeConstruct() override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 

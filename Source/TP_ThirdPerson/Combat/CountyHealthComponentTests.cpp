@@ -2,11 +2,25 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Character/CountyCharacterAppearanceComponent.h"
 #include "Combat/CountyHealthComponent.h"
+#include "Combat/CountyCombatLifeComponent.h"
+#include "Combat/CountyCombatTarget.h"
+#include "Combat/CountyProjectile.h"
 #include "TP_ThirdPersonCharacter.h"
 #include "Variant_Combat/Gameplay/CombatDummy.h"
 
 #include "GameFramework/Actor.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/ProjectileMovementComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/SphereComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "Engine/WorldInitializationValues.h"
 #include "Misc/AutomationTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
@@ -77,6 +91,117 @@ bool FCountyHealthComponentRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Reset starts a new life"), Health->ResetHealth());
 	TestFalse(TEXT("Reset clears the dead state"), Health->IsDead());
 	TestEqual(TEXT("Reset restores maximum health"), Health->GetCurrentHealth(), 100);
+
+	FWorldInitializationValues WorldInitialization;
+	WorldInitialization.AllowAudioPlayback(false).RequiresHitProxies(false).CreatePhysicsScene(true)
+		.CreateNavigation(false).CreateAISystem(false).ShouldSimulatePhysics(true).CreateFXSystem(false);
+	UWorld* TestWorld = UWorld::CreateWorld(
+		EWorldType::Game, false, FName(TEXT("CountyCombatHealthRulesWorld")), GetTransientPackage(), true,
+		ERHIFeatureLevel::SM5, &WorldInitialization);
+	TestNotNull(TEXT("A game-type physics world is available for projectile collision regressions"), TestWorld);
+	if (!TestWorld)
+	{
+		return false;
+	}
+	GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(TestWorld);
+	TestWorld->InitializeActorsForPlay(FURL());
+	TestWorld->GetWorldSettings()->NotifyBeginPlay();
+
+	FActorSpawnParameters SpawnParameters;
+	SpawnParameters.ObjectFlags |= RF_Transient;
+	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	ACountyCombatTarget* Target = TestWorld->SpawnActor<ACountyCombatTarget>(
+		ACountyCombatTarget::StaticClass(), FVector(0.0f, 0.0f, 45000.0f), FRotator::ZeroRotator, SpawnParameters);
+	TestNotNull(TEXT("A real range target spawns in the physics world"), Target);
+	if (Target)
+	{
+		UCountyHealthComponent* TargetHealth = Target->GetHealthComponent();
+		UStaticMeshComponent* TargetCollision = Target->FindComponentByClass<UStaticMeshComponent>();
+		TestNotNull(TEXT("The range target has its normal health component"), TargetHealth);
+		TestNotNull(TEXT("The range target has a collision mesh for projectile impact"), TargetCollision);
+		ACountyProjectile* TargetShot = TestWorld->SpawnActor<ACountyProjectile>(
+			ACountyProjectile::StaticClass(), FVector(-500.0f, 0.0f, 45145.0f), FRotator::ZeroRotator, SpawnParameters);
+		TestNotNull(TEXT("A standard projectile spawns for the range target"), TargetShot);
+		if (TargetHealth && TargetCollision && TargetShot)
+		{
+			TargetShot->InitializeProjectile(
+				nullptr, nullptr, nullptr, 35, 5000.0f, 0.35f, 0.0f, 2.0f, 30000.0f, FVector::ForwardVector);
+			UProjectileMovementComponent* ProjectileMovement = TargetShot->FindComponentByClass<UProjectileMovementComponent>();
+			USphereComponent* ProjectileCollision = TargetShot->FindComponentByClass<USphereComponent>();
+			TestNotNull(TEXT("The shot uses Unreal's projectile movement component"), ProjectileMovement);
+			TestNotNull(TEXT("The shot uses its swept sphere collision"), ProjectileCollision);
+			TestTrue(TEXT("A standard projectile blocks the configured projectile channel"),
+				ProjectileCollision && ProjectileCollision->GetCollisionResponseToChannel(ECC_GameTraceChannel1) == ECR_Block);
+			TestTrue(TEXT("The range target blocks the configured projectile channel"),
+				TargetCollision->GetCollisionEnabled() != ECollisionEnabled::NoCollision
+					&& TargetCollision->GetCollisionResponseToChannel(ECC_GameTraceChannel1) == ECR_Block);
+			if (ProjectileMovement)
+			{
+				ProjectileMovement->TickComponent(0.02f, LEVELTICK_All, nullptr);
+			}
+			TestEqual(TEXT("A swept projectile hit damages the range target"), TargetHealth->GetCurrentHealth(), 65);
+		}
+	}
+
+	UClass* PlayerClass = LoadClass<ATP_ThirdPersonCharacter>(nullptr,
+		TEXT("/Game/ThirdPerson/Blueprints/BP_ThirdPersonCharacter.BP_ThirdPersonCharacter_C"));
+	TestNotNull(TEXT("The active player Blueprint is available for the lethal player regression"), PlayerClass);
+	if (PlayerClass)
+	{
+		ATP_ThirdPersonCharacter* Player = TestWorld->SpawnActor<ATP_ThirdPersonCharacter>(
+			PlayerClass, FVector(0.0f, 1000.0f, 50000.0f), FRotator::ZeroRotator, SpawnParameters);
+		TestNotNull(TEXT("The active player Blueprint spawns for a death regression"), Player);
+		if (Player)
+		{
+			Player->DispatchBeginPlay();
+			UCountyCharacterAppearanceComponent* Appearance = Player->GetAppearanceComponent();
+			UCountyHealthComponent* PlayerHealth = Player->GetHealthComponent();
+			UCountyCombatLifeComponent* PlayerLife = Player->FindComponentByClass<UCountyCombatLifeComponent>();
+			UCapsuleComponent* PlayerCapsule = Player->GetCapsuleComponent();
+			TestNotNull(TEXT("The spawned player has its visible body presentation owner"), Appearance);
+			if (Appearance)
+			{
+				TestTrue(TEXT("The player body and its runtime collision are initialized"), Appearance->ApplyPresetIndices(0, 0, 0, false));
+				USkeletalMeshComponent* PresentationMesh = Appearance->GetPresentationMesh();
+				TestNotNull(TEXT("The runtime player body mesh exists"), PresentationMesh);
+				if (PresentationMesh)
+				{
+					TestEqual(TEXT("The skinned body blocks projectiles when asset hit bodies are available"),
+						PresentationMesh->GetCollisionResponseToChannel(ECC_GameTraceChannel1), ECR_Block);
+				}
+			}
+			TestEqual(TEXT("Living player capsules block projectiles even without a body physics asset"),
+				PlayerCapsule ? PlayerCapsule->GetCollisionResponseToChannel(ECC_GameTraceChannel1) : ECR_Ignore, ECR_Block);
+			TestNotNull(TEXT("The spawned player has its authoritative health component"), PlayerHealth);
+			TestNotNull(TEXT("The spawned player has its death presentation component"), PlayerLife);
+			if (PlayerHealth && PlayerLife)
+			{
+				PlayerLife->SetDevelopmentAutoRespawn(false);
+				ACountyProjectile* PlayerShot = TestWorld->SpawnActor<ACountyProjectile>(
+					ACountyProjectile::StaticClass(), FVector(-500.0f, 1000.0f, 50000.0f), FRotator::ZeroRotator, SpawnParameters);
+				TestNotNull(TEXT("A lethal firearm projectile spawns for the player"), PlayerShot);
+				if (PlayerShot)
+				{
+					PlayerShot->InitializeProjectile(
+						nullptr, nullptr, nullptr, 1000, 5000.0f, 0.35f, 0.0f, 2.0f, 30000.0f, FVector::ForwardVector);
+					if (UProjectileMovementComponent* ProjectileMovement = PlayerShot->FindComponentByClass<UProjectileMovementComponent>())
+					{
+						ProjectileMovement->TickComponent(0.02f, LEVELTICK_All, nullptr);
+					}
+				}
+				TestTrue(TEXT("A swept lethal projectile impact kills the player"), PlayerHealth->IsDead());
+				TestEqual(TEXT("Lethal damage enters the player death state"),
+					static_cast<uint8>(PlayerLife->GetLifeState()), static_cast<uint8>(ECountyCombatLifeState::Dead));
+				TestEqual(TEXT("Death disables player movement"), Player->GetCharacterMovement()->MovementMode, MOVE_None);
+				TestEqual(TEXT("Death disables capsule collision"), Player->GetCapsuleComponent()->GetCollisionEnabled(), ECollisionEnabled::NoCollision);
+			}
+			Player->Destroy();
+		}
+	}
+	TestWorld->EndPlay(EEndPlayReason::Quit);
+	TestWorld->DestroyWorld(false);
+	GEngine->DestroyWorldContext(TestWorld);
+	TestWorld->RemoveFromRoot();
 	return true;
 }
 

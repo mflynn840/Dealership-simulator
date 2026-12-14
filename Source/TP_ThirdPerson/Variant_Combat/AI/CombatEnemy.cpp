@@ -12,6 +12,8 @@
 #include "TimerManager.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Animation/AnimInstance.h"
+#include "Combat/CountyHealthComponent.h"
+#include "GameFramework/Character.h"
 
 ACombatEnemy::ACombatEnemy()
 {
@@ -163,7 +165,36 @@ void ACombatEnemy::DoAttackTrace(FName DamageSourceBone)
 
 					// pass the damage event to the actor
 					Damageable->ApplyDamage(MeleeDamage, this, CurrentHit.ImpactPoint, Impulse);
-
+				}
+				else if (UCountyHealthComponent* CountyHealth = CurrentHit.GetActor()->FindComponentByClass<UCountyHealthComponent>())
+				{
+					// County characters use the shared authoritative health owner rather
+					// than the template's legacy ICombatDamageable implementation.
+					const FVector Impulse = (CurrentHit.ImpactNormal * -MeleeKnockbackImpulse)
+						+ (FVector::UpVector * MeleeLaunchImpulse);
+					FCountyDamageEvent DamageEvent;
+					DamageEvent.DamageAmount = FMath::Max(1, FMath::RoundToInt(MeleeDamage));
+					DamageEvent.Category = ECountyDamageCategory::Melee;
+					DamageEvent.DamageInstigator = this;
+					DamageEvent.DamageCauser = this;
+					DamageEvent.HitLocation = CurrentHit.ImpactPoint;
+					DamageEvent.HitDirection = GetActorForwardVector();
+					DamageEvent.HitComponent = CurrentHit.GetComponent();
+					DamageEvent.HitBone = CurrentHit.BoneName;
+					if (CountyHealth->ApplyDamage(DamageEvent))
+					{
+						if (ACharacter* TargetCharacter = Cast<ACharacter>(CurrentHit.GetActor()))
+						{
+							if (USkeletalMeshComponent* TargetMesh = TargetCharacter->GetMesh(); TargetMesh && TargetMesh->IsSimulatingPhysics())
+							{
+								TargetMesh->AddImpulseAtLocation(Impulse, CurrentHit.ImpactPoint);
+							}
+							else if (UCharacterMovementComponent* TargetMovement = TargetCharacter->GetCharacterMovement())
+							{
+								TargetMovement->AddImpulse(Impulse, true);
+							}
+						}
+					}
 				}
 			}
 		}

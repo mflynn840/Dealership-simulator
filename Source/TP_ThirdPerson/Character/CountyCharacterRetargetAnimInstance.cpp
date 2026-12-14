@@ -12,7 +12,8 @@
 namespace
 {
 	bool SolvePoseLimb(FPoseContext& Output, const FName RootName, const FName JointName, const FName EndName,
-		const FVector& JointTarget, const FVector& EffectorTarget, const FRotator& EffectorRotation)
+		const FVector& JointTarget, const FVector& EffectorTarget, const FRotator& EffectorRotation,
+		const bool bApplyEffectorRotation = true)
 	{
 		const FBoneContainer& BoneContainer = Output.Pose.GetBoneContainer();
 		const FReferenceSkeleton& ReferenceSkeleton = BoneContainer.GetReferenceSkeleton();
@@ -51,7 +52,10 @@ namespace
 
 		AnimationCore::SolveTwoBoneIK(RootTransform, JointTransform, EndTransform,
 			JointTarget, EffectorTarget, false, 1.0, 1.0);
-		EndTransform.SetRotation(EffectorRotation.Quaternion());
+		if (bApplyEffectorRotation)
+		{
+			EndTransform.SetRotation(EffectorRotation.Quaternion());
+		}
 		const TArray<FBoneTransform, TInlineAllocator<3>> BoneTransforms = {
 			FBoneTransform(RootIndex, RootTransform),
 			FBoneTransform(JointIndex, JointTransform),
@@ -101,9 +105,27 @@ namespace
 				SolvePoseLimb(Output, TEXT("thigh_r"), TEXT("calf_r"), TEXT("foot_r"),
 					SeatPoseTargets.RightKneePole, SeatPoseTargets.RightFootTarget, SeatPoseTargets.RightFootRotation);
 				SolvePoseLimb(Output, TEXT("upperarm_l"), TEXT("lowerarm_l"), TEXT("hand_l"),
-					SeatPoseTargets.LeftElbowPole, SeatPoseTargets.LeftHandTarget, SeatPoseTargets.LeftHandRotation);
+					SeatPoseTargets.LeftElbowPole, SeatPoseTargets.LeftHandTarget, SeatPoseTargets.LeftHandRotation,
+					SeatPoseTargets.bOverrideHandRotation);
 				SolvePoseLimb(Output, TEXT("upperarm_r"), TEXT("lowerarm_r"), TEXT("hand_r"),
-					SeatPoseTargets.RightElbowPole, SeatPoseTargets.RightHandTarget, SeatPoseTargets.RightHandRotation);
+					SeatPoseTargets.RightElbowPole, SeatPoseTargets.RightHandTarget, SeatPoseTargets.RightHandRotation,
+					SeatPoseTargets.bOverrideHandRotation);
+				// The temporary retargeted driving clip tips the head upward even while
+				// the torso stays upright. Keep the seated gaze neutral by removing only
+				// that head-to-neck kink; the unseated animation remains untouched.
+				LevelSeatedHead(Output);
+			}
+			else if (WeaponPoseTargets.bEnabled)
+			{
+				if (WeaponPoseTargets.bUseSupportHand)
+				{
+					SolvePoseLimb(Output, TEXT("upperarm_l"), TEXT("lowerarm_l"), TEXT("hand_l"),
+						WeaponPoseTargets.LeftElbowPole, WeaponPoseTargets.LeftHandTarget,
+						WeaponPoseTargets.LeftHandRotation, WeaponPoseTargets.bOverrideLeftHandRotation);
+				}
+				SolvePoseLimb(Output, TEXT("upperarm_r"), TEXT("lowerarm_r"), TEXT("hand_r"),
+					WeaponPoseTargets.RightElbowPole, WeaponPoseTargets.RightHandTarget,
+						WeaponPoseTargets.RightHandRotation, WeaponPoseTargets.bOverrideRightHandRotation);
 			}
 			return true;
 		}
@@ -149,9 +171,42 @@ namespace
 			SeatPoseTargets = Targets;
 		}
 
+		void SetWeaponPoseTargets(const FCountyWeaponPoseTargets& Targets)
+		{
+			WeaponPoseTargets = Targets;
+		}
+
 	private:
+		static void LevelSeatedHead(FPoseContext& Output)
+		{
+			const FBoneContainer& BoneContainer = Output.Pose.GetBoneContainer();
+			const FReferenceSkeleton& ReferenceSkeleton = BoneContainer.GetReferenceSkeleton();
+			const int32 NeckMeshIndex = ReferenceSkeleton.FindBoneIndex(TEXT("neck_01"));
+			const int32 HeadMeshIndex = ReferenceSkeleton.FindBoneIndex(TEXT("head"));
+			if (NeckMeshIndex == INDEX_NONE || HeadMeshIndex == INDEX_NONE)
+			{
+				return;
+			}
+			const FCompactPoseBoneIndex NeckIndex = BoneContainer.MakeCompactPoseIndex(FMeshPoseBoneIndex(NeckMeshIndex));
+			const FCompactPoseBoneIndex HeadIndex = BoneContainer.MakeCompactPoseIndex(FMeshPoseBoneIndex(HeadMeshIndex));
+			if (!NeckIndex.IsValid() || !HeadIndex.IsValid())
+			{
+				return;
+			}
+
+			FCSPose<FCompactPose> ComponentPose;
+			ComponentPose.InitPose(Output.Pose);
+			FTransform HeadTransform = ComponentPose.GetComponentSpaceTransform(HeadIndex);
+			HeadTransform.SetRotation(ComponentPose.GetComponentSpaceTransform(NeckIndex).GetRotation());
+			const TArray<FBoneTransform, TInlineAllocator<1>> BoneTransforms = {
+				FBoneTransform(HeadIndex, HeadTransform)};
+			ComponentPose.SafeSetCSBoneTransforms(BoneTransforms);
+			FCSPose<FCompactPose>::ConvertComponentPosesToLocalPosesSafe(ComponentPose, Output.Pose);
+		}
+
 		FAnimNode_RetargetPoseFromMesh* Node = nullptr;
 		FCountyVehicleSeatPoseTargets SeatPoseTargets;
+		FCountyWeaponPoseTargets WeaponPoseTargets;
 	};
 }
 
@@ -165,6 +220,11 @@ void UCountyCharacterRetargetAnimInstance::ConfigureRetargetSource(
 void UCountyCharacterRetargetAnimInstance::SetVehicleSeatPoseTargets(const FCountyVehicleSeatPoseTargets& Targets)
 {
 	GetProxyOnGameThread<FCountyCharacterRetargetAnimInstanceProxy>().SetSeatPoseTargets(Targets);
+}
+
+void UCountyCharacterRetargetAnimInstance::SetWeaponPoseTargets(const FCountyWeaponPoseTargets& Targets)
+{
+	GetProxyOnGameThread<FCountyCharacterRetargetAnimInstanceProxy>().SetWeaponPoseTargets(Targets);
 }
 
 FAnimInstanceProxy* UCountyCharacterRetargetAnimInstance::CreateAnimInstanceProxy()

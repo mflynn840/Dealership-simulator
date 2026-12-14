@@ -12,6 +12,21 @@ class UIKRetargeter;
 class USkeletalMeshComponent;
 class UAnimInstance;
 
+/** Weapon hand targets expressed in the appearance mesh's component-space centimeters. */
+struct FCountyWeaponPoseTargets
+{
+	bool bEnabled = false;
+	bool bUseSupportHand = false;
+	bool bOverrideLeftHandRotation = true;
+	bool bOverrideRightHandRotation = true;
+	FVector RightElbowPole = FVector::ZeroVector;
+	FVector RightHandTarget = FVector::ZeroVector;
+	FRotator RightHandRotation = FRotator::ZeroRotator;
+	FVector LeftElbowPole = FVector::ZeroVector;
+	FVector LeftHandTarget = FVector::ZeroVector;
+	FRotator LeftHandRotation = FRotator::ZeroRotator;
+};
+
 /** Runtime IK Retarget Pose From Mesh node used by the player appearance mesh. */
 UCLASS(Transient, NotBlueprintable)
 class TP_THIRDPERSON_API UCountyCharacterRetargetAnimInstance : public UAnimInstance
@@ -21,6 +36,7 @@ class TP_THIRDPERSON_API UCountyCharacterRetargetAnimInstance : public UAnimInst
 public:
 	void ConfigureRetargetSource(USkeletalMeshComponent* SourceMesh, UIKRetargeter* Retargeter);
 	void SetVehicleSeatPoseTargets(const FCountyVehicleSeatPoseTargets& Targets);
+	void SetWeaponPoseTargets(const FCountyWeaponPoseTargets& Targets);
 
 protected:
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;

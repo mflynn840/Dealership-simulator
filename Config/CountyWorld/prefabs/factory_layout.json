@@ -1,0 +1,1850 @@
+{
+  "format_version": 1,
+  "source_map": "/Game/Factory_Pack_V1/Maps/Demo",
+  "source_license": "CC-BY 4.0",
+  "pivot_source_cm": [
+    15300,
+    5900,
+    100
+  ],
+  "actor_count": 96,
+  "mesh_paths": [
+    "/Game/Factory_Pack_V1/Meshes/SM_Floor_1.SM_Floor_1",
+    "/Game/Factory_Pack_V1/Meshes/SM_hall_2_a.SM_hall_2_a",
+    "/Game/Factory_Pack_V1/Meshes/SM_hall_2_b.SM_hall_2_b",
+    "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+    "/Game/Factory_Pack_V1/Meshes/SM_hall_2_e.SM_hall_2_e",
+    "/Game/Factory_Pack_V1/Meshes/SM_hall_2_f.SM_hall_2_f",
+    "/Game/Factory_Pack_V1/Meshes/SM_hall_2_g.SM_hall_2_g",
+    "/Game/Factory_Pack_V1/Meshes/SM_hall_2_h.SM_hall_2_h",
+    "/Game/Factory_Pack_V1/Meshes/SM_hall_2_i.SM_hall_2_i",
+    "/Game/Factory_Pack_V1/Meshes/SM_hall_2_j.SM_hall_2_j",
+    "/Game/Factory_Pack_V1/Meshes/SM_lamp_2.SM_lamp_2"
+  ],
+  "actors": [
+    {
+      "label": "SM_Floor_74",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_Floor_1.SM_Floor_1",
+      "translation_cm": [
+        1100,
+        1270,
+        0.15
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Floor_115",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_Floor_1.SM_Floor_1",
+      "translation_cm": [
+        1900,
+        1270,
+        0.15
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Floor_117",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_Floor_1.SM_Floor_1",
+      "translation_cm": [
+        -1300,
+        1270,
+        0.15
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Floor_118",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_Floor_1.SM_Floor_1",
+      "translation_cm": [
+        -500,
+        1270,
+        0.15
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Floor_119",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_Floor_1.SM_Floor_1",
+      "translation_cm": [
+        300,
+        1270,
+        0.15
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_a",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_a.SM_hall_2_a",
+      "translation_cm": [
+        -286.222,
+        -1195.633,
+        557.516
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        -922.36,
+        -1180.074,
+        608.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_e",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_e.SM_hall_2_e",
+      "translation_cm": [
+        -306.391,
+        -1179.893,
+        596.455
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_f",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_f.SM_hall_2_f",
+      "translation_cm": [
+        -1525.757,
+        -469.921,
+        573.746
+      ],
+      "rotation_deg": [
+        0,
+        90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_g",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_g.SM_hall_2_g",
+      "translation_cm": [
+        -286.394,
+        -1180.955,
+        557.311
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_h",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_h.SM_hall_2_h",
+      "translation_cm": [
+        -271.404,
+        405.506,
+        0.15
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_i",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_i.SM_hall_2_i",
+      "translation_cm": [
+        -271.406,
+        -412.495,
+        0.15
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_j",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_j.SM_hall_2_j",
+      "translation_cm": [
+        -271.408,
+        -1592.495,
+        0.15
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_lamp_2",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_lamp_2.SM_lamp_2",
+      "translation_cm": [
+        -568.261,
+        -232.643,
+        0.15
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_h3",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_h.SM_hall_2_h",
+      "translation_cm": [
+        1643.041,
+        405.506,
+        0.149
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_j3",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_j.SM_hall_2_j",
+      "translation_cm": [
+        1643.037,
+        -793.349,
+        0.149
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_b2",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_b.SM_hall_2_b",
+      "translation_cm": [
+        -302.776,
+        -1148.785,
+        50.309
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_b3",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_b.SM_hall_2_b",
+      "translation_cm": [
+        -1519.366,
+        -1145.251,
+        50.309
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_g2",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_g.SM_hall_2_g",
+      "translation_cm": [
+        -286.394,
+        -380.955,
+        557.311
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_a2",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_a.SM_hall_2_a",
+      "translation_cm": [
+        -1554.809,
+        1233.92,
+        557.516
+      ],
+      "rotation_deg": [
+        0,
+        89.9999,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_g3",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_g.SM_hall_2_g",
+      "translation_cm": [
+        -1554.741,
+        1218.051,
+        557.311
+      ],
+      "rotation_deg": [
+        0,
+        90.0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_b4",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_b.SM_hall_2_b",
+      "translation_cm": [
+        -302.776,
+        -461.081,
+        50.309
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_b5",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_b.SM_hall_2_b",
+      "translation_cm": [
+        -1519.366,
+        -457.547,
+        50.309
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_b6",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_b.SM_hall_2_b",
+      "translation_cm": [
+        -302.776,
+        1202.078,
+        50.309
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_b7",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_b.SM_hall_2_b",
+      "translation_cm": [
+        -1519.366,
+        1205.612,
+        50.309
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_b8",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_b.SM_hall_2_b",
+      "translation_cm": [
+        -302.776,
+        402.078,
+        50.309
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_b9",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_b.SM_hall_2_b",
+      "translation_cm": [
+        -1519.366,
+        405.612,
+        50.309
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_e2",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_e.SM_hall_2_e",
+      "translation_cm": [
+        -306.391,
+        -379.893,
+        596.455
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_e3",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_e.SM_hall_2_e",
+      "translation_cm": [
+        -306.391,
+        420.107,
+        596.455
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_f2",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_f.SM_hall_2_f",
+      "translation_cm": [
+        -1525.757,
+        -1164.507,
+        573.746
+      ],
+      "rotation_deg": [
+        0,
+        90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_f3",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_f.SM_hall_2_f",
+      "translation_cm": [
+        -1525.757,
+        392.942,
+        573.746
+      ],
+      "rotation_deg": [
+        0,
+        90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_f4",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_f.SM_hall_2_f",
+      "translation_cm": [
+        -1525.757,
+        1193.583,
+        573.746
+      ],
+      "rotation_deg": [
+        0,
+        90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d2",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        -922.36,
+        -796.074,
+        608.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d3",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        -922.36,
+        -412.074,
+        608.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d4",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        -922.36,
+        -28.074,
+        608.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d5",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        -922.36,
+        355.926,
+        608.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d6",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        -922.36,
+        739.926,
+        608.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1.25,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d7",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        -1529.36,
+        -1180.074,
+        569.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d8",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        -1529.36,
+        -796.074,
+        569.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d9",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        -1529.36,
+        -412.074,
+        569.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d10",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        -1529.36,
+        -28.074,
+        569.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d11",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        -1529.36,
+        355.926,
+        569.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d12",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        -1529.36,
+        739.926,
+        569.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1.25,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d13",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        -307.36,
+        -1180.074,
+        569.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d14",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        -307.36,
+        -796.074,
+        569.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d15",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        -307.36,
+        -412.074,
+        569.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d16",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        -307.36,
+        -28.074,
+        569.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d17",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        -307.36,
+        355.926,
+        569.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d18",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        -307.36,
+        739.926,
+        569.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1.25,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d19",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        -576.36,
+        -1180.074,
+        589.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d20",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        -576.36,
+        -796.074,
+        589.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d21",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        -576.36,
+        -412.074,
+        589.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d22",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        -576.36,
+        -28.074,
+        589.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d23",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        -576.36,
+        355.926,
+        589.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d24",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        -576.36,
+        739.926,
+        589.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1.25,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d25",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        -1197.36,
+        -1180.074,
+        589.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d26",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        -1197.36,
+        -796.074,
+        589.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d27",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        -1197.36,
+        -412.074,
+        589.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d28",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        -1197.36,
+        -28.074,
+        589.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d29",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        -1197.36,
+        355.926,
+        589.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d30",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        -1197.36,
+        739.926,
+        589.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1.25,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_a3",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_a.SM_hall_2_a",
+      "translation_cm": [
+        1629.777,
+        -395.633,
+        557.516
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_e4",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_e.SM_hall_2_e",
+      "translation_cm": [
+        1609.609,
+        -379.893,
+        596.455
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_g4",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_g.SM_hall_2_g",
+      "translation_cm": [
+        1629.605,
+        -381.955,
+        557.311
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_b10",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_b.SM_hall_2_b",
+      "translation_cm": [
+        1613.223,
+        -349.785,
+        50.309
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_b11",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_b.SM_hall_2_b",
+      "translation_cm": [
+        396.634,
+        -346.251,
+        50.309
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_a4",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_a.SM_hall_2_a",
+      "translation_cm": [
+        361.191,
+        1233.92,
+        557.516
+      ],
+      "rotation_deg": [
+        0,
+        89.9999,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_g5",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_g.SM_hall_2_g",
+      "translation_cm": [
+        361.259,
+        1218.051,
+        557.311
+      ],
+      "rotation_deg": [
+        0,
+        90.0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_b12",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_b.SM_hall_2_b",
+      "translation_cm": [
+        1613.223,
+        1202.078,
+        50.309
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_b13",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_b.SM_hall_2_b",
+      "translation_cm": [
+        396.634,
+        1205.612,
+        50.309
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_e5",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_e.SM_hall_2_e",
+      "translation_cm": [
+        1609.609,
+        420.107,
+        596.455
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_b14",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_b.SM_hall_2_b",
+      "translation_cm": [
+        1612.223,
+        402.078,
+        50.309
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_b15",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_b.SM_hall_2_b",
+      "translation_cm": [
+        395.634,
+        405.612,
+        50.309
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_f5",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_f.SM_hall_2_f",
+      "translation_cm": [
+        389.243,
+        392.942,
+        573.746
+      ],
+      "rotation_deg": [
+        0,
+        90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_f6",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_f.SM_hall_2_f",
+      "translation_cm": [
+        389.243,
+        -362.921,
+        573.746
+      ],
+      "rotation_deg": [
+        0,
+        90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_f7",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_f.SM_hall_2_f",
+      "translation_cm": [
+        389.243,
+        1193.583,
+        573.746
+      ],
+      "rotation_deg": [
+        0,
+        90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d31",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        992.64,
+        -382.074,
+        608.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d32",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        992.64,
+        -28.074,
+        608.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d33",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        992.64,
+        355.926,
+        608.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d34",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        992.64,
+        739.926,
+        608.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1.25,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d35",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        385.64,
+        -382.074,
+        569.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d36",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        385.64,
+        -28.074,
+        569.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d37",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        385.64,
+        355.926,
+        569.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d38",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        385.64,
+        739.926,
+        569.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1.25,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d39",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        1607.641,
+        -382.074,
+        569.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d40",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        1607.641,
+        -28.074,
+        569.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d41",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        1607.641,
+        355.926,
+        569.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d42",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        1607.641,
+        739.926,
+        569.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1.25,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d43",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        1338.641,
+        -382.074,
+        589.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d44",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        1338.641,
+        -28.074,
+        589.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d45",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        1338.641,
+        355.926,
+        589.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d46",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        1338.641,
+        739.926,
+        589.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1.25,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d47",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        717.64,
+        -382.074,
+        589.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d48",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        717.64,
+        -28.074,
+        589.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d49",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        717.64,
+        355.926,
+        589.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_hall_2_d50",
+      "mesh": "/Game/Factory_Pack_V1/Meshes/SM_hall_2_d.SM_hall_2_d",
+      "translation_cm": [
+        717.64,
+        739.926,
+        589.771
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1.25,
+        1,
+        1
+      ]
+    }
+  ]
+}

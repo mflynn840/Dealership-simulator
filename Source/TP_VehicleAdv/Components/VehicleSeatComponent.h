@@ -124,7 +124,8 @@ private:
 	FTransform GetResolvedSeatTransform(const ACharacter* Character) const;
 	FVector VehicleLocalToPoseComponent(const FVector& VehicleLocalPoint, const AActor* Vehicle) const;
 	bool SolveTwoBoneLimb(const FName RootBone, const FName JointBone, const FName EndBone,
-		const FVector& JointTarget, const FVector& EffectorTarget, const FQuat& EffectorRotation);
+		const FVector& JointTarget, const FVector& EffectorTarget, const FQuat& EffectorRotation,
+		bool bApplyEffectorRotation = true);
 	void DrawSeatPoseDebug(const AActor* Vehicle) const;
 	TSet<FName> WarnedUnreachableTargets;
 	float PoseDiagnosticLogAccumulator = 0.0f;

@@ -5,13 +5,19 @@ param(
 	[string]$EngineRoot = $env:UE_WINDOWS_ROOT,
 	[string]$WorkspaceRoot = (Join-Path $env:LOCALAPPDATA "EnterpriseCounty\WindowsBuild\PackageStage"),
 	[string]$ArchiveRoot = (Join-Path $env:LOCALAPPDATA "EnterpriseCounty\Builds\Windows"),
+	[string]$EditorBuildCacheRoot,
+	[switch]$SkipBuildEditor,
 	[switch]$Launch
 )
 
 $ErrorActionPreference = "Stop"
 # Resolve-Path .Path includes a FileSystem provider prefix for WSL UNC paths,
 # which Robocopy does not understand. ProviderPath keeps the plain UNC path.
-$SourceRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).ProviderPath
+# Normalize the parent path as well: Resolve-Path can preserve the literal
+# "Scripts\.." segment, which makes Robocopy's absolute /XD paths fail to match.
+$SourceRoot = [System.IO.Path]::GetFullPath(
+	(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).ProviderPath
+).TrimEnd([System.IO.Path]::DirectorySeparatorChar, [System.IO.Path]::AltDirectorySeparatorChar)
 $ProjectName = "EnterpriseCounty"
 $ProjectFileName = "$ProjectName.uproject"
 
@@ -83,6 +89,40 @@ if (-not (Test-Path $ProjectFile)) {
 	throw "Project staging completed without $ProjectFile."
 }
 
+if ($SkipBuildEditor -and -not $EditorBuildCacheRoot) {
+	$EditorBuildCacheRoot = Join-Path $env:LOCALAPPDATA "EnterpriseCounty\WindowsBuild\CurrentSource\Project"
+}
+if ($SkipBuildEditor) {
+	$EditorReceiptName = "EnterpriseCountyEditor.target"
+	$StagedEditorReceipt = Join-Path $ProjectRoot "Binaries\Win64\$EditorReceiptName"
+	$CachedEditorReceipt = Join-Path $EditorBuildCacheRoot "Binaries\Win64\$EditorReceiptName"
+	if (-not (Test-Path $StagedEditorReceipt)) {
+		if (-not (Test-Path $CachedEditorReceipt)) {
+			throw "-SkipBuildEditor requires $StagedEditorReceipt or a matching editor build under -EditorBuildCacheRoot."
+		}
+
+		$EditorReceipt = Get-Content -LiteralPath $CachedEditorReceipt -Raw | ConvertFrom-Json
+		if ($EditorReceipt.Version.MajorVersion -ne 5 -or $EditorReceipt.Version.MinorVersion -ne 9) {
+			throw "Editor build cache must use Unreal Engine 5.9: $CachedEditorReceipt"
+		}
+		$ProjectProductPrefix = '$(ProjectDir)/Binaries/Win64/'
+		foreach ($BuildProduct in $EditorReceipt.BuildProducts) {
+			if (-not $BuildProduct.Path.StartsWith($ProjectProductPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+				continue
+			}
+			$RelativeProductPath = $BuildProduct.Path.Substring($ProjectProductPrefix.Length).Replace('/', '\')
+			$CachedProduct = Join-Path (Join-Path $EditorBuildCacheRoot "Binaries\Win64") $RelativeProductPath
+			$StagedProduct = Join-Path (Join-Path $ProjectRoot "Binaries\Win64") $RelativeProductPath
+			if (-not (Test-Path $CachedProduct)) {
+				throw "Editor build cache is missing receipt product: $CachedProduct"
+			}
+			New-Item -ItemType Directory -Force -Path (Split-Path -Parent $StagedProduct) | Out-Null
+			Copy-Item -LiteralPath $CachedProduct -Destination $StagedProduct -Force
+		}
+		Copy-Item -LiteralPath $CachedEditorReceipt -Destination $StagedEditorReceipt -Force
+	}
+}
+
 Write-Host "Packaging $ProjectFile for Win64 $Configuration with $EngineRoot"
 Write-Host "Staged project: $ProjectRoot"
 Write-Host "Output archive: $ArchiveDirectory"
@@ -104,6 +144,9 @@ $BuildCookRunArguments = @(
 	"-unattended",
 	"-utf8output"
 )
+if ($SkipBuildEditor) {
+	$BuildCookRunArguments += "-skipbuildeditor"
+}
 
 Push-Location $EngineRoot
 try {

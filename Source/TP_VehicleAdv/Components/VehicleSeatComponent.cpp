@@ -190,7 +190,8 @@ bool UVehicleSeatComponent::SolveTwoBoneLimb(
 	const FName EndBone,
 	const FVector& JointTarget,
 	const FVector& EffectorTarget,
-	const FQuat& EffectorRotation)
+	const FQuat& EffectorRotation,
+	const bool bApplyEffectorRotation)
 {
 	if (!DriverPoseMesh || !DriverPoseMesh->DoesSocketExist(RootBone) ||
 		!DriverPoseMesh->DoesSocketExist(JointBone) || !DriverPoseMesh->DoesSocketExist(EndBone))
@@ -223,7 +224,10 @@ bool UVehicleSeatComponent::SolveTwoBoneLimb(
 
 	// Use Unreal's AnimationCore solver so limb lengths, pole vectors and non-stretching behavior match Two Bone IK nodes.
 	AnimationCore::SolveTwoBoneIK(RootTransform, JointTransform, EndTransform, JointTarget, EffectorTarget, false, 1.0, 1.0);
-	EndTransform.SetRotation(EffectorRotation);
+	if (bApplyEffectorRotation)
+	{
+		EndTransform.SetRotation(EffectorRotation);
+	}
 	DriverPoseMesh->SetBoneTransformByName(RootBone, RootTransform, EBoneSpaces::ComponentSpace);
 	DriverPoseMesh->SetBoneTransformByName(JointBone, JointTransform, EBoneSpaces::ComponentSpace);
 	DriverPoseMesh->SetBoneTransformByName(EndBone, EndTransform, EBoneSpaces::ComponentSpace);
@@ -458,6 +462,7 @@ void UVehicleSeatComponent::UpdateDriverPose()
 			const FTransform PresentationTransform = PresentationMesh->GetComponentTransform();
 			const FTransform CockpitTransform = CockpitFrame->GetComponentTransform();
 			RenderedPoseTargets.bEnabled = true;
+			RenderedPoseTargets.bOverrideHandRotation = CockpitLayout.bUseHandContactRotations;
 			RenderedPoseTargets.LeftHandTarget = PresentationTransform.InverseTransformPosition(
 				WheelWorldTransform.TransformPosition(CockpitLayout.LeftHandContact));
 			RenderedPoseTargets.RightHandTarget = PresentationTransform.InverseTransformPosition(
@@ -486,9 +491,9 @@ void UVehicleSeatComponent::UpdateDriverPose()
 		CountyGameplayContracts::Occupant::SetSeatPoseTargets(Character, RenderedPoseTargets);
 
 		bDriverPoseTargetsReachable &= SolveTwoBoneLimb(LeftArmRootBone, LeftArmJointBone, LeftArmEndBone,
-			LeftElbowPole, LeftHandTarget, LeftHandRotation);
+			LeftElbowPole, LeftHandTarget, LeftHandRotation, CockpitLayout.bUseHandContactRotations);
 		bDriverPoseTargetsReachable &= SolveTwoBoneLimb(RightArmRootBone, RightArmJointBone, RightArmEndBone,
-			RightElbowPole, RightHandTarget, RightHandRotation);
+			RightElbowPole, RightHandTarget, RightHandRotation, CockpitLayout.bUseHandContactRotations);
 	}
 	DrawSeatPoseDebug(Vehicle);
 	LogDriverPoseDiagnostics(Vehicle);

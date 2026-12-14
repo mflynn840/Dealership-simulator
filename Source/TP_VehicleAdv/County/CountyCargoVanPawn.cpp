@@ -104,8 +104,11 @@ void ACountyCargoVanPawn::ApplyCargoVanCockpitProfile()
 		Seat->CockpitLayout.LeftHandContact = FVector(10.9f, -2.0f, 6.3f);
 		Seat->CockpitLayout.RightHandContact = FVector(-10.9f, -2.0f, 6.3f);
 	}
-	GetFrontSpringArm()->SetRelativeLocation(FVector(110.0f, -55.0f, 170.0f));
-	GetFrontSpringArm()->SetRelativeRotation(FRotator(-18.0f, 0.0f, 0.0f));
+	// The front camera is the driver's eye point. Keeping it at the seat datum puts
+	// the wheel ahead of the lens; pitching down brings the wheel and hand contacts
+	// into view instead of framing the hood from above.
+	GetFrontSpringArm()->SetRelativeLocation(FVector(110.0f, -55.0f, 190.0f));
+	GetFrontSpringArm()->SetRelativeRotation(FRotator(-35.0f, 0.0f, 0.0f));
 	GetBackSpringArm()->SetRelativeLocation(FVector(0.0f, 0.0f, 140.0f));
 	GetBackSpringArm()->SetRelativeRotation(FRotator(-12.0f, 0.0f, 0.0f));
 	GetBackSpringArm()->TargetArmLength = 740.0f;
@@ -131,14 +134,14 @@ void ACountyCargoVanPawn::ApplyCockpitLayoutToVehicle()
 
 UStaticMeshComponent* ACountyCargoVanPawn::AddVanMeshPart(
 	const FName ComponentName,
-	UStaticMesh* Mesh,
+	UStaticMesh* StaticMesh,
 	UMaterialInterface* Material,
 	const FTransform& RelativeTransform)
 {
 	UStaticMeshComponent* Part = CreateDefaultSubobject<UStaticMeshComponent>(ComponentName);
 	Part->SetupAttachment(GetRootComponent());
 	Part->SetRelativeTransform(RelativeTransform);
-	Part->SetStaticMesh(Mesh);
+	Part->SetStaticMesh(StaticMesh);
 	Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Part->SetCastShadow(true);
 	Part->SetCanEverAffectNavigation(false);
@@ -174,10 +177,10 @@ void ACountyCargoVanPawn::BuildVanVisual()
 	}
 
 	const FRotator ImportAxisConversion(0.0f, -90.0f, 0.0f);
-	const auto Add = [this, &ImportAxisConversion](const TCHAR* Name, const ConstructorHelpers::FObjectFinder<UStaticMesh>& Mesh, UMaterialInterface* Material)
+	const auto Add = [this, &ImportAxisConversion](const TCHAR* Name, const ConstructorHelpers::FObjectFinder<UStaticMesh>& MeshFinder, UMaterialInterface* Material)
 	{
-		return Mesh.Succeeded()
-			? AddVanMeshPart(FName(Name), Mesh.Object, Material, FTransform(ImportAxisConversion, FVector::ZeroVector))
+		return MeshFinder.Succeeded()
+			? AddVanMeshPart(FName(Name), MeshFinder.Object, Material, FTransform(ImportAxisConversion, FVector::ZeroVector))
 			: nullptr;
 	};
 	UMaterialInterface* BodyMaterial = Paint.Succeeded() ? Paint.Object : nullptr;
@@ -226,17 +229,17 @@ void ACountyCargoVanPawn::BuildVanVisual()
 	}
 
 	const auto AddWheel = [this, DarkMaterial, &ImportAxisConversion](
-		const FName ComponentName, const FName WheelBone, const ConstructorHelpers::FObjectFinder<UStaticMesh>& Mesh)
+		const FName ComponentName, const FName WheelBone, const ConstructorHelpers::FObjectFinder<UStaticMesh>& MeshFinder)
 	{
-		if (!Mesh.Succeeded())
+		if (!MeshFinder.Succeeded())
 		{
 			return;
 		}
 		UStaticMeshComponent* Wheel = CreateDefaultSubobject<UStaticMeshComponent>(ComponentName);
 		Wheel->SetupAttachment(GetMesh(), WheelBone);
-		Wheel->SetStaticMesh(Mesh.Object);
+		Wheel->SetStaticMesh(MeshFinder.Object);
 		Wheel->SetRelativeRotation(ImportAxisConversion);
-		const FVector Center = Mesh.Object->GetBoundingBox().GetCenter();
+		const FVector Center = MeshFinder.Object->GetBoundingBox().GetCenter();
 		Wheel->SetRelativeLocation(-ImportAxisConversion.RotateVector(Center));
 		Wheel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Wheel->SetCastShadow(true);

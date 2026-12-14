@@ -3,8 +3,11 @@
 #include "Combat/CountyInteractionComponent.h"
 
 #include "Combat/CountyInteractable.h"
+#include "CountyGameplayContracts/CountyVehicleInterfaces.h"
+#include "GameFramework/Character.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
 
 UCountyInteractionComponent::UCountyInteractionComponent()
@@ -25,6 +28,10 @@ void UCountyInteractionComponent::TickComponent(const float DeltaTime, const ELe
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	AActor* Target = nullptr;
 	if (TraceForInteractable(Target))
+	{
+		SetFocus(Target);
+	}
+	else if (FindNearbyVehicle(Target))
 	{
 		SetFocus(Target);
 	}
@@ -91,16 +98,84 @@ bool UCountyInteractionComponent::TraceForInteractable(AActor*& OutTarget) const
 	return true;
 }
 
+bool UCountyInteractionComponent::FindNearbyVehicle(AActor*& OutVehicle) const
+{
+	OutVehicle = nullptr;
+	const APlayerController* PlayerController = Cast<APlayerController>(GetOwner());
+	const APawn* CurrentPawn = PlayerController ? PlayerController->GetPawn() : nullptr;
+	if (!PlayerController || !CurrentPawn)
+	{
+		return false;
+	}
+
+	if (CurrentPawn->GetClass()->ImplementsInterface(UCountyVehicleInterface::StaticClass()))
+	{
+		OutVehicle = const_cast<APawn*>(CurrentPawn);
+		return true;
+	}
+
+	const ACharacter* Character = Cast<ACharacter>(CurrentPawn);
+	if (!Character || !Character->GetClass()->ImplementsInterface(UCountyVehicleOccupantInterface::StaticClass()))
+	{
+		return false;
+	}
+
+	TArray<AActor*> Vehicles;
+	UGameplayStatics::GetAllActorsWithInterface(GetWorld(), UCountyVehicleInterface::StaticClass(), Vehicles);
+	const float MaximumDistanceSquared = FMath::Square(CountyGameplayContracts::Vehicle::DriverInteractionRangeCm);
+	float NearestDistanceSquared = MaximumDistanceSquared;
+	for (AActor* Vehicle : Vehicles)
+	{
+		if (!IsValid(Vehicle) || !CountyGameplayContracts::Vehicle::CanAcceptDriver(Vehicle, const_cast<ACharacter*>(Character)))
+		{
+			continue;
+		}
+
+		const float DistanceSquared = FVector::DistSquared(Character->GetActorLocation(), Vehicle->GetActorLocation());
+		if (DistanceSquared < NearestDistanceSquared)
+		{
+			NearestDistanceSquared = DistanceSquared;
+			OutVehicle = Vehicle;
+		}
+	}
+	return IsValid(OutVehicle);
+}
+
 void UCountyInteractionComponent::SetFocus(AActor* NewTarget)
 {
-	if (FocusedActor.Get() == NewTarget)
+	const bool bFocusChanged = FocusedActor.Get() != NewTarget;
+	if (bFocusChanged)
+	{
+		FocusedActor = NewTarget;
+	}
+	APlayerController* PlayerController = Cast<APlayerController>(GetOwner());
+	AActor* Interactor = PlayerController ? PlayerController->GetPawn() : nullptr;
+	FText NewPrompt = FText::GetEmpty();
+	if (NewTarget && NewTarget->Implements<UCountyInteractable>())
+	{
+		NewPrompt = ICountyInteractable::Execute_GetInteractionPrompt(NewTarget, Interactor);
+	}
+	else if (NewTarget && NewTarget->GetClass()->ImplementsInterface(UCountyVehicleInterface::StaticClass()))
+	{
+		if (NewTarget == Interactor)
+		{
+			const float Speed = FMath::Abs(CountyGameplayContracts::Vehicle::GetForwardSpeedCmPerSecond(NewTarget));
+			const float SafeTransitionSpeed = CountyGameplayContracts::Vehicle::GetSeatTransitionSpeedCmPerSecond(NewTarget);
+			NewPrompt = Speed > SafeTransitionSpeed
+				? FText::FromString(TEXT("E  Brake and exit vehicle"))
+				: FText::FromString(TEXT("E  Exit vehicle"));
+		}
+		else
+		{
+			NewPrompt = FText::FromString(TEXT("E  Enter vehicle"));
+		}
+	}
+
+	if (!bFocusChanged && CurrentPrompt.ToString() == NewPrompt.ToString())
 	{
 		return;
 	}
-	FocusedActor = NewTarget;
-	CurrentPrompt = NewTarget && NewTarget->Implements<UCountyInteractable>()
-		? ICountyInteractable::Execute_GetInteractionPrompt(NewTarget, Cast<APlayerController>(GetOwner()) ? Cast<APlayerController>(GetOwner())->GetPawn() : nullptr)
-		: FText::GetEmpty();
+	CurrentPrompt = NewPrompt;
 	OnPromptChanged.Broadcast(CurrentPrompt, IsValid(NewTarget));
 }
 

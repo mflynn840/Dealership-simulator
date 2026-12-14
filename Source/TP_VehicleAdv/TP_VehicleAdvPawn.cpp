@@ -19,6 +19,7 @@
 #include "ChaosVehicleWheel.h"
 #include "TP_VehicleAdv.h"
 #include "TP_VehicleAdv/Components/VehicleSeatComponent.h"
+#include "CountyGameplayContracts/CountyVehicleInterfaces.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Math/RotationMatrix.h"
 #include "TimerManager.h"
@@ -227,6 +228,8 @@ ACharacter* ATP_VehicleAdvPawn::GetVehicleDriver_Implementation() const
 bool ATP_VehicleAdvPawn::CanAcceptVehicleDriver_Implementation(ACharacter* Character) const
 {
 	return IsValid(Character) && DriverSeat && !DriverSeat->GetOccupant() && ChaosVehicleMovement
+		&& FVector::DistSquared(Character->GetActorLocation(), GetActorLocation())
+			<= FMath::Square(CountyGameplayContracts::Vehicle::DriverInteractionRangeCm)
 		&& FMath::Abs(ChaosVehicleMovement->GetForwardSpeed()) <= DriverSeat->MaximumSeatTransitionSpeed
 		&& DriverSeat->EvaluateOccupantFit(Character).IsCompatible();
 }

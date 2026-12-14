@@ -1,0 +1,1242 @@
+{
+  "format_version": 1,
+  "source_map": "/Game/Modern_Gas_Station/Maps/Demo_Day",
+  "source_license": "CC-BY 4.0",
+  "pivot_source_cm": [
+    -4200,
+    6000,
+    100
+  ],
+  "actor_count": 63,
+  "mesh_paths": [
+    "/Game/Modern_Gas_Station/Meshes/SM_Bar.SM_Bar",
+    "/Game/Modern_Gas_Station/Meshes/SM_Barrier.SM_Barrier",
+    "/Game/Modern_Gas_Station/Meshes/SM_Building_1.SM_Building_1",
+    "/Game/Modern_Gas_Station/Meshes/SM_Building_2.SM_Building_2",
+    "/Game/Modern_Gas_Station/Meshes/SM_Chair.SM_Chair",
+    "/Game/Modern_Gas_Station/Meshes/SM_Counter_1.SM_Counter_1",
+    "/Game/Modern_Gas_Station/Meshes/SM_Counter_3.SM_Counter_3",
+    "/Game/Modern_Gas_Station/Meshes/SM_Door_2.SM_Door_2",
+    "/Game/Modern_Gas_Station/Meshes/SM_Door_3.SM_Door_3",
+    "/Game/Modern_Gas_Station/Meshes/SM_Door_Frame_2.SM_Door_Frame_2",
+    "/Game/Modern_Gas_Station/Meshes/SM_Door_Frame_3.SM_Door_Frame_3",
+    "/Game/Modern_Gas_Station/Meshes/SM_Fire_Extinguisher.SM_Fire_Extinguisher",
+    "/Game/Modern_Gas_Station/Meshes/SM_Flower_Pot.SM_Flower_Pot",
+    "/Game/Modern_Gas_Station/Meshes/SM_Optimal.SM_Optimal",
+    "/Game/Modern_Gas_Station/Meshes/SM_Pillar_1.SM_Pillar_1",
+    "/Game/Modern_Gas_Station/Meshes/SM_Roof.SM_Roof",
+    "/Game/Modern_Gas_Station/Meshes/SM_Shelf_2.SM_Shelf_2",
+    "/Game/Modern_Gas_Station/Meshes/SM_Shelf_3.SM_Shelf_3",
+    "/Game/Modern_Gas_Station/Meshes/SM_Shelf_4.SM_Shelf_4",
+    "/Game/Modern_Gas_Station/Meshes/SM_Shelf_5.SM_Shelf_5",
+    "/Game/Modern_Gas_Station/Meshes/SM_Shelf_Door_1.SM_Shelf_Door_1",
+    "/Game/Modern_Gas_Station/Meshes/SM_Sign_4.SM_Sign_4",
+    "/Game/Modern_Gas_Station/Meshes/SM_Sign_5.SM_Sign_5",
+    "/Game/Modern_Gas_Station/Meshes/SM_Sign_6.SM_Sign_6",
+    "/Game/Modern_Gas_Station/Meshes/SM_Sign_7.SM_Sign_7",
+    "/Game/Modern_Gas_Station/Meshes/SM_SlideDoor_1.SM_SlideDoor_1",
+    "/Game/Modern_Gas_Station/Meshes/SM_Slide_door_1.SM_Slide_door_1",
+    "/Game/Modern_Gas_Station/Meshes/SM_Station.SM_Station",
+    "/Game/Modern_Gas_Station/Meshes/SM_Table.SM_Table",
+    "/Game/Modern_Gas_Station/Meshes/SM_Text_1.SM_Text_1"
+  ],
+  "actors": [
+    {
+      "label": "SM_Building_1",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Building_1.SM_Building_1",
+      "translation_cm": [
+        -640.784,
+        -149.007,
+        10.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_SlideDoor_1",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_SlideDoor_1.SM_SlideDoor_1",
+      "translation_cm": [
+        -132.927,
+        -126.107,
+        10.725
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Counter_1",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Counter_1.SM_Counter_1",
+      "translation_cm": [
+        205.843,
+        -397.387,
+        -0.001
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Building_2",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Building_2.SM_Building_2",
+      "translation_cm": [
+        -241.034,
+        -749.331,
+        9.221
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Counter_3",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Counter_3.SM_Counter_3",
+      "translation_cm": [
+        382.992,
+        -363.819,
+        102.912
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Door_Frame_2",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Door_Frame_2.SM_Door_Frame_2",
+      "translation_cm": [
+        359.115,
+        -747.165,
+        10.615
+      ],
+      "rotation_deg": [
+        0,
+        0.0002,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Door_2",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Door_2.SM_Door_2",
+      "translation_cm": [
+        363.194,
+        -760.521,
+        10.615
+      ],
+      "rotation_deg": [
+        0,
+        -79.9998,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Pillar_3",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Pillar_1.SM_Pillar_1",
+      "translation_cm": [
+        -78.921,
+        135.347,
+        10.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Pillar_6",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Pillar_1.SM_Pillar_1",
+      "translation_cm": [
+        -926.495,
+        -9.622,
+        10.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Pillar_7",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Pillar_1.SM_Pillar_1",
+      "translation_cm": [
+        -926.495,
+        -277.658,
+        10.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Pillar_8",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Pillar_1.SM_Pillar_1",
+      "translation_cm": [
+        -926.495,
+        -577.658,
+        10.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Pillar_9",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Pillar_1.SM_Pillar_1",
+      "translation_cm": [
+        -926.495,
+        -877.658,
+        10.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Pillar_10",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Pillar_1.SM_Pillar_1",
+      "translation_cm": [
+        -926.495,
+        -1177.658,
+        10.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Pillar_11",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Pillar_1.SM_Pillar_1",
+      "translation_cm": [
+        827.271,
+        -9.622,
+        10.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Pillar_12",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Pillar_1.SM_Pillar_1",
+      "translation_cm": [
+        827.271,
+        -277.658,
+        10.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Pillar_13",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Pillar_1.SM_Pillar_1",
+      "translation_cm": [
+        827.271,
+        -577.658,
+        10.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Pillar_14",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Pillar_1.SM_Pillar_1",
+      "translation_cm": [
+        827.271,
+        -877.658,
+        10.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Pillar_15",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Pillar_1.SM_Pillar_1",
+      "translation_cm": [
+        827.271,
+        -1177.658,
+        10.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Pillar_16",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Pillar_1.SM_Pillar_1",
+      "translation_cm": [
+        221.079,
+        -1316.983,
+        10.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Pillar_17",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Pillar_1.SM_Pillar_1",
+      "translation_cm": [
+        521.079,
+        -1316.983,
+        10.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Pillar_18",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Pillar_1.SM_Pillar_1",
+      "translation_cm": [
+        -78.921,
+        -1316.983,
+        10.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Pillar_19",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Pillar_1.SM_Pillar_1",
+      "translation_cm": [
+        -378.921,
+        -1316.983,
+        10.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Pillar_20",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Pillar_1.SM_Pillar_1",
+      "translation_cm": [
+        -678.921,
+        -1316.983,
+        10.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Flower_Pot",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Flower_Pot.SM_Flower_Pot",
+      "translation_cm": [
+        -675.797,
+        70.073,
+        11.11
+      ],
+      "rotation_deg": [
+        0,
+        90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Flower_Pot2",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Flower_Pot.SM_Flower_Pot",
+      "translation_cm": [
+        217.736,
+        70.073,
+        11.11
+      ],
+      "rotation_deg": [
+        0,
+        90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Shelf_4",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Shelf_4.SM_Shelf_4",
+      "translation_cm": [
+        300.55,
+        -698.323,
+        10.1
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Shelf_3",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Shelf_3.SM_Shelf_3",
+      "translation_cm": [
+        505.789,
+        -449.897,
+        10.1
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Shelf_5",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Shelf_5.SM_Shelf_5",
+      "translation_cm": [
+        -615.985,
+        -150.076,
+        10.1
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Shelf_2",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Shelf_2.SM_Shelf_2",
+      "translation_cm": [
+        -171.025,
+        -524.736,
+        10.1
+      ],
+      "rotation_deg": [
+        0,
+        90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Table",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Table.SM_Table",
+      "translation_cm": [
+        -407.587,
+        -151.27,
+        10.1
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Chair",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Chair.SM_Chair",
+      "translation_cm": [
+        -330.306,
+        -181.432,
+        10.1
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Chair2",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Chair.SM_Chair",
+      "translation_cm": [
+        -330.306,
+        -282.225,
+        10.1
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Shelf_Door_1",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Shelf_Door_1.SM_Shelf_Door_1",
+      "translation_cm": [
+        -562.869,
+        -152.406,
+        42.067
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Shelf_Door_2",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Shelf_Door_1.SM_Shelf_Door_1",
+      "translation_cm": [
+        -562.869,
+        -398.162,
+        219.225
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        179.9999
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Shelf_Door_4",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Shelf_Door_1.SM_Shelf_Door_1",
+      "translation_cm": [
+        -562.869,
+        -648.162,
+        219.225
+      ],
+      "rotation_deg": [
+        0,
+        -60.0001,
+        179.9999
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Shelf_Door_5",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Shelf_Door_1.SM_Shelf_Door_1",
+      "translation_cm": [
+        -562.869,
+        -652.406,
+        42.067
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Shelf_Door_6",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Shelf_Door_1.SM_Shelf_Door_1",
+      "translation_cm": [
+        -562.869,
+        -898.162,
+        219.225
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        179.9999
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Roof",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Roof.SM_Roof",
+      "translation_cm": [
+        -1108,
+        1440,
+        469.988
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Bar",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Bar.SM_Bar",
+      "translation_cm": [
+        -677.742,
+        848.129,
+        9.041
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Bar2",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Bar.SM_Bar",
+      "translation_cm": [
+        622.258,
+        848.129,
+        9.041
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Barrier",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Barrier.SM_Barrier",
+      "translation_cm": [
+        -476.616,
+        898.908,
+        0.067
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Barrier2",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Barrier.SM_Barrier",
+      "translation_cm": [
+        -809.96,
+        718.405,
+        0.067
+      ],
+      "rotation_deg": [
+        0,
+        179.9999,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Station",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Station.SM_Station",
+      "translation_cm": [
+        -870.849,
+        836.358,
+        9.181
+      ],
+      "rotation_deg": [
+        0,
+        -0.0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Station2",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Station.SM_Station",
+      "translation_cm": [
+        -406.607,
+        786.446,
+        9.181
+      ],
+      "rotation_deg": [
+        0,
+        -179.9999,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Barrier3",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Barrier.SM_Barrier",
+      "translation_cm": [
+        824.75,
+        898.908,
+        0.067
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Barrier4",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Barrier.SM_Barrier",
+      "translation_cm": [
+        491.406,
+        718.405,
+        0.067
+      ],
+      "rotation_deg": [
+        0,
+        179.9999,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Station3",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Station.SM_Station",
+      "translation_cm": [
+        430.518,
+        836.358,
+        9.181
+      ],
+      "rotation_deg": [
+        0,
+        -0.0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Station4",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Station.SM_Station",
+      "translation_cm": [
+        894.759,
+        786.446,
+        9.181
+      ],
+      "rotation_deg": [
+        0,
+        -179.9999,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Fire_Extinguisher",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Fire_Extinguisher.SM_Fire_Extinguisher",
+      "translation_cm": [
+        -640.867,
+        847.651,
+        127.378
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Fire_Extinguisher2",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Fire_Extinguisher.SM_Fire_Extinguisher",
+      "translation_cm": [
+        -636.126,
+        769.944,
+        127.378
+      ],
+      "rotation_deg": [
+        0,
+        179.9998,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Fire_Extinguisher3",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Fire_Extinguisher.SM_Fire_Extinguisher",
+      "translation_cm": [
+        659.352,
+        847.651,
+        127.378
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Fire_Extinguisher4",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Fire_Extinguisher.SM_Fire_Extinguisher",
+      "translation_cm": [
+        664.093,
+        769.944,
+        127.378
+      ],
+      "rotation_deg": [
+        0,
+        179.9998,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Optimal",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Optimal.SM_Optimal",
+      "translation_cm": [
+        741.683,
+        1423.961,
+        541.453
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Optimal2",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Optimal.SM_Optimal",
+      "translation_cm": [
+        -98.703,
+        -131.387,
+        245.733
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Text_1",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Text_1.SM_Text_1",
+      "translation_cm": [
+        -564.987,
+        -345.001,
+        272.308
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Sign_6",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Sign_4.SM_Sign_4",
+      "translation_cm": [
+        -847.987,
+        812.04,
+        204.068
+      ],
+      "rotation_deg": [
+        0,
+        90.0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Sign_7",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Sign_5.SM_Sign_5",
+      "translation_cm": [
+        -462.423,
+        810.751,
+        204.024
+      ],
+      "rotation_deg": [
+        0,
+        -90.0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Sign_8",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Sign_6.SM_Sign_6",
+      "translation_cm": [
+        448.034,
+        812.197,
+        204.076
+      ],
+      "rotation_deg": [
+        0,
+        -90.0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Sign_9",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Sign_7.SM_Sign_7",
+      "translation_cm": [
+        878.079,
+        811.014,
+        204.078
+      ],
+      "rotation_deg": [
+        0,
+        -89.9999,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Door_Frame_3",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Door_Frame_3.SM_Door_Frame_3",
+      "translation_cm": [
+        -230.432,
+        -983.651,
+        10.0
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        0.9,
+        1
+      ]
+    },
+    {
+      "label": "SM_Door_3",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Door_3.SM_Door_3",
+      "translation_cm": [
+        -242.344,
+        -987.725,
+        10.0
+      ],
+      "rotation_deg": [
+        0,
+        -130.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Slide_door_1",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Slide_door_1.SM_Slide_door_1",
+      "translation_cm": [
+        -82.502,
+        -152.575,
+        11.037
+      ],
+      "rotation_deg": [
+        0,
+        -90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1.05
+      ]
+    },
+    {
+      "label": "Slide_door_2",
+      "mesh": "/Game/Modern_Gas_Station/Meshes/SM_Slide_door_1.SM_Slide_door_1",
+      "translation_cm": [
+        117.424,
+        -154.54,
+        11.037
+      ],
+      "rotation_deg": [
+        0,
+        89.9997,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1.05
+      ]
+    }
+  ]
+}

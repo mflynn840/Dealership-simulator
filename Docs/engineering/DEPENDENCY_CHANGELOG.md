@@ -6,6 +6,24 @@ tags: []
 
 # Dependency changelog
 
+## 2026-12-14 — Keep UnrealEd confined to editor automation
+
+- Added the built-in UE 5.9 `UnrealEd` module as a private dependency of `TP_ThirdPerson` only under `Target.bBuildEditor`. The `CountyFirearmPresentationTests` automation source reads `GEditor` and its editor world context; Windows editor linking exposed the missing module dependency. UE 5.9 installs this module at `Engine/Source/Editor/UnrealEd/UnrealEd.Build.cs`, whose rules reject non-editor targets. It is governed by the Unreal Engine EULA and adds no plugin or external package.
+- Recorded the conditional module in `dependencies.json`, `DEPENDENCIES.md`, and `FRAMEWORK_USAGE.md`. The Game and Server targets do not receive this dependency; editor target builds and the dependency audit verify the condition.
+
+## 2026-12-14 — Record direct PhysicsCore and SlateCore dependencies
+
+- Recorded `PhysicsCore` as a public runtime dependency of `TP_ThirdPerson` for physical surface and material APIs used by combat, and `SlateCore` as a private runtime dependency for native UMG/Slate presentation implementation types. Both module IDs resolve to `Engine/Source/Runtime/{PhysicsCore,SlateCore}/*.Build.cs` in the installed UE 5.9 source; neither requires a project plugin toggle or adds a third-party package.
+- Epic's UE 5.9 [Slate project setup](https://dev.epicgames.com/documentation/en-us/unreal-engine/using-slate-in-a-project-in-unreal-engine) documents Slate/SlateCore module linkage, and the [UE Runtime API index](https://dev.epicgames.com/documentation/en-us/unreal-engine/API?application_version=5.9) lists the runtime APIs. Both modules are covered by the Unreal Engine EULA. The current Linux Development and Win64 Shipping builds passed with these dependencies; their installed module build rules declare no platform restriction.
+- Updated the `TP_ThirdPerson` dependency arrays in `dependencies.json`; no editor-only module was added to runtime targets.
+
+## 2026-12-13 — Import free Fab sources for the county map
+
+- Imported five Fab listings with CC BY 4.0 terms into their source folders: Desktop Trees Pack 60, Roads 05, Realistic Bush Flower — Verdant Worlds Vol.08, Modular Urban Houses, and Old Furniture Pack. Listing URLs, creators, required-credit notes, and original-package hashes are recorded in `Docs/engineering/dependencies.json` and each package's `ASSET_ATTRIBUTION.md` / `ASSET_HASHES.sha256`.
+- UE 5.9 inspection confirmed the tree meshes, shrub variants, modular building Blueprints, and furniture meshes load. The scanned asphalt material was selected and its path recorded in the road-generation script. Map placement, asset assignments, performance, walkable interiors, Linux compatibility for packs whose metadata omits Linux, and visual/gameplay acceptance remain pending the current editor pass.
+- Kept imported Fab source assets intact. If adopted, project-owned tree derivatives will live under `Content/County/`; no UE plugin, C++ runtime module, or other code dependency was introduced or enabled.
+- Source checks passed: Python compilation; county layout 7/7, terrain 7/7, road geometry 5/5, set-dressing 2/2; `git diff --check`. UE map generation has not yet written a current review result, and the Windows editor reports an active slow task. The earlier C++ build attempt was blocked by unrelated in-progress gameplay source and Build.cs errors; no Unreal gameplay or visual acceptance is claimed.
+
 ## 2026-12-13 — Apply vehicle seat contacts to the visible player pose
 
 - Fixed the pose-path mismatch: `UVehicleSeatComponent` now sends model-space wheel/pedal targets through `CountyGameplayContracts` to the character appearance owner, and `UCountyCharacterRetargetAnimInstance` applies AnimationCore two-bone IK after retargeting onto the visible body pose. The hidden poseable mesh remains a reference/diagnostic path; it no longer acts as the only solved pose.

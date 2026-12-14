@@ -1,0 +1,2489 @@
+{
+  "format_version": 1,
+  "source_map": "/Game/Car_Dealer/Maps/Demo",
+  "source_license": "CC-BY 4.0",
+  "pivot_source_cm": [
+    800,
+    1600,
+    100
+  ],
+  "actor_count": 128,
+  "mesh_paths": [
+    "/Game/Car_Dealer/Meshes/SM_Cabinet_1.SM_Cabinet_1",
+    "/Game/Car_Dealer/Meshes/SM_Counter.SM_Counter",
+    "/Game/Car_Dealer/Meshes/SM_Counter_2.SM_Counter_2",
+    "/Game/Car_Dealer/Meshes/SM_Curb.SM_Curb",
+    "/Game/Car_Dealer/Meshes/SM_Door_2.SM_Door_2",
+    "/Game/Car_Dealer/Meshes/SM_Door_3.SM_Door_3",
+    "/Game/Car_Dealer/Meshes/SM_Door_Frame_1.SM_Door_Frame_1",
+    "/Game/Car_Dealer/Meshes/SM_Door_Frame_2.SM_Door_Frame_2",
+    "/Game/Car_Dealer/Meshes/SM_Door_Frame_3.SM_Door_Frame_3",
+    "/Game/Car_Dealer/Meshes/SM_Fence_2.SM_Fence_2",
+    "/Game/Car_Dealer/Meshes/SM_Flower_Pot_6.SM_Flower_Pot_6",
+    "/Game/Car_Dealer/Meshes/SM_Garage_Gate.SM_Garage_Gate",
+    "/Game/Car_Dealer/Meshes/SM_Gate.SM_Gate",
+    "/Game/Car_Dealer/Meshes/SM_House_1.SM_House_1",
+    "/Game/Car_Dealer/Meshes/SM_House_Floor.SM_House_Floor",
+    "/Game/Car_Dealer/Meshes/SM_House_Floor_2.SM_House_Floor_2",
+    "/Game/Car_Dealer/Meshes/SM_House_Light.SM_House_Light",
+    "/Game/Car_Dealer/Meshes/SM_House_Wall.SM_House_Wall",
+    "/Game/Car_Dealer/Meshes/SM_House_Window.SM_House_Window",
+    "/Game/Car_Dealer/Meshes/SM_House_Window_2.SM_House_Window_2",
+    "/Game/Car_Dealer/Meshes/SM_House_Window_3.SM_House_Window_3",
+    "/Game/Car_Dealer/Meshes/SM_Lamp_2.SM_Lamp_2",
+    "/Game/Car_Dealer/Meshes/SM_Lamp_3.SM_Lamp_3",
+    "/Game/Car_Dealer/Meshes/SM_Monitor_1.SM_Monitor_1",
+    "/Game/Car_Dealer/Meshes/SM_OutsideFloor.SM_OutsideFloor",
+    "/Game/Car_Dealer/Meshes/SM_Ramp.SM_Ramp",
+    "/Game/Car_Dealer/Meshes/SM_Roof_1.SM_Roof_1",
+    "/Game/Car_Dealer/Meshes/SM_Roof_2.SM_Roof_2",
+    "/Game/Car_Dealer/Meshes/SM_Shelf_1.SM_Shelf_1",
+    "/Game/Car_Dealer/Meshes/SM_Slide_door_1.SM_Slide_door_1",
+    "/Game/Car_Dealer/Meshes/SM_Sofa.SM_Sofa",
+    "/Game/Car_Dealer/Meshes/SM_Stair_1.SM_Stair_1",
+    "/Game/Car_Dealer/Meshes/SM_Stair_2.SM_Stair_2",
+    "/Game/Car_Dealer/Meshes/SM_TV.SM_TV",
+    "/Game/Car_Dealer/Meshes/SM_Table.SM_Table",
+    "/Game/Car_Dealer/Meshes/SM_Table_2.SM_Table_2",
+    "/Game/Car_Dealer/Meshes/SM_Text_1.SM_Text_1",
+    "/Game/Car_Dealer/Meshes/SM_Text_2.SM_Text_2",
+    "/Game/Car_Dealer/Meshes/SM_Window_4.SM_Window_4",
+    "/Game/Car_Dealer/Meshes/SM_Window_5.SM_Window_5",
+    "/Game/Car_Dealer/Meshes/SM_Window_6.SM_Window_6",
+    "/Game/Car_Dealer/Meshes/SM_decoration.SM_decoration"
+  ],
+  "actors": [
+    {
+      "label": "House_Floor",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_House_Floor.SM_House_Floor",
+      "translation_cm": [
+        -761.703,
+        713.837,
+        8.85
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "House_1",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_House_1.SM_House_1",
+      "translation_cm": [
+        -761.703,
+        713.837,
+        8.85
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "House_Window",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_House_Window.SM_House_Window",
+      "translation_cm": [
+        -761.801,
+        713.652,
+        8.882
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Counter_2",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Counter_2.SM_Counter_2",
+      "translation_cm": [
+        -241.587,
+        -97.655,
+        8.85
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Counter",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Counter.SM_Counter",
+      "translation_cm": [
+        -212.344,
+        141.451,
+        8.85
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_decoration",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_decoration.SM_decoration",
+      "translation_cm": [
+        306.224,
+        -66.464,
+        163.465
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_decoration3",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_decoration.SM_decoration",
+      "translation_cm": [
+        606.224,
+        -66.464,
+        163.465
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "House_Wall",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_House_Wall.SM_House_Wall",
+      "translation_cm": [
+        -366.507,
+        1213.4,
+        7.983
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Door_Frame_1",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Door_Frame_1.SM_Door_Frame_1",
+      "translation_cm": [
+        -72.78,
+        1214.992,
+        8.87
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_decoration4",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_decoration.SM_decoration",
+      "translation_cm": [
+        719.223,
+        452.525,
+        163.465
+      ],
+      "rotation_deg": [
+        0,
+        90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_decoration6",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_decoration.SM_decoration",
+      "translation_cm": [
+        719.223,
+        752.526,
+        163.465
+      ],
+      "rotation_deg": [
+        0,
+        90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_decoration8",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_decoration.SM_decoration",
+      "translation_cm": [
+        719.223,
+        1052.526,
+        163.465
+      ],
+      "rotation_deg": [
+        0,
+        90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_decoration9",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_decoration.SM_decoration",
+      "translation_cm": [
+        596.639,
+        1175.271,
+        163.464
+      ],
+      "rotation_deg": [
+        0,
+        -180.0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_decoration10",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_decoration.SM_decoration",
+      "translation_cm": [
+        346.639,
+        1175.271,
+        163.464
+      ],
+      "rotation_deg": [
+        0,
+        -180.0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Roof_2",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Roof_2.SM_Roof_2",
+      "translation_cm": [
+        -762.133,
+        -417.882,
+        668.627
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Roof_1",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Roof_1.SM_Roof_1",
+      "translation_cm": [
+        -761.703,
+        1220.87,
+        558.68
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "House_Window_2",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_House_Window_2.SM_House_Window_2",
+      "translation_cm": [
+        -742.024,
+        -421.064,
+        567.585
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Table",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Table.SM_Table",
+      "translation_cm": [
+        -729.937,
+        -908.513,
+        8.85
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Door_3",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Door_3.SM_Door_3",
+      "translation_cm": [
+        -345.197,
+        -767.172,
+        9.11
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Door_Frame_2",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Door_Frame_2.SM_Door_Frame_2",
+      "translation_cm": [
+        -358.573,
+        -771.209,
+        8.85
+      ],
+      "rotation_deg": [
+        0,
+        90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Door_4",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Door_3.SM_Door_3",
+      "translation_cm": [
+        -137.368,
+        -1055.072,
+        9.11
+      ],
+      "rotation_deg": [
+        0,
+        -179.9999,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Door_Frame_3",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Door_Frame_2.SM_Door_Frame_2",
+      "translation_cm": [
+        -123.992,
+        -1051.035,
+        8.85
+      ],
+      "rotation_deg": [
+        0,
+        -89.9996,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Door_Frame_4",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Door_Frame_2.SM_Door_Frame_2",
+      "translation_cm": [
+        150.499,
+        -776.567,
+        8.85
+      ],
+      "rotation_deg": [
+        0,
+        0.0004,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Door_Frame_5",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Door_Frame_3.SM_Door_Frame_3",
+      "translation_cm": [
+        748.733,
+        -199.532,
+        8.85
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Door_Frame_6",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Door_Frame_3.SM_Door_Frame_3",
+      "translation_cm": [
+        748.733,
+        335.422,
+        8.85
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Shelf_1",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Shelf_1.SM_Shelf_1",
+      "translation_cm": [
+        -184.321,
+        -75.576,
+        187.32
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "House_Floor_2",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_House_Floor_2.SM_House_Floor_2",
+      "translation_cm": [
+        -741.927,
+        -480.548,
+        309.778
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "House_Window_3",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_House_Window_3.SM_House_Window_3",
+      "translation_cm": [
+        -741.203,
+        -515.412,
+        8.85
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Stair_1",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Stair_1.SM_Stair_1",
+      "translation_cm": [
+        -148.155,
+        -486.034,
+        5.074
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Stair_2",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Stair_2.SM_Stair_2",
+      "translation_cm": [
+        -740.094,
+        -479.867,
+        332.884
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_OutsideFloor",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_OutsideFloor.SM_OutsideFloor",
+      "translation_cm": [
+        -961.802,
+        1813.69,
+        9.066
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Flower_Pot_6",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Flower_Pot_6.SM_Flower_Pot_6",
+      "translation_cm": [
+        560.222,
+        1803.103,
+        8.405
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Flower_Pot_7",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Flower_Pot_6.SM_Flower_Pot_6",
+      "translation_cm": [
+        -942.295,
+        1803.103,
+        8.405
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Flower_Pot_14",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Flower_Pot_6.SM_Flower_Pot_6",
+      "translation_cm": [
+        -239.402,
+        1916.554,
+        8.541
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.5,
+        0.5,
+        0.7
+      ]
+    },
+    {
+      "label": "SM_Flower_Pot_15",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Flower_Pot_6.SM_Flower_Pot_6",
+      "translation_cm": [
+        257.469,
+        1916.554,
+        8.541
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.5,
+        0.5,
+        0.7
+      ]
+    },
+    {
+      "label": "SM_Sofa",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Sofa.SM_Sofa",
+      "translation_cm": [
+        -614.949,
+        -902.851,
+        337.014
+      ],
+      "rotation_deg": [
+        0,
+        -179.9999,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Table_2",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Table_2.SM_Table_2",
+      "translation_cm": [
+        -524.25,
+        -623.99,
+        337.014
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Text_1",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Text_1.SM_Text_1",
+      "translation_cm": [
+        -725.578,
+        1219.726,
+        480.495
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Curb",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Curb.SM_Curb",
+      "translation_cm": [
+        -741.279,
+        -424.506,
+        558.542
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Cabinet_1",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Cabinet_1.SM_Cabinet_1",
+      "translation_cm": [
+        -177.458,
+        -888.216,
+        339.821
+      ],
+      "rotation_deg": [
+        0,
+        179.9999,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_TV",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_TV.SM_TV",
+      "translation_cm": [
+        -209.234,
+        -754.045,
+        413.852
+      ],
+      "rotation_deg": [
+        0,
+        180.0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Text_2",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Text_1.SM_Text_1",
+      "translation_cm": [
+        -140.578,
+        179.726,
+        45.495
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "label": "SM_Fence_21",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Fence_2.SM_Fence_2",
+      "translation_cm": [
+        -962.65,
+        1629.799,
+        0.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Fence_22",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Fence_2.SM_Fence_2",
+      "translation_cm": [
+        -962.65,
+        1229.799,
+        0.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Fence_23",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Fence_2.SM_Fence_2",
+      "translation_cm": [
+        -962.65,
+        829.799,
+        0.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Fence_24",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Fence_2.SM_Fence_2",
+      "translation_cm": [
+        -962.65,
+        429.799,
+        0.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Fence_25",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Fence_2.SM_Fence_2",
+      "translation_cm": [
+        -962.65,
+        29.799,
+        0.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Fence_26",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Fence_2.SM_Fence_2",
+      "translation_cm": [
+        -962.65,
+        -370.201,
+        0.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Fence_27",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Fence_2.SM_Fence_2",
+      "translation_cm": [
+        -962.65,
+        -770.201,
+        0.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Fence_28",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Fence_2.SM_Fence_2",
+      "translation_cm": [
+        -962.65,
+        -1170.201,
+        0.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        0.61,
+        1
+      ]
+    },
+    {
+      "label": "SM_Fence_29",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Fence_2.SM_Fence_2",
+      "translation_cm": [
+        -962.65,
+        -1435.201,
+        0.0
+      ],
+      "rotation_deg": [
+        0,
+        90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Fence_30",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Fence_2.SM_Fence_2",
+      "translation_cm": [
+        -562.65,
+        -1435.201,
+        0.0
+      ],
+      "rotation_deg": [
+        0,
+        90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Fence_31",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Fence_2.SM_Fence_2",
+      "translation_cm": [
+        -162.65,
+        -1435.201,
+        0.0
+      ],
+      "rotation_deg": [
+        0,
+        90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Fence_32",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Fence_2.SM_Fence_2",
+      "translation_cm": [
+        237.35,
+        -1435.201,
+        0.0
+      ],
+      "rotation_deg": [
+        0,
+        90.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1.35,
+        1
+      ]
+    },
+    {
+      "label": "SM_Fence_33",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Fence_2.SM_Fence_2",
+      "translation_cm": [
+        787.35,
+        -1435.201,
+        0.0
+      ],
+      "rotation_deg": [
+        0,
+        -179.9999,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Fence_34",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Fence_2.SM_Fence_2",
+      "translation_cm": [
+        787.35,
+        -1035.201,
+        0.0
+      ],
+      "rotation_deg": [
+        0,
+        -179.9999,
+        0
+      ],
+      "scale": [
+        1,
+        0.62,
+        1
+      ]
+    },
+    {
+      "label": "SM_Window_4",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Window_4.SM_Window_4",
+      "translation_cm": [
+        -750.665,
+        -958.552,
+        454.432
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Window_5",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Window_5.SM_Window_5",
+      "translation_cm": [
+        -745.443,
+        -963.392,
+        459.384
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Window_6",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Window_4.SM_Window_4",
+      "translation_cm": [
+        -750.665,
+        -577.094,
+        454.432
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Window_7",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Window_5.SM_Window_5",
+      "translation_cm": [
+        -745.443,
+        -581.934,
+        459.384
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Window_8",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Window_4.SM_Window_4",
+      "translation_cm": [
+        -750.665,
+        -958.552,
+        148.111
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Window_9",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Window_5.SM_Window_5",
+      "translation_cm": [
+        -745.443,
+        -963.392,
+        153.064
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Window_10",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Window_4.SM_Window_4",
+      "translation_cm": [
+        -750.665,
+        -577.094,
+        148.111
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Window_11",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Window_5.SM_Window_5",
+      "translation_cm": [
+        -745.443,
+        -581.934,
+        153.064
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Window_12",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Window_4.SM_Window_4",
+      "translation_cm": [
+        67.803,
+        -1168.842,
+        454.432
+      ],
+      "rotation_deg": [
+        0,
+        179.9999,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Window_13",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Window_5.SM_Window_5",
+      "translation_cm": [
+        62.582,
+        -1164.002,
+        459.384
+      ],
+      "rotation_deg": [
+        0,
+        179.9999,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Window_14",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Window_6.SM_Window_6",
+      "translation_cm": [
+        326.162,
+        -764.137,
+        268.577
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Text_3",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Text_2.SM_Text_2",
+      "translation_cm": [
+        760.837,
+        -279.726,
+        368.386
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "House_Light",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_House_Light.SM_House_Light",
+      "translation_cm": [
+        -761.664,
+        1217.932,
+        559.844
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Monitor_1",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Monitor_1.SM_Monitor_1",
+      "translation_cm": [
+        -13.671,
+        65.777,
+        106.482
+      ],
+      "rotation_deg": [
+        0,
+        -179.9999,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Garage_Gate",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Garage_Gate.SM_Garage_Gate",
+      "translation_cm": [
+        759.018,
+        330.864,
+        8.156
+      ],
+      "rotation_deg": [
+        0,
+        0.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Garage_Gate2",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Garage_Gate.SM_Garage_Gate",
+      "translation_cm": [
+        759.288,
+        -203.921,
+        8.798
+      ],
+      "rotation_deg": [
+        0,
+        0.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Ramp",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Ramp.SM_Ramp",
+      "translation_cm": [
+        758.09,
+        418.142,
+        -2.851
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Lamp_9",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_2.SM_Lamp_2",
+      "translation_cm": [
+        427.448,
+        1215.837,
+        97.247
+      ],
+      "rotation_deg": [
+        -20,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Lamp_10",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_2.SM_Lamp_2",
+      "translation_cm": [
+        577.448,
+        1215.837,
+        97.247
+      ],
+      "rotation_deg": [
+        20.0001,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Lamp_11",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_2.SM_Lamp_2",
+      "translation_cm": [
+        627.448,
+        1215.837,
+        97.247
+      ],
+      "rotation_deg": [
+        20.0001,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Lamp_12",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_2.SM_Lamp_2",
+      "translation_cm": [
+        677.448,
+        1215.837,
+        97.247
+      ],
+      "rotation_deg": [
+        20.0001,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Lamp_13",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_2.SM_Lamp_2",
+      "translation_cm": [
+        377.448,
+        1215.837,
+        97.247
+      ],
+      "rotation_deg": [
+        -20,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Lamp_14",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_2.SM_Lamp_2",
+      "translation_cm": [
+        327.448,
+        1215.837,
+        97.247
+      ],
+      "rotation_deg": [
+        -20,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Lamp_15",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_2.SM_Lamp_2",
+      "translation_cm": [
+        652.095,
+        1215.837,
+        97.247
+      ],
+      "rotation_deg": [
+        20.0001,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Lamp_16",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_2.SM_Lamp_2",
+      "translation_cm": [
+        602.363,
+        1215.837,
+        97.247
+      ],
+      "rotation_deg": [
+        20.0001,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Lamp_17",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_2.SM_Lamp_2",
+      "translation_cm": [
+        403.134,
+        1215.837,
+        97.247
+      ],
+      "rotation_deg": [
+        -20,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Lamp_18",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_2.SM_Lamp_2",
+      "translation_cm": [
+        353.209,
+        1215.837,
+        97.247
+      ],
+      "rotation_deg": [
+        -20,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Slide_door_1",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Slide_door_1.SM_Slide_door_1",
+      "translation_cm": [
+        -22.23,
+        1184.564,
+        9.213
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Slide_door_2",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Slide_door_1.SM_Slide_door_1",
+      "translation_cm": [
+        163.177,
+        1183.241,
+        9.213
+      ],
+      "rotation_deg": [
+        0,
+        179.9999,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Lamp_19",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_3.SM_Lamp_3",
+      "translation_cm": [
+        -439.307,
+        882.7,
+        467.612
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Lamp_20",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_3.SM_Lamp_3",
+      "translation_cm": [
+        -467.806,
+        897.268,
+        465.443
+      ],
+      "rotation_deg": [
+        0,
+        60.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1.01
+      ]
+    },
+    {
+      "label": "Lamp_21",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_3.SM_Lamp_3",
+      "translation_cm": [
+        -497.126,
+        865.454,
+        467.387
+      ],
+      "rotation_deg": [
+        0,
+        30.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Lamp_22",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_3.SM_Lamp_3",
+      "translation_cm": [
+        60.693,
+        882.7,
+        467.612
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Lamp_23",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_3.SM_Lamp_3",
+      "translation_cm": [
+        32.194,
+        897.268,
+        465.443
+      ],
+      "rotation_deg": [
+        0,
+        60.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1.01
+      ]
+    },
+    {
+      "label": "Lamp_24",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_3.SM_Lamp_3",
+      "translation_cm": [
+        2.874,
+        865.454,
+        467.387
+      ],
+      "rotation_deg": [
+        0,
+        30.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Lamp_25",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_3.SM_Lamp_3",
+      "translation_cm": [
+        560.693,
+        882.7,
+        467.612
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Lamp_26",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_3.SM_Lamp_3",
+      "translation_cm": [
+        532.194,
+        897.268,
+        465.443
+      ],
+      "rotation_deg": [
+        0,
+        60.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1.01
+      ]
+    },
+    {
+      "label": "Lamp_27",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_3.SM_Lamp_3",
+      "translation_cm": [
+        502.874,
+        865.454,
+        467.387
+      ],
+      "rotation_deg": [
+        0,
+        30.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Lamp_28",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_3.SM_Lamp_3",
+      "translation_cm": [
+        560.693,
+        382.7,
+        467.612
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Lamp_29",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_3.SM_Lamp_3",
+      "translation_cm": [
+        532.194,
+        397.268,
+        465.443
+      ],
+      "rotation_deg": [
+        0,
+        60.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1.01
+      ]
+    },
+    {
+      "label": "Lamp_30",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_3.SM_Lamp_3",
+      "translation_cm": [
+        502.874,
+        365.454,
+        467.387
+      ],
+      "rotation_deg": [
+        0,
+        30.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Lamp_31",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_3.SM_Lamp_3",
+      "translation_cm": [
+        60.693,
+        382.7,
+        467.612
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Lamp_32",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_3.SM_Lamp_3",
+      "translation_cm": [
+        32.194,
+        397.268,
+        465.443
+      ],
+      "rotation_deg": [
+        0,
+        60.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1.01
+      ]
+    },
+    {
+      "label": "Lamp_33",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_3.SM_Lamp_3",
+      "translation_cm": [
+        2.874,
+        365.454,
+        467.387
+      ],
+      "rotation_deg": [
+        0,
+        30.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Lamp_34",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_3.SM_Lamp_3",
+      "translation_cm": [
+        -439.307,
+        382.7,
+        467.612
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Lamp_35",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_3.SM_Lamp_3",
+      "translation_cm": [
+        -467.806,
+        397.268,
+        465.443
+      ],
+      "rotation_deg": [
+        0,
+        60.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1.01
+      ]
+    },
+    {
+      "label": "Lamp_36",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_3.SM_Lamp_3",
+      "translation_cm": [
+        -497.126,
+        365.454,
+        467.387
+      ],
+      "rotation_deg": [
+        0,
+        30.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Lamp_37",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_3.SM_Lamp_3",
+      "translation_cm": [
+        -439.307,
+        -117.3,
+        467.612
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Lamp_38",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_3.SM_Lamp_3",
+      "translation_cm": [
+        -467.806,
+        -102.732,
+        465.443
+      ],
+      "rotation_deg": [
+        0,
+        60.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1.01
+      ]
+    },
+    {
+      "label": "Lamp_39",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_3.SM_Lamp_3",
+      "translation_cm": [
+        -497.126,
+        -134.546,
+        467.387
+      ],
+      "rotation_deg": [
+        0,
+        30.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Lamp_40",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_3.SM_Lamp_3",
+      "translation_cm": [
+        -144.69,
+        -117.3,
+        467.612
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Lamp_41",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_3.SM_Lamp_3",
+      "translation_cm": [
+        -173.188,
+        -102.732,
+        465.443
+      ],
+      "rotation_deg": [
+        0,
+        60.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1.01
+      ]
+    },
+    {
+      "label": "Lamp_42",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_3.SM_Lamp_3",
+      "translation_cm": [
+        -202.509,
+        -134.546,
+        467.387
+      ],
+      "rotation_deg": [
+        0,
+        30.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Lamp_43",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_3.SM_Lamp_3",
+      "translation_cm": [
+        -413.34,
+        -835.84,
+        577.064
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Lamp_44",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_3.SM_Lamp_3",
+      "translation_cm": [
+        -441.839,
+        -821.273,
+        574.895
+      ],
+      "rotation_deg": [
+        0,
+        60.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1.01
+      ]
+    },
+    {
+      "label": "Lamp_45",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Lamp_3.SM_Lamp_3",
+      "translation_cm": [
+        -471.159,
+        -853.086,
+        576.839
+      ],
+      "rotation_deg": [
+        0,
+        30.0001,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Monitor_2",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Monitor_1.SM_Monitor_1",
+      "translation_cm": [
+        -611.287,
+        -939.207,
+        88.122
+      ],
+      "rotation_deg": [
+        0,
+        -179.9999,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Gate",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Gate.SM_Gate",
+      "translation_cm": [
+        730.189,
+        327.426,
+        -12.278
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Gate2",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Gate.SM_Gate",
+      "translation_cm": [
+        730.189,
+        327.426,
+        46.81
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Gate3",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Gate.SM_Gate",
+      "translation_cm": [
+        730.189,
+        327.426,
+        105.843
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Gate4",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Gate.SM_Gate",
+      "translation_cm": [
+        730.189,
+        327.426,
+        164.931
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Gate5",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Gate.SM_Gate",
+      "translation_cm": [
+        730.189,
+        327.426,
+        223.323
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Gate6",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Gate.SM_Gate",
+      "translation_cm": [
+        730.189,
+        327.426,
+        281.892
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Gate7",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Gate.SM_Gate",
+      "translation_cm": [
+        730.189,
+        -207.493,
+        273.843
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Gate8",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Gate.SM_Gate",
+      "translation_cm": [
+        730.111,
+        -207.493,
+        328.176
+      ],
+      "rotation_deg": [
+        27.7553,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Gate9",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Gate.SM_Gate",
+      "translation_cm": [
+        704.819,
+        -207.493,
+        363.627
+      ],
+      "rotation_deg": [
+        74.8688,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Gate10",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Gate.SM_Gate",
+      "translation_cm": [
+        649.61,
+        -207.493,
+        372.147
+      ],
+      "rotation_deg": [
+        89.8703,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Gate11",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Gate.SM_Gate",
+      "translation_cm": [
+        591.22,
+        -207.493,
+        372.28
+      ],
+      "rotation_deg": [
+        89.8703,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Gate12",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Gate.SM_Gate",
+      "translation_cm": [
+        532.65,
+        -207.493,
+        372.412
+      ],
+      "rotation_deg": [
+        89.8703,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Door_2",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Door_2.SM_Door_2",
+      "translation_cm": [
+        154.494,
+        -790.061,
+        9.066
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Door_Frame_7",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Door_Frame_2.SM_Door_Frame_2",
+      "translation_cm": [
+        66.128,
+        -271.934,
+        8.85
+      ],
+      "rotation_deg": [
+        0,
+        90.0004,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "SM_Door_5",
+      "mesh": "/Game/Car_Dealer/Meshes/SM_Door_2.SM_Door_2",
+      "translation_cm": [
+        79.622,
+        -267.939,
+        9.066
+      ],
+      "rotation_deg": [
+        0,
+        90.0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    }
+  ]
+}

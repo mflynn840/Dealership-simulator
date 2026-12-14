@@ -6,7 +6,6 @@
 #include "Character/CountyCharacterAppearanceComponent.h"
 #include "Combat/CountyFirearm.h"
 #include "Combat/CountyHealthComponent.h"
-#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Net/UnrealNetwork.h"
@@ -472,6 +471,7 @@ void UCountyEquipmentComponent::UpdateAimPresentation()
 	ATP_ThirdPersonCharacter* Character = PC ? Cast<ATP_ThirdPersonCharacter>(PC->GetPawn()) : nullptr;
 	if (!Character)
 	{
+		UpdateAimCharacterRotation(nullptr, false);
 		if (GetOwner() && GetOwner()->HasAuthority() && CurrentWeapon && CurrentWeapon->IsEquipped())
 		{
 			CurrentWeapon->SetStored();
@@ -495,6 +495,7 @@ void UCountyEquipmentComponent::UpdateAimPresentation()
 	const bool bCanAim = bAiming && CurrentWeapon && CurrentWeapon->IsEquipped() && Definition
 		&& CurrentWeapon->GetFirearmState() != ECountyFirearmState::Reloading;
 	const bool bFirstPerson = Character->IsFirstPersonView();
+	UpdateAimCharacterRotation(Character, bCanAim);
 	if (bCanAim && bFirstPerson)
 	{
 		const float Magnification = FMath::Max(1.0f, Definition->ScopeMagnification);
@@ -530,6 +531,25 @@ void UCountyEquipmentComponent::UpdateAimPresentation()
 	else
 	{
 		RefreshAimObstruction();
+	}
+}
+
+void UCountyEquipmentComponent::UpdateAimCharacterRotation(
+	ATP_ThirdPersonCharacter* Character,
+	const bool bShouldAim)
+{
+	if (AimRotationPawn.Get() != Character)
+	{
+		if (ATP_ThirdPersonCharacter* PreviousCharacter = AimRotationPawn.Get())
+		{
+			PreviousCharacter->ApplyCombatRotationPolicy(false);
+		}
+		AimRotationPawn = Character;
+	}
+
+	if (Character)
+	{
+		Character->ApplyCombatRotationPolicy(bShouldAim);
 	}
 }
 

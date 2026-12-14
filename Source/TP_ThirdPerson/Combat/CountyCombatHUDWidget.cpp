@@ -25,10 +25,15 @@ namespace
 	const FLinearColor HudWarningColor(1.0f, 0.34f, 0.22f, 1.0f);
 }
 
+void UCountyCombatHUDWidget::NativeOnInitialized()
+{
+	Super::NativeOnInitialized();
+	BuildWidgetTree();
+}
+
 void UCountyCombatHUDWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
-	BuildWidgetTree();
 	UpdateDisplayedState();
 }
 
@@ -41,6 +46,12 @@ void UCountyCombatHUDWidget::NativeTick(const FGeometry& MyGeometry, const float
 		UpdateAccumulator = 0.0f;
 		UpdateDisplayedState();
 	}
+}
+
+void UCountyCombatHUDWidget::SetHealthSource(UCountyHealthComponent* InHealthSource)
+{
+	BoundHealth = InHealthSource;
+	UpdateDisplayedState();
 }
 
 void UCountyCombatHUDWidget::BuildWidgetTree()
@@ -119,11 +130,11 @@ void UCountyCombatHUDWidget::UpdateDisplayedState()
 	ATP_ThirdPersonCharacter* Character = PC ? Cast<ATP_ThirdPersonCharacter>(PC->GetPawn()) : nullptr;
 	UCountyEquipmentComponent* Equipment = PC ? PC->FindComponentByClass<UCountyEquipmentComponent>() : nullptr;
 	UCountyInteractionComponent* Interaction = PC ? PC->FindComponentByClass<UCountyInteractionComponent>() : nullptr;
-	UCountyHealthComponent* Health = Character ? Character->GetHealthComponent() : nullptr;
-	if (Health != BoundHealth.Get())
+	if (Character)
 	{
-		BoundHealth = Health;
+		BoundHealth = Character->GetHealthComponent();
 	}
+	UCountyHealthComponent* Health = BoundHealth.Get();
 
 	if (HealthText)
 	{

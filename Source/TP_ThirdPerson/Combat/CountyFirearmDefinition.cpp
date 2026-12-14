@@ -2,6 +2,8 @@
 
 #include "Combat/CountyFirearmDefinition.h"
 
+#include "Engine/StaticMesh.h"
+
 int32 UCountyFirearmDefinition::GetDamageAtDistance(const float DistanceCm) const
 {
 	const float PracticalRange = FMath::Max(1.0f, EffectiveRangeCm);
@@ -55,7 +57,27 @@ bool UCountyFirearmDefinition::IsDefinitionValid() const
 		&& ProjectileSpeedCmPerSecond > 0.0f
 		&& ProjectileLifetimeSeconds > 0.0f
 		&& EffectiveRangeCm > 0.0f
+		&& FMath::IsFinite(FirstPersonSightDistanceCm)
+		&& FirstPersonSightDistanceCm >= 40.0f
+		&& FirstPersonSightDistanceCm <= 150.0f
+		&& !FirstPersonHipGripOffset.ContainsNaN()
 		&& ProjectilesPerShot > 0
 		&& !AvailableFireModes.IsEmpty();
+}
+
+bool UCountyFirearmDefinition::HasValidPresentation() const
+{
+	if (!WorldMesh || !EquippedMesh || WorldMeshScale <= 0.0f || FirstPersonWeaponScale <= 0.0f)
+	{
+		return false;
+	}
+
+	const FBox Bounds = WorldMesh->GetBoundingBox();
+	return Bounds.IsValid
+		&& Bounds.IsInsideOrOn(MuzzleTransform.GetLocation())
+		&& Bounds.IsInsideOrOn(SightAlignmentTransform.GetLocation())
+		&& Bounds.IsInsideOrOn(RightHandGripTransform.GetLocation())
+		&& (!bUseSupportHand || Bounds.IsInsideOrOn(LeftHandGripTransform.GetLocation()))
+		&& MuzzleTransform.GetLocation().X > 0.0f;
 }
 

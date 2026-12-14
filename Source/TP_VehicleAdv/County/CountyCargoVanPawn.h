@@ -42,6 +42,6 @@ private:
 	UPROPERTY(VisibleAnywhere, Category="Van|Interior")
 	TObjectPtr<UPointLightComponent> DriverCabinFillLight;
 
-	UStaticMeshComponent* AddVanMeshPart(FName ComponentName, UStaticMesh* Mesh, UMaterialInterface* Material, const FTransform& RelativeTransform = FTransform::Identity);
+	UStaticMeshComponent* AddVanMeshPart(FName ComponentName, UStaticMesh* StaticMesh, UMaterialInterface* Material, const FTransform& RelativeTransform = FTransform::Identity);
 	void BuildVanVisual();
 };

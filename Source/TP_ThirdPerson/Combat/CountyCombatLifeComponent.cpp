@@ -146,7 +146,7 @@ void UCountyCombatLifeComponent::RestoreAlivePresentation()
 		Mesh->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
 	}
 	Character->GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
-	Character->GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Ignore);
+	Character->GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
 	Character->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 }
 
