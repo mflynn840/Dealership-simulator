@@ -10,6 +10,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "TP_VehicleAdv/Components/VehicleSeatComponent.h"
 
 ATP_VehicleAdvOffroadCar::ATP_VehicleAdvOffroadCar()
 {
@@ -86,4 +87,40 @@ ATP_VehicleAdvOffroadCar::ATP_VehicleAdvOffroadCar()
 	// NOTE: Check the Blueprint asset for the Steering Curve
 	GetChaosVehicleMovement()->SteeringSetup.SteeringType = ESteeringType::AngleRatio;
 	GetChaosVehicleMovement()->SteeringSetup.AngleRatio = 0.7f;
+
+	ApplyOffroadCockpitProfile();
+}
+
+void ATP_VehicleAdvOffroadCar::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	// Reapply the model profile after Blueprint defaults load so the runtime wheel,
+	// hand IK, footwell and fit screening use one calibrated layout.
+	ApplyOffroadCockpitProfile();
+}
+
+void ATP_VehicleAdvOffroadCar::ApplyOffroadCockpitProfile()
+{
+	if (UVehicleSeatComponent* Seat = GetDriverSeat())
+	{
+		Seat->CockpitLayout.DriverSeatTransform = FTransform(FRotator::ZeroRotator, FVector(10.0f, -30.0f, 60.0f));
+		Seat->CockpitLayout.PelvisContact = FVector(0.0f, 0.0f, 22.0f);
+		Seat->CockpitLayout.SteeringWheelTransform = FTransform(FRotator::ZeroRotator, FVector(55.0f, -30.0f, 115.0f));
+		Seat->CockpitLayout.SteeringWheelOutsideDiameterCm = 26.0f;
+		Seat->CockpitLayout.MinimumSteeringReachFraction = 0.62f;
+		Seat->CockpitLayout.MaximumSteeringReachFraction = 0.94f;
+		Seat->CockpitLayout.LeftPedalContact = FVector(80.0f, -50.0f, 50.0f);
+		Seat->CockpitLayout.RightPedalContact = FVector(70.0f, -20.0f, 50.0f);
+		Seat->CockpitLayout.LeftKneePole = FVector(35.0f, -35.0f, 85.0f);
+		Seat->CockpitLayout.RightKneePole = FVector(65.0f, -5.0f, 85.0f);
+		Seat->CockpitLayout.LeftElbowPole = FVector(40.0f, -75.0f, 120.0f);
+		Seat->CockpitLayout.RightElbowPole = FVector(40.0f, 15.0f, 120.0f);
+		Seat->CockpitLayout.FootwellMinimum = FVector(35.0f, -75.0f, 25.0f);
+		Seat->CockpitLayout.FootwellMaximum = FVector(150.0f, 20.0f, 130.0f);
+		Seat->CockpitLayout.DriverLegsMinimum = FVector(-30.0f, -85.0f, 25.0f);
+		Seat->CockpitLayout.DriverLegsMaximum = FVector(165.0f, 25.0f, 165.0f);
+		Seat->CockpitLayout.CabinMinimum = FVector(-45.0f, -125.0f, 25.0f);
+		Seat->CockpitLayout.CabinMaximum = FVector(190.0f, 45.0f, 185.0f);
+	}
+	ApplyCockpitLayoutToVehicle();
 }

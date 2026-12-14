@@ -152,7 +152,9 @@ FTransform UVehicleSeatComponent::GetResolvedSeatTransform(const ACharacter* Cha
 
 	const FVector PelvisComponentPosition = DriverPoseMesh->GetBoneTransformByName(PelvisBoneName, EBoneSpaces::ComponentSpace).GetLocation();
 	const FVector PelvisInCharacterActorSpace = DriverPoseMesh->GetRelativeTransform().TransformPosition(PelvisComponentPosition);
-	ResolvedTransform.SetLocation(CockpitLayout.PelvisContact + CockpitLayout.CurrentSeatAdjustment
+	const FVector PelvisTargetInCockpit = CockpitLayout.DriverSeatTransform.TransformPosition(
+		CockpitLayout.PelvisContact + CockpitLayout.CurrentSeatAdjustment);
+	ResolvedTransform.SetLocation(PelvisTargetInCockpit
 		- ResolvedTransform.TransformVectorNoScale(PelvisInCharacterActorSpace));
 	return ResolvedTransform;
 }
@@ -247,7 +249,8 @@ void UVehicleSeatComponent::DrawSeatPoseDebug(const AActor* Vehicle) const
 	const FVector CabinExtentWorld = CabinExtent * VehicleTransform.GetScale3D().GetAbs();
 	DrawDebugBox(GetWorld(), CabinCenterWorld, CabinExtentWorld, VehicleTransform.GetRotation(), FColor(40, 150, 255), false, 0.0f, 0, 1.5f);
 
-	const FVector PelvisAnchorWorld = VehicleTransform.TransformPosition(CockpitLayout.PelvisContact);
+	const FVector PelvisAnchorWorld = VehicleTransform.TransformPosition(CockpitLayout.DriverSeatTransform.TransformPosition(
+		CockpitLayout.PelvisContact + CockpitLayout.CurrentSeatAdjustment));
 	DrawDebugCoordinateSystem(GetWorld(), PelvisAnchorWorld, VehicleTransform.Rotator(), 18.0f, false, 0.0f, 0, 1.5f);
 	DrawDebugSphere(GetWorld(), PelvisAnchorWorld, 5.0f, 8, FColor::Yellow, false, 0.0f, 0, 1.5f);
 
@@ -422,6 +425,7 @@ void UVehicleSeatComponent::UpdateDriverPose()
 		VehicleMeshTransform.TransformRotation(CockpitLayout.LeftPedalContactRotation.Quaternion()));
 	const FQuat RightFootRotation = DriverPoseMesh->GetComponentTransform().InverseTransformRotation(
 		VehicleMeshTransform.TransformRotation(CockpitLayout.RightPedalContactRotation.Quaternion()));
+	FCountyVehicleSeatPoseTargets RenderedPoseTargets;
 
 	bDriverPoseTargetsReachable = true;
 	bDriverPoseTargetsReachable &= SolveTwoBoneLimb(LeftLegRootBone, LeftLegJointBone, LeftLegEndBone,
@@ -437,8 +441,10 @@ void UVehicleSeatComponent::UpdateDriverPose()
 			WheelWorldTransform.TransformPosition(CockpitLayout.LeftHandContact));
 		const FVector RightHandTarget = DriverPoseMesh->GetComponentTransform().InverseTransformPosition(
 			WheelWorldTransform.TransformPosition(CockpitLayout.RightHandContact));
-		const FVector LeftElbowPole = VehicleLocalToPoseComponent(CockpitLayout.LeftElbowPole + CockpitLayout.CurrentSeatAdjustment, Vehicle);
-		const FVector RightElbowPole = VehicleLocalToPoseComponent(CockpitLayout.RightElbowPole + CockpitLayout.CurrentSeatAdjustment, Vehicle);
+		const FVector SeatAdjustmentInCockpit = CockpitLayout.DriverSeatTransform.TransformVectorNoScale(
+			CockpitLayout.CurrentSeatAdjustment);
+		const FVector LeftElbowPole = VehicleLocalToPoseComponent(CockpitLayout.LeftElbowPole + SeatAdjustmentInCockpit, Vehicle);
+		const FVector RightElbowPole = VehicleLocalToPoseComponent(CockpitLayout.RightElbowPole + SeatAdjustmentInCockpit, Vehicle);
 		// Grip orientation belongs to the steering wheel, so the wrists rotate with
 		// the same moving local frame as the contact positions instead of keeping the
 		// base animation's static hand orientation.
@@ -446,6 +452,39 @@ void UVehicleSeatComponent::UpdateDriverPose()
 			WheelWorldTransform.TransformRotation(CockpitLayout.LeftHandContactRotation.Quaternion()));
 		const FQuat RightHandRotation = DriverPoseMesh->GetComponentTransform().InverseTransformRotation(
 			WheelWorldTransform.TransformRotation(CockpitLayout.RightHandContactRotation.Quaternion()));
+
+		if (USkeletalMeshComponent* PresentationMesh = CountyGameplayContracts::Occupant::GetPresentationMesh(Character))
+		{
+			const FTransform PresentationTransform = PresentationMesh->GetComponentTransform();
+			const FTransform CockpitTransform = CockpitFrame->GetComponentTransform();
+			RenderedPoseTargets.bEnabled = true;
+			RenderedPoseTargets.LeftHandTarget = PresentationTransform.InverseTransformPosition(
+				WheelWorldTransform.TransformPosition(CockpitLayout.LeftHandContact));
+			RenderedPoseTargets.RightHandTarget = PresentationTransform.InverseTransformPosition(
+				WheelWorldTransform.TransformPosition(CockpitLayout.RightHandContact));
+			RenderedPoseTargets.LeftElbowPole = PresentationTransform.InverseTransformPosition(
+				CockpitTransform.TransformPosition(CockpitLayout.LeftElbowPole + SeatAdjustmentInCockpit));
+			RenderedPoseTargets.RightElbowPole = PresentationTransform.InverseTransformPosition(
+				CockpitTransform.TransformPosition(CockpitLayout.RightElbowPole + SeatAdjustmentInCockpit));
+			RenderedPoseTargets.LeftHandRotation = PresentationTransform.InverseTransformRotation(
+				WheelWorldTransform.TransformRotation(CockpitLayout.LeftHandContactRotation.Quaternion())).Rotator();
+			RenderedPoseTargets.RightHandRotation = PresentationTransform.InverseTransformRotation(
+				WheelWorldTransform.TransformRotation(CockpitLayout.RightHandContactRotation.Quaternion())).Rotator();
+			RenderedPoseTargets.LeftFootTarget = PresentationTransform.InverseTransformPosition(
+				CockpitTransform.TransformPosition(LeftFootTargetVehicleLocal));
+			RenderedPoseTargets.RightFootTarget = PresentationTransform.InverseTransformPosition(
+				CockpitTransform.TransformPosition(RightFootTargetVehicleLocal));
+			RenderedPoseTargets.LeftKneePole = PresentationTransform.InverseTransformPosition(
+				CockpitTransform.TransformPosition(CockpitLayout.LeftKneePole + CockpitLayout.CurrentPedalAdjustment));
+			RenderedPoseTargets.RightKneePole = PresentationTransform.InverseTransformPosition(
+				CockpitTransform.TransformPosition(CockpitLayout.RightKneePole + CockpitLayout.CurrentPedalAdjustment));
+			RenderedPoseTargets.LeftFootRotation = PresentationTransform.InverseTransformRotation(
+				CockpitTransform.TransformRotation(CockpitLayout.LeftPedalContactRotation.Quaternion())).Rotator();
+			RenderedPoseTargets.RightFootRotation = PresentationTransform.InverseTransformRotation(
+				CockpitTransform.TransformRotation(CockpitLayout.RightPedalContactRotation.Quaternion())).Rotator();
+		}
+		CountyGameplayContracts::Occupant::SetSeatPoseTargets(Character, RenderedPoseTargets);
+
 		bDriverPoseTargetsReachable &= SolveTwoBoneLimb(LeftArmRootBone, LeftArmJointBone, LeftArmEndBone,
 			LeftElbowPole, LeftHandTarget, LeftHandRotation);
 		bDriverPoseTargetsReachable &= SolveTwoBoneLimb(RightArmRootBone, RightArmJointBone, RightArmEndBone,
@@ -534,8 +573,76 @@ bool UVehicleSeatComponent::TryExit(ACharacter* Character)
 	Character->SetActorEnableCollision(true);
 	Character->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 
-	const FRotator ExitRotation(0.0f, Vehicle->GetActorRotation().Yaw, 0.0f);
 	const FVector VehicleLocation = Vehicle->GetActorLocation();
+	USceneComponent* CockpitFrame = CountyGameplayContracts::Vehicle::GetCockpitFrame(Vehicle);
+	const FTransform CockpitTransform = CockpitFrame ? CockpitFrame->GetComponentTransform() : Vehicle->GetActorTransform();
+	const FCountyVehicleCockpitLayout Layout = CountyGameplayContracts::Vehicle::GetCockpitLayout(Vehicle);
+	const float CapsuleRadius = Character->GetCapsuleComponent()->GetScaledCapsuleRadius();
+	const float CapsuleHalfHeight = Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+
+	FCollisionQueryParams ExitQueryParams(SCENE_QUERY_STAT(VehicleSeatExitClearance), false);
+	ExitQueryParams.AddIgnoredActor(Character);
+	ExitQueryParams.AddIgnoredActor(Vehicle);
+
+	auto TryPlaceAt = [&](const FVector& CandidateLocation, const FRotator& CandidateRotation)
+	{
+		FVector ExitLocation = CandidateLocation;
+		const FCollisionShape ExitCapsule = FCollisionShape::MakeCapsule(CapsuleRadius, CapsuleHalfHeight);
+		const FVector SweepStart = ExitLocation + FVector::UpVector * (CapsuleHalfHeight + 600.0f);
+		const FVector SweepEnd = ExitLocation - FVector::UpVector * 1200.0f;
+		FHitResult GroundHit;
+		if (GetWorld()->SweepSingleByChannel(
+			GroundHit, SweepStart, SweepEnd, CandidateRotation.Quaternion(), ECC_Pawn, ExitCapsule, ExitQueryParams) &&
+			GroundHit.ImpactNormal.Z >= 0.45f)
+		{
+			// Sweeping the full capsule gives a valid upright placement on uneven
+			// ground; a center-point ray can put the capsule through a slope.
+			ExitLocation = GroundHit.Location;
+		}
+		else
+		{
+			ExitLocation.Z = VehicleLocation.Z + CapsuleHalfHeight;
+		}
+
+		if (GetWorld()->OverlapBlockingTestByChannel(
+			ExitLocation, CandidateRotation.Quaternion(), ECC_Pawn, ExitCapsule, ExitQueryParams))
+		{
+			return false;
+		}
+
+		if (!Character->SetActorLocation(ExitLocation, false, nullptr, ETeleportType::TeleportPhysics))
+		{
+			return false;
+		}
+
+		Character->SetActorRotation(CandidateRotation);
+		Character->GetCharacterMovement()->StopMovementImmediately();
+		Character->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+		DestroyDriverPoseMesh(Character);
+		CountyGameplayContracts::Occupant::SetFirstPersonOnFoot(Character, bRestoreFirstPersonView, false);
+		CockpitLayout.CurrentSeatAdjustment = FVector::ZeroVector;
+		CockpitLayout.CurrentPedalAdjustment = FVector::ZeroVector;
+		Occupant = nullptr;
+		SetComponentTickEnabled(false);
+		return true;
+	};
+
+	// Vehicle-specific door anchors are the primary contract. The previous full
+	// component-bounds calculation could include oversized imported collision and
+	// fling the character many metres away from the vehicle.
+	for (const FTransform& ExitTransform : Layout.DriverExitTransforms)
+	{
+		const FVector ExitLocation = CockpitTransform.TransformPosition(ExitTransform.GetLocation());
+		const FVector ExitForward = CockpitTransform.TransformVectorNoScale(ExitTransform.GetRotation().GetForwardVector());
+		const FRotator ExitRotation(0.0f, ExitForward.Rotation().Yaw, 0.0f);
+		if (TryPlaceAt(ExitLocation, ExitRotation))
+		{
+			return true;
+		}
+	}
+
+	// Generic fallback for older vehicles without authored door anchors. Bound the
+	// search radius; large or unusual bodies must provide valid anchors above.
 	const FVector Forward = Vehicle->GetActorForwardVector().GetSafeNormal2D();
 	const FVector Right = Vehicle->GetActorRightVector().GetSafeNormal2D();
 	const TArray<FVector> ExitDirections = {
@@ -546,12 +653,6 @@ bool UVehicleSeatComponent::TryExit(ACharacter* Character)
 	const FBox VehicleBounds = Vehicle->GetComponentsBoundingBox(true);
 	const FVector BoundsCenterOffset = VehicleBounds.GetCenter() - VehicleLocation;
 	const FVector BoundsExtent = VehicleBounds.GetExtent();
-	const float CapsuleRadius = Character->GetCapsuleComponent()->GetScaledCapsuleRadius();
-	const float CapsuleHalfHeight = Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-
-	FCollisionQueryParams ExitQueryParams(SCENE_QUERY_STAT(VehicleSeatExitClearance), false);
-	ExitQueryParams.AddIgnoredActor(Character);
-	ExitQueryParams.AddIgnoredActor(Vehicle);
 	for (const float DistanceOffset : DistanceOffsets)
 	{
 		for (const FVector& Direction : ExitDirections)
@@ -560,47 +661,14 @@ bool UVehicleSeatComponent::TryExit(ACharacter* Character)
 				+ FMath::Abs(Direction.Y) * BoundsExtent.Y;
 			const float ProjectedCenterOffset = FVector::DotProduct(BoundsCenterOffset, Direction);
 			const float DistanceToClearVehicle = ProjectedCenterOffset + ProjectedVehicleExtent + CapsuleRadius + 35.0f;
-			const float ExitDistance = FMath::Max(ExitSideDistance, DistanceToClearVehicle) + DistanceOffset;
-			FVector ExitLocation = VehicleLocation + Direction * ExitDistance;
-
-			FHitResult GroundHit;
-			const FCollisionShape ExitCapsule = FCollisionShape::MakeCapsule(CapsuleRadius, CapsuleHalfHeight);
-			const FVector SweepStart = ExitLocation + FVector::UpVector * (CapsuleHalfHeight + 600.0f);
-			const FVector SweepEnd = ExitLocation - FVector::UpVector * 1200.0f;
-			if (GetWorld()->SweepSingleByChannel(
-				GroundHit, SweepStart, SweepEnd, ExitRotation.Quaternion(), ECC_Pawn, ExitCapsule, ExitQueryParams) &&
-				GroundHit.ImpactNormal.Z >= 0.45f)
+			const float ExitDistance = FMath::Clamp(
+				FMath::Max(ExitSideDistance, DistanceToClearVehicle) + DistanceOffset,
+				ExitSideDistance,
+				600.0f);
+			const FVector ExitLocation = VehicleLocation + Direction * ExitDistance;
+			const FRotator ExitRotation(0.0f, Direction.Rotation().Yaw, 0.0f);
+			if (TryPlaceAt(ExitLocation, ExitRotation))
 			{
-				// Sweeping the full capsule gives a valid upright placement on uneven
-				// ground; a center-point ray can put the capsule through a slope.
-				ExitLocation = GroundHit.Location;
-			}
-			else
-			{
-				ExitLocation.Z = VehicleLocation.Z + CapsuleHalfHeight;
-			}
-
-			if (GetWorld()->OverlapBlockingTestByChannel(
-				ExitLocation,
-				ExitRotation.Quaternion(),
-				ECC_Pawn,
-				ExitCapsule,
-				ExitQueryParams))
-			{
-				continue;
-			}
-
-			if (Character->SetActorLocation(ExitLocation, false, nullptr, ETeleportType::TeleportPhysics))
-			{
-				Character->SetActorRotation(ExitRotation);
-				Character->GetCharacterMovement()->StopMovementImmediately();
-				Character->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
-				DestroyDriverPoseMesh(Character);
-				CountyGameplayContracts::Occupant::SetFirstPersonOnFoot(Character, bRestoreFirstPersonView, false);
-				CockpitLayout.CurrentSeatAdjustment = FVector::ZeroVector;
-				CockpitLayout.CurrentPedalAdjustment = FVector::ZeroVector;
-				Occupant = nullptr;
-				SetComponentTickEnabled(false);
 				return true;
 			}
 		}
@@ -608,7 +676,7 @@ bool UVehicleSeatComponent::TryExit(ACharacter* Character)
 
 	Character->GetCharacterMovement()->DisableMovement();
 	Character->SetActorEnableCollision(false);
-	if (USceneComponent* CockpitFrame = CountyGameplayContracts::Vehicle::GetCockpitFrame(Vehicle))
+	if (CockpitFrame)
 	{
 		Character->AttachToComponent(CockpitFrame, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
 	}

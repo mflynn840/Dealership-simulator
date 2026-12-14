@@ -141,6 +141,8 @@ public:
 
 	virtual FCountyCharacterVehicleFitMetrics GetVehicleFitMetrics_Implementation() const override;
 	virtual USkeletalMeshComponent* GetVehicleOccupantMesh_Implementation() const override;
+	virtual USkeletalMeshComponent* GetVehicleOccupantPresentationMesh_Implementation() const override;
+	virtual void SetVehicleSeatPoseTargets_Implementation(const FCountyVehicleSeatPoseTargets& Targets) override;
 	virtual bool BeginVehicleSeatPresentation_Implementation(USkeletalMeshComponent* SeatPoseSource) override;
 	virtual void EndVehicleSeatPresentation_Implementation() override;
 	virtual bool IsFirstPersonOnFootView_Implementation() const override;

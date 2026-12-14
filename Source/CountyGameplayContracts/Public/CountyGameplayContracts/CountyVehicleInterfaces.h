@@ -50,22 +50,29 @@ struct COUNTYGAMEPLAYCONTRACTS_API FCountyCharacterVehicleFitMetrics
 };
 
 /**
- * One vehicle's driver cockpit anchors, all authored in the vehicle cockpit frame returned by
- * ICountyVehicleInterface::GetVehicleCockpitFrame. Hand contacts are relative to the steering-wheel
- * frame; all remaining points and envelopes are relative to the cockpit frame.
+ * One vehicle's driver cockpit anchors. DriverSeatTransform, wheel placement, pedals, poles,
+ * envelopes, and exits use the vehicle cockpit frame returned by ICountyVehicleInterface. The
+ * pelvis contact is relative to DriverSeatTransform, seat adjustment is in seat-local axes, and
+ * hand contacts are relative to the live steering-wheel frame.
  */
 USTRUCT(BlueprintType)
 struct COUNTYGAMEPLAYCONTRACTS_API FCountyVehicleCockpitLayout
 {
 	GENERATED_BODY()
 
+	/** Cushion datum and seat axes, expressed in the vehicle cockpit frame. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cockpit|Seat")
 	FTransform DriverSeatTransform = FTransform(FRotator::ZeroRotator, FVector(-15.0f, -30.0f, 60.0f));
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cockpit|Seat", meta=(Units="cm"))
-	FVector PelvisContact = FVector(-15.0f, -30.0f, 68.0f);
+	/** Driver egress points, in preferred order, relative to the cockpit frame. Configure points outside the actual door/body envelope. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cockpit|Seat")
+	TArray<FTransform> DriverExitTransforms;
 
-	/** Allowed forward, lateral and vertical seat travel around DriverSeatTransform. */
+	/** Cushion-relative pelvis target. Example: (0,0,20) places pelvis 20 cm above the seat datum. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cockpit|Seat", meta=(Units="cm"))
+	FVector PelvisContact = FVector(0.0f, 0.0f, 8.0f);
+
+	/** Allowed seat travel in DriverSeatTransform local axes; never scales the occupant. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cockpit|Seat", meta=(Units="cm"))
 	FVector SeatAdjustmentMinimum = FVector(-10.0f, 0.0f, -10.0f);
 
@@ -78,11 +85,19 @@ struct COUNTYGAMEPLAYCONTRACTS_API FCountyVehicleCockpitLayout
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cockpit|Steering Wheel", meta=(ClampMin="15.0", ClampMax="50.0", Units="cm"))
 	float SteeringWheelOutsideDiameterCm = 26.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cockpit|Steering Wheel", meta=(Units="cm"))
-	FVector LeftHandContact = FVector(0.0f, -10.9f, 6.3f);
+	/** Minimum shoulder-to-grip reach as a fraction of the occupant's upper-arm plus forearm length. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cockpit|Steering Wheel", meta=(ClampMin="0.2", ClampMax="0.85"))
+	float MinimumSteeringReachFraction = 0.62f;
+
+	/** Maximum relaxed shoulder-to-grip reach. Keep elbow bend instead of locking the IK chain. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cockpit|Steering Wheel", meta=(ClampMin="0.7", ClampMax="1.0"))
+	float MaximumSteeringReachFraction = 0.94f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cockpit|Steering Wheel", meta=(Units="cm"))
-	FVector RightHandContact = FVector(0.0f, 10.9f, 6.3f);
+	FVector LeftHandContact = FVector(-2.0f, -10.9f, 6.3f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cockpit|Steering Wheel", meta=(Units="cm"))
+	FVector RightHandContact = FVector(-2.0f, 10.9f, 6.3f);
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cockpit|Steering Wheel", meta=(Units="deg"))
 	FRotator LeftHandContactRotation = FRotator::ZeroRotator;
@@ -102,7 +117,7 @@ struct COUNTYGAMEPLAYCONTRACTS_API FCountyVehicleCockpitLayout
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cockpit|Pedals", meta=(Units="cm"))
 	FVector RightPedalContact = FVector(23.0f, -15.0f, 70.0f);
 
-	/** Allowed fore/aft and vertical travel used to fit short and tall drivers without scaling them. */
+	/** Allowed pedal/foot target adjustment in cockpit-frame axes. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cockpit|Pedals", meta=(Units="cm"))
 	FVector PedalAdjustmentMinimum = FVector(-10.0f, 0.0f, -2.0f);
 
@@ -139,7 +154,7 @@ struct COUNTYGAMEPLAYCONTRACTS_API FCountyVehicleCockpitLayout
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cockpit|Occupant Clearance", meta=(Units="cm"))
 	FVector CabinMaximum = FVector(180.0f, 40.0f, 200.0f);
 
-	/** Profile-defined driver adjustment selected by EvaluateFit and applied by the shared seat component. */
+	/** Profile-defined seat-local and cockpit-local adjustments selected by EvaluateFit. */
 	UPROPERTY(Transient, BlueprintReadOnly, Category="Cockpit|Fit")
 	FVector CurrentSeatAdjustment = FVector::ZeroVector;
 
@@ -189,8 +204,13 @@ struct COUNTYGAMEPLAYCONTRACTS_API FCountyVehicleCockpitFitReport
 	float MaximumArmReachMarginCm = 0.0f;
 
 	UPROPERTY(BlueprintReadOnly, Category="Vehicle Fit", meta=(Units="cm"))
+	float MinimumArmReachMarginCm = 0.0f;
+
+	/** Recommended offset in DriverSeatTransform local axes. */
+	UPROPERTY(BlueprintReadOnly, Category="Vehicle Fit", meta=(Units="cm"))
 	FVector RecommendedSeatAdjustment = FVector::ZeroVector;
 
+	/** Recommended offset in the vehicle cockpit frame. */
 	UPROPERTY(BlueprintReadOnly, Category="Vehicle Fit", meta=(Units="cm"))
 	FVector RecommendedPedalAdjustment = FVector::ZeroVector;
 
@@ -202,6 +222,44 @@ struct COUNTYGAMEPLAYCONTRACTS_API FCountyVehicleCockpitFitReport
 		return bProfileValid && bHeadClearanceValid && bShoulderClearanceValid && bHipClearanceValid
 			&& bPedalReachValid && bSteeringReachValid;
 	}
+};
+
+/** Live hand and foot IK targets in the rendered occupant body's component space. */
+USTRUCT(BlueprintType)
+struct COUNTYGAMEPLAYCONTRACTS_API FCountyVehicleSeatPoseTargets
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadWrite, Category="Vehicle Pose")
+	bool bEnabled = false;
+
+	UPROPERTY(BlueprintReadWrite, Category="Vehicle Pose", meta=(Units="cm"))
+	FVector LeftHandTarget = FVector::ZeroVector;
+	UPROPERTY(BlueprintReadWrite, Category="Vehicle Pose", meta=(Units="cm"))
+	FVector LeftElbowPole = FVector::ZeroVector;
+	UPROPERTY(BlueprintReadWrite, Category="Vehicle Pose", meta=(Units="deg"))
+	FRotator LeftHandRotation = FRotator::ZeroRotator;
+
+	UPROPERTY(BlueprintReadWrite, Category="Vehicle Pose", meta=(Units="cm"))
+	FVector RightHandTarget = FVector::ZeroVector;
+	UPROPERTY(BlueprintReadWrite, Category="Vehicle Pose", meta=(Units="cm"))
+	FVector RightElbowPole = FVector::ZeroVector;
+	UPROPERTY(BlueprintReadWrite, Category="Vehicle Pose", meta=(Units="deg"))
+	FRotator RightHandRotation = FRotator::ZeroRotator;
+
+	UPROPERTY(BlueprintReadWrite, Category="Vehicle Pose", meta=(Units="cm"))
+	FVector LeftFootTarget = FVector::ZeroVector;
+	UPROPERTY(BlueprintReadWrite, Category="Vehicle Pose", meta=(Units="cm"))
+	FVector LeftKneePole = FVector::ZeroVector;
+	UPROPERTY(BlueprintReadWrite, Category="Vehicle Pose", meta=(Units="deg"))
+	FRotator LeftFootRotation = FRotator::ZeroRotator;
+
+	UPROPERTY(BlueprintReadWrite, Category="Vehicle Pose", meta=(Units="cm"))
+	FVector RightFootTarget = FVector::ZeroVector;
+	UPROPERTY(BlueprintReadWrite, Category="Vehicle Pose", meta=(Units="cm"))
+	FVector RightKneePole = FVector::ZeroVector;
+	UPROPERTY(BlueprintReadWrite, Category="Vehicle Pose", meta=(Units="deg"))
+	FRotator RightFootRotation = FRotator::ZeroRotator;
 };
 
 /** Implemented by playable characters that can provide a stable vehicle pose and fit profile. */
@@ -221,6 +279,14 @@ public:
 
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category="Vehicle Occupant")
 	USkeletalMeshComponent* GetVehicleOccupantMesh() const;
+
+	/** Rendered body component whose pose drives the visible body and outfit meshes. */
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category="Vehicle Occupant")
+	USkeletalMeshComponent* GetVehicleOccupantPresentationMesh() const;
+
+	/** Supplies the live IK contacts consumed after the base seated animation is retargeted. */
+	UFUNCTION(BlueprintNativeEvent, Category="Vehicle Occupant")
+	void SetVehicleSeatPoseTargets(const FCountyVehicleSeatPoseTargets& Targets);
 
 	UFUNCTION(BlueprintNativeEvent, Category="Vehicle Occupant")
 	bool BeginVehicleSeatPresentation(USkeletalMeshComponent* SeatPoseSource);
@@ -396,6 +462,18 @@ namespace CountyGameplayContracts
 			return DispatchInterfaceEvent<ICountyVehicleOccupantInterface>(Object, TEXT("GetVehicleOccupantMesh"),
 				[](ICountyVehicleOccupantInterface& I) { return I.GetVehicleOccupantMesh_Implementation(); },
 				[](UObject* O) { return ICountyVehicleOccupantInterface::Execute_GetVehicleOccupantMesh(O); });
+		}
+		inline USkeletalMeshComponent* GetPresentationMesh(UObject* Object)
+		{
+			return DispatchInterfaceEvent<ICountyVehicleOccupantInterface>(Object, TEXT("GetVehicleOccupantPresentationMesh"),
+				[](ICountyVehicleOccupantInterface& I) { return I.GetVehicleOccupantPresentationMesh_Implementation(); },
+				[](UObject* O) { return ICountyVehicleOccupantInterface::Execute_GetVehicleOccupantPresentationMesh(O); });
+		}
+		inline void SetSeatPoseTargets(UObject* Object, const FCountyVehicleSeatPoseTargets& Targets)
+		{
+			DispatchInterfaceEvent<ICountyVehicleOccupantInterface>(Object, TEXT("SetVehicleSeatPoseTargets"),
+				[&Targets](ICountyVehicleOccupantInterface& I) { I.SetVehicleSeatPoseTargets_Implementation(Targets); },
+				[&Targets](UObject* O) { ICountyVehicleOccupantInterface::Execute_SetVehicleSeatPoseTargets(O, Targets); });
 		}
 		inline bool BeginSeatPresentation(UObject* Object, USkeletalMeshComponent* PoseSource)
 		{

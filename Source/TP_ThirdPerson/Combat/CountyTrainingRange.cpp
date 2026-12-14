@@ -87,8 +87,11 @@ ACountyTrainingRange::ACountyTrainingRange()
 
 	RangeFloor = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("RangeFloor"));
 	RangeFloor->SetupAttachment(SceneRoot);
-	ConfigurePrimitive(RangeFloor, CubeMesh.Object, FVector(11000.0f, 0.0f, -8.0f),
-		FVector(220.0f, 20.0f, 0.16f), CreateTintedPrimitiveMaterial(this, TEXT("RangeFloorMaterial"), FLinearColor(0.14f, 0.18f, 0.19f)));
+	// The workbench, weapons, and ammunition are placed behind the firing line.
+	// Extend the collision floor under that staging area so players stand at the
+	// same elevation as the range instead of aiming from below its tabletop.
+	ConfigurePrimitive(RangeFloor, CubeMesh.Object, FVector(10700.0f, 0.0f, -8.0f),
+		FVector(226.0f, 20.0f, 0.16f), CreateTintedPrimitiveMaterial(this, TEXT("RangeFloorMaterial"), FLinearColor(0.14f, 0.18f, 0.19f)));
 
 	Backstop = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Backstop"));
 	Backstop->SetupAttachment(SceneRoot);

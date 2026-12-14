@@ -162,6 +162,19 @@ All following source items are individually listed as CC0 in the checked MakeHum
 
 Pack-wide license references: [MakeHuman asset pack index](https://static.makehumancommunity.org/assets/assetpacks.html) and [MakeHuman license overview](https://static.makehumancommunity.org/about/license.html). The pack index groups these four packs under mesh assets shared as CC0; the individual pages list each item and author. The imported wardrobe reuses the shared character skeleton and morph set, which is an implementation compatibility measure, not a change to the original license.
 
+## Occupation garments (project authored additions, 2026-12-13)
+
+The four role garments use only the CC0 MakeHuman source meshes in the preceding tables. `Scripts/generate_county_occupation_wardrobe.py` adds skinned geometry, UVs, weights and shape-key deltas for the role details; `Scripts/generate_county_occupation_textures.py` draws the role insignia and fabric-detail albedo maps. These additions use fictional Enterprise County marks and do not contain real department insignia or commercial branding. The reproducible GLB intermediates and texture sources are ignored under `Content/County/Characters/MakeHuman/ImportSources/CountyWardrobe/`; the required Unreal `.uasset` imports are stored under `Content/County/Characters/MakeHuman/Runtime/CountyWardrobe/`.
+
+| Role | CC0 garment inputs | Project-authored geometry and maps | Runtime skeletal mesh |
+|---|---|---|---|
+| Police officer | Button-up shirt | Chest shield, shoulder patch, fictional County badge maps | `SK_CountyPoliceUniformShirt` |
+| Paramedic | Polo shirt | EMS cross patch, two reflective torso bands | `SK_CountyParamedicUniformPolo` |
+| Judge | Formal jacket and wool trousers | Jabot and four split robe panels; formal cloth maps | `SK_CountyJudgeCourtRobe` |
+| Criminal | Hoodie | Fictional streetwear patch; no real-world gang marks | `SK_CountyStreetwearHoodie` |
+
+The source GLBs retain the 92-name MakeHuman morph catalog and common 53-bone skeleton. Sparse glTF morph accessors are expanded by `Scripts/prepare_character_assets.py` for the UE 5.9 Interchange importer; this writes equivalent dense values and does not change the shape deltas. Unreal imports the garment-relevant subset per mesh (currently 58–64 channels), including the tested male/female, height, weight and muscle fit targets. Role mesh/texture assets are project-owned derivatives of the cited CC0 garments. No external role uniform asset or runtime dependency was added.
+
 ## Contributing to GPL projects
 
 The project's working rule, not legal advice. Ask a lawyer if it matters for a concrete case.

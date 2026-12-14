@@ -71,7 +71,11 @@ FCountyVehicleCockpitFitReport FCountyVehicleCockpitLayout::EvaluateFit(
 		&& CountyVehicleFit::IsAdjustmentRange(SeatAdjustmentMinimum, SeatAdjustmentMaximum)
 		&& CountyVehicleFit::IsAdjustmentRange(PedalAdjustmentMinimum, PedalAdjustmentMaximum)
 		&& SteeringWheelOutsideDiameterCm >= 15.0f && SteeringWheelOutsideDiameterCm <= 50.0f
+		&& MinimumSteeringReachFraction >= 0.2f && MinimumSteeringReachFraction <= 0.85f
+		&& MaximumSteeringReachFraction > MinimumSteeringReachFraction && MaximumSteeringReachFraction <= 1.0f
 		&& !DriverSeatTransform.ContainsNaN() && !SteeringWheelTransform.ContainsNaN()
+		&& DriverSeatTransform.GetScale3D().Equals(FVector::OneVector, KINDA_SMALL_NUMBER)
+		&& SteeringWheelTransform.GetScale3D().Equals(FVector::OneVector, KINDA_SMALL_NUMBER)
 		&& !PelvisContact.ContainsNaN() && !LeftPedalContact.ContainsNaN() && !RightPedalContact.ContainsNaN()
 		&& Character.StandingHeightCm > 0.0f && Character.SeatedHeadAbovePelvisCm > 0.0f
 		&& Character.ShoulderWidthCm > 0.0f && Character.HipWidthCm > 0.0f && Character.UpperArmLengthCm > 0.0f
@@ -85,16 +89,22 @@ FCountyVehicleCockpitFitReport FCountyVehicleCockpitLayout::EvaluateFit(
 
 	const float MaximumLegReachCm = Character.ThighLengthCm + Character.LowerLegLengthCm - 6.0f;
 	const float MinimumLegReachCm = FMath::Abs(Character.ThighLengthCm - Character.LowerLegLengthCm) + 5.0f;
-	const float MaximumArmReachCm = Character.UpperArmLengthCm + Character.ForearmLengthCm - 5.0f;
+	const float MinimumArmReachCm = (Character.UpperArmLengthCm + Character.ForearmLengthCm) * MinimumSteeringReachFraction;
+	const float MaximumArmReachCm = (Character.UpperArmLengthCm + Character.ForearmLengthCm) * MaximumSteeringReachFraction;
 	const TArray<FVector> SeatAdjustments = CountyVehicleFit::SampleAdjustmentRange(SeatAdjustmentMinimum, SeatAdjustmentMaximum);
 	const TArray<FVector> PedalAdjustments = CountyVehicleFit::SampleAdjustmentRange(PedalAdjustmentMinimum, PedalAdjustmentMaximum);
 	float BestAdjustmentCost = TNumericLimits<float>::Max();
+	bool bFoundNonSteeringFit = false;
+	bool bFoundMinimumSteeringReach = false;
+	bool bFoundMaximumSteeringReach = false;
 	for (const FVector& SeatAdjustment : SeatAdjustments)
 	{
-		const FVector AdjustedPelvis = PelvisContact + SeatAdjustment;
+		const FVector SeatLocalPelvis = PelvisContact + SeatAdjustment;
+		const FVector AdjustedPelvis = DriverSeatTransform.TransformPosition(SeatLocalPelvis);
 		const FQuat SeatRotation = DriverSeatTransform.GetRotation();
 		const FVector SeatUp = SeatRotation.RotateVector(FVector::UpVector);
 		const FVector SeatSide = SeatRotation.RotateVector(FVector::RightVector);
+		const FVector SeatAdjustmentInCockpit = DriverSeatTransform.TransformVectorNoScale(SeatAdjustment);
 		const FVector HeadPoint = AdjustedPelvis + SeatUp * Character.SeatedHeadAbovePelvisCm;
 		const float HeadMargin = CountyVehicleFit::ClearanceToBounds(HeadPoint, CabinMinimum, CabinMaximum);
 		const bool bHeadFits = HeadMargin >= 5.0f;
@@ -120,14 +130,16 @@ FCountyVehicleCockpitFitReport FCountyVehicleCockpitLayout::EvaluateFit(
 		const bool bPelvisFits = CountyVehicleFit::Contains(AdjustedPelvis, CabinMinimum, CabinMaximum);
 		const FVector LeftHandPoint = SteeringWheelTransform.TransformPosition(LeftHandContact);
 		const FVector RightHandPoint = SteeringWheelTransform.TransformPosition(RightHandContact);
-		const FVector LeftElbowPoint = LeftElbowPole + SeatAdjustment;
-		const FVector RightElbowPoint = RightElbowPole + SeatAdjustment;
+		const FVector LeftElbowPoint = LeftElbowPole + SeatAdjustmentInCockpit;
+		const FVector RightElbowPoint = RightElbowPole + SeatAdjustmentInCockpit;
 		const bool bUpperBodyTargetsFit = CountyVehicleFit::Contains(LeftHandPoint, CabinMinimum, CabinMaximum)
 			&& CountyVehicleFit::Contains(RightHandPoint, CabinMinimum, CabinMaximum)
 			&& CountyVehicleFit::Contains(LeftElbowPoint, CabinMinimum, CabinMaximum)
 			&& CountyVehicleFit::Contains(RightElbowPoint, CabinMinimum, CabinMaximum);
-		const float ArmMargin = MaximumArmReachCm - FMath::Max(
-			FVector::Distance(ShoulderPoint, LeftHandPoint), FVector::Distance(ShoulderPoint, RightHandPoint));
+		const float LeftArmReachCm = FVector::Distance(LeftShoulderPoint, LeftHandPoint);
+		const float RightArmReachCm = FVector::Distance(RightShoulderPoint, RightHandPoint);
+		const float MinimumArmMargin = FMath::Min(LeftArmReachCm, RightArmReachCm) - MinimumArmReachCm;
+		const float MaximumArmMargin = MaximumArmReachCm - FMath::Max(LeftArmReachCm, RightArmReachCm);
 		for (const FVector& PedalAdjustment : PedalAdjustments)
 		{
 			const FVector AdjustedLeftPedal = LeftPedalContact + PedalAdjustment;
@@ -149,8 +161,16 @@ FCountyVehicleCockpitFitReport FCountyVehicleCockpitLayout::EvaluateFit(
 				&& CountyVehicleFit::Contains(RightFootTip, FootwellMinimum, FootwellMaximum)
 				&& CountyVehicleFit::Contains(AdjustedLeftPedal, DriverLegsMinimum, DriverLegsMaximum)
 				&& CountyVehicleFit::Contains(AdjustedRightPedal, DriverLegsMinimum, DriverLegsMaximum);
+			const bool bCockpitClearanceFits = bHeadFits && bShouldersFit && bHipsFit && bPelvisFits
+				&& bLegsFit && bUpperBodyTargetsFit;
+			if (bCockpitClearanceFits)
+			{
+				bFoundNonSteeringFit = true;
+				bFoundMinimumSteeringReach |= MinimumArmMargin >= 0.0f;
+				bFoundMaximumSteeringReach |= MaximumArmMargin >= 0.0f;
+			}
 			if (!bHeadFits || !bShouldersFit || !bHipsFit || !bPelvisFits || !bLegsFit
-				|| !bUpperBodyTargetsFit || ArmMargin < 0.0f)
+				|| !bUpperBodyTargetsFit || MinimumArmMargin < 0.0f || MaximumArmMargin < 0.0f)
 			{
 				continue;
 			}
@@ -165,7 +185,8 @@ FCountyVehicleCockpitFitReport FCountyVehicleCockpitLayout::EvaluateFit(
 				Report.ShoulderClearanceCm = ShoulderClearance;
 				Report.HipClearanceCm = HipClearance;
 				Report.MaximumLegReachMarginCm = LegMargin;
-				Report.MaximumArmReachMarginCm = ArmMargin;
+				Report.MaximumArmReachMarginCm = MaximumArmMargin;
+				Report.MinimumArmReachMarginCm = MinimumArmMargin;
 			}
 		}
 	}
@@ -174,7 +195,8 @@ FCountyVehicleCockpitFitReport FCountyVehicleCockpitLayout::EvaluateFit(
 	Report.bShoulderClearanceValid = Report.bHeadClearanceValid;
 	Report.bHipClearanceValid = Report.bHeadClearanceValid;
 	Report.bPedalReachValid = Report.bHeadClearanceValid;
-	Report.bSteeringReachValid = Report.bHeadClearanceValid;
+	Report.bSteeringReachValid = Report.bHeadClearanceValid
+		|| (bFoundNonSteeringFit && bFoundMinimumSteeringReach && bFoundMaximumSteeringReach);
 	if (!Report.bHeadClearanceValid)
 	{
 		Report.Findings.Add(FText::FromString(TEXT("No seat/pedal setting within authored adjustment limits fits head, shoulder, hip, knee, footwell, elbow, hand, and limb-reach envelopes.")));

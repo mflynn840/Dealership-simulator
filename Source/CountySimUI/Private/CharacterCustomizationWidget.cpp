@@ -244,7 +244,15 @@ void UCharacterCustomizationWidget::RefreshSelectionLabels()
 	{
 		HairSelectionLabel->SetText(FText::FromString(CharacterCustomizationUI::HairNames[SelectedHairIndex]));
 	}
-	if (ShirtSelectionLabel) ShirtSelectionLabel->SetText(FText::FromString(CharacterCustomizationUI::ShirtNames[SelectedShirtIndex]));
+	if (ShirtSelectionLabel)
+	{
+		const TCHAR* TopLabels[] = {
+			CharacterCustomizationUI::ShirtNames[SelectedShirtIndex],
+			TEXT("Police uniform shirt"), TEXT("Paramedic polo"), TEXT("Court robe"), TEXT("Streetwear hoodie")
+		};
+		const int32 TopLabelIndex = SelectedOutfitIndex >= 1 && SelectedOutfitIndex <= 4 ? SelectedOutfitIndex : 0;
+		ShirtSelectionLabel->SetText(FText::FromString(TopLabels[TopLabelIndex]));
+	}
 	if (PantsSelectionLabel) PantsSelectionLabel->SetText(FText::FromString(CharacterCustomizationUI::PantsNames[SelectedPantsIndex]));
 	if (ShoesSelectionLabel) ShoesSelectionLabel->SetText(FText::FromString(CharacterCustomizationUI::ShoesNames[SelectedShoesIndex]));
 	if (HatSelectionLabel) HatSelectionLabel->SetText(FText::FromString(CharacterCustomizationUI::HatNames[SelectedHatIndex]));

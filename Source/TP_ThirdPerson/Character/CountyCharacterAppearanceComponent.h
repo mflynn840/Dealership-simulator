@@ -159,6 +159,8 @@ public:
 
 	/** Retargets the appearance body from the active seat animation source while occupied. */
 	bool BeginVehiclePosePresentation(USkeletalMeshComponent* VehiclePoseSource);
+	/** Supplies component-space hand and foot targets to the rendered-body retarget animation instance. */
+	void SetVehicleSeatPoseTargets(const FCountyVehicleSeatPoseTargets& Targets);
 
 	/** Restores the normal on-foot retarget source when the character leaves a vehicle. */
 	void EndVehiclePosePresentation();

@@ -27,6 +27,8 @@ Status: implementation design pack v0.3. The v0.2 master remains the intent sour
 | [PRODUCTION_LOGISTICS.md](PRODUCTION_LOGISTICS.md) | Inventory, machines, orders, automation | Core, items |
 | [CONSTRUCTION_DESIGN.md](CONSTRUCTION_DESIGN.md) | Parcels, building, templates, utilities | Core, items |
 | [WORLD_DESIGN.md](WORLD_DESIGN.md) | Town generation, time, streaming, expansion | Core, economy, NPC |
+| [world_and_map.md](world_and_map.md) | Campus-centered county map layout and verified sandbox anchor | World design, framework ownership |
+| [world_implementation_checklist.md](world_implementation_checklist.md) | Phased map work, implementation evidence and remaining gates | World map |
 | [VEHICLE_DESIGN.md](VEHICLE_DESIGN.md) | Driving, cargo, fueling, damage | Core, production |
 | [VEHICLE_PLATFORM_GOAL.md](VEHICLE_PLATFORM_GOAL.md) | Current production vehicle objective, priority and completion gates | Vehicle design, architecture, testing |
 | [CHARACTER_CUSTOMIZATION_DESIGN.md](CHARACTER_CUSTOMIZATION_DESIGN.md) | Reusable character creation, appearance, body metrics, persistence, animation and compatibility requirements; current slice includes 2 body shapes, 10 faces, 10 hairstyles and 5 choices per wardrobe category | Player life, vehicles, combat, UI, persistence, testing |

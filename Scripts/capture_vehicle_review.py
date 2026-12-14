@@ -21,6 +21,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MAP = "/Game/County/Maps/Lvl_CountyDrivingSandbox.Lvl_CountyDrivingSandbox"
 STEERING_ACTION = "/Game/VehicleTemplate/Input/Actions/IA_Steering.IA_Steering"
 LOOK_AROUND_ACTION = "/Game/VehicleTemplate/Input/Actions/IA_LookAround.IA_LookAround"
+MOVE_ACTION = "/Game/Input/Actions/IA_Move.IA_Move"
 VEHICLE_ACTORS = {
     "buggy": ("BP_CountyStarterCar_C_0", "County starter buggy"),
     "van": ("CountyCargoVanPawn_0", "County cargo van"),
@@ -55,7 +56,11 @@ VEHICLE_CLASSES = {
     "buggy": "/Game/County/Vehicles/BP_CountyStarterCar.BP_CountyStarterCar_C",
     "van": "/Script/TP_VehicleAdv.CountyCargoVanPawn",
 }
-CHARACTER_CLASS = "/Game/ThirdPerson/Blueprints/BP_ThirdPersonCharacter.BP_ThirdPersonCharacter_C"
+# Resolve any character that implements the shared occupant contract and any
+# Unreal player-controller subclass. The county sandbox uses a Blueprint
+# controller, while vehicle tests can use the native vehicle-template controller.
+CHARACTER_CLASS = "/Script/CountyGameplayContracts.CountyVehicleOccupantInterface"
+PLAYER_CONTROLLER_CLASS = "/Script/Engine.PlayerController"
 
 
 class UnrealMCP:
@@ -230,17 +235,34 @@ class UnrealMCP:
         raise RuntimeError(f"Custom camera capture returned no PNG image block: {self.value(result)}")
 
 
+MAX_INPUT_HOLD_SECONDS = 12.0
+
+
 def hold_key(mcp: UnrealMCP, world: str, key: str, seconds: float) -> dict[str, Any]:
-    return mcp.call(
-        "InputToolset.InputToolset.ApplyInput",
-        {
-            "request": {
-                "entries": [{"key": {"keyName": key}, "value": {"x": 1, "y": 0, "z": 0}}],
-                "durationSeconds": seconds,
-                "world": {"refPath": world},
-            }
-        },
-    )
+    """Hold a key for a long scenario without exceeding an MCP input-call timeout.
+
+    InputToolset releases each input when a call ends. Longer scenarios are sent in
+    bounded chunks so the editor keeps processing input and the automation can save
+    telemetry after each multi-minute drive. Each call releases input before the next;
+    the report stores the requested total hold time, while telemetry remains the source
+    of truth for actual gameplay duration and speed.
+    """
+    remaining = max(0.0, seconds)
+    last_result: dict[str, Any] = {}
+    while remaining > 0.0:
+        duration = min(MAX_INPUT_HOLD_SECONDS, remaining)
+        last_result = mcp.call(
+            "InputToolset.InputToolset.ApplyInput",
+            {
+                "request": {
+                    "entries": [{"key": {"keyName": key}, "value": {"x": 1, "y": 0, "z": 0}}],
+                    "durationSeconds": duration,
+                    "world": {"refPath": world},
+                }
+            },
+        )
+        remaining -= duration
+    return last_result
 
 
 def hold_action(mcp: UnrealMCP, world: str, action: str, x: float, seconds: float) -> dict[str, Any]:
@@ -249,6 +271,20 @@ def hold_action(mcp: UnrealMCP, world: str, action: str, x: float, seconds: floa
         {
             "request": {
                 "entries": [{"action": {"refPath": action}, "value": {"x": x, "y": 0, "z": 0}}],
+                "durationSeconds": seconds,
+                "world": {"refPath": world},
+            }
+        },
+    )
+
+
+def hold_move_forward(mcp: UnrealMCP, world: str, seconds: float) -> dict[str, Any]:
+    """Drive the production on-foot Enhanced Input move action forward."""
+    return mcp.call(
+        "InputToolset.InputToolset.ApplyInput",
+        {
+            "request": {
+                "entries": [{"action": {"refPath": MOVE_ACTION}, "value": {"x": 0, "y": 1, "z": 0}}],
                 "durationSeconds": seconds,
                 "world": {"refPath": world},
             }
@@ -297,7 +333,7 @@ def is_empty_object_reference(value: Any) -> bool:
     return False
 
 
-def find_live_character_actor(mcp: UnrealMCP) -> str | None:
+def find_live_character_actor(mcp: UnrealMCP, vehicle_actor: str | None = None) -> str | None:
     actors = mcp.value(
         mcp.call(
             "EditorToolset.LevelToolset.FindActors",
@@ -312,7 +348,41 @@ def find_live_character_actor(mcp: UnrealMCP) -> str | None:
             if name.startswith("BP_ThirdPersonCharacter_C_"):
                 suffix = name.rsplit("_", 1)[-1]
                 names.append((int(suffix) if suffix.isdigit() else -1, name))
-    return max(names)[1] if names else None
+    if vehicle_actor:
+        for _, name in names:
+            parent_actor = get_attached_parent_actor(mcp, name)
+            if is_attached_to_vehicle(parent_actor, vehicle_actor):
+                return name
+
+    # The sandbox has an idle duplicate character. Actor suffix order is not a
+    # possession contract, so resolve the controlled pawn by proximity to the
+    # live player controller when it is not attached to a vehicle.
+    controllers = mcp.value(
+        mcp.call(
+            "EditorToolset.LevelToolset.FindActors",
+            {"filter": {"ActorType": {"refPath": PLAYER_CONTROLLER_CLASS}, "bLoadedOnly": True}},
+        )
+    ) or []
+    controller_path = next(
+        (actor.get("actorPath", "") for actor in controllers
+         if actor.get("actorPath", "").startswith(mcp.pie_map_prefix)),
+        None,
+    )
+    if controller_path and names:
+        controller_name = controller_path.split(":PersistentLevel.", 1)[-1]
+        try:
+            controller_location = get_actor_transform(mcp, controller_name)["translation"]
+            return min(
+                names,
+                key=lambda item: sum(
+                    (float(get_actor_transform(mcp, item[1])["translation"][axis])
+                     - float(controller_location[axis])) ** 2
+                    for axis in ("x", "y", "z")
+                ),
+            )[1]
+        except (KeyError, RuntimeError, TypeError, ValueError):
+            pass
+    return names[0][1] if len(names) == 1 else None
 
 
 def get_attached_parent_actor(mcp: UnrealMCP, actor_name: str) -> Any:
@@ -343,7 +413,8 @@ def is_attached_to_vehicle(parent_actor: Any, vehicle_actor: str) -> bool:
     if is_empty_object_reference(parent_actor) or not isinstance(parent_actor, dict):
         return False
     ref_path = str(parent_actor.get("refPath", ""))
-    return f"PersistentLevel.{vehicle_actor}." in ref_path
+    actor_path = ref_path.split(":PersistentLevel.", 1)[-1]
+    return actor_path == vehicle_actor or actor_path.startswith(vehicle_actor + ".")
 
 
 def actor_translation_distance(first: dict[str, Any], second: dict[str, Any]) -> float:
@@ -352,13 +423,30 @@ def actor_translation_distance(first: dict[str, Any], second: dict[str, Any]) ->
     return math.sqrt(sum((float(a[axis]) - float(b[axis])) ** 2 for axis in ("x", "y", "z")))
 
 
+def actor_horizontal_distance(first: dict[str, Any], second: dict[str, Any]) -> float:
+    """Measure horizontal egress distance without vehicle suspension height."""
+    a = first["translation"]
+    b = second["translation"]
+    return math.hypot(float(a["x"]) - float(b["x"]), float(a["y"]) - float(b["y"]))
+
+
+def is_reasonable_exit_distance(distance_cm: float) -> bool:
+    """Allow sub-centimeter frame-origin/physics rounding at the 600 cm fallback cap."""
+    return math.isfinite(distance_cm) and 0.0 <= distance_cm <= 600.5
+
+
 def verify_exit_and_walk(mcp: UnrealMCP, world: str, vehicle_actor: str,
                          output_dir: Path, resolution: int) -> dict[str, Any]:
     """Exercise the live exit path, then prove both the car and player state recover."""
     result: dict[str, Any] = {"attempted": True, "exited": False, "walked_after_exit": False}
-    character_actor = find_live_character_actor(mcp)
+    character_actor = find_live_character_actor(mcp, vehicle_actor)
     if not character_actor:
-        result["failure"] = "could not resolve the seated character before exit"
+        result["failure"] = "could not resolve the controlled seated character before exit"
+        return result
+    parent_before_exit = get_attached_parent_actor(mcp, character_actor)
+    result["parent_actor_before_exit"] = parent_before_exit
+    if not is_attached_to_vehicle(parent_before_exit, vehicle_actor):
+        result["failure"] = "the resolved controlled character was not attached to the selected vehicle"
         return result
     hold_key(mcp, world, "E", 0.1)
     deadline = time.monotonic() + 20.0
@@ -380,12 +468,21 @@ def verify_exit_and_walk(mcp: UnrealMCP, world: str, vehicle_actor: str,
     result["vehicle_stayed_parked"] = result["vehicle_drift_after_exit_cm"] <= 50.0
 
     result["on_foot_character_actor"] = character_actor
+    try:
+        cockpit_frame_after_settle = get_vehicle_mesh_transform(mcp, vehicle_actor)
+    except RuntimeError:
+        cockpit_frame_after_settle = vehicle_after_settle
+    result["exit_distance_from_vehicle_cm"] = actor_horizontal_distance(
+        get_actor_transform(mcp, character_actor), cockpit_frame_after_settle
+    )
+    result["exit_location_reasonable"] = is_reasonable_exit_distance(result["exit_distance_from_vehicle_cm"])
     character_before_walk = get_actor_transform(mcp, character_actor)
-    hold_key(mcp, world, "W", 0.75)
+    hold_move_forward(mcp, world, 0.75)
     character_after_walk = get_actor_transform(mcp, character_actor)
     result["on_foot_walk_distance_cm"] = actor_translation_distance(character_before_walk, character_after_walk)
     result["walked_after_exit"] = result["on_foot_walk_distance_cm"] >= 50.0
-    result["passed"] = result["exited"] and result["vehicle_stayed_parked"] and result["walked_after_exit"]
+    result["passed"] = (result["exited"] and result["vehicle_stayed_parked"]
+                        and result["exit_location_reasonable"] and result["walked_after_exit"])
     mcp.capture(world, output_dir / "08-on-foot-after-exit.png", resolution)
     return result
 
@@ -467,7 +564,7 @@ def is_stale_actor_error(error: RuntimeError) -> bool:
     message = str(error).lower()
     return any(token in message for token in (
         "has been destroyed", "could not resolve", "not found", "no object",
-        "not valid actor",
+        "not valid actor", "not valid object",
     ))
 
 
@@ -485,20 +582,23 @@ def get_vehicle_mesh_transform(mcp: UnrealMCP, actor_name: str) -> dict[str, Any
 
 
 def prepare_vehicle_selection(mcp: UnrealMCP, vehicle: str) -> None:
-    if vehicle == "buggy":
-        return
-
     target_name = VEHICLE_ACTORS[vehicle][0]
+    other_vehicle = "van" if vehicle == "buggy" else "buggy"
+    other_name = VEHICLE_ACTORS[other_vehicle][0]
+    character_name = find_live_character_actor(mcp)
+    if not character_name:
+        raise RuntimeError("Could not resolve the controlled on-foot character for vehicle staging")
     target = get_actor_transform(mcp, target_name)
-    reference = get_actor_transform(mcp, VEHICLE_ACTORS["buggy"][0])
-    character = get_actor_transform(mcp, "BP_ThirdPersonCharacter_C_0")
+    reference = get_actor_transform(mcp, other_name)
+    character = get_actor_transform(mcp, character_name)
     target_location = target["translation"]
     reference_location = reference["translation"]
     dx = target_location["x"] - reference_location["x"]
     dy = target_location["y"] - reference_location["y"]
     distance = max((dx * dx + dy * dy) ** 0.5, 1.0)
-    # Place the character on the outside of the pair, 400 cm from the van.
-    # The controller selects the nearest free vehicle within 650 cm.
+    # Stage the actual controlled pawn on the outside of the vehicle pair, within
+    # the controller's 650 cm interaction radius. This makes buggy and van review
+    # deterministic even when map spawn placement or actor suffixes change.
     location = {
         "x": target_location["x"] + dx / distance * 400.0,
         "y": target_location["y"] + dy / distance * 400.0,
@@ -506,7 +606,7 @@ def prepare_vehicle_selection(mcp: UnrealMCP, vehicle: str) -> None:
     }
     set_actor_transform(
         mcp,
-        "BP_ThirdPersonCharacter_C_0",
+        character_name,
         {"translation": location, "rotation": target["rotation"]},
     )
 
@@ -734,6 +834,119 @@ def capture_pose_diagnostics(mcp: UnrealMCP) -> dict[str, Any]:
     return result
 
 
+WARDROBE_COMPONENT_NAMES = (
+    "CountyAppearanceShirt",
+    "CountyAppearancePants",
+    "CountyAppearanceShoes",
+    "CountyAppearanceHat",
+)
+REQUIRED_WARDROBE_COMPONENT_NAMES = WARDROBE_COMPONENT_NAMES[:3]
+
+
+def decode_property_payload(value: Any) -> Any:
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except json.JSONDecodeError:
+            return value
+    return value
+
+
+def capture_character_wardrobe_diagnostics(mcp: UnrealMCP, actor_name: str) -> dict[str, Any]:
+    """Read live garment visibility, asset, and shared Leader Pose source."""
+    actor_ref = mcp.pie_map_prefix + actor_name
+    components = mcp.value(
+        mcp.call("EditorToolset.ActorToolset.GetComponents", {"actor": {"refPath": actor_ref}})
+    ) or []
+    component_refs = {
+        entry.get("refPath", "").rsplit(".", 1)[-1]: entry.get("refPath", "")
+        for entry in components
+    }
+    result: dict[str, Any] = {
+        "presentation_mesh_ref": component_refs.get("CountyAppearanceMesh"),
+        "garments": {},
+    }
+    for component_name in WARDROBE_COMPONENT_NAMES:
+        component_ref = component_refs.get(component_name)
+        garment: dict[str, Any] = {"component_ref": component_ref}
+        if component_ref:
+            for property_name in ("bVisible", "bHiddenInGame", "SkinnedAsset", "LeaderPoseComponent"):
+                try:
+                    values = decode_property_payload(
+                        mcp.value(
+                            mcp.call(
+                                "EditorToolset.ObjectToolset.GetProperties",
+                                {"instance": {"refPath": component_ref}, "properties": [property_name]},
+                            )
+                        )
+                    )
+                    if isinstance(values, dict):
+                        garment.update(values)
+                except RuntimeError as error:
+                    garment[f"{property_name}_error"] = str(error)
+        result["garments"][component_name] = garment
+
+    presentation_ref = result["presentation_mesh_ref"]
+    for component_name, garment in result["garments"].items():
+        asset = garment.get("SkinnedAsset")
+        leader = garment.get("LeaderPoseComponent")
+        asset_ref = asset.get("refPath") if isinstance(asset, dict) else None
+        leader_ref = leader.get("refPath") if isinstance(leader, dict) else None
+        garment["asset_ref"] = asset_ref
+        garment["leader_pose_ref"] = leader_ref
+        garment["follows_presentation_mesh"] = bool(presentation_ref and leader_ref == presentation_ref)
+        garment["required"] = component_name in REQUIRED_WARDROBE_COMPONENT_NAMES
+        garment["valid"] = (
+            bool(
+                garment.get("component_ref")
+                and garment.get("bVisible") is True
+                and garment.get("bHiddenInGame") is False
+                and garment["follows_presentation_mesh"]
+            )
+            if garment["required"] or asset_ref
+            else True
+        )
+
+    result["required_garments_follow_presentation"] = bool(presentation_ref) and all(
+        result["garments"][name]["valid"] for name in REQUIRED_WARDROBE_COMPONENT_NAMES
+    )
+    result["all_visible_garments_follow_presentation"] = bool(presentation_ref) and all(
+        garment["valid"]
+        for garment in result["garments"].values()
+        if garment.get("asset_ref")
+    )
+    return result
+
+
+def validate_wardrobe_pose_diagnostics(states: dict[str, Any]) -> dict[str, Any]:
+    """Require shirt, pants, and shoes to stay rendered on the same leader pose."""
+    stages = ("on_foot", "seated", "after_exit_walk")
+    stage_results = {
+        stage: bool(
+            isinstance(states.get(stage), dict)
+            and states[stage].get("required_garments_follow_presentation")
+            and states[stage].get("all_visible_garments_follow_presentation")
+        )
+        for stage in stages
+    }
+    assets_by_stage = {
+        stage: {
+            name: states.get(stage, {}).get("garments", {}).get(name, {}).get("asset_ref")
+            for name in REQUIRED_WARDROBE_COMPONENT_NAMES
+        }
+        for stage in stages
+    }
+    asset_sets_match = all(
+        assets_by_stage[stage] == assets_by_stage[stages[0]] for stage in stages[1:]
+    )
+    return {
+        "passed": all(stage_results.values()) and asset_sets_match,
+        "stage_results": stage_results,
+        "same_garment_assets_across_stages": asset_sets_match,
+        "required_garments": list(REQUIRED_WARDROBE_COMPONENT_NAMES),
+    }
+
+
 def capture_vehicle_component_transforms(mcp: UnrealMCP, actor_name: str) -> dict[str, Any]:
     actor_ref = mcp.pie_map_prefix + actor_name
     components = mcp.value(
@@ -930,6 +1143,7 @@ def main() -> int:
     parser.add_argument("--require-reverse", action="store_true", help="Fail unless S produces reverse gear and reverse movement")
     parser.add_argument("--require-top-speed", action="store_true", help="Fail unless measured forward speed reaches the configured target with every wheel grounded")
     parser.add_argument("--require-exit-walk", action="store_true", help="Fail unless E exits safely, the car remains stopped, and W moves the on-foot character")
+    parser.add_argument("--require-wardrobe-follow", action="store_true", help="Fail unless the visible clothing keeps its presentation-mesh Leader Pose on foot, in the seat, and after vehicle exit")
     parser.add_argument("--max-reverse-speed-mph", type=float, default=20.0, help="Maximum allowed reverse speed for the reverse acceptance gate")
     args = parser.parse_args()
     if args.steering_key and abs(args.steering_input) > 0.001:
@@ -952,6 +1166,7 @@ def main() -> int:
 
     pie_started = False
     images: dict[str, str] = {}
+    wardrobe_pose_diagnostics: dict[str, Any] = {}
     hidden_other_vehicle_components: dict[str, bool] = {}
     hidden_cutaway_components: dict[str, bool] = {}
     try:
@@ -975,6 +1190,10 @@ def main() -> int:
         other_vehicle = "van" if args.vehicle == "buggy" else "buggy"
         other_actor_name = VEHICLE_ACTORS[other_vehicle][0]
         prepare_vehicle_selection(mcp, args.vehicle)
+        on_foot_character = find_live_character_actor(mcp)
+        if not on_foot_character:
+            raise RuntimeError("Could not resolve the controlled character for wardrobe pose diagnostics")
+        wardrobe_pose_diagnostics["on_foot"] = capture_character_wardrobe_diagnostics(mcp, on_foot_character)
         if args.animation_asset:
             set_seated_animation_asset(mcp, actor_name, args.animation_asset)
         set_seated_animation_pose_time(mcp, actor_name, args.pose_time)
@@ -992,6 +1211,9 @@ def main() -> int:
 
         hidden_other_vehicle_components = set_actor_rendering_hidden(mcp, other_actor_name, True)
         hold_key(mcp, world, "E", 0.1)
+        seated_character = find_live_character_actor(mcp, actor_name)
+        if seated_character:
+            wardrobe_pose_diagnostics["seated"] = capture_character_wardrobe_diagnostics(mcp, seated_character)
         seated_vehicle_transform = get_actor_transform(mcp, actor_name)
         # Seat targets are authored in the live physics mesh's local frame.
         # Re-read it after entry because the Chaos mesh can settle relative to
@@ -1262,6 +1484,11 @@ def main() -> int:
                 exit_walk_check = verify_exit_and_walk(
                     mcp, world, active_actor_after_reverse, output_dir, args.resolution
                 )
+                exited_character = exit_walk_check.get("on_foot_character_actor")
+                if exit_walk_check.get("exited") and exited_character:
+                    wardrobe_pose_diagnostics["after_exit_walk"] = capture_character_wardrobe_diagnostics(
+                        mcp, exited_character
+                    )
                 if exit_walk_check.get("exited"):
                     images["08-on-foot-after-exit.png"] = "on-foot movement restored after vehicle exit"
             else:
@@ -1270,6 +1497,7 @@ def main() -> int:
                     "passed": False,
                     "failure": "no live vehicle actor remained after the drive scenario",
                 }
+        wardrobe_follow_check = validate_wardrobe_pose_diagnostics(wardrobe_pose_diagnostics)
         for filename, source in mcp.capture_sources.items():
             if "no UMG" in source and filename in images:
                 images[filename] += "; offscreen fallback excludes UMG/HUD"
@@ -1297,6 +1525,8 @@ def main() -> int:
             "reverse_motion_observed": reverse_motion_observed,
             "reverse_peak_speed_mph": reverse_peak_speed,
             "exit_walk_check": exit_walk_check,
+            "wardrobe_pose_diagnostics": wardrobe_pose_diagnostics,
+            "wardrobe_follow_check": wardrobe_follow_check,
             "drive_hold_seconds": args.drive_seconds,
             "seated_animation_pose_time_seconds": args.pose_time,
             "seated_animation_asset": seat_runtime_properties.get("SeatedDriverAnimation"),
@@ -1333,7 +1563,7 @@ def main() -> int:
             "screenshot_directory": str(output_dir),
         }
         (output_dir / "vehicle-review.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-        print(json.dumps({k: report[k] for k in ("target_top_speed_mph", "measured_peak_speed_mph", "measured_peak_grounded_speed_mph", "highest_forward_gear_observed", "forward_gears_observed", "all_six_forward_gears_observed", "automatic_reverse_gear_observed", "reverse_motion_observed", "reverse_peak_speed_mph", "braking_speed_drop_mph", "maximum_applied_wheel_brake_torque_nm", "minimum_grounded_wheels_during_braking", "screenshot_directory")}, indent=2))
+        print(json.dumps({k: report[k] for k in ("target_top_speed_mph", "measured_peak_speed_mph", "measured_peak_grounded_speed_mph", "highest_forward_gear_observed", "forward_gears_observed", "all_six_forward_gears_observed", "automatic_reverse_gear_observed", "reverse_motion_observed", "reverse_peak_speed_mph", "braking_speed_drop_mph", "maximum_applied_wheel_brake_torque_nm", "minimum_grounded_wheels_during_braking", "exit_walk_check", "wardrobe_follow_check", "screenshot_directory")}, indent=2))
         for name in images:
             print(f"Saved {output_dir / name}")
         if not shifted and not args.allow_no_upshift:
@@ -1353,6 +1583,9 @@ def main() -> int:
             return 1
         if args.require_exit_walk and not exit_walk_check.get("passed", False):
             print(f"FAIL: vehicle exit/walk regression check failed: {exit_walk_check}", file=sys.stderr)
+            return 1
+        if args.require_wardrobe_follow and not wardrobe_follow_check["passed"]:
+            print(f"FAIL: clothing did not stay on the presentation mesh through pose changes: {wardrobe_follow_check}", file=sys.stderr)
             return 1
         target_top_speed = configured_profile["target_top_speed_mph"] if configured_profile else 95.0
         if args.require_top_speed and grounded_peak_speed < target_top_speed:

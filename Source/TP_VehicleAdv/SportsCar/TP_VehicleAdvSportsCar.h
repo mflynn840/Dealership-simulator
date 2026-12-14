@@ -18,4 +18,8 @@ class ATP_VehicleAdvSportsCar : public ATP_VehicleAdvPawn
 public:
 
 	ATP_VehicleAdvSportsCar();
+
+protected:
+	virtual void OnConstruction(const FTransform& Transform) override;
+	void ApplySportsCarCockpitProfile();
 };

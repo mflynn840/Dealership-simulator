@@ -25,6 +25,10 @@ public:
 	virtual USceneComponent* GetDriverSteeringWheelComponent() const override { return VanSteeringWheelPivot.Get(); }
 	virtual FVector GetDriverSteeringWheelRotationAxisLocal() const override { return FVector::RightVector; }
 
+protected:
+	virtual void OnConstruction(const FTransform& Transform) override;
+	void ApplyCargoVanCockpitProfile();
+
 private:
 	UPROPERTY(VisibleAnywhere, Category="Van|Model")
 	TArray<TObjectPtr<UStaticMeshComponent>> VanVisualParts;

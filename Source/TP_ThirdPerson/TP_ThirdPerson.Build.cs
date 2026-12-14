@@ -27,7 +27,9 @@ public class TP_ThirdPerson : ModuleRules
 			"Slate"
 		});
 
-		PrivateDependencyModuleNames.AddRange(new string[] { });
+		PrivateDependencyModuleNames.AddRange(new string[] {
+			"AnimationCore"
+		});
 
 		PublicIncludePaths.AddRange(new string[] {
 			"TP_ThirdPerson",

@@ -49,6 +49,12 @@ namespace
 	const TCHAR* CountyHumanGarmentFitMorphs[] = {
 		TEXT("height_short"), TEXT("height_tall"), TEXT("weight_min"), TEXT("weight_max"), TEXT("muscle_min"), TEXT("muscle_max")
 	};
+	const TCHAR* CountyOccupationGarmentAssets[] = {
+		TEXT("/Game/County/Characters/MakeHuman/Runtime/CountyWardrobe/SK_CountyPoliceUniformShirt/SkeletalMeshes/SK_CountyPoliceUniformShirt.SK_CountyPoliceUniformShirt"),
+		TEXT("/Game/County/Characters/MakeHuman/Runtime/CountyWardrobe/SK_CountyParamedicUniformPolo/SkeletalMeshes/SK_CountyParamedicUniformPolo.SK_CountyParamedicUniformPolo"),
+		TEXT("/Game/County/Characters/MakeHuman/Runtime/CountyWardrobe/SK_CountyJudgeCourtRobe/SkeletalMeshes/SK_CountyJudgeCourtRobe.SK_CountyJudgeCourtRobe"),
+		TEXT("/Game/County/Characters/MakeHuman/Runtime/CountyWardrobe/SK_CountyStreetwearHoodie/SkeletalMeshes/SK_CountyStreetwearHoodie.SK_CountyStreetwearHoodie")
+	};
 
 	bool HasRenderGeometry(const USkeletalMesh* Mesh)
 	{
@@ -128,6 +134,25 @@ bool FCountyCharacterAppearanceCatalogTest::RunTest(const FString& Parameters)
 
 	if (BodyMesh && BodyMesh->GetSkeleton())
 	{
+		for (const TCHAR* ClothingAssetPath : CountyOccupationGarmentAssets)
+		{
+			USkeletalMesh* ClothingMesh = LoadObject<USkeletalMesh>(nullptr, ClothingAssetPath);
+			const FString AssetLabel = FPaths::GetBaseFilename(ClothingAssetPath);
+			TestNotNull(*FString::Printf(TEXT("Occupation garment %s is present"), *AssetLabel), ClothingMesh);
+			if (ClothingMesh)
+			{
+				TestTrue(*FString::Printf(TEXT("%s uses the shared character skeleton"), *AssetLabel), ClothingMesh->GetSkeleton() == BodyMesh->GetSkeleton());
+				TestTrue(*FString::Printf(TEXT("%s has renderable garment geometry"), *AssetLabel), HasRenderGeometry(ClothingMesh));
+				for (const TCHAR* MorphName : {TEXT("gender_male"), TEXT("gender_female"), TEXT("height_short"),
+					TEXT("height_tall"), TEXT("weight_min"), TEXT("weight_max"), TEXT("muscle_min"), TEXT("muscle_max")})
+				{
+					TestNotNull(*FString::Printf(TEXT("%s supports body-fit morph %s"), *AssetLabel, MorphName),
+						ClothingMesh->FindMorphTarget(MorphName));
+				}
+				TestTrue(*FString::Printf(TEXT("%s keeps its authored role-detail material section"), *AssetLabel), ClothingMesh->GetMaterials().Num() >= 2);
+			}
+		}
+
 		for (const TCHAR* HairAssetPath : CountyHumanHairAssets)
 		{
 			USkeletalMesh* HairMesh = LoadObject<USkeletalMesh>(nullptr, HairAssetPath);

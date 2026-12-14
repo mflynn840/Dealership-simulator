@@ -3,12 +3,64 @@
 #include "Character/CountyCharacterRetargetAnimInstance.h"
 
 #include "Animation/AnimInstanceProxy.h"
+#include "BonePose.h"
 #include "Engine/SkeletalMesh.h"
 #include "Retargeter/IKRetargeter.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "TwoBoneIK.h"
 
 namespace
 {
+	bool SolvePoseLimb(FPoseContext& Output, const FName RootName, const FName JointName, const FName EndName,
+		const FVector& JointTarget, const FVector& EffectorTarget, const FRotator& EffectorRotation)
+	{
+		const FBoneContainer& BoneContainer = Output.Pose.GetBoneContainer();
+		const FReferenceSkeleton& ReferenceSkeleton = BoneContainer.GetReferenceSkeleton();
+		auto FindCompactBone = [&BoneContainer, &ReferenceSkeleton](const FName BoneName)
+		{
+			const int32 MeshBoneIndex = ReferenceSkeleton.FindBoneIndex(BoneName);
+			return MeshBoneIndex != INDEX_NONE
+				? BoneContainer.MakeCompactPoseIndex(FMeshPoseBoneIndex(MeshBoneIndex))
+				: FCompactPoseBoneIndex(INDEX_NONE);
+		};
+		const FCompactPoseBoneIndex RootIndex = FindCompactBone(RootName);
+		const FCompactPoseBoneIndex JointIndex = FindCompactBone(JointName);
+		const FCompactPoseBoneIndex EndIndex = FindCompactBone(EndName);
+		if (!RootIndex.IsValid() || !JointIndex.IsValid() || !EndIndex.IsValid())
+		{
+			return false;
+		}
+
+		FCSPose<FCompactPose> ComponentPose;
+		ComponentPose.InitPose(Output.Pose);
+		FTransform RootTransform = ComponentPose.GetComponentSpaceTransform(RootIndex);
+		FTransform JointTransform = ComponentPose.GetComponentSpaceTransform(JointIndex);
+		FTransform EndTransform = ComponentPose.GetComponentSpaceTransform(EndIndex);
+		const float UpperLength = FVector::Distance(RootTransform.GetLocation(), JointTransform.GetLocation());
+		const float LowerLength = FVector::Distance(JointTransform.GetLocation(), EndTransform.GetLocation());
+		if (UpperLength <= KINDA_SMALL_NUMBER || LowerLength <= KINDA_SMALL_NUMBER)
+		{
+			return false;
+		}
+
+		const float Reach = FVector::Distance(RootTransform.GetLocation(), EffectorTarget);
+		if (Reach < FMath::Abs(UpperLength - LowerLength) + 0.25f || Reach > UpperLength + LowerLength - 0.25f)
+		{
+			return false;
+		}
+
+		AnimationCore::SolveTwoBoneIK(RootTransform, JointTransform, EndTransform,
+			JointTarget, EffectorTarget, false, 1.0, 1.0);
+		EndTransform.SetRotation(EffectorRotation.Quaternion());
+		const TArray<FBoneTransform, TInlineAllocator<3>> BoneTransforms = {
+			FBoneTransform(RootIndex, RootTransform),
+			FBoneTransform(JointIndex, JointTransform),
+			FBoneTransform(EndIndex, EndTransform)};
+		ComponentPose.SafeSetCSBoneTransforms(BoneTransforms);
+		FCSPose<FCompactPose>::ConvertComponentPosesToLocalPosesSafe(ComponentPose, Output.Pose);
+		return true;
+	}
+
 	class FCountyCharacterRetargetAnimInstanceProxy final : public FAnimInstanceProxy
 	{
 	public:
@@ -42,6 +94,17 @@ namespace
 				return false;
 			}
 			Node->Evaluate_AnyThread(Output);
+			if (SeatPoseTargets.bEnabled)
+			{
+				SolvePoseLimb(Output, TEXT("thigh_l"), TEXT("calf_l"), TEXT("foot_l"),
+					SeatPoseTargets.LeftKneePole, SeatPoseTargets.LeftFootTarget, SeatPoseTargets.LeftFootRotation);
+				SolvePoseLimb(Output, TEXT("thigh_r"), TEXT("calf_r"), TEXT("foot_r"),
+					SeatPoseTargets.RightKneePole, SeatPoseTargets.RightFootTarget, SeatPoseTargets.RightFootRotation);
+				SolvePoseLimb(Output, TEXT("upperarm_l"), TEXT("lowerarm_l"), TEXT("hand_l"),
+					SeatPoseTargets.LeftElbowPole, SeatPoseTargets.LeftHandTarget, SeatPoseTargets.LeftHandRotation);
+				SolvePoseLimb(Output, TEXT("upperarm_r"), TEXT("lowerarm_r"), TEXT("hand_r"),
+					SeatPoseTargets.RightElbowPole, SeatPoseTargets.RightHandTarget, SeatPoseTargets.RightHandRotation);
+			}
 			return true;
 		}
 
@@ -81,8 +144,14 @@ namespace
 			}
 		}
 
+		void SetSeatPoseTargets(const FCountyVehicleSeatPoseTargets& Targets)
+		{
+			SeatPoseTargets = Targets;
+		}
+
 	private:
 		FAnimNode_RetargetPoseFromMesh* Node = nullptr;
+		FCountyVehicleSeatPoseTargets SeatPoseTargets;
 	};
 }
 
@@ -91,6 +160,11 @@ void UCountyCharacterRetargetAnimInstance::ConfigureRetargetSource(
 	UIKRetargeter* Retargeter)
 {
 	GetProxyOnGameThread<FCountyCharacterRetargetAnimInstanceProxy>().Configure(SourceMesh, Retargeter);
+}
+
+void UCountyCharacterRetargetAnimInstance::SetVehicleSeatPoseTargets(const FCountyVehicleSeatPoseTargets& Targets)
+{
+	GetProxyOnGameThread<FCountyCharacterRetargetAnimInstanceProxy>().SetSeatPoseTargets(Targets);
 }
 
 FAnimInstanceProxy* UCountyCharacterRetargetAnimInstance::CreateAnimInstanceProxy()

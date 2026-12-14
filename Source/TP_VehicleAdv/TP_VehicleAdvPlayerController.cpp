@@ -386,12 +386,12 @@ void ATP_VehicleAdvPlayerController::BeginCustomizationView(ATP_ThirdPersonChara
 	{
 		CustomizationSavedCameraTargetOffset = CameraBoom->TargetOffset;
 		CustomizationSavedCameraArmLength = CameraBoom->TargetArmLength;
-		CameraBoom->TargetOffset = CustomizationSavedCameraTargetOffset + FVector(0.0f, 0.0f, -40.0f);
-		CameraBoom->TargetArmLength = 350.0f;
+		CameraBoom->TargetOffset = CustomizationSavedCameraTargetOffset + FVector(0.0f, 0.0f, 20.0f);
+		CameraBoom->TargetArmLength = 500.0f;
 	}
 
 	Character->SetFootCameraMode(false, false);
-	SetControlRotation(FRotator(-5.0f, Character->GetActorRotation().Yaw + 225.0f, 0.0f));
+	SetControlRotation(FRotator(-5.0f, Character->GetActorRotation().Yaw + 150.0f, 0.0f));
 }
 
 void ATP_VehicleAdvPlayerController::RestoreCustomizationView()

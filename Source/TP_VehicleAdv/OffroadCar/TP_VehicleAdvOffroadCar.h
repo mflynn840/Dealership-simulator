@@ -38,4 +38,8 @@ class ATP_VehicleAdvOffroadCar : public ATP_VehicleAdvPawn
 public:
 
 	ATP_VehicleAdvOffroadCar();
+
+protected:
+	virtual void OnConstruction(const FTransform& Transform) override;
+	void ApplyOffroadCockpitProfile();
 };

@@ -869,9 +869,12 @@
         "UMG",
         "Slate",
         "CountyGameplayContracts",
-        "Niagara"
+        "Niagara",
+        "IKRig"
       ],
-      "private_dependencies": [],
+      "private_dependencies": [
+        "AnimationCore"
+      ],
       "domain": "Player, camera, template combat/AI",
       "runtime_or_editor": "Runtime"
     },
@@ -1238,6 +1241,56 @@
       "adoption_status": "Under evaluation",
       "license_status": "Seller listing states free $0+, personal and commercial use allowed, attribution not required, and standalone redistribution/repackaging prohibited. Source terms captured 2026-12-13; no acquisition receipt is recorded.",
       "provenance_action": "Candidate only. Seller lists clip 16_Driving on a UE5 Manny skeleton. Not downloaded, hashed, imported, or tested in UE 5.9. If acquired, preserve the source terms, inspect/import only the needed driving clip in a disposable test copy, then validate skeleton, root motion, wheel/pedal contacts, both vehicles, and rendered posture before adoption."
+    },
+    {
+      "name": "Fab Free Animations Pack — SoerGame in-car clip sample",
+      "paths": [],
+      "source_url": "https://www.fab.com/listings/9e93d929-36e8-45f9-b925-325db1b9385d",
+      "creator": "SoerGame",
+      "version": "Fab listing checked 2026-12-13; no asset version exposed",
+      "adoption_status": "Under evaluation",
+      "license_status": "Fab currently lists this pack as free. The seller description says it may be used for any purpose; retain the item license/terms with any acquired asset. Not acquired.",
+      "provenance_action": "Free animation sample includes selected clips from the seller's In Car Animations collection, but does not identify the exact included car clips, skeleton, or seat-contact quality. Preview first; if acquired, inspect only the in-car clip in a disposable test copy and validate UE 5.9 import/retarget and visible fit before adoption."
+    },
+    {
+      "name": "Fab Free Animation Library — voxel vision car clips",
+      "paths": [],
+      "source_url": "https://www.fab.com/listings/481ef75b-892b-424f-a213-f1cc058c9c19",
+      "creator": "voxel vision",
+      "version": "Fab listing checked 2026-12-13; seller lists version 2.0 car clips",
+      "adoption_status": "Under evaluation",
+      "license_status": "Fab currently lists this pack as free; selected license and item-specific terms should be retained at acquisition. Not acquired.",
+      "provenance_action": "Seller lists two car animations, making this a direct free preview candidate. The exact poses, skeleton, loop quality, and UE 5.9 import/retarget behavior remain unverified. Compare the actual hands, pelvis and leg pose against both vehicle cockpits before adoption."
+    },
+    {
+      "name": "Fab Vehicle Variety Pack — Switchboard Studios interior-fit candidate",
+      "paths": [],
+      "source_url": "https://www.fab.com/listings/dc1ada50-2523-44b1-b0e2-a72d14076fb4",
+      "creator": "Switchboard Studios",
+      "version": "Fab listing checked 2026-12-13; version not exposed",
+      "adoption_status": "Under evaluation",
+      "license_status": "Fab currently lists the pack as Free For Life. Item terms still govern; not acquired or imported.",
+      "provenance_action": "Seller lists five drivable vehicles with interiors: sports car, hatchback, pickup, SUV, and box truck. Useful free body/interior candidates if the current buggy shell cannot accommodate the driver. Cabin dimensions, skeletal/Chaos setup, and UE 5.9 compatibility with this project's vehicle interface have not been verified; treat them as geometry candidates, not drop-in replacements."
+    },
+    {
+      "name": "Fab Vehicle Variety Pack Volume 2 — Switchboard Studios interior-fit candidate",
+      "paths": [],
+      "source_url": "https://www.fab.com/listings/591e3b3f-9d49-4cd2-8e28-d471c1a10cab",
+      "creator": "Switchboard Studios",
+      "version": "Fab listing checked 2026-12-13; version not exposed",
+      "adoption_status": "Under evaluation",
+      "license_status": "Fab currently lists this pack as free. Item terms still govern; not acquired or imported.",
+      "provenance_action": "Seller lists four drivable vehicles with interiors: sedan, delivery box truck, SUV, and campervan. Strong candidates for checking driver-space and footwell fit. The current description does not verify cabin dimensions, Chaos setup, or compatibility with the County vehicle/occupant interface; inspect and adapt in a test copy before use."
+    },
+    {
+      "name": "Fab City Sample Vehicles — Epic Games cockpit-fit candidate",
+      "paths": [],
+      "source_url": "https://www.fab.com/listings/2909157b-ddfa-4cef-a925-69dc2467021f",
+      "creator": "Epic Games",
+      "version": "Fab listing checked 2026-12-13; City Sample extracted vehicle assets",
+      "adoption_status": "Under evaluation",
+      "license_status": "Fab lists this pack as free and UE-only; confirm the current Fab terms and retain notices. Not acquired or imported.",
+      "provenance_action": "Fab lists 13 drivable vehicles across cars, trucks and city vehicles, including a delivery van. Useful free geometry candidates for comparing wheel, seat and footwell proportions. These are extracted City Sample assets, not verified drop-in County vehicles; inspect their content and adapt through the existing shared interface."
     },
     {
       "name": "Fab In Car Animations — SoerGame candidate",

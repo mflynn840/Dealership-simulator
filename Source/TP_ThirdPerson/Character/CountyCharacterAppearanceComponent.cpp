@@ -157,16 +157,44 @@ namespace CountyCharacterAppearance
 		return Cast<USkeletalMesh>(FSoftObjectPath(Options[Index].AssetPath).TryLoad());
 	}
 
+	USkeletalMesh* LoadOccupationClothingMesh(const ECountyCharacterOutfitPreset Outfit, const int32 ClothingSlot)
+	{
+		if (ClothingSlot != 0)
+		{
+			return nullptr;
+		}
+
+		const TCHAR* AssetPath = nullptr;
+		switch (Outfit)
+		{
+		case ECountyCharacterOutfitPreset::PoliceOfficer:
+			AssetPath = TEXT("/Game/County/Characters/MakeHuman/Runtime/CountyWardrobe/SK_CountyPoliceUniformShirt/SkeletalMeshes/SK_CountyPoliceUniformShirt.SK_CountyPoliceUniformShirt");
+			break;
+		case ECountyCharacterOutfitPreset::Paramedic:
+			AssetPath = TEXT("/Game/County/Characters/MakeHuman/Runtime/CountyWardrobe/SK_CountyParamedicUniformPolo/SkeletalMeshes/SK_CountyParamedicUniformPolo.SK_CountyParamedicUniformPolo");
+			break;
+		case ECountyCharacterOutfitPreset::Judge:
+			AssetPath = TEXT("/Game/County/Characters/MakeHuman/Runtime/CountyWardrobe/SK_CountyJudgeCourtRobe/SkeletalMeshes/SK_CountyJudgeCourtRobe.SK_CountyJudgeCourtRobe");
+			break;
+		case ECountyCharacterOutfitPreset::Criminal:
+			AssetPath = TEXT("/Game/County/Characters/MakeHuman/Runtime/CountyWardrobe/SK_CountyStreetwearHoodie/SkeletalMeshes/SK_CountyStreetwearHoodie.SK_CountyStreetwearHoodie");
+			break;
+		default:
+			break;
+		}
+		return AssetPath ? Cast<USkeletalMesh>(FSoftObjectPath(AssetPath).TryLoad()) : nullptr;
+	}
+
 	bool GetOccupationClothingColor(const ECountyCharacterOutfitPreset Outfit, const int32 ClothingSlot, FLinearColor& OutColor)
 	{
 		// Slot order is shirt, trousers, shoes, hat. The albedo maps retain their
 		// fabric grain and seams; these tones make each occupation read at a glance.
 		static const FLinearColor UniformColors[5][4] = {
 			{{0.0f, 0.0f, 0.0f, 1.0f}},
-			{{0.050f, 0.090f, 0.20f, 1.0f}, {0.075f, 0.090f, 0.12f, 1.0f}, {0.018f, 0.020f, 0.025f, 1.0f}, {0.035f, 0.060f, 0.13f, 1.0f}},
-			{{0.90f, 0.22f, 0.045f, 1.0f}, {0.060f, 0.075f, 0.09f, 1.0f}, {0.018f, 0.020f, 0.025f, 1.0f}, {0.72f, 0.12f, 0.02f, 1.0f}},
-			{{0.72f, 0.67f, 0.56f, 1.0f}, {0.055f, 0.065f, 0.085f, 1.0f}, {0.018f, 0.020f, 0.025f, 1.0f}, {0.0f, 0.0f, 0.0f, 1.0f}},
-			{{0.028f, 0.032f, 0.045f, 1.0f}, {0.075f, 0.095f, 0.14f, 1.0f}, {0.045f, 0.03f, 0.025f, 1.0f}, {0.025f, 0.025f, 0.03f, 1.0f}}
+			{{0.035f, 0.055f, 0.15f, 1.0f}, {0.045f, 0.055f, 0.075f, 1.0f}, {0.018f, 0.020f, 0.024f, 1.0f}, {0.025f, 0.045f, 0.12f, 1.0f}},
+			{{0.76f, 0.10f, 0.015f, 1.0f}, {0.08f, 0.095f, 0.12f, 1.0f}, {0.018f, 0.022f, 0.026f, 1.0f}, {0.70f, 0.09f, 0.012f, 1.0f}},
+			{{0.025f, 0.028f, 0.035f, 1.0f}, {0.05f, 0.06f, 0.075f, 1.0f}, {0.016f, 0.018f, 0.022f, 1.0f}, {0.0f, 0.0f, 0.0f, 1.0f}},
+			{{0.025f, 0.027f, 0.035f, 1.0f}, {0.10f, 0.18f, 0.34f, 1.0f}, {0.045f, 0.034f, 0.026f, 1.0f}, {0.025f, 0.030f, 0.042f, 1.0f}}
 		};
 		const int32 OutfitIndex = static_cast<int32>(Outfit);
 		if (OutfitIndex < static_cast<int32>(ECountyCharacterOutfitPreset::PoliceOfficer)
@@ -273,6 +301,17 @@ bool UCountyCharacterAppearanceComponent::BeginVehiclePosePresentation(USkeletal
 	return true;
 }
 
+void UCountyCharacterAppearanceComponent::SetVehicleSeatPoseTargets(const FCountyVehicleSeatPoseTargets& Targets)
+{
+	if (USkeletalMeshComponent* RenderedBody = PresentationMesh.Get())
+	{
+		if (UCountyCharacterRetargetAnimInstance* AnimInstance = Cast<UCountyCharacterRetargetAnimInstance>(RenderedBody->GetAnimInstance()))
+		{
+			AnimInstance->SetVehicleSeatPoseTargets(Targets);
+		}
+	}
+}
+
 FCountyCharacterVehicleFitMetrics UCountyCharacterAppearanceComponent::GetVehicleFitMetrics() const
 {
 	// These are normalized design-screening dimensions for the supported body catalog.
@@ -295,11 +334,45 @@ FCountyCharacterVehicleFitMetrics UCountyCharacterAppearanceComponent::GetVehicl
 	Metrics.ThighLengthCm = HeightCm * 0.245f;
 	Metrics.LowerLegLengthCm = HeightCm * 0.245f;
 	Metrics.FootLengthCm = HeightCm * 0.15f;
+	// Screen cockpits against the rig the seat's two-bone IK actually solves. The
+	// height-derived values remain safe fallbacks before a skeleton has initialized.
+	if (SourceMesh)
+	{
+		const auto BoneDistance = [this](const FName FirstBone, const FName SecondBone) -> TOptional<float>
+		{
+			if (!SourceMesh->DoesSocketExist(FirstBone) || !SourceMesh->DoesSocketExist(SecondBone))
+			{
+				return TOptional<float>();
+			}
+			const FVector First = SourceMesh->GetSocketTransform(FirstBone, RTS_Component).GetLocation();
+			const FVector Second = SourceMesh->GetSocketTransform(SecondBone, RTS_Component).GetLocation();
+			const float DistanceCm = FVector::Distance(First, Second);
+			return DistanceCm > KINDA_SMALL_NUMBER ? TOptional<float>(DistanceCm) : TOptional<float>();
+		};
+		const auto AveragePair = [](const TOptional<float>& Left, const TOptional<float>& Right, const float Fallback)
+		{
+			if (Left.IsSet() && Right.IsSet()) { return (Left.GetValue() + Right.GetValue()) * 0.5f; }
+			if (Left.IsSet()) { return Left.GetValue(); }
+			if (Right.IsSet()) { return Right.GetValue(); }
+			return Fallback;
+		};
+		Metrics.UpperArmLengthCm = AveragePair(BoneDistance(TEXT("upperarm_l"), TEXT("lowerarm_l")),
+			BoneDistance(TEXT("upperarm_r"), TEXT("lowerarm_r")), Metrics.UpperArmLengthCm);
+		Metrics.ForearmLengthCm = AveragePair(BoneDistance(TEXT("lowerarm_l"), TEXT("hand_l")),
+			BoneDistance(TEXT("lowerarm_r"), TEXT("hand_r")), Metrics.ForearmLengthCm);
+		Metrics.ThighLengthCm = AveragePair(BoneDistance(TEXT("thigh_l"), TEXT("calf_l")),
+			BoneDistance(TEXT("thigh_r"), TEXT("calf_r")), Metrics.ThighLengthCm);
+		Metrics.LowerLegLengthCm = AveragePair(BoneDistance(TEXT("calf_l"), TEXT("foot_l")),
+			BoneDistance(TEXT("calf_r"), TEXT("foot_r")), Metrics.LowerLegLengthCm);
+		Metrics.FootLengthCm = AveragePair(BoneDistance(TEXT("foot_l"), TEXT("ball_l")),
+			BoneDistance(TEXT("foot_r"), TEXT("ball_r")), Metrics.FootLengthCm);
+	}
 	return Metrics;
 }
 
 void UCountyCharacterAppearanceComponent::EndVehiclePosePresentation()
 {
+	SetVehicleSeatPoseTargets(FCountyVehicleSeatPoseTargets());
 	if (!bVehiclePosePresentationActive)
 	{
 		return;
@@ -655,8 +728,6 @@ bool UCountyCharacterAppearanceComponent::EnsurePresentationMeshes()
 
 	if (ATP_ThirdPersonCharacter* PlayerCharacter = Cast<ATP_ThirdPersonCharacter>(Character))
 	{
-		PlayerCharacter->GetFirstPersonCamera()->AttachToComponent(PresentationMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, TEXT("head"));
-		PlayerCharacter->GetFirstPersonCamera()->SetRelativeLocation(FVector(8.0f, 0.0f, 5.0f));
 		PlayerCharacter->SetFootCameraMode(PlayerCharacter->IsFirstPersonView(), false);
 	}
 	return true;
@@ -762,6 +833,10 @@ void UCountyCharacterAppearanceComponent::ApplySelectedClothing()
 		CountyCharacterAppearance::LoadStyleMesh(CountyCharacterAppearance::ShoesOptions, GetShoesStyleIndex()),
 		CountyCharacterAppearance::LoadStyleMesh(CountyCharacterAppearance::HatOptions, GetHatStyleIndex())
 	};
+	if (USkeletalMesh* OccupationTop = CountyCharacterAppearance::LoadOccupationClothingMesh(Appearance.OutfitPreset, 0))
+	{
+		SelectedAssets[0] = OccupationTop;
+	}
 	const bool bRequired[] = {true, true, true, GetHatStyleIndex() > 0};
 	for (int32 Index = 0; Index < UE_ARRAY_COUNT(SelectedAssets); ++Index)
 	{
@@ -782,12 +857,11 @@ void UCountyCharacterAppearanceComponent::ApplySelectedClothing()
 		FLinearColor OutfitColor;
 		if (ClothingAsset && CountyCharacterAppearance::GetOccupationClothingColor(Appearance.OutfitPreset, Index, OutfitColor))
 		{
-			for (int32 MaterialIndex = 0; MaterialIndex < ClothingMesh->GetNumMaterials(); ++MaterialIndex)
+			// The role mesh's added badges, reflective tape, and robe/jabot materials
+			// are authored accents. Tint only the original cloth material slot.
+			if (UMaterialInstanceDynamic* DynamicMaterial = ClothingMesh->CreateAndSetMaterialInstanceDynamic(0))
 			{
-				if (UMaterialInstanceDynamic* DynamicMaterial = ClothingMesh->CreateAndSetMaterialInstanceDynamic(MaterialIndex))
-				{
-					DynamicMaterial->SetVectorParameterValue(TEXT("BaseColorFactor"), OutfitColor);
-				}
+				DynamicMaterial->SetVectorParameterValue(TEXT("BaseColorFactor"), OutfitColor);
 			}
 		}
 	}

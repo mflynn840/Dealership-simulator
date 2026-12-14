@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Animation/AnimInstance.h"
 #include "AnimNodes/AnimNode_RetargetPoseFromMesh.h"
+#include "CountyGameplayContracts/CountyVehicleInterfaces.h"
 #include "CountyCharacterRetargetAnimInstance.generated.h"
 
 class UIKRetargeter;
@@ -19,6 +20,7 @@ class TP_THIRDPERSON_API UCountyCharacterRetargetAnimInstance : public UAnimInst
 
 public:
 	void ConfigureRetargetSource(USkeletalMeshComponent* SourceMesh, UIKRetargeter* Retargeter);
+	void SetVehicleSeatPoseTargets(const FCountyVehicleSeatPoseTargets& Targets);
 
 protected:
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;

@@ -58,8 +58,10 @@ ATP_ThirdPersonCharacter::ATP_ThirdPersonCharacter()
 	FollowCamera->bAutoActivate = true;
 
 	FirstPersonCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FirstPersonCamera"));
-	FirstPersonCamera->SetupAttachment(GetMesh(), TEXT("head"));
-	FirstPersonCamera->SetRelativeLocation(FVector(8.0f, 0.0f, 5.0f));
+	FirstPersonCamera->SetupAttachment(GetCapsuleComponent());
+	// The default mesh/head pose sits too low for a first-person eye point and can
+	// drift with appearance retargeting. Keep the view stable above the capsule.
+	FirstPersonCamera->SetRelativeLocation(FVector(0.0f, 0.0f, 64.0f));
 	FirstPersonCamera->SetFieldOfView(90.0f);
 	FirstPersonCamera->bUsePawnControlRotation = true;
 	FirstPersonCamera->bAutoActivate = false;
@@ -124,6 +126,15 @@ void ATP_ThirdPersonCharacter::SetFootCameraMode(bool bUseFirstPerson, const boo
 	FirstPersonCamera->SetActive(bFirstPersonView);
 	FollowCamera->SetActive(!bFirstPersonView);
 
+	if (FirstPersonCamera->GetAttachParent() != GetCapsuleComponent())
+	{
+		FirstPersonCamera->AttachToComponent(
+			GetCapsuleComponent(), FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+		FirstPersonCamera->SetRelativeLocation(FVector(0.0f, 0.0f, 64.0f));
+	}
+
+	// Hide the head on the rendered presentation mesh, while the camera itself
+	// stays attached to the capsule so its eye height does not depend on pose.
 	USkeletalMeshComponent* CameraMesh = AppearanceComponent ? AppearanceComponent->GetPresentationMesh() : nullptr;
 	if (!CameraMesh)
 	{
@@ -131,12 +142,6 @@ void ATP_ThirdPersonCharacter::SetFootCameraMode(bool bUseFirstPerson, const boo
 	}
 	if (CameraMesh)
 	{
-		if (FirstPersonCamera->GetAttachParent() != CameraMesh)
-		{
-			FirstPersonCamera->AttachToComponent(
-				CameraMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, TEXT("head"));
-			FirstPersonCamera->SetRelativeLocation(FVector(8.0f, 0.0f, 5.0f));
-		}
 		if (bFirstPersonView)
 		{
 			CameraMesh->HideBoneByName(TEXT("head"), PBO_None);
@@ -168,6 +173,19 @@ FCountyCharacterVehicleFitMetrics ATP_ThirdPersonCharacter::GetVehicleFitMetrics
 USkeletalMeshComponent* ATP_ThirdPersonCharacter::GetVehicleOccupantMesh_Implementation() const
 {
 	return GetMesh();
+}
+
+USkeletalMeshComponent* ATP_ThirdPersonCharacter::GetVehicleOccupantPresentationMesh_Implementation() const
+{
+	return AppearanceComponent ? AppearanceComponent->GetPresentationMesh() : GetMesh();
+}
+
+void ATP_ThirdPersonCharacter::SetVehicleSeatPoseTargets_Implementation(const FCountyVehicleSeatPoseTargets& Targets)
+{
+	if (AppearanceComponent)
+	{
+		AppearanceComponent->SetVehicleSeatPoseTargets(Targets);
+	}
 }
 
 bool ATP_ThirdPersonCharacter::BeginVehicleSeatPresentation_Implementation(USkeletalMeshComponent* SeatPoseSource)

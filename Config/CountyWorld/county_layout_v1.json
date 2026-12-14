@@ -1,0 +1,157 @@
+{
+  "schema_version": 1,
+  "layout_id": "enterprise_county.initial",
+  "status": "layout_source_not_yet_generated_in_unreal",
+  "units": "meters",
+  "coordinate_frame": {
+    "origin": "existing_training_vehicle_campus",
+    "x_axis": "east",
+    "y_axis": "north",
+    "z_axis": "up",
+    "unreal_world_origin_cm": {
+      "x": -1420,
+      "y": 9021,
+      "z": 568,
+      "basis": "approximate centroid of the four saved PlayerStarts"
+    }
+  },
+  "world": {
+    "county_id": "enterprise_county",
+    "width_m": 5000,
+    "length_m": 5000,
+    "center_local_m": [14, -90],
+    "bounds_local_m": {
+      "min_x": -2486,
+      "max_x": 2514,
+      "min_y": -2590,
+      "max_y": 2410
+    },
+    "terrain_profile": "northeastern_us_rolling_hills",
+    "generation_seed": 842017
+  },
+  "existing_anchor": {
+    "poi_id": "county.training_vehicle_campus",
+    "map_asset": "/Game/County/Maps/Lvl_CountyDrivingSandbox",
+    "local_position_m": [0, 0],
+    "preserve_existing_landscape_and_test_roads": true,
+    "cars_and_training_range_are_runtime_spawned": true
+  },
+  "districts": [
+    {
+      "district_id": "county.training_vehicle_campus",
+      "type": "government_public",
+      "status": "existing_anchor_expand_around",
+      "boundary_local_m": [[-280, -230], [160, -260], [300, -40], [240, 210], [-180, 260], [-330, 20]]
+    },
+    {
+      "district_id": "county.downtown_civic",
+      "type": "government_public",
+      "status": "planned",
+      "boundary_local_m": [[-330, 300], [80, 280], [250, 440], [210, 760], [-190, 790], [-430, 570]]
+    },
+    {
+      "district_id": "county.commercial_corridor",
+      "type": "commercial",
+      "status": "planned",
+      "boundary_local_m": [[350, 250], [900, 180], [1260, 420], [1130, 700], [560, 760], [300, 540]]
+    },
+    {
+      "district_id": "county.north_residential",
+      "type": "residential",
+      "status": "planned",
+      "boundary_local_m": [[-570, 850], [190, 780], [620, 1080], [450, 1510], [-330, 1620], [-720, 1280]]
+    },
+    {
+      "district_id": "county.east_residential",
+      "type": "residential",
+      "status": "planned",
+      "boundary_local_m": [[1040, 750], [1640, 660], [1950, 980], [1850, 1510], [1320, 1660], [920, 1280]]
+    },
+    {
+      "district_id": "county.southeast_industrial",
+      "type": "industrial",
+      "status": "planned",
+      "boundary_local_m": [[720, -650], [1210, -900], [1770, -760], [1900, -350], [1510, -100], [920, -170]]
+    },
+    {
+      "district_id": "county.west_agriculture",
+      "type": "agricultural",
+      "status": "planned",
+      "boundary_local_m": [[-2060, -620], [-1710, -990], [-1050, -920], [-760, -420], [-1010, 80], [-1720, 180], [-2150, -170]]
+    },
+    {
+      "district_id": "county.south_agriculture",
+      "type": "agricultural",
+      "status": "planned",
+      "boundary_local_m": [[-520, -1540], [40, -1770], [720, -1590], [1000, -1200], [820, -870], [260, -700], [-380, -860]]
+    },
+    {
+      "district_id": "county.north_forest",
+      "type": "protected_natural",
+      "status": "planned",
+      "boundary_local_m": [[-1530, 1760], [-850, 1620], [-250, 1740], [400, 1660], [1110, 1840], [1710, 2250], [560, 2390], [-950, 2310], [-1800, 2130]]
+    },
+    {
+      "district_id": "county.southwest_rural",
+      "type": "undeveloped_rural",
+      "status": "planned",
+      "boundary_local_m": [[-2230, -1120], [-1700, -1250], [-1080, -1170], [-650, -1470], [-1020, -2150], [-1920, -2220], [-2350, -1830]]
+    },
+    {
+      "district_id": "county.east_expansion_reserve",
+      "type": "undeveloped_rural",
+      "status": "planned",
+      "boundary_local_m": [[1980, -80], [2240, -350], [2340, -1000], [2200, -1640], [1770, -1940], [1570, -1320], [1850, -790]]
+    }
+  ],
+  "road_graph": {
+    "status": "planned_centerlines_not_yet_built",
+    "highway_access_nodes": ["road.access.west", "road.access.east"],
+    "nodes": [
+      {"node_id": "road.campus", "position_local_m": [0, 0], "kind": "campus_junction"},
+      {"node_id": "road.downtown", "position_local_m": [0, 520], "kind": "town_intersection"},
+      {"node_id": "road.commercial", "position_local_m": [720, 460], "kind": "signalized_intersection"},
+      {"node_id": "road.access.west", "position_local_m": [-2150, 420], "kind": "highway_interchange"},
+      {"node_id": "road.access.east", "position_local_m": [2180, 460], "kind": "highway_interchange"},
+      {"node_id": "road.north_residential", "position_local_m": [250, 1320], "kind": "collector_junction"},
+      {"node_id": "road.north_farm", "position_local_m": [-1280, 1510], "kind": "rural_junction"},
+      {"node_id": "road.west_farm", "position_local_m": [-1460, -430], "kind": "rural_junction"},
+      {"node_id": "road.south_rural", "position_local_m": [-70, -1310], "kind": "rural_junction"},
+      {"node_id": "road.industrial", "position_local_m": [1190, -500], "kind": "truck_route_junction"},
+      {"node_id": "road.truck_access", "position_local_m": [1320, -2180], "kind": "highway_access"},
+      {"node_id": "road.north_gate", "position_local_m": [-500, 2240], "kind": "expansion_gateway"},
+      {"node_id": "road.south_gate", "position_local_m": [-280, -2260], "kind": "expansion_gateway"}
+    ],
+    "segments": [
+      {"road_id": "road.highway.northwest", "name": "County Route 1", "class": "highway", "start_node": "road.north_gate", "end_node": "road.access.west", "lanes": 4, "direction": "bidirectional", "speed_limit_kph": 90, "points_local_m": [[-500, 2240], [-1450, 2100], [-2050, 1200], [-2150, 420]]},
+      {"road_id": "road.highway.northeast", "name": "County Route 1", "class": "highway", "start_node": "road.north_gate", "end_node": "road.access.east", "lanes": 4, "direction": "bidirectional", "speed_limit_kph": 90, "points_local_m": [[-500, 2240], [480, 2220], [1530, 1760], [2180, 460]]},
+      {"road_id": "road.highway.east_south", "name": "County Route 1", "class": "highway", "start_node": "road.access.east", "end_node": "road.truck_access", "lanes": 4, "direction": "bidirectional", "speed_limit_kph": 90, "points_local_m": [[2180, 460], [2240, -350], [1940, -1300], [1320, -2180]]},
+      {"road_id": "road.highway.southwest", "name": "County Route 1", "class": "highway", "start_node": "road.truck_access", "end_node": "road.access.west", "lanes": 4, "direction": "bidirectional", "speed_limit_kph": 90, "points_local_m": [[1320, -2180], [450, -2330], [-800, -2240], [-1810, -1510], [-2150, 420]]},
+      {"road_id": "road.connector.west_campus", "name": "County Road 8", "class": "collector", "start_node": "road.access.west", "end_node": "road.campus", "lanes": 2, "direction": "bidirectional", "speed_limit_kph": 50, "points_local_m": [[-2150, 420], [-1530, 390], [-930, 210], [-320, 0], [0, 0]]},
+      {"road_id": "road.arterial.campus_downtown", "name": "Main Street", "class": "major_arterial", "start_node": "road.campus", "end_node": "road.downtown", "lanes": 4, "direction": "bidirectional", "speed_limit_kph": 50, "points_local_m": [[0, 0], [-80, 220], [-30, 390], [0, 520]]},
+      {"road_id": "road.arterial.downtown_commercial", "name": "Commerce Avenue", "class": "major_arterial", "start_node": "road.downtown", "end_node": "road.commercial", "lanes": 4, "direction": "bidirectional", "speed_limit_kph": 50, "points_local_m": [[0, 520], [210, 650], [460, 570], [720, 460]]},
+      {"road_id": "road.connector.east_commercial", "name": "County Road 4", "class": "collector", "start_node": "road.commercial", "end_node": "road.access.east", "lanes": 2, "direction": "bidirectional", "speed_limit_kph": 60, "points_local_m": [[720, 460], [1190, 410], [1680, 430], [2180, 460]]},
+      {"road_id": "road.collector.north", "name": "Maple Street", "class": "collector", "start_node": "road.downtown", "end_node": "road.north_residential", "lanes": 2, "direction": "bidirectional", "speed_limit_kph": 40, "points_local_m": [[0, 520], [90, 740], [210, 990], [250, 1320]]},
+      {"road_id": "road.rural.north", "name": "North County Road", "class": "rural", "start_node": "road.north_residential", "end_node": "road.north_farm", "lanes": 2, "direction": "bidirectional", "speed_limit_kph": 60, "points_local_m": [[250, 1320], [-330, 1550], [-850, 1580], [-1280, 1510]]},
+      {"road_id": "road.rural.west", "name": "Mill Road", "class": "rural", "start_node": "road.campus", "end_node": "road.west_farm", "lanes": 2, "direction": "bidirectional", "speed_limit_kph": 50, "points_local_m": [[0, 0], [-470, -170], [-940, -360], [-1460, -430]]},
+      {"road_id": "road.rural.northwest", "name": "Farm Road", "class": "rural", "start_node": "road.west_farm", "end_node": "road.north_farm", "lanes": 2, "direction": "bidirectional", "speed_limit_kph": 50, "points_local_m": [[-1460, -430], [-1710, 160], [-1660, 820], [-1280, 1510]]},
+      {"road_id": "road.rural.south", "name": "River Road", "class": "rural", "start_node": "road.campus", "end_node": "road.south_rural", "lanes": 2, "direction": "bidirectional", "speed_limit_kph": 50, "points_local_m": [[0, 0], [-130, -390], [-80, -850], [-70, -1310]]},
+      {"road_id": "road.industrial.connector", "name": "Foundry Road", "class": "industrial", "start_node": "road.south_rural", "end_node": "road.industrial", "lanes": 2, "direction": "bidirectional", "speed_limit_kph": 50, "points_local_m": [[-70, -1310], [380, -1110], [790, -800], [1190, -500]]},
+      {"road_id": "road.industrial.truck_route", "name": "Logistics Parkway", "class": "industrial", "start_node": "road.industrial", "end_node": "road.truck_access", "lanes": 2, "direction": "bidirectional", "speed_limit_kph": 60, "points_local_m": [[1190, -500], [1430, -890], [1530, -1430], [1320, -2180]]},
+      {"road_id": "road.expansion.north_gate", "name": "North County Road", "class": "rural", "start_node": "road.north_farm", "end_node": "road.north_gate", "lanes": 2, "direction": "bidirectional", "speed_limit_kph": 60, "points_local_m": [[-1280, 1510], [-1120, 1840], [-820, 2110], [-500, 2240]]},
+      {"road_id": "road.expansion.south_gate", "name": "South County Road", "class": "rural", "start_node": "road.south_rural", "end_node": "road.south_gate", "lanes": 2, "direction": "bidirectional", "speed_limit_kph": 50, "points_local_m": [[-70, -1310], [-110, -1710], [-210, -2040], [-280, -2260]]}
+    ]
+  },
+  "points_of_interest": [
+    {"poi_id": "county.training_vehicle_campus", "category": "existing_spawn", "local_position_m": [0, 0], "status": "existing_map_anchor"},
+    {"poi_id": "county.town_hall", "category": "civic", "local_position_m": [-180, 570], "status": "planned_post_v1_physical_building_with_interior"},
+    {"poi_id": "county.police_station", "category": "civic", "local_position_m": [120, 620], "status": "planned_post_v1_physical_building_with_interior"},
+    {"poi_id": "county.courthouse", "category": "civic", "local_position_m": [0, 760], "status": "planned_post_v1_physical_building_with_interior"},
+    {"poi_id": "county.jail", "category": "civic", "local_position_m": [170, 700], "status": "planned_post_v1_physical_building_with_interior"},
+    {"poi_id": "county.commercial_center", "category": "commercial", "local_position_m": [720, 460], "status": "planned"},
+    {"poi_id": "county.gas_station", "category": "commercial", "local_position_m": [1050, 430], "status": "planned_interaction_not_implemented"},
+    {"poi_id": "county.industrial_logistics", "category": "industrial", "local_position_m": [1190, -500], "status": "planned"},
+    {"poi_id": "county.north_residential", "category": "residential", "local_position_m": [250, 1320], "status": "planned"},
+    {"poi_id": "county.west_farms", "category": "agricultural", "local_position_m": [-1460, -430], "status": "planned"}
+  ]
+}
