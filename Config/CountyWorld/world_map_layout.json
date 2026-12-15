@@ -1,0 +1,437 @@
+{
+  "county_bounds": {
+    "min_x_cm": -250000,
+    "min_y_cm": -250000,
+    "max_x_cm": 250000,
+    "max_y_cm": 250000
+  },
+  "districts": {
+    "downtown": {
+      "bounds": {
+        "min_x": -5000,
+        "min_y": -5000,
+        "max_x": 5000,
+        "max_y": 5000
+      },
+      "zone": "commercial",
+      "density": "high",
+      "landmarks": [
+        "town_hall",
+        "police_station",
+        "hospital",
+        "bank",
+        "shops"
+      ]
+    },
+    "residential_north": {
+      "bounds": {
+        "min_x": -10000,
+        "min_y": 5000,
+        "max_x": 10000,
+        "max_y": 25000
+      },
+      "zone": "residential",
+      "density": "medium",
+      "parcels": "residential_medium"
+    },
+    "residential_south": {
+      "bounds": {
+        "min_x": -10000,
+        "min_y": -25000,
+        "max_x": 10000,
+        "max_y": -5000
+      },
+      "zone": "residential",
+      "density": "medium",
+      "parcels": "residential_medium"
+    },
+    "residential_east": {
+      "bounds": {
+        "min_x": 5000,
+        "min_y": -10000,
+        "max_x": 25000,
+        "max_y": 10000
+      },
+      "zone": "residential",
+      "density": "low",
+      "parcels": "residential_large"
+    },
+    "residential_west": {
+      "bounds": {
+        "min_x": -25000,
+        "min_y": -10000,
+        "max_x": -5000,
+        "max_y": 10000
+      },
+      "zone": "residential",
+      "density": "low",
+      "parcels": "residential_large"
+    },
+    "industrial_north": {
+      "bounds": {
+        "min_x": -25000,
+        "min_y": 10000,
+        "max_x": -5000,
+        "max_y": 25000
+      },
+      "zone": "industrial",
+      "density": "low",
+      "parcels": "industrial"
+    },
+    "industrial_south": {
+      "bounds": {
+        "min_x": 5000,
+        "min_y": -25000,
+        "max_x": 25000,
+        "max_y": -10000
+      },
+      "zone": "industrial",
+      "density": "low",
+      "parcels": "industrial"
+    },
+    "commercial_corridor": {
+      "bounds": {
+        "min_x": -2500,
+        "min_y": -25000,
+        "max_x": 2500,
+        "max_y": 25000
+      },
+      "zone": "commercial",
+      "density": "high",
+      "parcels": "commercial_large"
+    },
+    "civic_center": {
+      "bounds": {
+        "min_x": -2000,
+        "min_y": -2000,
+        "max_x": 2000,
+        "max_y": 2000
+      },
+      "zone": "civic",
+      "density": "medium",
+      "landmarks": [
+        "town_hall",
+        "courthouse",
+        "police_hq",
+        "hospital_main",
+        "main_bank"
+      ]
+    },
+    "industrial_park": {
+      "bounds": {
+        "min_x": 10000,
+        "min_y": -5000,
+        "max_x": 25000,
+        "max_y": 5000
+      },
+      "zone": "industrial",
+      "density": "medium",
+      "parcels": "industrial"
+    },
+    "shopping_district": {
+      "bounds": {
+        "min_x": -10000,
+        "min_y": -2500,
+        "max_x": -5000,
+        "max_y": 2500
+      },
+      "zone": "commercial",
+      "density": "high",
+      "parcels": "commercial_large"
+    },
+    "rural_northeast": {
+      "bounds": {
+        "min_x": 10000,
+        "min_y": 10000,
+        "max_x": 25000,
+        "max_y": 25000
+      },
+      "zone": "rural",
+      "density": "very_low",
+      "parcels": "residential_large"
+    },
+    "rural_northwest": {
+      "bounds": {
+        "min_x": -25000,
+        "min_y": 10000,
+        "max_x": -10000,
+        "max_y": 25000
+      },
+      "zone": "rural",
+      "density": "very_low",
+      "parcels": "residential_large"
+    },
+    "rural_southeast": {
+      "bounds": {
+        "min_x": 10000,
+        "min_y": -25000,
+        "max_x": 25000,
+        "max_y": -10000
+      },
+      "zone": "rural",
+      "density": "very_low",
+      "parcels": "residential_large"
+    },
+    "rural_southwest": {
+      "bounds": {
+        "min_x": -25000,
+        "min_y": -25000,
+        "max_x": -10000,
+        "max_y": -10000
+      },
+      "zone": "rural",
+      "density": "very_low",
+      "parcels": "residential_large"
+    }
+  },
+  "points_of_interest": [
+    {
+      "id": "town_hall",
+      "name": "Town Hall",
+      "position": [
+        0,
+        0,
+        9200
+      ],
+      "category": "civic"
+    },
+    {
+      "id": "courthouse",
+      "name": "County Courthouse",
+      "position": [
+        5000,
+        0,
+        9200
+      ],
+      "category": "civic"
+    },
+    {
+      "id": "police_hq",
+      "name": "Police Headquarters",
+      "position": [
+        -5000,
+        0,
+        9200
+      ],
+      "category": "civic"
+    },
+    {
+      "id": "hospital_main",
+      "name": "County General Hospital",
+      "position": [
+        0,
+        5000,
+        9200
+      ],
+      "category": "medical"
+    },
+    {
+      "id": "bank_main",
+      "name": "First County Bank",
+      "position": [
+        -3000,
+        -3000,
+        9200
+      ],
+      "category": "financial"
+    },
+    {
+      "id": "shopping_mall",
+      "name": "County Center Mall",
+      "position": [
+        -7500,
+        0,
+        9200
+      ],
+      "category": "commercial"
+    },
+    {
+      "id": "gas_station_1",
+      "name": "County Fuel - North",
+      "position": [
+        0,
+        20000,
+        9200
+      ],
+      "category": "fuel"
+    },
+    {
+      "id": "gas_station_2",
+      "name": "County Fuel - South",
+      "position": [
+        0,
+        -20000,
+        9200
+      ],
+      "category": "fuel"
+    },
+    {
+      "id": "gas_station_3",
+      "name": "County Fuel - East",
+      "position": [
+        20000,
+        0,
+        9200
+      ],
+      "category": "fuel"
+    },
+    {
+      "id": "gas_station_4",
+      "name": "County Fuel - West",
+      "position": [
+        -20000,
+        0,
+        9200
+      ],
+      "category": "fuel"
+    },
+    {
+      "id": "hospital_north",
+      "name": "North County Clinic",
+      "position": [
+        0,
+        22000,
+        9200
+      ],
+      "category": "medical"
+    },
+    {
+      "id": "hospital_south",
+      "name": "South County Clinic",
+      "position": [
+        0,
+        -22000,
+        9200
+      ],
+      "category": "medical"
+    },
+    {
+      "id": "police_precinct_north",
+      "name": "North Precinct",
+      "position": [
+        -20000,
+        15000,
+        9200
+      ],
+      "category": "police"
+    },
+    {
+      "id": "police_precinct_south",
+      "name": "South Precinct",
+      "position": [
+        20000,
+        -15000,
+        9200
+      ],
+      "category": "police"
+    },
+    {
+      "id": "fire_station_1",
+      "name": "Central Fire Station",
+      "position": [
+        3000,
+        -3000,
+        9200
+      ],
+      "category": "fire"
+    },
+    {
+      "id": "fire_station_2",
+      "name": "North Fire Station",
+      "position": [
+        -15000,
+        15000,
+        9200
+      ],
+      "category": "fire"
+    },
+    {
+      "id": "dealership_1",
+      "name": "County Auto Mall",
+      "position": [
+        15000,
+        -5000,
+        9200
+      ],
+      "category": "commercial"
+    },
+    {
+      "id": "industrial_warehouse",
+      "name": "County Logistics Center",
+      "position": [
+        20000,
+        -20000,
+        9200
+      ],
+      "category": "industrial"
+    },
+    {
+      "id": "train_station",
+      "name": "County Central Station",
+      "position": [
+        -20000,
+        5000,
+        9200
+      ],
+      "category": "transport"
+    },
+    {
+      "id": "airport",
+      "name": "County Regional Airport",
+      "position": [
+        25000,
+        25000,
+        9200
+      ],
+      "category": "transport"
+    }
+  ],
+  "spawn_points": {
+    "new_player": [
+      30000,
+      -40000,
+      9200
+    ],
+    "hospital_respawn": [
+      0,
+      5000,
+      9200
+    ],
+    "jail_release": [
+      -5000,
+      0,
+      9200
+    ],
+    "home_spawn": "player_owned_property",
+    "vehicle_spawn": [
+      50000,
+      -30000,
+      9200
+    ]
+  },
+  "traffic": {
+    "vehicle_types": [
+      "civilian_car",
+      "cargo_van",
+      "police_cruiser",
+      "ambulance",
+      "fire_truck",
+      "delivery_truck"
+    ],
+    "spawn_rates_per_hour": {
+      "civilian_car": 50,
+      "cargo_van": 10,
+      "police_cruiser": 5,
+      "ambulance": 3,
+      "fire_truck": 2,
+      "delivery_truck": 15
+    },
+    "speed_limits_kmh": {
+      "highway": 120,
+      "major_arterial": 80,
+      "collector": 60,
+      "local": 40,
+      "rural": 30
+    }
+  }
+}

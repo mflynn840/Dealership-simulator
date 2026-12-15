@@ -1,0 +1,184 @@
+{
+  "project": {
+    "name": "Enterprise County",
+    "version": "0.3.0",
+    "engine_version": "5.9",
+    "target_platforms": [
+      "Win64",
+      "Linux"
+    ],
+    "configurations": [
+      "Development",
+      "Shipping"
+    ]
+  },
+  "modules": {
+    "CountySimCore": {
+      "type": "Runtime",
+      "dependencies": [
+        "Core",
+        "CoreUObject"
+      ],
+      "tests": [
+        "CountySimCoreTests"
+      ]
+    },
+    "CountyGameplayContracts": {
+      "type": "Runtime",
+      "dependencies": [
+        "Core",
+        "CoreUObject",
+        "CountySimCore"
+      ]
+    },
+    "CountySimUI": {
+      "type": "Runtime",
+      "dependencies": [
+        "Core",
+        "CoreUObject",
+        "UMG",
+        "Slate"
+      ]
+    },
+    "TP_ThirdPerson": {
+      "type": "Runtime",
+      "dependencies": [
+        "Engine",
+        "AIModule",
+        "UMG",
+        "EnhancedInput",
+        "CountySimCore",
+        "CountyGameplayContracts",
+        "CountySimUI"
+      ],
+      "includes": [
+        "Combat",
+        "Character",
+        "Vehicle",
+        "NPC",
+        "UI"
+      ]
+    },
+    "TP_VehicleAdv": {
+      "type": "Runtime",
+      "dependencies": [
+        "Engine",
+        "UMG",
+        "EnhancedInput",
+        "ChaosVehicles",
+        "CountySimCore",
+        "CountyGameplayContracts",
+        "CountySimUI",
+        "TP_ThirdPerson"
+      ],
+      "includes": [
+        "Vehicle",
+        "Tutorial"
+      ]
+    }
+  },
+  "plugins": {
+    "required": [
+      "EnhancedInput",
+      "ChaosVehicles",
+      "StateTree",
+      "GameplayStateTree",
+      "ControlRig",
+      "IKRig",
+      "ModelingToolsEditorMode"
+    ],
+    "optional": [
+      "CommonUI",
+      "GameplayAbilities",
+      "MetaHuman",
+      "MetaSounds",
+      "Niagara",
+      "MassAI",
+      "PCG"
+    ],
+    "fab_integrated": [
+      "Fab"
+    ]
+  },
+  "build_pipeline": {
+    "stages": [
+      {
+        "name": "Validate",
+        "steps": [
+          "CMake configure",
+          "C++ static analysis",
+          "Header dependency check"
+        ]
+      },
+      {
+        "name": "Build",
+        "steps": [
+          "Compile CountySimCore",
+          "Compile UE modules",
+          "Generate headers",
+          "Compile shaders"
+        ]
+      },
+      {
+        "name": "Test",
+        "steps": [
+          "Run C++ unit tests",
+          "Run Python unit tests",
+          "Run UE automation tests"
+        ]
+      },
+      {
+        "name": "Cook",
+        "steps": [
+          "Cook content for Win64",
+          "Cook content for Linux",
+          "Package assets"
+        ]
+      },
+      {
+        "name": "Package",
+        "steps": [
+          "Stage build",
+          "Create installer",
+          "Sign binaries",
+          "Generate manifest"
+        ]
+      },
+      {
+        "name": "Deploy",
+        "steps": [
+          "Upload to artifact repository",
+          "Update version manifest",
+          "Notify QA"
+        ]
+      }
+    ],
+    "artifact_storage": {
+      "local": "/mnt/c/Users/micha/AppData/Local/EnterpriseCounty/Builds",
+      "retention_days": 30,
+      "max_builds": 10
+    }
+  },
+  "quality_gates": {
+    "compile": {
+      "must_pass": true
+    },
+    "unit_tests": {
+      "must_pass": true,
+      "minimum_coverage": 80
+    },
+    "automation_tests": {
+      "must_pass": true
+    },
+    "static_analysis": {
+      "max_warnings": 10
+    },
+    "performance": {
+      "min_fps": 60,
+      "max_memory_mb": 4096
+    },
+    "visual_regression": {
+      "threshold": 0.01
+    }
+  }
+}

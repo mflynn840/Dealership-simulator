@@ -1,0 +1,205 @@
+{
+  "integration_tests": [
+    {
+      "id": "IT-001",
+      "name": "Player Spawn and Movement",
+      "description": "Verify player spawns at correct location and can move in all directions",
+      "steps": [
+        "Launch packaged game",
+        "Verify player spawns at (30000, -40000, 9200)",
+        "Test WASD movement",
+        "Test camera switching (V key)",
+        "Test sprint (Shift)",
+        "Test crouch (C)",
+        "Test jump (Space)"
+      ],
+      "expected": "Player moves smoothly, camera switches correctly"
+    },
+    {
+      "id": "IT-002",
+      "name": "Tutorial Guide Interaction",
+      "description": "Verify tutorial guide spawns and interacts correctly",
+      "steps": [
+        "Spawn in game",
+        "Locate guide NPC at spawn",
+        "Approach and press E to interact",
+        "Verify dialogue appears",
+        "Test pause/resume with T key",
+        "Follow guide to first anchor"
+      ],
+      "expected": "Guide spawns, dialogue works, pause/resume functions"
+    },
+    {
+      "id": "IT-003",
+      "name": "Vehicle Enter/Exit and Driving",
+      "description": "Verify vehicle entry, driving physics, and exit",
+      "steps": [
+        "Approach starter car at spawn",
+        "Press F to enter driver seat",
+        "Verify camera switches to vehicle view",
+        "Test W/S acceleration/braking",
+        "Test A/D steering",
+        "Test gear shifts (Shift/Ctrl)",
+        "Test handbrake (Space)",
+        "Press F to exit",
+        "Verify returns to on-foot camera"
+      ],
+      "expected": "Smooth entry/exit, realistic driving physics, proper camera transitions"
+    },
+    {
+      "id": "IT-004",
+      "name": "Fuel System",
+      "description": "Verify fuel consumption, refueling, and payment",
+      "steps": [
+        "Enter vehicle",
+        "Drive until fuel low",
+        "Approach fuel pump",
+        "Exit vehicle and interact with pump",
+        "Select fuel amount",
+        "Pay at terminal",
+        "Verify fuel gauge increases",
+        "Drive away"
+      ],
+      "expected": "Fuel decreases while driving, refueling works, payment processes correctly"
+    },
+    {
+      "id": "IT-005",
+      "name": "Combat and Damage",
+      "description": "Verify combat mechanics, damage, and death",
+      "steps": [
+        "Equip pistol (9mm)",
+        "Aim at target dummy",
+        "Fire and verify damage numbers",
+        "Test reload (R)",
+        "Test aim (Right Mouse)",
+        "Take damage from environment",
+        "Verify health decreases",
+        "Test healing items",
+        "Die and verify respawn options"
+      ],
+      "expected": "Accurate damage, proper reload, health system works, death/respawn functions"
+    },
+    {
+      "id": "IT-006",
+      "name": "Police Dispatch and Crime",
+      "description": "Verify incident reporting, dispatch, and police response",
+      "steps": [
+        "Commit a crime (hit pedestrian)",
+        "Verify incident reported",
+        "Check police dispatch UI",
+        "Verify police cruiser dispatched",
+        "Observe police pursuit",
+        "Test arrest mechanics",
+        "Verify jail/respawn"
+      ],
+      "expected": "Incidents reported, police respond, arrest works, jail/respawn functions"
+    },
+    {
+      "id": "IT-007",
+      "name": "Economy and Shopping",
+      "description": "Verify wallet, shopping, and transactions",
+      "steps": [
+        "Open phone (M)",
+        "Check wallet balance",
+        "Visit shop",
+        "Browse items",
+        "Purchase items",
+        "Verify inventory updates",
+        "Verify wallet decreases",
+        "Sell items back",
+        "Verify wallet increases"
+      ],
+      "expected": "Wallet updates correctly, transactions process, inventory management works"
+    },
+    {
+      "id": "IT-006",
+      "name": "Construction and Property",
+      "description": "Verify parcel purchase, building, and ownership",
+      "steps": [
+        "Open map",
+        "Find available parcel",
+        "Purchase parcel",
+        "Open construction menu",
+        "Place foundation",
+        "Place floor",
+        "Place walls",
+        "Place door",
+        "Place roof",
+        "Verify ownership and permissions"
+      ],
+      "expected": "Parcel purchase works, construction places correctly, ownership recorded"
+    },
+    {
+      "id": "IT-007",
+      "name": "Medical and Death System",
+      "description": "Verify injury, treatment, hospital, death, and morgue",
+      "steps": [
+        "Take damage to cause injury",
+        "Check injury status on phone",
+        "Use bandage/medkit",
+        "Visit hospital for treatment",
+        "Die and choose respawn option",
+        "Verify inventory loss per option",
+        "Visit morgue if applicable"
+      ],
+      "expected": "Injuries tracked, treatment works, hospital heals, death/respawn options function"
+    },
+    {
+      "id": "IT-008",
+      "name": "Multiplayer Sync",
+      "description": "Verify replication and authority",
+      "steps": [
+        "Launch dedicated server",
+        "Connect 2 clients",
+        "Verify position replication",
+        "Test simultaneous interactions",
+        "Test combat synchronization",
+        "Test vehicle sync",
+        "Test economy sync",
+        "Disconnect/reconnect test"
+      ],
+      "expected": "All systems replicate correctly, server authoritative, no desync"
+    },
+    {
+      "id": "IT-009",
+      "name": "Save/Load Persistence",
+      "description": "Verify world state saves and loads correctly",
+      "steps": [
+        "Make changes to world (build, buy, injure)",
+        "Save game",
+        "Exit to main menu",
+        "Load game",
+        "Verify all changes persisted",
+        "Check wallet, inventory, property, health"
+      ],
+      "expected": "All world state persists correctly across save/load"
+    },
+    {
+      "id": "IT-009",
+      "name": "Visual Quality Gates",
+      "description": "Verify graphics meet quality standards",
+      "checks": [
+        "No missing textures (pink/magenta)",
+        "No floating assets",
+        "Proper LOD transitions",
+        "No z-fighting",
+        "Proper lighting/shadows",
+        "Consistent art style",
+        "Performance: 60fps at 1080p high",
+        "No memory leaks over 30min"
+      ]
+    }
+  ],
+  "unit_tests": [
+    "Money/quantity arithmetic and overflow",
+    "Entity ID generation and parsing",
+    "Command idempotency and receipts",
+    "Bank transfer atomicity and rollback",
+    "Construction placement validation",
+    "Vehicle physics determinism",
+    "Damage calculation accuracy",
+    "NPC pathfinding validity",
+    "Persistence round-trip integrity",
+    "Command idempotency under concurrency"
+  ]
+}

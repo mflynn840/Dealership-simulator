@@ -1,0 +1,297 @@
+{
+  "currencies": {
+    "EC": {
+      "name": "Enterprise Credits",
+      "symbol": "EC",
+      "minor_unit": "cents",
+      "decimal_places": 2
+    }
+  },
+  "wallet_types": [
+    {
+      "id": "personal",
+      "name": "Personal Wallet",
+      "interest_rate": 0.0
+    },
+    {
+      "id": "business",
+      "name": "Business Account",
+      "interest_rate": 0.01
+    },
+    {
+      "id": "escrow",
+      "name": "Escrow Account",
+      "interest_rate": 0.0
+    },
+    {
+      "id": "treasury",
+      "name": "County Treasury",
+      "interest_rate": 0.05
+    },
+    {
+      "id": "regional_import",
+      "name": "Regional Import",
+      "interest_rate": 0.0
+    }
+  ],
+  "tax_rates": {
+    "income_tax": 0.1,
+    "sales_tax": 0.05,
+    "property_tax": 0.01,
+    "corporate_tax": 0.15,
+    "fuel_tax": 0.2
+  },
+  "items": {
+    "raw_materials": [
+      {
+        "id": "item.concrete",
+        "name": "Concrete",
+        "base_price_ec": 200,
+        "unit": "cubic_meter",
+        "weight_kg": 2400
+      },
+      {
+        "id": "item.steel",
+        "name": "Steel Rebar",
+        "base_price_ec": 800,
+        "unit": "ton",
+        "weight_kg": 7850
+      },
+      {
+        "id": "item.lumber",
+        "name": "Lumber",
+        "base_price_ec": 300,
+        "unit": "cubic_meter",
+        "weight_kg": 500
+      },
+      {
+        "id": "item.gravel",
+        "name": "Gravel",
+        "base_price_ec": 50,
+        "unit": "cubic_meter",
+        "weight_kg": 1600
+      },
+      {
+        "id": "item.asphalt",
+        "name": "Asphalt",
+        "base_price_ec": 400,
+        "unit": "ton",
+        "weight_kg": 2200
+      },
+      {
+        "id": "item.concrete_blocks",
+        "name": "Concrete Blocks",
+        "base_price_ec": 150,
+        "unit": "unit",
+        "weight_kg": 20
+      }
+    ],
+    "food": [
+      {
+        "id": "item.bread",
+        "name": "Bread",
+        "base_price_ec": 50,
+        "unit": "loaf",
+        "nutrition": 200,
+        "spoilage_days": 3
+      },
+      {
+        "id": "item.milk",
+        "name": "Milk",
+        "base_price_ec": 80,
+        "unit": "liter",
+        "nutrition": 150,
+        "spoilage_days": 7
+      },
+      {
+        "id": "item.eggs",
+        "name": "Eggs",
+        "base_price_ec": 120,
+        "unit": "dozen",
+        "nutrition": 180,
+        "spoilage_days": 14
+      },
+      {
+        "id": "item.meat",
+        "name": "Meat",
+        "base_price_ec": 500,
+        "unit": "kg",
+        "nutrition": 250,
+        "spoilage_days": 5
+      },
+      {
+        "id": "item.vegetables",
+        "name": "Vegetables",
+        "base_price_ec": 100,
+        "unit": "kg",
+        "nutrition": 100,
+        "spoilage_days": 7
+      }
+    ],
+    "fuel": [
+      {
+        "id": "item.gasoline",
+        "name": "Gasoline",
+        "base_price_ec": 150,
+        "unit": "liter",
+        "energy_density": 34.2
+      },
+      {
+        "id": "item.diesel",
+        "name": "Diesel",
+        "base_price_ec": 140,
+        "unit": "liter",
+        "energy_density": 38.6
+      }
+    ],
+    "ammunition": [
+      {
+        "id": "ammo_9mm",
+        "name": "9x19mm FMJ",
+        "damage": 35,
+        "penetration": 0.6,
+        "price_per_round_ec": 2
+      },
+      {
+        "id": "ammo_556",
+        "name": "5.56x45mm FMJ",
+        "damage": 55,
+        "penetration": 0.85,
+        "price_per_round_ec": 4
+      },
+      {
+        "id": "ammo_12g",
+        "name": "12 Gauge Buckshot",
+        "damage": 120,
+        "penetration": 0.4,
+        "price_per_round_ec": 8
+      }
+    ]
+  },
+  "building_templates": {
+    "residential": {
+      "small_house": {
+        "cost_ec": 50000,
+        "modules": 4,
+        "occupants": 4,
+        "size_m2": 80
+      },
+      "apartment_block": {
+        "cost_ec": 200000,
+        "modules": 16,
+        "occupants": 16,
+        "size_m2": 400
+      }
+    },
+    "commercial": {
+      "shop_small": {
+        "cost_ec": 100000,
+        "modules": 8,
+        "employees": 4,
+        "size_m2": 120
+      },
+      "office_building": {
+        "cost_ec": 500000,
+        "modules": 32,
+        "employees": 40,
+        "size_m2": 800
+      },
+      "gas_station": {
+        "cost_ec": 300000,
+        "modules": 6,
+        "employees": 3,
+        "size_m2": 200,
+        "fuel_pumps": 4
+      }
+    },
+    "industrial": {
+      "warehouse": {
+        "cost_ec": 250000,
+        "modules": 12,
+        "employees": 8,
+        "size_m2": 1000,
+        "storage_m3": 5000
+      },
+      "factory_small": {
+        "cost_ec": 500000,
+        "modules": 20,
+        "employees": 20,
+        "size_m2": 1500
+      },
+      "refinery": {
+        "cost_ec": 2000000,
+        "modules": 50,
+        "employees": 50,
+        "size_m2": 5000
+      }
+    },
+    "civic": {
+      "police_station": {
+        "cost_ec": 500000,
+        "modules": 15,
+        "employees": 20,
+        "size_m2": 500
+      },
+      "hospital": {
+        "cost_ec": 2000000,
+        "modules": 40,
+        "employees": 60,
+        "size_m2": 2000
+      },
+      "fire_station": {
+        "cost_ec": 400000,
+        "modules": 10,
+        "employees": 15,
+        "size_m2": 400
+      },
+      "town_hall": {
+        "cost_ec": 1000000,
+        "modules": 20,
+        "employees": 30,
+        "size_m2": 800
+      }
+    }
+  },
+  "jobs": {
+    "employee": {
+      "base_wage_ec_per_hour": 100,
+      "hours_per_shift": 8,
+      "benefits": 0.2
+    },
+    "manager": {
+      "base_wage_ec_per_hour": 200,
+      "hours_per_shift": 8,
+      "benefits": 0.25
+    },
+    "specialist": {
+      "base_wage_ec_per_hour": 300,
+      "hours_per_shift": 8,
+      "benefits": 0.3
+    },
+    "police_officer": {
+      "base_wage_ec_per_hour": 150,
+      "hours_per_shift": 12,
+      "benefits": 0.3
+    },
+    "medic": {
+      "base_wage_ec_per_hour": 180,
+      "hours_per_shift": 12,
+      "benefits": 0.3
+    },
+    "driver": {
+      "base_wage_ec_per_hour": 120,
+      "hours_per_shift": 10,
+      "benefits": 0.2
+    },
+    "mechanic": {
+      "base_wage_ec_per_hour": 150,
+      "hours_per_shift": 8,
+      "benefits": 0.25
+    },
+    "construction_worker": {
+      "base_wage_ec_per_hour": 130,
+      "hours_per_shift": 8,
+      "benefits": 0.2
+    }
+  }
+}

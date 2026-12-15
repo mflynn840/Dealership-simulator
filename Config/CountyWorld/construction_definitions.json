@@ -1,0 +1,298 @@
+{
+  "modules": {
+    "foundation": {
+      "width_cm": 200,
+      "depth_cm": 200,
+      "height_cm": 30,
+      "materials": [
+        {
+          "item": "item.concrete",
+          "quantity": 4
+        },
+        {
+          "item": "item.steel",
+          "quantity": 1
+        }
+      ],
+      "cost_ec": 2000,
+      "build_time_s": 60,
+      "supports": [
+        "floor",
+        "wall"
+      ]
+    },
+    "floor": {
+      "width_cm": 200,
+      "depth_cm": 200,
+      "height_cm": 20,
+      "materials": [
+        {
+          "item": "item.concrete",
+          "quantity": 2
+        },
+        {
+          "item": "item.lumber",
+          "quantity": 3
+        }
+      ],
+      "cost_ec": 1000,
+      "build_time_s": 45,
+      "requires": [
+        "foundation"
+      ]
+    },
+    "wall": {
+      "width_cm": 200,
+      "depth_cm": 10,
+      "height_cm": 300,
+      "materials": [
+        {
+          "item": "item.lumber",
+          "quantity": 5
+        },
+        {
+          "item": "item.concrete_blocks",
+          "quantity": 20
+        }
+      ],
+      "cost_ec": 1500,
+      "build_time_s": 60,
+      "requires": [
+        "floor"
+      ],
+      "provides": [
+        "wall"
+      ]
+    },
+    "door_frame": {
+      "width_cm": 100,
+      "depth_cm": 10,
+      "height_cm": 210,
+      "materials": [
+        {
+          "item": "item.lumber",
+          "quantity": 3
+        }
+      ],
+      "cost_ec": 500,
+      "build_time_s": 30,
+      "requires": [
+        "wall"
+      ],
+      "provides": [
+        "doorway"
+      ]
+    },
+    "roof": {
+      "width_cm": 220,
+      "depth_cm": 220,
+      "height_cm": 40,
+      "materials": [
+        {
+          "item": "item.lumber",
+          "quantity": 10
+        },
+        {
+          "item": "item.asphalt",
+          "quantity": 2
+        }
+      ],
+      "cost_ec": 3000,
+      "build_time_s": 120,
+      "requires": [
+        "wall"
+      ]
+    }
+  },
+  "module_kinds": {
+    "Foundation": 0,
+    "Floor": 1,
+    "Wall": 2,
+    "DoorFrame": 3,
+    "Roof": 4
+  },
+  "parcels": {
+    "residential_small": {
+      "size_m2": 400,
+      "price_ec": 10000,
+      "max_modules": 8,
+      "zone": "residential"
+    },
+    "residential_medium": {
+      "size_m2": 800,
+      "price_ec": 20000,
+      "max_modules": 20,
+      "zone": "residential"
+    },
+    "residential_large": {
+      "size_m2": 2000,
+      "price_ec": 50000,
+      "max_modules": 50,
+      "zone": "residential"
+    },
+    "commercial_small": {
+      "size_m2": 500,
+      "price_ec": 25000,
+      "max_modules": 20,
+      "zone": "commercial"
+    },
+    "commercial_large": {
+      "size_m2": 2000,
+      "price_ec": 100000,
+      "max_modules": 80,
+      "zone": "commercial"
+    },
+    "industrial": {
+      "size_m2": 5000,
+      "price_ec": 50000,
+      "max_modules": 200,
+      "zone": "industrial"
+    },
+    "civic": {
+      "size_m2": 2000,
+      "price_ec": 0,
+      "max_modules": 50,
+      "zone": "civic"
+    }
+  },
+  "utilities": {
+    "electricity": {
+      "connection_fee_ec": 5000,
+      "monthly_base_ec": 100,
+      "per_kwh_ec": 0.15
+    },
+    "water": {
+      "connection_fee_ec": 3000,
+      "monthly_base_ec": 50,
+      "per_liter_ec": 0.01
+    },
+    "sewage": {
+      "connection_fee_ec": 4000,
+      "monthly_base_ec": 75
+    },
+    "internet": {
+      "connection_fee_ec": 2000,
+      "monthly_base_ec": 100,
+      "speed_mbps": 100
+    }
+  },
+  "tools": [
+    {
+      "id": "hammer",
+      "name": "Hammer",
+      "durability": 100,
+      "repair_speed": 1.0,
+      "price_ec": 50
+    },
+    {
+      "id": "saw",
+      "name": "Hand Saw",
+      "durability": 80,
+      "cut_speed": 1.0,
+      "price_ec": 80
+    },
+    {
+      "id": "drill",
+      "name": "Power Drill",
+      "durability": 150,
+      "drill_speed": 2.0,
+      "price_ec": 200
+    },
+    {
+      "id": "wrench",
+      "name": "Wrench Set",
+      "durability": 120,
+      "tighten_speed": 1.5,
+      "price_ec": 150
+    },
+    {
+      "id": "level",
+      "name": "Level",
+      "durability": 200,
+      "accuracy_bonus": 0.1,
+      "price_ec": 60
+    },
+    {
+      "id": "measuring_tape",
+      "name": "Measuring Tape",
+      "durability": 200,
+      "accuracy_bonus": 0.1,
+      "price_ec": 30
+    }
+  ],
+  "blueprints": {
+    "starter_house": {
+      "name": "Starter House",
+      "modules": [
+        {
+          "kind": "foundation",
+          "x": 0,
+          "y": 0,
+          "rotation": 0
+        },
+        {
+          "kind": "floor",
+          "x": 0,
+          "y": 0,
+          "rotation": 0
+        },
+        {
+          "kind": "wall",
+          "x": 0,
+          "y": 0,
+          "rotation": 0
+        },
+        {
+          "kind": "wall",
+          "x": 0,
+          "y": 200,
+          "rotation": 90
+        },
+        {
+          "kind": "wall",
+          "x": 200,
+          "y": 0,
+          "rotation": 90
+        },
+        {
+          "kind": "door_frame",
+          "x": 100,
+          "y": 0,
+          "rotation": 0
+        },
+        {
+          "kind": "floor",
+          "x": 0,
+          "y": 200,
+          "rotation": 0
+        },
+        {
+          "kind": "wall",
+          "x": 0,
+          "y": 400,
+          "rotation": 90
+        },
+        {
+          "kind": "wall",
+          "x": 200,
+          "y": 200,
+          "rotation": 90
+        },
+        {
+          "kind": "door_frame",
+          "x": 100,
+          "y": 200,
+          "rotation": 0
+        },
+        {
+          "kind": "roof",
+          "x": -10,
+          "y": -10,
+          "rotation": 0
+        }
+      ],
+      "total_cost_ec": 25000,
+      "build_time_min": 30
+    }
+  }
+}

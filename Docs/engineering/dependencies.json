@@ -811,6 +811,299 @@
       "adoption_status": "Actively used",
       "decision": "Use UE Niagara API hooks for configured combat effects and future measured vehicle effects; only use authored effect assets when they are created and reviewed.",
       "project_enabled": true
+    },
+    {
+      "name": "PCG Extended Toolkit (PCGEx)",
+      "plugin_id": "PCGEx",
+      "exact_module_ids": [
+        "PCGEx",
+        "PCGExEditor"
+      ],
+      "installed_version": "1.0 (Fab plugin)",
+      "supported_unreal_versions": [
+        "5.0+",
+        "5.9"
+      ],
+      "official_documentation": "https://www.fab.com/listings/3f0bea1c-7406-4441-951b-8b2ca155f624",
+      "local_documentation": [
+        "Docs/engineering/fab_audit/FAB_ASSET_MANIFEST.md",
+        "Docs/engineering/fab_audit/AGENT_QUICK_REFERENCE.md"
+      ],
+      "descriptor": "Content/PCGEx/PCGEx.uplugin (to be added after import)",
+      "installation_procedure": "Download from Fab (Nebukam), add to project via Epic Games Launcher, then enable in EnterpriseCounty.uproject.",
+      "activation_procedure": "Add to EnterpriseCounty.uproject Plugins array; PCGExEditor is editor-only.",
+      "build_cs_dependencies": [],
+      "relevant_headers_apis": [
+        "PCGExModule.h",
+        "PCGExGraph.h",
+        "PCGExData.h",
+        "PCGExOperations.h"
+      ],
+      "configuration": [
+        "EnterpriseCounty.uproject: PCGEx enabled",
+        "PCG graph integration for world generation"
+      ],
+      "intended_subsystem": "Procedural Content Generation - 200+ nodes for data manipulation, graph operations, debugging",
+      "integration_points": [
+        "World generation PCG graphs",
+        "Building/road/foliage placement graphs"
+      ],
+      "classification": "Runtime plugin (PCGEx) + Editor plugin (PCGExEditor)",
+      "platform_compatibility": {
+        "declared_restrictions": "UE 5.0+",
+        "verified_here": [
+          "Fab listing confirms UE 5.9 support"
+        ],
+        "not_verified_here": [
+          "Project build/runtime integration pending import"
+        ]
+      },
+      "license_requirements": "Free tier (200+ nodes); Pro tier $149.99 for advanced features. Fab Standard License applies.",
+      "performance_considerations": "PCG graph complexity affects generation time; profile per graph.",
+      "known_limitations": [
+        "Free tier sufficient for most needs; Pro adds scheduling policies, inline settings, assistant",
+        "Must verify plugin descriptor after import"
+      ],
+      "alternatives": [
+        "Native UE PCG (limited nodes); PCGEx is the de facto standard extension"
+      ],
+      "adoption_status": "Approved for future implementation",
+      "decision": "Essential for procedural world generation; acquire and integrate before world building phase.",
+      "project_enabled": false
+    },
+    {
+      "name": "Save Extension",
+      "plugin_id": "SaveExtension",
+      "exact_module_ids": [
+        "SaveExtension"
+      ],
+      "installed_version": "1.0 (Fab plugin)",
+      "supported_unreal_versions": [
+        "5.0+",
+        "5.9"
+      ],
+      "official_documentation": "https://www.fab.com/listings/cb6e6be1-2172-400d-ad3d-691b4308d24e",
+      "local_documentation": [
+        "Docs/engineering/fab_audit/FAB_ASSET_MANIFEST.md",
+        "Docs/engineering/fab_audit/AGENT_QUICK_REFERENCE.md"
+      ],
+      "descriptor": "Content/SaveExtension/SaveExtension.uplugin (to be added after import)",
+      "installation_procedure": "Download from Fab (Piperift), add to project via Epic Games Launcher, then enable in EnterpriseCounty.uproject.",
+      "activation_procedure": "Add to EnterpriseCounty.uproject Plugins array.",
+      "build_cs_dependencies": [],
+      "relevant_headers_apis": [
+        "SaveExtensionModule.h",
+        "SaveExtensionSubsystem.h",
+        "USaveGameExtension"
+      ],
+      "configuration": [
+        "EnterpriseCounty.uproject: SaveExtension enabled",
+        "Save slot configuration in Project Settings"
+      ],
+      "intended_subsystem": "Advanced save/load system - serialization, compression, encryption, multiple slots",
+      "integration_points": [
+        "GameInstance subsystem for save management",
+        "PlayerState for persistent player data"
+      ],
+      "classification": "Runtime plugin",
+      "platform_compatibility": {
+        "declared_restrictions": "UE 5.0+",
+        "verified_here": [
+          "Fab listing confirms UE 5.9 support"
+        ],
+        "not_verified_here": [
+          "Project build/runtime integration pending import"
+        ]
+      },
+      "license_requirements": "Free. Fab Standard License applies.",
+      "performance_considerations": "Async save/load; compression adds CPU overhead.",
+      "known_limitations": [
+        "Requires migration from existing SaveGame system",
+        "Test with multiplayer replication"
+      ],
+      "alternatives": [
+        "Native UE SaveGame (basic); Rama Save System (community)"
+      ],
+      "adoption_status": "Approved for future implementation",
+      "decision": "Replace basic SaveGame with advanced system for persistent economy data.",
+      "project_enabled": false
+    },
+    {
+      "name": "Master HTTP Request",
+      "plugin_id": "MasterHTTPRequest",
+      "exact_module_ids": [
+        "MasterHTTPRequest"
+      ],
+      "installed_version": "1.0 (Fab plugin)",
+      "supported_unreal_versions": [
+        "5.0+",
+        "5.9"
+      ],
+      "official_documentation": "https://www.fab.com/listings/fe505354-ed2a-4d98-b5ce-4dd0a8a86879",
+      "local_documentation": [
+        "Docs/engineering/fab_audit/FAB_ASSET_MANIFEST.md",
+        "Docs/engineering/fab_audit/AGENT_QUICK_REFERENCE.md"
+      ],
+      "descriptor": "Content/MasterHTTPRequest/MasterHTTPRequest.uplugin (to be added after import)",
+      "installation_procedure": "Download from Fab (TheDevRealm Studio), add to project via Epic Games Launcher, then enable in EnterpriseCounty.uproject.",
+      "activation_procedure": "Add to EnterpriseCounty.uproject Plugins array.",
+      "build_cs_dependencies": [],
+      "relevant_headers_apis": [
+        "MasterHTTPRequestModule.h",
+        "UMasterHTTPRequestSubsystem",
+        "FHttpRequestWrapper"
+      ],
+      "configuration": [
+        "EnterpriseCounty.uproject: MasterHTTPRequest enabled",
+        "HTTP timeout and retry settings in Project Settings"
+      ],
+      "intended_subsystem": "Blueprint HTTP client - REST, WebSocket, authentication, retry, async operations",
+      "integration_points": [
+        "Economy backend API communication",
+        "Multiplayer session management",
+        "Leaderboard/analytics endpoints"
+      ],
+      "classification": "Runtime plugin",
+      "platform_compatibility": {
+        "declared_restrictions": "UE 5.0+",
+        "verified_here": [
+          "Fab listing confirms UE 5.9 support"
+        ],
+        "not_verified_here": [
+          "Project build/runtime integration pending import"
+        ]
+      },
+      "license_requirements": "Free. Fab Standard License applies.",
+      "performance_considerations": "Async HTTP; connection pooling recommended.",
+      "known_limitations": [
+        "Blueprint-only API; C++ access requires subsystem",
+        "WebSocket support may need testing"
+      ],
+      "alternatives": [
+        "Native UE HTTP module (lower level); VaRest (community)"
+      ],
+      "adoption_status": "Approved for future implementation",
+      "decision": "Essential for backend integration; acquire before multiplayer/economy phase.",
+      "project_enabled": false
+    },
+    {
+      "name": "Advanced Interaction System",
+      "plugin_id": "AdvancedInteractionSystem",
+      "exact_module_ids": [
+        "AdvancedInteractionSystem"
+      ],
+      "installed_version": "1.0 (Fab plugin)",
+      "supported_unreal_versions": [
+        "5.0+",
+        "5.9"
+      ],
+      "official_documentation": "https://www.fab.com/listings/eb4587a6-29c3-4d96-8b62-2cf738d9050d",
+      "local_documentation": [
+        "Docs/engineering/fab_audit/FAB_ASSET_MANIFEST.md",
+        "Docs/engineering/fab_audit/AGENT_QUICK_REFERENCE.md"
+      ],
+      "descriptor": "Content/AdvancedInteractionSystem/AdvancedInteractionSystem.uplugin (to be added after import)",
+      "installation_procedure": "Download from Fab (zblogin), add to project via Epic Games Launcher, then enable in EnterpriseCounty.uproject.",
+      "activation_procedure": "Add to EnterpriseCounty.uproject Plugins array.",
+      "build_cs_dependencies": [],
+      "relevant_headers_apis": [
+        "AdvancedInteractionSystemModule.h",
+        "UInteractionComponent",
+        "IInteractableInterface"
+      ],
+      "configuration": [
+        "EnterpriseCounty.uproject: AdvancedInteractionSystem enabled",
+        "Interaction trace channel and settings"
+      ],
+      "intended_subsystem": "Component-based interaction - focus, highlight, use, carry, examine",
+      "integration_points": [
+        "UCountyInteractionComponent replacement/extension",
+        "Vehicle entry/exit interaction",
+        "Business/door/prop interactions"
+      ],
+      "classification": "Runtime plugin",
+      "platform_compatibility": {
+        "declared_restrictions": "UE 5.0+",
+        "verified_here": [
+          "Fab listing confirms UE 5.9 support"
+        ],
+        "not_verified_here": [
+          "Project build/runtime integration pending import"
+        ]
+      },
+      "license_requirements": "Free. Fab Standard License applies.",
+      "performance_considerations": "Per-frame interaction traces; use intervals and distance culling.",
+      "known_limitations": [
+        "May overlap with existing UCountyInteractionComponent",
+        "Evaluate integration vs replacement"
+      ],
+      "alternatives": [
+        "Existing UCountyInteractionComponent + ICountyInteractable interface",
+        "Smart Objects (deferred)"
+      ],
+      "adoption_status": "Approved for future implementation",
+      "decision": "Evaluate against current interaction system; adopt if it reduces custom code.",
+      "project_enabled": false
+    },
+    {
+      "name": "Prefabricator",
+      "plugin_id": "Prefabricator",
+      "exact_module_ids": [
+        "Prefabricator",
+        "PrefabricatorEditor"
+      ],
+      "installed_version": "1.0 (Fab plugin)",
+      "supported_unreal_versions": [
+        "5.0+",
+        "5.9"
+      ],
+      "official_documentation": "https://www.fab.com/listings/57a67b66-2248-48ba-a680-bb3e2e64d7e5",
+      "local_documentation": [
+        "Docs/engineering/fab_audit/FAB_ASSET_MANIFEST.md",
+        "Docs/engineering/fab_audit/AGENT_QUICK_REFERENCE.md"
+      ],
+      "descriptor": "Content/Prefabricator/Prefabricator.uplugin (to be added after import)",
+      "installation_procedure": "Download from Fab (Code Respawn), add to project via Epic Games Launcher, then enable in EnterpriseCounty.uproject.",
+      "activation_procedure": "Add to EnterpriseCounty.uproject Plugins array; PrefabricatorEditor is editor-only.",
+      "build_cs_dependencies": [],
+      "relevant_headers_apis": [
+        "PrefabricatorModule.h",
+        "UPrefabAsset",
+        "UPrefabActor",
+        "FPrefabRegistry"
+      ],
+      "configuration": [
+        "EnterpriseCounty.uproject: Prefabricator enabled",
+        "Prefab registry and pooling settings"
+      ],
+      "intended_subsystem": "Runtime prefab system - pooling, spawning, serialization, hierarchical prefabs",
+      "integration_points": [
+        "Vehicle spawning/despawning",
+        "Building/prop instantiation",
+        "Multiplayer replicated prefabs"
+      ],
+      "classification": "Runtime plugin (Prefabricator) + Editor plugin (PrefabricatorEditor)",
+      "platform_compatibility": {
+        "declared_restrictions": "UE 5.0+",
+        "verified_here": [
+          "Fab listing confirms UE 5.9 support"
+        ],
+        "not_verified_here": [
+          "Project build/runtime integration pending import"
+        ]
+      },
+      "license_requirements": "Free. Fab Standard License applies.",
+      "performance_considerations": "Prefab pooling reduces spawn overhead; serialization cost on save.",
+      "known_limitations": [
+        "Must integrate with existing Actor spawning patterns",
+        "Replication of prefab instances needs testing"
+      ],
+      "alternatives": [
+        "Native UE Actor pooling; custom spawning system"
+      ],
+      "adoption_status": "Approved for future implementation",
+      "decision": "Critical for scalable world streaming and multiplayer; acquire before spawning refactor.",
+      "project_enabled": false
     }
   ],
   "module_owners": [

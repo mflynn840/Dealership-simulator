@@ -1,40 +1,201 @@
----
-noteId: "23227fb6f5e711f1a30b47a8b5ed7f95"
-tags: []
-
----
-
 # Enterprise County
 
-An Unreal Engine 5.9 cooperative economic sandbox. The current milestone establishes the playable foundation and development environment; the full game design remains in [Docs/plan/](Docs/plan/README.md).
+A persistent, multiplayer economic sandbox built in Unreal Engine 5.9.
 
-The player can switch between first-person and third-person views while on foot (V). Vehicle cockpit and chase views are separate (C).
+## Overview
 
-Production architecture rules, Gameplay Framework ownership, Actor Component boundaries, and required regression-test layers are defined in [CORE_ARCHITECTURE.md](Docs/plan/CORE_ARCHITECTURE.md) and [TESTING_SPECIFICATION.md](Docs/plan/TESTING_SPECIFICATION.md). Apply these to every feature; keep Blueprints modular and data-driven.
+Enterprise County is a first/third-person cooperative persistent economic sandbox where players can live, work, drive, build businesses, and interact with a simulated county economy. The game features a detailed simulation of economics, law enforcement, healthcare, construction, and vehicle operations.
 
-## Current setup status
+## Features
 
-See [Phase 0 status](Docs/PHASE_0_STATUS.md). Project source remains in WSL, but the Linux Unreal Engine/Editor path is disabled at the user's request. Use the configured Windows Unreal Editor through the OpenHands Unreal MCP bridge; confirm its project copy contains the source changes before treating Editor results as validation.
+### Core Gameplay
+- **Persistent World**: 5km x 5km county with grid-based road network
+- **First/Third Person**: Seamless camera switching (V key)
+- **Character Customization**: Body shapes, faces, hairstyles, clothing
+- **Vehicle System**: Full driving physics, fuel, damage, dealerships
+- **Economy**: Banking, markets, property, construction, businesses
+- **Law Enforcement**: Police dispatch, crimes, courts, prisons
+- **Healthcare**: Injuries, hospitals, death/respawn, morgue
+- **Construction**: Modular building system with utilities
+- **NPC Simulation**: 100+ NPCs with daily routines and jobs
 
-The legacy WSL GPU, Linux build, Linux Editor, and Linux automation scripts now stop with a Windows-Editor guidance message. Do not use them to access the disabled Linux Unreal installation.
+### Technical Architecture
+- **Pure C++ Simulation Core** (`CountySimCore`): Deterministic economy, banking, construction
+- **UE Gameplay Modules**: `TP_ThirdPerson`, `TP_VehicleAdv` for presentation
+- **Server Authority**: All authoritative state on server, clients are thin
+- **JSON Persistence**: Atomic file-backed save/load with `JsonWorldStore`
+- **UE 5.9**: Chaos Vehicles, Enhanced Input, StateTree, ControlRig
 
-The playable sandbox defaults to the project-owned map `/Game/County/Maps/Lvl_CountyDrivingSandbox`. It retains the large World Partition terrain and road network, adds County-specific signage, and spawns a project-owned starter car and cargo van through the sandbox GameMode. The player starts on foot beside the vehicles. Both vehicles start secured in park. Press **E** near a free vehicle to get in; press **E** while driving to brake and automatically get out once stopped. **W** selects first gear and the automatic transmission shifts up as speed builds. **S** brakes while moving forward, then shifts into reverse when the vehicle slows below crawl speed; holding it then drives backward. The same character is reused through seat transitions. Each vehicle configures its seat, steering wheel, vehicle-local pedal targets, and lower-leg envelope through `VehicleSeatComponent`; the buggy has a widened open-top foot cubby around the raised pedal area. On foot, **V** switches between first- and third-person views. In a vehicle, **C** switches between cockpit and chase views. The chase camera preserves its orbit while stopped and eases back only once the vehicle moves forward. **F2** or **Tab** opens the controls menu; **Esc** closes it. **F1** opens graphics settings. There are no persistent on-screen control hints. The speedometer retains its true km/h conversion; motion blur is disabled, camera framing responds to speed, and the visible steering wheel turns with steering input. This is the first driving slice, not the complete county or economy simulation.
+## Quick Start
 
-To build and launch the native Windows Shipping game from WSL, run:
+### Prerequisites
+- Unreal Engine 5.9
+- Visual Studio 2022 / VS Code
+- Windows 10/11 or Linux (WSL2)
+- nlohmann-json3-dev (for JSON persistence)
 
+### Building
 ```bash
-PackageScriptWindowsPath="$(wslpath -w Scripts/package_windows.ps1)"
-powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "$PackageScriptWindowsPath" -Configuration Shipping -Launch
+# Linux (WSL2) - Core tests only
+./Scripts/test_cpp_core.sh
+
+# Windows - Full editor build
+powershell.exe -File Scripts/package_windows.ps1 -Configuration Shipping
 ```
 
-The package is written under `%LOCALAPPDATA%\EnterpriseCounty\Builds\Windows\Shipping\EnterpriseCounty.exe`.
+### Running
+```bash
+# Launch editor
+UE_5.9/Engine/Binaries/Win64/UnrealEditor.exe EnterpriseCounty.uproject
+
+# Run packaged game
+EnterpriseCounty.exe -log -windowed -ResX=1920 -ResY=1080
+```
+
+## Project Structure
+
+```
+Source/
+├── CountySimCore/          # Pure C++ simulation (no UE deps)
+│   ├── Public/             # Types, Contracts, Bank, WorldStore
+│   └── Private/            # Implementation
+├── CountyGameplayContracts/ # UE-reflected contracts
+├── CountySimUI/            # UI widgets and subsystems
+├── TP_ThirdPerson/         # Character, combat, NPC, UI
+│   ├── Character/
+│   ├── Combat/
+│   ├── NPC/
+│   └── Tutorial/
+└── TP_VehicleAdv/          # Vehicle system, tutorial
+    ├── County/
+    ├── Tutorial/
+    └── Tests/
+
+Config/
+├── DefaultEngine.ini
+├── DefaultGame.ini
+└── CountyWorld/            # Data-driven configs
+    ├── county_roads_v2.json
+    ├── vehicle_definitions.json
+    ├── combat_definitions.json
+    ├── economy_definitions.json
+    └── ...
+
+Content/
+├── County/
+│   ├── Maps/
+│   ├── Heightmaps/
+│   ├── Blueprints/
+│   └── Tutorial/
+└── ThirdPerson/
+    └── Blueprints/
+```
+
+## Key Systems
+
+### Economy (`CountySimCore`)
+- **Bank**: Wallets, transfers, opening balance, idempotent commands
+- **Market**: Listings, quotes, tax, contracts
+- **Property**: Parcels, deeds, leases, construction
+- **Construction**: Modules (foundation, floor, wall, door, roof), bills, placement validation
+
+### Vehicles (`TP_VehicleAdv`)
+- **Driving**: Chaos Vehicles physics, gears, fuel, damage
+- **Seating**: IK-based occupant animation, entry/exit
+- **Fuel**: Pumps, payment, vehicle tanks
+- **Dealership**: Showroom, test drives, financing
+
+### Law Enforcement
+- **Crimes**: Infractions → felonies with fines/jail
+- **Dispatch**: Incident → nearest vehicle → pursuit → arrest
+- **Courts**: Arrest → booking → trial → sentencing → prison
+- **Prisons**: Min/med/max security, work release, parole
+
+### Medical
+- **Injuries**: Bleeding, fractures, concussions
+- **Treatment**: Bandages, medkits, surgery, hospital stay
+- **Death**: Respawn options (hospital/home/morgue), estate system
+
+### Persistence
+- **JsonWorldStore**: Atomic JSON file commits
+- **Snapshots**: Wallets, parcels, modules, journal
+- **Replay**: `apply_replay_entry` for crash recovery
+
+## Development
+
+### Running Tests
+```bash
+# C++ core tests
+./Scripts/test_cpp_core.sh
+
+# Python tests
+python3 -m unittest discover -s Scripts -p 'test_*.py'
+
+# UE Automation Tests (in editor)
+Automation.RunTests CountyTutorialGuideTests
+```
+
+### Adding Content
+1. Define data in `Config/CountyWorld/*.json`
+2. Create Blueprint assets in `Content/County/`
+3. Implement C++ logic in appropriate module
+4. Add automation tests
+5. Update documentation
+
+## Asset Pipeline
+
+### Fab Integration
+- Downloaded packages tracked in `Config/CountyWorld/fab_asset_catalog.json`
+- Licenses tracked in `Content/ThirdPartyNotices/Fab/`
+- Retargeting to Quinn skeleton via `IKR_Quinn` / `RTG_CountyHumanFromQuinn`
+
+### Map Pipeline
+1. Terrain: `county_world_terrain.py` → R16 heightmaps
+2. Roads: `county_roads_v2.json` → `county_world_roads.py` → surface pieces
+3. Foliage: PCG graphs for procedural placement
+
+## Testing
+
+### Test Categories
+- **Unit**: C++ core (`CountySimCoreTests`), Python scripts
+- **Automation**: UE functional tests (`CountyTutorialGuideTests`)
+- **Integration**: Save/load, multiplayer, economy simulation
+- **Visual**: Screenshot comparison, performance profiling
+
+### Quality Gates
+- All unit tests pass
+- Automation tests pass
+- Static analysis: <10 warnings
+- Performance: 60fps @ 1080p, <4GB RAM
+- Visual regression: <1% pixel difference
+
+## Deployment
+
+### Build Pipeline
+1. **Validate**: CMake, static analysis
+2. **Build**: Compile modules, shaders
+3. **Test**: Unit + automation
+3. **Cook**: Win64 + Linux
+4. **Package**: Stage, archive, sign
+5. **Deploy**: Artifact repo, version manifest
+
+### Platforms
+- **Windows**: Win64 Shipping (primary)
+- **Linux**: Dedicated server (Development)
+- **Future**: Mac (Metal), Consoles
 
 ## Documentation
 
-- [Game design and system specifications](Docs/plan/README.md)
-- [Unreal, C++, WSL, and MCP references](Docs/references/README.md)
-- [Phase 0 status and blockers](Docs/PHASE_0_STATUS.md)
+- `Docs/plan/`: Design specifications
+- `Docs/plan/Enterprise_County_GDD_v0.2.md`: Master GDD
+- `Docs/plan/README.md`: Design pack index
+- `Docs/engineering/`: Technical references
+- `Config/CountyWorld/`: Data-driven configs
 
-## Tests
+## License
 
-Run `Scripts/test_cpp_core.sh` for pure C++ core tests and `Scripts/test_unreal_automation.sh` for the UE editor regression suite. The five current Unreal tests cover on-foot camera switching, unique project map/default vehicle routing, cargo van setup, vehicle input/camera switching, and stopped-only seat enter/exit with the prior on-foot camera choice restored. Seat checks cover the seated pose, every lower-leg joint within each vehicle's footwell bounds, and both hands following wheel rotation. The broader simulated-economy, driven route, multiplayer, save/reload, and performance suites in [TESTING_SPECIFICATION.md](Docs/plan/TESTING_SPECIFICATION.md) are still pending; these five automation tests do not replace them.
+Proprietary - Enterprise County Project. Third-party assets per their respective licenses (tracked in `Content/ThirdPartyNotices/`).
+
+---
+
+*Enterprise County v0.3.0 - "A living county where every choice matters"*

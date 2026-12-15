@@ -1,0 +1,108 @@
+{
+  "firearms": [
+    {
+      "id": "pistol_9mm",
+      "name": "9mm Pistol",
+      "class": "CountyFirearm",
+      "caliber": "9x19mm",
+      "damage": 35,
+      "fire_rate_rpm": 600,
+      "magazine_capacity": 15,
+      "reload_time_s": 2.5,
+      "range_m": 50,
+      "accuracy": 0.85,
+      "recoil": 0.3,
+      "price_ec": 800,
+      "ammo_type": "ammo_9mm"
+    },
+    {
+      "id": "rifle_556",
+      "name": "5.56mm Rifle",
+      "class": "CountyFirearm",
+      "caliber": "5.56x45mm",
+      "damage": 55,
+      "fire_rate_rpm": 750,
+      "magazine_capacity": 30,
+      "reload_time_s": 3.0,
+      "range_m": 300,
+      "accuracy": 0.92,
+      "recoil": 0.45,
+      "price_ec": 2500,
+      "ammo_type": "ammo_556"
+    },
+    {
+      "id": "shotgun_12g",
+      "name": "12 Gauge Shotgun",
+      "class": "CountyFirearm",
+      "caliber": "12 Gauge",
+      "damage": 120,
+      "fire_rate_rpm": 120,
+      "magazine_capacity": 8,
+      "reload_time_s": 4.0,
+      "range_m": 25,
+      "accuracy": 0.7,
+      "recoil": 0.8,
+      "price_ec": 1500,
+      "ammo_type": "ammo_12g"
+    }
+  ],
+  "ammo_types": [
+    {
+      "id": "ammo_9mm",
+      "name": "9x19mm FMJ",
+      "damage": 35,
+      "penetration": 0.6,
+      "price_per_round_ec": 2
+    },
+    {
+      "id": "ammo_556",
+      "name": "5.56x45mm FMJ",
+      "damage": 55,
+      "penetration": 0.85,
+      "price_per_round_ec": 4
+    },
+    {
+      "id": "ammo_12g",
+      "name": "12 Gauge Buckshot",
+      "damage": 120,
+      "penetration": 0.4,
+      "price_per_round_ec": 8
+    }
+  ],
+  "damage_types": {
+    "ballistic": {
+      "multiplier": 1.0,
+      "armor_penetration": 0.5
+    },
+    "explosive": {
+      "multiplier": 2.5,
+      "armor_penetration": 0.9
+    },
+    "melee": {
+      "multiplier": 0.8,
+      "armor_penetration": 0.2
+    }
+  },
+  "hit_regions": {
+    "head": {
+      "damage_multiplier": 2.5,
+      "lethal_threshold": 100
+    },
+    "torso": {
+      "damage_multiplier": 1.0,
+      "lethal_threshold": 100
+    },
+    "limbs": {
+      "damage_multiplier": 0.5,
+      "lethal_threshold": 0
+    },
+    "hands": {
+      "damage_multiplier": 0.3,
+      "lethal_threshold": 0
+    },
+    "feet": {
+      "damage_multiplier": 0.3,
+      "lethal_threshold": 0
+    }
+  }
+}

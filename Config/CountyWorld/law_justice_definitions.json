@@ -1,0 +1,247 @@
+{
+  "crimes": {
+    "traffic_violation": {
+      "severity": "infraction",
+      "fine_ec": 100,
+      "points": 1,
+      "arrestable": false
+    },
+    "speeding": {
+      "severity": "infraction",
+      "fine_ec_per_kmh_over": 10,
+      "points_per_kmh": 0.1,
+      "arrestable": false
+    },
+    "reckless_driving": {
+      "severity": "misdemeanor",
+      "fine_ec": 500,
+      "jail_days": 7,
+      "points": 4,
+      "arrestable": true
+    },
+    "hit_and_run": {
+      "severity": "felony",
+      "fine_ec": 5000,
+      "jail_days": 365,
+      "points": 10,
+      "arrestable": true
+    },
+    "theft": {
+      "severity": "misdemeanor",
+      "fine_ec_per_ec_stolen": 2,
+      "jail_days_per_1000_ec": 30,
+      "arrestable": true
+    },
+    "burglary": {
+      "severity": "felony",
+      "fine_ec": 5000,
+      "jail_days": 730,
+      "arrestable": true
+    },
+    "assault": {
+      "severity": "felony",
+      "fine_ec": 2000,
+      "jail_days": 1095,
+      "arrestable": true
+    },
+    "murder": {
+      "severity": "capital",
+      "fine_ec": 0,
+      "jail_days": 99999,
+      "arrestable": true
+    },
+    "fraud": {
+      "severity": "felony",
+      "fine_ec_per_ec_defrauded": 3,
+      "jail_days_per_10000_ec": 365,
+      "arrestable": true
+    },
+    "drug_possession": {
+      "severity": "misdemeanor",
+      "fine_ec": 500,
+      "jail_days": 30,
+      "arrestable": true
+    },
+    "drug_trafficking": {
+      "severity": "felony",
+      "fine_ec": 50000,
+      "jail_days": 3650,
+      "arrestable": true
+    },
+    "illegal_weapon": {
+      "severity": "felony",
+      "fine_ec": 10000,
+      "jail_days": 1825,
+      "arrestable": true
+    },
+    "tax_evasion": {
+      "severity": "felony",
+      "fine_ec_per_ec_evaded": 5,
+      "jail_days_per_10000_ec": 365,
+      "arrestable": true
+    }
+  },
+  "legal_process": {
+    "arrest": {
+      "max_detention_hours": 48,
+      "bail_multiplier": 0.1,
+      "rights_reading": true
+    },
+    "booking": {
+      "fingerprints": true,
+      "photos": true,
+      "property_inventory": true
+    },
+    "arraignment": {
+      "time_limit_hours": 72,
+      "plea_options": [
+        "guilty",
+        "not_guilty",
+        "no_contest"
+      ]
+    },
+    "trial": {
+      "jury_size": 12,
+      "unanimous_verdict": true,
+      "presumption_innocence": true,
+      "right_to_counsel": true
+    },
+    "sentencing": {
+      "judge_discretion": true,
+      "minimum_sentences": true,
+      "concurrent_vs_consecutive": "judge_discretion"
+    },
+    "appeals": {
+      "levels": 3,
+      "time_limit_days": 30,
+      "grounds": [
+        "legal_error",
+        "new_evidence",
+        "prosecutorial_misconduct"
+      ]
+    }
+  },
+  "police_powers": {
+    "stop_and_frisk": {
+      "requires_reasonable_suspicion": true
+    },
+    "search_warrant": {
+      "requires_probable_cause": true,
+      "judge_approval": true
+    },
+    "vehicle_search": {
+      "requires_probable_cause_or_consent": true
+    },
+    "arrest_warrant": {
+      "requires_probable_cause": true,
+      "judge_approval": true
+    },
+    "use_of_force": {
+      "lethal": "imminent_threat_of_death_or_serious_injury",
+      "non_lethal": "proportional_to_threat",
+      "reporting_required": true
+    },
+    "interrogation": {
+      "miranda_rights": true,
+      "lawyer_present": "upon_request",
+      "recording_required": true
+    }
+  },
+  "prison_system": {
+    "facilities": [
+      {
+        "name": "County Jail",
+        "capacity": 50,
+        "security": "minimum",
+        "inmates": "misdemeanor"
+      },
+      {
+        "name": "State Penitentiary",
+        "capacity": 200,
+        "security": "medium",
+        "inmates": "felony"
+      },
+      {
+        "name": "Maximum Security",
+        "capacity": 50,
+        "security": "maximum",
+        "inmates": "capital/violent_felony"
+      }
+    ],
+    "programs": [
+      "work_release",
+      "education",
+      "counseling",
+      "job_training"
+    ],
+    "parole": {
+      "eligibility": 0.5,
+      "supervision_months": 12,
+      "conditions": [
+        "employment",
+        "no_drugs",
+        "check_ins"
+      ]
+    },
+    "work_release": {
+      "wage_percentage": 0.8,
+      "housing_fee": 0.2,
+      "transport_provided": true
+    }
+  },
+  "police_equipment": {
+    "standard_issue": [
+      "pistol_9mm",
+      "handcuffs",
+      "radio",
+      "body_camera",
+      "baton",
+      "pepper_spray"
+    ],
+    "patrol_car": {
+      "equipment": [
+        "shotgun_12g",
+        "rifle_556",
+        "spike_strips",
+        "radar_gun",
+        "lightbar",
+        "siren"
+      ]
+    },
+    "swat": [
+      "rifle_556",
+      "ballistic_shield",
+      "breaching_charges",
+      "flashbang",
+      "night_vision"
+    ],
+    "detective": [
+      "camera",
+      "evidence_kit",
+      "forensic_kit",
+      "unmarked_vehicle"
+    ]
+  },
+  "court_system": {
+    "levels": [
+      "Municipal Court",
+      "County Court",
+      "District Court",
+      "Court of Appeals",
+      "Supreme Court"
+    ],
+    "judges": {
+      "appointed": true,
+      "term_years": 10,
+      "retirement_age": 70
+    },
+    "prosecutors": {
+      "elected": true,
+      "term_years": 4
+    },
+    "public_defenders": {
+      "provided_for_indigent": true,
+      "caseload_limit": 100
+    }
+  }
+}

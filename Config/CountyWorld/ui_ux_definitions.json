@@ -1,0 +1,264 @@
+{
+  "hud": {
+    "health_bar": {
+      "position": "bottom_left",
+      "show_when_damaged": true
+    },
+    "stamina_bar": {
+      "position": "bottom_left",
+      "show_when_depleted": true
+    },
+    "ammo_counter": {
+      "position": "bottom_right",
+      "show_when_armed": true
+    },
+    "compass": {
+      "position": "top_center",
+      "show_waypoints": true
+    },
+    "minimap": {
+      "position": "top_right",
+      "size": "small",
+      "show_entities": true
+    },
+    "interaction_prompt": {
+      "position": "center",
+      "fade_time": 0.3
+    },
+    "vehicle_hud": {
+      "speedometer": true,
+      "fuel_gauge": true,
+      "gear_indicator": true,
+      "rpm": true
+    },
+    "money_display": {
+      "position": "top_right",
+      "format": "EC {:,.0f}"
+    }
+  },
+  "menus": {
+    "main_menu": [
+      "continue",
+      "new_game",
+      "load_game",
+      "settings",
+      "credits",
+      "quit"
+    ],
+    "pause_menu": [
+      "resume",
+      "save_game",
+      "load_game",
+      "settings",
+      "main_menu",
+      "quit"
+    ],
+    "inventory": [
+      "items",
+      "equipment",
+      "crafting",
+      "journal",
+      "map"
+    ],
+    "character": [
+      "appearance",
+      "stats",
+      "skills",
+      "clothing",
+      "loadout"
+    ],
+    "vehicle": [
+      "dashboard",
+      "fuel",
+      "damage",
+      "cargo",
+      "gps"
+    ],
+    "phone": [
+      "contacts",
+      "messages",
+      "email",
+      "bank",
+      "market",
+      "gps",
+      "settings"
+    ],
+    "map": [
+      "zoom",
+      "markers",
+      "filters",
+      "legend",
+      "waypoints"
+    ],
+    "shop": [
+      "buy",
+      "sell",
+      "cart",
+      "filters",
+      "search"
+    ],
+    "business_dashboard": [
+      "overview",
+      "finances",
+      "employees",
+      "inventory",
+      "contracts",
+      "reports"
+    ],
+    "construction": [
+      "modules",
+      "blueprints",
+      "materials",
+      "tools",
+      "parcels"
+    ],
+    "police_mdt": [
+      "incidents",
+      "warrants",
+      "records",
+      "dispatch",
+      "reports"
+    ],
+    "medical_record": [
+      "injuries",
+      "medications",
+      "allergies",
+      "history",
+      "insurance"
+    ]
+  },
+  "controls": {
+    "movement": {
+      "forward": "W",
+      "backward": "S",
+      "left": "A",
+      "right": "D",
+      "sprint": "Shift",
+      "crouch": "C",
+      "jump": "Space"
+    },
+    "interaction": {
+      "use": "E",
+      "inspect": "F",
+      "drop": "G",
+      "inventory": "Tab",
+      "phone": "M"
+    },
+    "combat": {
+      "aim": "RightMouse",
+      "fire": "LeftMouse",
+      "reload": "R",
+      "cycle_weapon": "Scroll",
+      "melee": "Q"
+    },
+    "vehicle": {
+      "accelerate": "W",
+      "brake": "S",
+      "steer_left": "A",
+      "steer_right": "D",
+      "handbrake": "Space",
+      "gear_up": "Shift",
+      "gear_down": "Ctrl",
+      "enter_exit": "F",
+      "lights": "L",
+      "horn": "H"
+    },
+    "camera": {
+      "toggle_view": "V",
+      "zoom": "Scroll",
+      "freelook": "Alt"
+    },
+    "menu": {
+      "escape": "Escape",
+      "confirm": "Enter",
+      "cancel": "Backspace",
+      "navigate": "ArrowKeys"
+    }
+  },
+  "accessibility": {
+    "subtitles": true,
+    "colorblind_modes": [
+      "protanopia",
+      "deuteranopia",
+      "tritanopia"
+    ],
+    "font_size": [
+      "small",
+      "medium",
+      "large",
+      "extra_large"
+    ],
+    "high_contrast": true,
+    "screen_reader": true,
+    "key_remapping": true,
+    "hold_instead_of_tap": true,
+    "auto_run": true,
+    "reduce_motion": true
+  },
+  "notifications": {
+    "types": [
+      "info",
+      "warning",
+      "error",
+      "success",
+      "quest",
+      "system",
+      "social"
+    ],
+    "position": "top_right",
+    "duration_s": 5,
+    "max_visible": 5,
+    "sound": true,
+    "stacking": true
+  },
+  "settings": {
+    "graphics": [
+      "resolution",
+      "fullscreen",
+      "vsync",
+      "fps_limit",
+      "quality_preset",
+      "shadow_quality",
+      "texture_quality",
+      "view_distance",
+      "anti_aliasing",
+      "motion_blur",
+      "bloom",
+      "ambient_occlusion"
+    ],
+    "audio": [
+      "master_volume",
+      "music_volume",
+      "sfx_volume",
+      "voice_volume",
+      "ambient_volume",
+      "spatial_audio",
+      "subtitles"
+    ],
+    "gameplay": [
+      "difficulty",
+      "aim_assist",
+      "auto_save",
+      "tutorial_hints",
+      "hud_opacity",
+      "crosshair_style",
+      "damage_numbers"
+    ],
+    "controls": [
+      "keyboard_mouse",
+      "gamepad",
+      "steering_wheel",
+      "flight_stick",
+      "key_remapping"
+    ],
+    "accessibility": [
+      "subtitles",
+      "colorblind",
+      "font_size",
+      "high_contrast",
+      "screen_reader",
+      "reduce_motion",
+      "auto_run"
+    ]
+  }
+}

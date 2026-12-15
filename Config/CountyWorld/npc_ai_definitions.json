@@ -1,0 +1,292 @@
+{
+  "behavior_types": {
+    "civilian": {
+      "needs": [
+        "food",
+        "water",
+        "sleep",
+        "social",
+        "safety",
+        "work",
+        "leisure"
+      ],
+      "schedule": {
+        "0-6": "sleep",
+        "6-8": "morning_routine",
+        "8-12": "work",
+        "12-13": "lunch",
+        "13-17": "work",
+        "17-19": "commute/errands",
+        "19-22": "leisure/social",
+        "22-24": "wind_down/sleep"
+      },
+      "behaviors": [
+        "walk",
+        "drive",
+        "shop",
+        "talk",
+        "eat",
+        "work_task",
+        "use_facility"
+      ]
+    },
+    "police_officer": {
+      "needs": [
+        "patrol",
+        "respond",
+        "paperwork",
+        "rest",
+        "eat"
+      ],
+      "schedule": {
+        "0-8": "night_patrol",
+        "8-16": "day_patrol",
+        "16-24": "evening_patrol"
+      },
+      "behaviors": [
+        "patrol",
+        "pursue",
+        "arrest",
+        "investigate",
+        "report",
+        "use_radio",
+        "drive"
+      ]
+    },
+    "medic": {
+      "needs": [
+        "respond",
+        "treat",
+        "transport",
+        "restock",
+        "rest"
+      ],
+      "schedule": {
+        "0-12": "shift",
+        "12-24": "off_duty"
+      },
+      "behaviors": [
+        "drive_ambulance",
+        "treat_patient",
+        "load_patient",
+        "drive_to_hospital",
+        "handoff"
+      ]
+    },
+    "shopkeeper": {
+      "needs": [
+        "open_shop",
+        "serve_customers",
+        "restock",
+        "accounting",
+        "close_shop"
+      ],
+      "schedule": {
+        "8-20": "open",
+        "20-8": "closed"
+      },
+      "behaviors": [
+        "stand_counter",
+        "ring_register",
+        "restock_shelf",
+        "talk_customer",
+        "count_money"
+      ]
+    },
+    "construction_worker": {
+      "needs": [
+        "build",
+        "fetch_materials",
+        "operate_machine",
+        "lunch",
+        "cleanup"
+      ],
+      "schedule": {
+        "7-12": "work",
+        "12-13": "lunch",
+        "13-17": "work"
+      },
+      "behaviors": [
+        "carry",
+        "hammer",
+        "drill",
+        "measure",
+        "drive_vehicle",
+        "place_module"
+      ]
+    },
+    "mechanic": {
+      "needs": [
+        "diagnose",
+        "repair",
+        "test_drive",
+        "order_parts",
+        "cleanup"
+      ],
+      "schedule": {
+        "8-17": "work"
+      },
+      "behaviors": [
+        "inspect_vehicle",
+        "replace_part",
+        "test_drive",
+        "write_invoice"
+      ]
+    },
+    "truck_driver": {
+      "needs": [
+        "load_cargo",
+        "drive_route",
+        "unload_cargo",
+        "refuel",
+        "rest"
+      ],
+      "schedule": {
+        "6-22": "on_route"
+      },
+      "behaviors": [
+        "drive_truck",
+        "load_cargo",
+        "unload_cargo",
+        "refuel",
+        "inspect_vehicle",
+        "log_book"
+      ]
+    }
+  },
+  "ai_decision_making": {
+    "utility_weights": {
+      "survival": 10.0,
+      "hunger": 8.0,
+      "thirst": 8.0,
+      "safety": 9.0,
+      "social": 5.0,
+      "wealth": 6.0,
+      "rest": 7.0,
+      "duty": 9.0
+    },
+    "state_machine": {
+      "idle": [
+        "evaluate_needs",
+        "select_task"
+      ],
+      "move_to": [
+        "pathfind",
+        "follow_path",
+        "avoid_obstacles"
+      ],
+      "interact": [
+        "approach",
+        "execute_interaction",
+        "wait_for_result"
+      ],
+      "work": [
+        "perform_task",
+        "check_completion",
+        "report_progress"
+      ],
+      "combat": [
+        "assess_threat",
+        "seek_cover",
+        "engage_target",
+        "retreat"
+      ],
+      "flee": [
+        "find_safety",
+        "run",
+        "hide"
+      ]
+    }
+  },
+  "pathfinding": {
+    "navmesh": true,
+    "dynamic_obstacles": true,
+    "vehicle_paths": true,
+    "pedestrian_paths": true,
+    "off_mesh_links": [
+      "doors",
+      "windows",
+      "fences",
+      "climbable"
+    ]
+  },
+  "perception": {
+    "vision_range_m": 50,
+    "vision_angle_deg": 120,
+    "hearing_range_m": 30,
+    "reaction_time_s": 0.5,
+    "memory_duration_s": 300
+  },
+  "social": {
+    "conversation_topics": [
+      "weather",
+      "work",
+      "prices",
+      "news",
+      "gossip",
+      "family"
+    ],
+    "relationship_levels": [
+      "stranger",
+      "acquaintance",
+      "friend",
+      "close_friend",
+      "family"
+    ],
+    "trade_behavior": [
+      "haggle",
+      "fair_price",
+      "generous",
+      "desperate"
+    ],
+    "group_dynamics": [
+      "leader",
+      "follower",
+      "mediator",
+      "loner"
+    ]
+  },
+  "spawning": {
+    "population_targets": {
+      "civilian": 100,
+      "police_officer": 10,
+      "medic": 4,
+      "shopkeeper": 20,
+      "construction_worker": 15,
+      "mechanic": 5,
+      "truck_driver": 10
+    },
+    "spawn_locations": {
+      "residential": [
+        "civilian",
+        "shopkeeper"
+      ],
+      "commercial": [
+        "shopkeeper",
+        "civilian"
+      ],
+      "industrial": [
+        "construction_worker",
+        "truck_driver"
+      ],
+      "civic": [
+        "police_officer",
+        "medic"
+      ],
+      "hospital": [
+        "medic"
+      ],
+      "police_station": [
+        "police_officer"
+      ],
+      "fire_station": [
+        "medic"
+      ]
+    },
+    "despawn_rules": {
+      "out_of_bounds": true,
+      "idle_timeout_min": 30,
+      "population_cap": true
+    }
+  }
+}

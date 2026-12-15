@@ -1,0 +1,153 @@
+{
+  "health_system": {
+    "max_health": 100,
+    "bleed_threshold": 30,
+    "unconscious_threshold": 15,
+    "death_threshold": 0,
+    "healing_rate_per_second": 1.0,
+    "bleed_damage_per_second": 5
+  },
+  "injuries": {
+    "minor_cut": {
+      "bleed_rate": 2,
+      "heal_time_min": 5,
+      "treatment": "bandage"
+    },
+    "deep_wound": {
+      "bleed_rate": 5,
+      "heal_time_min": 30,
+      "treatment": "sutures"
+    },
+    "gunshot": {
+      "bleed_rate": 10,
+      "heal_time_min": 60,
+      "treatment": "surgery"
+    },
+    "broken_bone": {
+      "mobility_reduction": 0.5,
+      "heal_time_min": 120,
+      "treatment": "cast"
+    },
+    "concussion": {
+      "vision_blur": 0.3,
+      "heal_time_min": 60,
+      "treatment": "rest"
+    }
+  },
+  "medical_items": [
+    {
+      "id": "bandage",
+      "name": "Bandage",
+      "heal_amount": 10,
+      "stops_bleed": true,
+      "price_ec": 20
+    },
+    {
+      "id": "medkit",
+      "name": "Medical Kit",
+      "heal_amount": 50,
+      "stops_bleed": true,
+      "cures_injury": true,
+      "price_ec": 200
+    },
+    {
+      "id": "painkillers",
+      "name": "Painkillers",
+      "pain_reduction": 0.5,
+      "duration_min": 30,
+      "price_ec": 50
+    },
+    {
+      "id": "antibiotic",
+      "name": "Antibiotics",
+      "infection_cure": true,
+      "duration_min": 60,
+      "price_ec": 100
+    },
+    {
+      "id": "splint",
+      "name": "Splint",
+      "mobility_restore": 0.8,
+      "price_ec": 30
+    },
+    {
+      "id": "blood_bag",
+      "name": "Blood Bag",
+      "heal_amount": 30,
+      "price_ec": 200
+    }
+  ],
+  "hospital_services": {
+    "emergency_treatment": {
+      "price_ec": 500,
+      "heal_full": true,
+      "cure_injuries": true
+    },
+    "surgery": {
+      "price_ec": 2000,
+      "cures_severe": true
+    },
+    "diagnostic": {
+      "price_ec": 200,
+      "reveals_injuries": true
+    },
+    "stay_per_day": {
+      "price_ec": 500,
+      "heal_rate_bonus": 2.0
+    }
+  },
+  "death_system": {
+    "respawn_options": [
+      {
+        "type": "hospital",
+        "cost_ec": 1000,
+        "location": "hospital",
+        "inventory_loss": 0.0
+      },
+      {
+        "type": "home",
+        "cost_ec": 500,
+        "location": "home",
+        "inventory_loss": 0.1
+      },
+      {
+        "type": "morgue",
+        "cost_ec": 0,
+        "location": "morgue",
+        "inventory_loss": 0.5
+      }
+    ],
+    "estate_system": {
+      "will_fee_ec": 100,
+      "inheritance_tax": 0.1,
+      "probate_time_hours": 24
+    },
+    "morgue": {
+      "storage_fee_per_day_ec": 50,
+      "max_storage_days": 7,
+      "unclaimed_disposal": "cremation"
+    }
+  },
+  "emergency_services": {
+    "ambulance": {
+      "response_time_min": 5,
+      "cost_ec": 200,
+      "crew": 2
+    },
+    "fire_truck": {
+      "response_time_min": 7,
+      "cost_ec": 500,
+      "crew": 4
+    },
+    "police_cruiser": {
+      "response_time_min": 5,
+      "cost_ec": 0,
+      "crew": 2
+    },
+    "helicopter": {
+      "response_time_min": 3,
+      "cost_ec": 2000,
+      "crew": 3
+    }
+  }
+}

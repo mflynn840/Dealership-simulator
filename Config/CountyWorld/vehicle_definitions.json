@@ -1,0 +1,56 @@
+{
+  "vehicles": [
+    {
+      "id": "starter_car",
+      "name": "County Starter Car",
+      "class": "BP_CountyStarterCar",
+      "max_speed_kmh": 150,
+      "acceleration": 4.5,
+      "fuel_capacity_l": 50,
+      "fuel_consumption_l_per_100km": 8.5,
+      "mass_kg": 1200,
+      "seats": 4,
+      "price_ec": 15000,
+      "spawn_location": [
+        30000,
+        -40000,
+        9200
+      ]
+    },
+    {
+      "id": "cargo_van",
+      "name": "County Cargo Van",
+      "class": "ACountyCargoVanPawn",
+      "max_speed_kmh": 120,
+      "acceleration": 3.2,
+      "fuel_capacity_l": 80,
+      "fuel_consumption_l_per_100km": 12.0,
+      "mass_kg": 2500,
+      "seats": 2,
+      "cargo_capacity_kg": 1000,
+      "price_ec": 25000,
+      "spawn_location": [
+        50000,
+        -30000,
+        9200
+      ]
+    },
+    {
+      "id": "police_cruiser",
+      "name": "Police Cruiser",
+      "class": "BP_PoliceCruiser",
+      "max_speed_kmh": 180,
+      "acceleration": 5.5,
+      "fuel_capacity_l": 60,
+      "fuel_consumption_l_per_100km": 10.0,
+      "mass_kg": 1600,
+      "seats": 4,
+      "price_ec": 35000,
+      "spawn_location": [
+        0,
+        0,
+        9200
+      ]
+    }
+  ]
+}

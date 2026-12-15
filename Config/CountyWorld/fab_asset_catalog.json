@@ -1,0 +1,225 @@
+{
+  "downloaded_packages": {
+    "SM_Roads_05": {
+      "url": "https://www.fab.com/listings/roads-05",
+      "status": "downloaded",
+      "assets": [
+        "Road meshes",
+        "Road materials",
+        "Intersection pieces"
+      ],
+      "used_in": [
+        "county_roads_v2.json road network"
+      ]
+    },
+    "Desktop_Trees_60": {
+      "url": "https://www.fab.com/listings/desktop-trees-60",
+      "status": "downloaded",
+      "assets": [
+        "60 tree variants",
+        "Billboards",
+        "LODs"
+      ],
+      "used_in": [
+        "Map foliage",
+        "Terrain decoration"
+      ]
+    },
+    "Foliage_Vol01": {
+      "url": "https://www.fab.com/listings/foliage-vol01",
+      "status": "downloaded",
+      "assets": [
+        "Grasses",
+        "Flowers",
+        "Bushes",
+        "Rocks"
+      ],
+      "used_in": [
+        "Map foliage",
+        "Roadside decoration"
+      ]
+    },
+    "Buildings04": {
+      "url": "https://www.fab.com/listings/buildings-04",
+      "status": "downloaded",
+      "assets": [
+        "Building meshes",
+        "Interiors",
+        "Modular pieces"
+      ],
+      "used_in": [
+        "Town buildings",
+        "Civic structures"
+      ]
+    },
+    "OldFurniturePack_01": {
+      "url": "https://www.fab.com/listings/old-furniture-pack-01",
+      "status": "downloaded",
+      "assets": [
+        "Furniture meshes",
+        "Materials",
+        "Props"
+      ],
+      "used_in": [
+        "Building interiors",
+        "Residential decoration"
+      ]
+    },
+    "Fab_Going_Somewhere_In_Vehicle": {
+      "url": "https://www.fab.com/listings/d1194908-b29e-4377-ab01-281160b1aec7",
+      "status": "downloaded",
+      "assets": [
+        "Seated driving animation"
+      ],
+      "used_in": [
+        "Vehicle seat animation"
+      ]
+    },
+    "Modular_Urban_Houses": {
+      "url": "https://www.fab.com/listings/modular-urban-houses",
+      "status": "downloading",
+      "assets": [
+        "Modular house pieces",
+        "Textures",
+        "Blueprints"
+      ],
+      "used_in": [
+        "Residential buildings",
+        "Town layout"
+      ]
+    },
+    "Realistic_Bush_Flower_Verdant_Worlds_Vol08": {
+      "url": "https://www.fab.com/listings/realistic-bush-flower-verdant-worlds-vol08",
+      "status": "downloading",
+      "assets": [
+        "Bushes",
+        "Flowers",
+        "Ground cover"
+      ],
+      "used_in": [
+        "Roadside foliage",
+        "Park decoration"
+      ]
+    },
+    "Free_Animation_Library": {
+      "url": "https://www.fab.com/listings/481ef75b-892b-424f-a213-f1cc058c9c19",
+      "status": "available",
+      "assets": [
+        "Locomotion animations",
+        "Vehicle animations"
+      ],
+      "used_in": [
+        "Character movement",
+        "Vehicle entry/exit"
+      ]
+    },
+    "Free_Animations_Pack": {
+      "url": "https://www.fab.com/listings/9e93d929-36e8-45f9-b925-325db1b9385d",
+      "status": "available",
+      "assets": [
+        "In-car animations",
+        "Driving poses"
+      ],
+      "used_in": [
+        "Vehicle occupant animations"
+      ]
+    },
+    "Vehicle_Variety_Pack": {
+      "url": "https://www.fab.com/listings/dc1ada50-2523-44b1-b0e2-a72d14076fb4",
+      "status": "available",
+      "assets": [
+        "5 vehicles with interiors"
+      ],
+      "used_in": [
+        "Civilian traffic",
+        "Player vehicles"
+      ]
+    },
+    "Vehicle_Variety_Pack_Vol2": {
+      "url": "https://www.fab.com/listings/591e3b3f-9d49-4cd2-8e28-d471c1a10cab",
+      "status": "available",
+      "assets": [
+        "Sedan",
+        "Delivery truck",
+        "SUV",
+        "Campervan"
+      ],
+      "used_in": [
+        "Civilian traffic",
+        "Commercial vehicles"
+      ]
+    },
+    "City_Sample_Vehicles": {
+      "url": "https://www.fab.com/listings/2909157b-ddfa-4cef-a925-69dc2467021f",
+      "status": "downloaded",
+      "assets": [
+        "13 drivable vehicles",
+        "Interiors",
+        "Blueprints"
+      ],
+      "used_in": [
+        "Police cruiser",
+        "Cargo van",
+        "Civilian traffic"
+      ]
+    },
+    "Quaternius_Driving_Loop": {
+      "url": "https://github.com/quaternius/Animations",
+      "status": "evaluated",
+      "assets": [
+        "Driving loop animation"
+      ],
+      "used_in": [
+        "Vehicle driving animation reference"
+      ]
+    }
+  },
+  "pending_evaluation": [
+    {
+      "name": "In Car Animations",
+      "url": "https://www.fab.com/listings/cdf95d19-0abc-4183-b913-2a822ca69442",
+      "description": "33 motion-captured in-car clips including driving and sitting",
+      "status": "evaluating",
+      "priority": "high"
+    },
+    {
+      "name": "Drive Car by animo-mocap",
+      "url": "https://www.fab.com/listings/drive-car",
+      "description": "42 humanoid clips including in-car idle and entry/exit",
+      "status": "evaluating",
+      "priority": "medium",
+      "concerns": "Low public rating, native UE support only through 5.6"
+    },
+    {
+      "name": "Car Interaction Animset Vol. 01",
+      "url": "https://www.fab.com/listings/car-interaction-animset-vol-01",
+      "description": "Manny-native, 31 driving and 7 mount/dismount clips",
+      "status": "evaluating",
+      "priority": "medium",
+      "concerns": "No Animation Blueprints"
+    },
+    {
+      "name": "AssetLoom Vehicle and Seated Pack",
+      "url": "https://www.fab.com/listings/assetloom-vehicle-seated",
+      "description": "12 clips, Blender validated, not Unreal validated",
+      "status": "evaluating",
+      "priority": "low",
+      "concerns": "No Unreal validation"
+    },
+    {
+      "name": "Everyday Actions Pack 2 by Anderson Rohr",
+      "url": "https://andersonrohr.gumroad.com/l/mocap_pack7",
+      "description": "60 fps 16_Driving FBX on UE5 Manny skeleton",
+      "status": "available_not_fab",
+      "priority": "high",
+      "concerns": "Prohibits standalone redistribution"
+    }
+  ],
+  "integration_notes": {
+    "skeleton_compatibility": "All animations must target UE5 Manny/Quinn skeleton or include retargeter",
+    "license_compliance": "All downloaded assets tracked in Config/County/ThirdPartyNotices/Fab/",
+    "optimization": "Use LODs for distant assets, enable Nanite for static meshes",
+    "animation_pipeline": "Retarget to Quinn skeleton via IKR_Quinn and RTG_CountyHumanFromQuinn",
+    "vehicle_animations": "Use seated driving base pose + steering/pedal IK from VehicleSeatComponent"
+  }
+}
