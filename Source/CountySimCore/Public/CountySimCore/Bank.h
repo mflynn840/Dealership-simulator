@@ -100,6 +100,9 @@ public:
     // adapter when live commands resume. Returns false on mismatch.
     [[nodiscard]] bool apply_replay_entry(const JournalTransaction& transaction);
 
+    // Snapshot access for persistence adapters: wallets in id order.
+    [[nodiscard]] std::vector<WalletState> all_wallets() const;
+
     // Journal access for persistence/replay adapters.
     [[nodiscard]] const std::vector<JournalTransaction>& journal() const noexcept { return journal_; }
 

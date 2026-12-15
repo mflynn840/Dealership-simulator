@@ -3,9 +3,11 @@
 #include "CountySimCore/WorldStore.h"
 #include "CountySimCore/RuntimeContracts.h"
 #include "CountySimCore/TutorialGraph.h"
+#include "CountySimCore/JsonWorldStore.h"
 #include "CountySimCore/Types.h"
 
 #include <array>
+#include <filesystem>
 #include <cstdlib>
 #include <iostream>
 #include <limits>
@@ -524,6 +526,76 @@ void test_persistence_round_trip() {
     EXPECT(recount == 500'000);  // no double credit
 }
 
+
+void test_json_world_store_round_trip() {
+    Bank bank;
+    ConstructionRegistry construction(bank);
+    const auto wallet = id("eeee0005-0000-4000-8000-000000000001");
+    const auto treasury = id("eeee0005-0000-4000-8000-000000000002");
+    const auto owner = id("bbbb0005-0000-4000-8000-000000000001");
+    const auto parcel_id = id("eeee0005-0000-4000-8000-000000000003");
+    const auto t0 = *SimTime::make(5);
+
+    EXPECT(bank.open_wallet(wallet, owner, "personal"));
+    EXPECT(bank.open_wallet(treasury, owner, "treasury"));
+    EXPECT(bank.opening_balance(id("cccc0005-0000-4000-8000-000000000000"),
+        owner, wallet, 42'500, "seed", t0).error == BankError::None);
+
+    ParcelBounds bounds;
+    bounds.min_x_cm = 0; bounds.min_y_cm = 0;
+    bounds.max_x_cm = 5000; bounds.max_y_cm = 5000;
+    EXPECT(construction.register_parcel(parcel_id, bounds));
+    EXPECT(construction.claim_parcel(id("cccc0005-0000-4000-8000-000000000001"),
+        owner, parcel_id, t0) == ConstructionError::None);
+    EXPECT(construction.place_module(id("cccc0005-0000-4000-8000-000000000002"),
+        owner, parcel_id, ModuleKind::Foundation, 0, 0, 0, wallet, treasury, t0)
+        .error == ConstructionError::None);
+
+    const auto snapshot = capture_world(bank, construction, *SimTime::make(30), 5);
+    const auto file_path = std::filesystem::temp_directory_path()
+        / "countysim_json_store_roundtrip.json";
+    std::filesystem::remove(file_path);
+
+    JsonWorldStore store(file_path);
+    EXPECT(store.commit_world(snapshot));
+    const auto loaded = store.load();
+    EXPECT(loaded.has_value());
+    if (loaded)
+    {
+        EXPECT(loaded->last_sequence == 5);
+        EXPECT(loaded->wallets.size() == 2);
+        EXPECT(loaded->parcels.size() == 1);
+        EXPECT(loaded->modules.size() == 1);
+        EXPECT(loaded->journal.size() == snapshot.journal.size());
+
+        // Restore and verify balances and parcels survive identically.
+        const auto restored = restore_world(*loaded);
+        EXPECT(restored.bank != nullptr);
+        EXPECT(restored.construction != nullptr);
+        const auto restored_wallet = restored.bank->wallet(wallet);
+        EXPECT(restored_wallet.has_value());
+        const auto actual_balance = restored_wallet->balance_minor_units;
+        const auto expected_balance = 42'500 - 250;
+        if (actual_balance != expected_balance) {
+            std::cerr << "DEBUG: actual=" << actual_balance << " expected=" << expected_balance << "\n";
+        }
+        EXPECT(actual_balance == expected_balance);
+        EXPECT(restored.bank->journal_balances_wallets());
+        const auto restored_parcel = restored.construction->parcel(parcel_id);
+        EXPECT(restored_parcel.has_value());
+        EXPECT(restored_parcel->owner_id == owner);
+    }
+
+    // Reload with no store present: empty, not an error.
+    const auto missing_path = std::filesystem::temp_directory_path()
+        / "countysim_json_store_missing.json";
+    std::filesystem::remove(missing_path);
+    JsonWorldStore missing_store(missing_path);
+    EXPECT(!missing_store.load().has_value());
+
+    std::filesystem::remove(file_path);
+}
+
 } // namespace
 
 int main() {
@@ -537,10 +609,11 @@ int main() {
     test_tutorial_tour_progression();
     test_construction_claim_and_place();
     test_persistence_round_trip();
+    test_json_world_store_round_trip();
     if (failures != 0) {
         std::cerr << failures << " assertion(s) failed\n";
         return 1;
     }
-    std::cout << "CountySimCore: 9 test groups passed\n";
+    std::cout << "CountySimCore: 10 test groups passed\n";
     return 0;
 }

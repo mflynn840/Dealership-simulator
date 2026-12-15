@@ -8,9 +8,12 @@ add_library(CountySimCore STATIC
     Private/TutorialGraph.cpp
     Private/Construction.cpp
     Private/WorldStore.cpp
+    Private/JsonWorldStore.cpp
 )
 target_include_directories(CountySimCore PUBLIC Public)
+find_package(nlohmann_json 3.2 REQUIRED)
 target_compile_features(CountySimCore PUBLIC cxx_std_20)
+target_link_libraries(CountySimCore PUBLIC nlohmann_json::nlohmann_json)
 # The UE build defines COUNTYYSIMCORE_API through UBT; standalone builds export everything.
 if(NOT COUNTYSIMCORE_API)
 	add_compile_definitions(COUNTYSIMCORE_API=)

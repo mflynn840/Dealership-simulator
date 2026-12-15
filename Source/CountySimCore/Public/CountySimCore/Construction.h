@@ -109,6 +109,12 @@ public:
 
     [[nodiscard]] std::optional<ParcelState> parcel(EntityId parcel_id) const;
     [[nodiscard]] std::size_t parcel_count() const noexcept { return parcels_.size(); }
+    // Snapshot access for persistence adapters.
+    [[nodiscard]] std::vector<ParcelState> all_parcels() const;
+    [[nodiscard]] std::vector<PlacedModule> all_modules() const;
+    // Persistence adapter restore: inserts state verbatim, no commands.
+    void restore_parcel(const ParcelState& parcel);
+    void restore_module(const PlacedModule& module);
 
     // Places a module. Validates bounds, 90° rotation, support graph and
     // overlap before debiting the bill atomically from the claimant's wallet

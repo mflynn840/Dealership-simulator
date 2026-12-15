@@ -304,6 +304,16 @@ bool Bank::apply_replay_entry(const JournalTransaction& transaction) {
     return true;
 }
 
+std::vector<WalletState> Bank::all_wallets() const {
+    std::vector<WalletState> result;
+    result.reserve(wallets_.size());
+    for (const auto& [id, state] : wallets_) {
+        (void)id;
+        result.push_back(state);
+    }
+    return result;
+}
+
 bool Bank::journal_balances_wallets() const noexcept {
     // Reconciliation invariant (Bank.h): sum of all wallet balances equals
     // sum of all posted journal line amounts. Opening-balance entries inject

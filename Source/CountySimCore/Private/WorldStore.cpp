@@ -22,11 +22,9 @@ WorldSnapshot capture_world(
     snapshot.last_sequence = last_sequence;
     snapshot.sim_time = now;
 
-    // Bank does not yet expose a wallet iterator in this slice; snapshot
-    // capture walks the journal for transactions and relies on the caller
-    // passing known wallet ids through construction/bank queries. For the
-    // memory store this is complete because tests reconstruct by replaying
-    // the journal; the SQLite adapter will read rows directly instead.
+    snapshot.wallets = bank.all_wallets();
+    snapshot.parcels = construction.all_parcels();
+    snapshot.modules = construction.all_modules();
     snapshot.journal = bank.journal();
     return snapshot;
 }
@@ -49,6 +47,12 @@ RestoredWorld restore_world(const WorldSnapshot& snapshot) {
     }
 
     restored.construction = std::make_unique<ConstructionRegistry>(*restored.bank);
+    for (const auto& parcel : snapshot.parcels) {
+        restored.construction->restore_parcel(parcel);
+    }
+    for (const auto& module : snapshot.modules) {
+        restored.construction->restore_module(module);
+    }
     return restored;
 }
 

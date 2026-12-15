@@ -54,3 +54,13 @@ Reports/tmp/
 
 # Reproducible Unreal import intermediates; source GLBs and final .uassets are tracked elsewhere.
 Content/County/Characters/MakeHuman/ImportSources/
+
+# Unity generated folders (should not be in an Unreal project)
+Library/
+Packages/
+ProjectSettings/
+UserSettings/
+Assets/StreamingAssets/
+obj/
+Temp/
+Logs/Unity*.log

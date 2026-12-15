@@ -394,4 +394,32 @@ std::vector<PlacedModule> ConstructionRegistry::modules_on_parcel(EntityId parce
     return result;
 }
 
+void ConstructionRegistry::restore_parcel(const ParcelState& parcel) {
+    parcels_.insert_or_assign(parcel.parcel_id, parcel);
+}
+
+void ConstructionRegistry::restore_module(const PlacedModule& module) {
+    modules_.insert_or_assign(module.module_id, module);
+}
+
+std::vector<ParcelState> ConstructionRegistry::all_parcels() const {
+    std::vector<ParcelState> result;
+    result.reserve(parcels_.size());
+    for (const auto& [id, state] : parcels_) {
+        (void)id;
+        result.push_back(state);
+    }
+    return result;
+}
+
+std::vector<PlacedModule> ConstructionRegistry::all_modules() const {
+    std::vector<PlacedModule> result;
+    result.reserve(modules_.size());
+    for (const auto& [id, state] : modules_) {
+        (void)id;
+        result.push_back(state);
+    }
+    return result;
+}
+
 } // namespace county::sim
