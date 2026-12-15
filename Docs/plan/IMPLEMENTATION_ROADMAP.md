@@ -40,7 +40,7 @@ No time estimate without measured engineering throughput. Milestones are vertica
 | M4-A Persistent host | M3-D | unattended Linux server, logical jobs, 24h soak, backup/restart/reconnect and migration, DB/NET full gates |
 | M4-B Economic stability | M2-D,M4-A | E0–E9, 30-seed baseline/shocks, 5-year runs, explicit balance calibration, no unexplained money/stock |
 | M5-A Art / interaction polish | M3-D | reference scenes in both on-foot camera modes and both vehicle views, curated assets, responsive animation/audio, visual gates, performance capture |
-| M5-B UX / accessibility | M5-A,M4-A | onboarding, business/agency UI, controller, prompts, accessibility, human playtest |
+| M5-B UX / accessibility | M5-A,M4-A | onboarding, business/agency UI, controller, prompts, accessibility, human playtest; conversational tutorial guide per [tutorial/tutorial_guide_implementation.md](tutorial/tutorial_guide_implementation.md) and [tutorial/introductory_script.md](tutorial/introductory_script.md), F08 |
 | M5-C Private release | M4-B,M5-B | packaged clients/server, actual LAN demo, installer/readme, known issues, all critical tests pass |
 | M6-A Business expansion | M5-C | restaurant, farm, dealer, full gas, laundromat, arcade, real estate, clinic one at a time with parity gate |
 | M6-B Specialized agencies | M6-A as needed,M3-A | distinct fictional FBI and IRS workflows, agency staffing and budgets; full case/filing tests |

@@ -17,6 +17,7 @@ class UControlsMenuWidget;
 class UCharacterCustomizationWidget;
 class UCountyEquipmentComponent;
 class UCountyInteractionComponent;
+class ATutorialGuideCharacter;
 class UCountyCombatHUDWidget;
 class ACountyTrainingRange;
 
@@ -216,6 +217,10 @@ protected:
 
 	UFUNCTION()
 	void ToggleVehicleSeat();
+
+	/** T key: pause or resume the tutorial guide tour. */
+	UFUNCTION()
+	void ToggleTutorialTourPause();
 
 	UFUNCTION()
 	void ToggleVehicleCamera();

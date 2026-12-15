@@ -34,6 +34,38 @@ struct TP_THIRDPERSON_API FCountyNoiseEvent
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FCountyNoiseEmitted, const FCountyNoiseEvent&, NoiseEvent);
 
+/**
+ * One authoritative candidate injury/shooting incident. Emitted only for
+ * live non-training targets; training-range events never reach this seam.
+ * Deduplication happens in the police dispatch owner keyed by IncidentKey.
+ */
+USTRUCT(BlueprintType)
+struct TP_THIRDPERSON_API FCountyIncidentEvent
+{
+	GENERATED_BODY()
+
+	/** Stable dedup key: victim id + source event id + sim bucket. */
+	UPROPERTY(BlueprintReadOnly, Category="Incident")
+	FString IncidentKey;
+
+	/** Victim actor id (may be an NPC or a player pawn). */
+	UPROPERTY(BlueprintReadOnly, Category="Incident")
+	TObjectPtr<AActor> Victim = nullptr;
+
+	/** Known instigator, if attribution is possible server-side. */
+	UPROPERTY(BlueprintReadOnly, Category="Incident")
+	TObjectPtr<AActor> Instigator = nullptr;
+
+	UPROPERTY(BlueprintReadOnly, Category="Incident")
+	FVector Location = FVector::ZeroVector;
+
+	/** 'firearm_injury' for the current slice. */
+	UPROPERTY(BlueprintReadOnly, Category="Incident")
+	FName Kind = TEXT("firearm_injury");
+};
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FCountyIncidentReported, const FCountyIncidentEvent&, IncidentEvent);
+
 /** World-scoped impact mark budget and noise notification seam. */
 UCLASS()
 class TP_THIRDPERSON_API UCountyCombatSubsystem : public UWorldSubsystem
@@ -45,6 +77,19 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category="Combat|Noise")
 	FCountyNoiseEmitted OnNoiseEmitted;
+
+	/** Fired only for live, non-training injury incidents (Stage F seam). */
+	UPROPERTY(BlueprintAssignable, Category="Combat|Incidents")
+	FCountyIncidentReported OnIncidentReported;
+
+	/**
+	 * Reports a candidate incident from authoritative damage code. Training
+	 * range actors and reactive range targets are excluded here so no police
+	 * response can ever be generated from range practice. Deduplicates on
+	 * IncidentKey within the same world.
+	 */
+	UFUNCTION(BlueprintCallable, Category="Combat|Incidents")
+	void ReportInjuryIncident(AActor* Victim, AActor* Instigator, const FVector& Location, const FString& SourceEventId);
 
 	UFUNCTION(BlueprintCallable, Category="Combat|Effects")
 	void SpawnImpactEffects(const FHitResult& Hit, const UCountyFirearmDefinition* Definition);
@@ -59,6 +104,9 @@ public:
 	virtual void Deinitialize() override;
 
 private:
+	/** Reported incident dedup keys for this world's lifetime. */
+	TSet<FString> ReportedIncidentKeys;
+
 	UPROPERTY(Transient)
 	TObjectPtr<USoundAttenuation> CombatSoundAttenuation;
 

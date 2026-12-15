@@ -10,7 +10,7 @@
 
 namespace county::sim {
 
-class EntityId {
+class COUNTYSIMCORE_API EntityId {
 public:
     using Bytes = std::array<std::uint8_t, 16>;
 
@@ -33,7 +33,7 @@ private:
     Bytes bytes_{};
 };
 
-class DefinitionId {
+class COUNTYSIMCORE_API DefinitionId {
 public:
     [[nodiscard]] static std::optional<DefinitionId> parse(std::string_view text);
     [[nodiscard]] const std::string& value() const noexcept { return value_; }
@@ -44,7 +44,7 @@ private:
     std::string value_;
 };
 
-class Money {
+class COUNTYSIMCORE_API Money {
 public:
     // Values are signed minor units. Wallet and invoice rules decide whether
     // negative values are valid in a particular operation.
@@ -66,7 +66,7 @@ private:
     std::int64_t amount_ = 0;
 };
 
-class Quantity {
+class COUNTYSIMCORE_API Quantity {
 public:
     constexpr Quantity() = default;
     [[nodiscard]] static std::optional<Quantity> make(std::int64_t units) noexcept;
@@ -82,7 +82,7 @@ private:
     std::int64_t units_ = 0;
 };
 
-class SimTime {
+class COUNTYSIMCORE_API SimTime {
 public:
     constexpr SimTime() = default;
     [[nodiscard]] static std::optional<SimTime> make(std::int64_t seconds_since_epoch) noexcept;

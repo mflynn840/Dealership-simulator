@@ -1217,8 +1217,8 @@ def main() -> int:
     except (urllib.error.URLError, TimeoutError, RuntimeError) as error:
         print(
             f"Cannot connect to Unreal MCP at 127.0.0.1:{args.port}: {error}\n"
-            "Start the editor headlessly with:\n"
-            f"  Scripts/run_editor.sh -ModelContextProtocolPort={args.port} -RenderOffscreen -unattended -nosplash",
+            "The Linux Unreal Editor path is disabled. Start or reconnect the configured Windows Editor through the LocalLLM stack, "
+            "then use its OpenHands MCP connection; this capture script has not been validated against that Windows Editor.",
             file=sys.stderr,
         )
         return 2

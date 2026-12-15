@@ -2,6 +2,8 @@
 // Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 #include "TP_ThirdPersonCharacter.h"
+
+#include "Combat/CountyDamageTypes.h"
 #include "Engine/LocalPlayer.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -98,6 +100,35 @@ void ATP_ThirdPersonCharacter::BeginPlay()
 			GGameUserSettingsIni);
 	}
 	SetFootCameraMode(bPreferredFirstPerson, false);
+}
+
+void ATP_ThirdPersonCharacter::Landed(const FHitResult& Hit)
+{
+	Super::Landed(Hit);
+
+	// Authoritative landing damage from the movement component's velocity.
+	// ImpactVelocity is server/trusted-local movement data, never a
+	// client-reported distance.
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	if (!Movement || !HasAuthority())
+	{
+		return;
+	}
+	const float LandingSpeed = FMath::Abs(Movement->Velocity.Z);
+	float DamageAmount = 0.0f;
+	if (!FallDamagePolicy.ComputeDamage(LandingSpeed, DamageAmount))
+	{
+		return;
+	}
+	if (UCountyHealthComponent* Health = GetHealthComponent())
+	{
+		FCountyDamageEvent FallEvent;
+		FallEvent.DamageAmount = FMath::RoundToInt(DamageAmount);
+		FallEvent.Category = ECountyDamageCategory::Fall;
+		FallEvent.HitLocation = Hit.ImpactPoint;
+		FallEvent.HitDirection = Hit.ImpactNormal;
+		Health->ApplyDamage(FallEvent);
+	}
 }
 
 void ATP_ThirdPersonCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)

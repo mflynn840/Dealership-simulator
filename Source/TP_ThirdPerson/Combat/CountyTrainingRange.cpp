@@ -387,6 +387,36 @@ bool ACountyTrainingRange::Interact_Implementation(AActor* Interactor)
 	return true;
 }
 
+bool ACountyTrainingRange::IsRangeOwned(const AActor* Actor) const
+{
+	if (!Actor)
+	{
+		return false;
+	}
+	for (const TObjectPtr<ACountyCombatTarget>& Target : RangeTargets)
+	{
+		if (Target.Get() == Actor)
+		{
+			return true;
+		}
+	}
+	for (const TObjectPtr<ACountyFirearm>& Weapon : RangeWeapons)
+	{
+		if (Weapon.Get() == Actor)
+		{
+			return true;
+		}
+	}
+	for (const TObjectPtr<ACountyAmmoPickup>& Pickup : RangeAmmoPickups)
+	{
+		if (Pickup.Get() == Actor)
+		{
+			return true;
+		}
+	}
+	return TrainingCharacter.Get() == Actor;
+}
+
 void ACountyTrainingRange::ResetRangeContents()
 {
 	if (!HasAuthority())

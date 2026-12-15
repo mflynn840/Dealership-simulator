@@ -29,7 +29,7 @@ Use this workflow before adding/enabling a plugin, external library, engine modu
 1. Update `Docs/engineering/dependencies.json`, `DEPENDENCIES.md`, `FRAMEWORK_USAGE.md` and `DEPENDENCY_CHANGELOG.md`; update the subsystem spec, ADR, asset provenance register, or roadmap when relevant.
 2. Run `python3 Scripts/audit_dependencies.py` and review the structured output. Do not weaken checks to make an invalid manifest pass.
 3. Build the relevant UE targets and run targeted automation, functional, gameplay, visual, and performance checks required by the feature. Record exact command, result, log, and artifact. Mark unavailable work `NOT RUN` with its concrete blocker.
-4. Use the project Unreal MCP only against the local project/editor. Discover live toolsets and schemas before use; keep the service loopback-only. Prefer the checked-in capture and test scripts. Do not claim a tool operation works unless it was exercised.
+4. Use only the configured Windows Unreal Editor through the OpenHands private MCP relay. The Linux Editor/build/automation scripts are disabled at the user's request; do not run them. Discover live toolsets and schemas before use; keep the service loopback-only. Verify the Windows project copy contains source changes before testing, and do not claim a tool operation works unless it was exercised.
 5. Review the final diff for license/provenance, runtime/editor leakage, duplicate ownership, source assets, ignored/generated files, and compatibility regressions.
 
 ## Required report

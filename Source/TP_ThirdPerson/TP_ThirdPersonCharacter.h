@@ -7,6 +7,7 @@
 #include "GameFramework/Character.h"
 #include "Logging/LogMacros.h"
 #include "CountyGameplayContracts/CountyVehicleInterfaces.h"
+#include "Combat/CountyFallDamagePolicy.h"
 #include "TP_ThirdPersonCharacter.generated.h"
 
 class USpringArmComponent;
@@ -48,6 +49,10 @@ class TP_THIRDPERSON_API ATP_ThirdPersonCharacter : public ACharacter, public IC
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UCountyHealthComponent> HealthComponent;
 
+	/** Data-driven fall damage boundaries applied on authoritative landings. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Health", meta = (AllowPrivateAccess = "true"))
+	FCountyFallDamagePolicy FallDamagePolicy;
+
 	/** Character death presentation and temporary development respawn. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UCountyCombatLifeComponent> CombatLifeComponent;
@@ -88,6 +93,9 @@ public:
 	ATP_ThirdPersonCharacter();	
 
 	virtual void BeginPlay() override;
+
+	/** Authoritative landing damage from the movement component's velocity. */
+	virtual void Landed(const FHitResult& Hit) override;
 
 protected:
 

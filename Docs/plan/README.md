@@ -40,6 +40,8 @@ Status: implementation design pack v0.3. The v0.2 master remains the intent sour
 | [ART_DIRECTION.md](ART_DIRECTION.md) | Visual quality, asset workflow, audio | World, items |
 | [TESTING_SPECIFICATION.md](TESTING_SPECIFICATION.md) | Acceptance tests and performance | All specs |
 | [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md) | Work packages and release gates | All specs |
+| [tutorial/introductory_script.md](tutorial/introductory_script.md) | Canonical arrival and guided-tour script, guide persona, contextual fallback dialogue | GDD, player life, world map |
+| [tutorial/tutorial_guide_implementation.md](tutorial/tutorial_guide_implementation.md) | Conversational tutorial guide NPC: architecture, speech backends, movement, progression, service contract, acceptance tests | Introductory script, NPC simulation, multiplayer, UI/UX |
 
 For the actual UE 5.9 plugin/module inventory, framework ownership, local editor/MCP tools, asset provenance and architecture decisions, see the [Engineering references](../engineering/README.md). Keep that implementation inventory distinct from planned design-pack dependencies.
 

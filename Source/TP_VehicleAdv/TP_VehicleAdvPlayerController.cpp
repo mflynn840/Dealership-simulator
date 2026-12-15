@@ -32,6 +32,7 @@
 #include "Combat/CountyFirearmDefinition.h"
 #include "Combat/CountyCombatHUDWidget.h"
 #include "Combat/CountyTrainingRange.h"
+#include "Tutorial/TutorialGuide.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Widgets/Input/SVirtualJoystick.h"
 
@@ -132,6 +133,7 @@ void ATP_VehicleAdvPlayerController::SetupInputComponent()
 	InputComponent->BindKey(EKeys::F2, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleControlsMenu);
 	InputComponent->BindKey(EKeys::F3, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleCharacterCustomization);
 	InputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleControlsMenu);
+	InputComponent->BindKey(EKeys::T, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleTutorialTourPause);
 	InputComponent->BindKey(EKeys::C, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleVehicleCamera);
 	InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ATP_VehicleAdvPlayerController::CloseGraphicsSettings);
 	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(InputComponent))
@@ -974,4 +976,19 @@ bool ATP_VehicleAdvPlayerController::ShouldUseTouchControls() const
 {
 	// are we on a mobile platform? Should we force touch?
 	return SVirtualJoystick::ShouldDisplayTouchInterface() || bForceTouchControls;
+}
+
+void ATP_VehicleAdvPlayerController::ToggleTutorialTourPause()
+{
+	TArray<AActor*> Guides;
+	UGameplayStatics::GetAllActorsOfClass(GetWorld(), ATutorialGuideCharacter::StaticClass(), Guides);
+	if (Guides.Num() == 0)
+	{
+		return;
+	}
+	ATutorialGuideCharacter* Guide = Cast<ATutorialGuideCharacter>(Guides[0]);
+	if (Guide)
+	{
+		Guide->RegisterTourPause(!Guide->IsTourPaused());
+	}
 }

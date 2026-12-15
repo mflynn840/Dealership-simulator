@@ -33,6 +33,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Range|Development")
 	void ResetRangeContents();
 
+	/** True when the actor was spawned by this range (targets, weapons, pickups). */
+	UFUNCTION(BlueprintPure, Category="Range")
+	bool IsRangeOwned(const AActor* Actor) const;
+
 protected:
 	UPROPERTY(EditDefaultsOnly, Category="Range|Weapons")
 	TArray<TSoftObjectPtr<UCountyFirearmDefinition>> WeaponDefinitionAssets;

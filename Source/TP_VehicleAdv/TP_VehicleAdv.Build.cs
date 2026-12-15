@@ -11,6 +11,8 @@ public class TP_VehicleAdv : ModuleRules
 
 		PublicDependencyModuleNames.AddRange(new string[] {
 			"Core",
+			"AIModule",
+			"CountySimCore",
 			"CountySimUI",
 			"CountyGameplayContracts",
 			"CoreUObject",
@@ -28,6 +30,7 @@ public class TP_VehicleAdv : ModuleRules
 
 		PublicIncludePaths.AddRange(new string[] {
 			"TP_VehicleAdv",
+			"TP_VehicleAdv/Tutorial",
 			"TP_VehicleAdv/SportsCar",
 			"TP_VehicleAdv/OffroadCar",
 			"TP_VehicleAdv/Variant_OffRoad",

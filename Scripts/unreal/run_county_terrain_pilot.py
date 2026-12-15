@@ -1,8 +1,8 @@
 """Export the sandbox terrain and import one north-edge seam pilot.
 
-Launch through Scripts/run_editor.sh with -ExecutePythonScript after the shared
-editor session has been handed off. The script keeps the editor open and does
-not save the level, so the imported seam can be reviewed before full generation.
+The former Linux Editor workflow for this pilot is disabled. Do not launch it
+through Scripts/run_editor.sh; use the configured Windows Editor/MCP workflow
+only after confirming the Windows project copy contains the required source.
 """
 
 from __future__ import annotations

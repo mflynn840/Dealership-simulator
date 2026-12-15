@@ -10,14 +10,14 @@ Read `Docs/plan/README.md` for the design pack and `Docs/PHASE_0_STATUS.md` for 
 
 ## Project rules
 
-- Target Unreal Engine 5.9 in the Ubuntu 24.04 WSL2 environment. Do not claim the engine or editor is ready until the editor launches and the C++ project builds.
+- Keep project source in the Ubuntu 24.04 WSL2 checkout, but do not launch or build with the Linux Unreal Engine. The Linux Editor and command-line launchers are disabled at the user's request because the WSL graphics path is unreliable. Use only the configured Windows Unreal Editor through the local Unreal MCP bridge. Verify the Windows project copy contains the WSL source changes before calling a Windows build, PIE run, or screenshot verification.
 - Use Unreal C++ for authoritative gameplay and the pure C++ `CountySim` domain. Use Blueprints for configuration and presentation. The simulation core must not depend on UObject or renderer APIs.
 - Follow [CORE_ARCHITECTURE.md](Docs/plan/CORE_ARCHITECTURE.md): assign behavior to the right Gameplay Framework owner, compose reusable Actor Components, decouple with interfaces/delegates/subsystems, keep static definitions data-driven, and organize assets by feature. Avoid monolithic Character and Level Blueprints.
 - The controllable character supports switching between first-person and third-person views on foot. Default key: V. Vehicle cockpit/chase cameras are independent and use C. The view choice is local presentation state.
 - Server authority owns funds, stock, property, ownership, health, cases, and task leases. UI and animation do not create authoritative state.
 - Use checked integer currency and quantities, stable IDs, idempotent commands, revisions, and server-side permission checks. Preserve the document's safety and license requirements.
 - Record actual build/test results. Mark unavailable Unreal/editor work as NOT RUN with the concrete blocker.
-- Use the official Unreal MCP plugin on the loopback interface. Keep MCP disabled or loopback-only outside active local development; never expose the editor or project files to the network.
+- Use the official Unreal MCP plugin in the Windows Editor through the configured private loopback relay. Keep MCP disabled or loopback-only outside active local development; never expose the editor or project files to the network.
 - Before implementing a feature, read [the dependency registry](Docs/engineering/DEPENDENCIES.md) and [framework ownership guide](Docs/engineering/FRAMEWORK_USAGE.md), inspect the existing owner, and prefer installed Unreal frameworks. Do not add a parallel system or a plugin just because it is available.
 - Before enabling or adding a dependency, verify its identifier, modules, UE 5.9 support, platform and license against the installed engine/plugin descriptor and official documentation. Record it in `Docs/engineering/dependencies.json` and the dependency changelog; keep editor-only modules out of runtime targets.
 - Treat plugin states separately: installed, enabled, configured, and actually used. Compilation alone does not prove runtime integration. Run `python3 Scripts/audit_dependencies.py` after dependency changes, then build and run relevant Unreal tests.

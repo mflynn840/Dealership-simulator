@@ -9,7 +9,13 @@ Updated: 2026-12-14
 
 This report records observed environment and build state. In-progress work is identified explicitly; planned work is not evidence of completion.
 
-## Default WSL development path
+## Current operating decision (2026-12-14)
+
+At the user's request, the Linux Unreal Editor/build/automation path is disabled and has been removed: the Linux `UnrealEditor`/`UnrealEditor-Cmd` launchers and the entire 161 GB `~/.local/opt/UnrealEngine-5.9` engine checkout (including the Mesa Dozen driver at `~/.local/opt/mesa-wsl-dzn`) were deleted on 2026-12-14. Do not run the legacy Linux setup/build/editor/automation scripts below. Use the configured Windows Editor through the OpenHands Unreal MCP bridge, and verify its separate project copy contains the WSL source changes before treating Editor results as validation.
+
+The historical build and gameplay notes below document previous work and should not be interpreted as instructions to restart the Linux Editor path. See [the current WSL and MCP guide](references/WSL_AND_MCP.md) for the supported Editor path.
+
+## Historical WSL development path (disabled)
 
 The default graphics target for Linux is Vulkan SM5 through Mesa Dozen (DZN), which translates Vulkan to WSL's D3D12 GPU-PV interface. `Config/Linux/LinuxEngine.ini` selects `SF_VULKAN_SM5`, limits local shader compilation to four workers on this 32-logical-core WSL guest, and `Scripts/run_editor.sh` selects the pinned DZN ICD and WSL D3D12 libraries automatically. This is the required default path for launching the interactive editor and PIE in this container.
 

@@ -2,12 +2,16 @@
 
 #include "Combat/CountyCombatSubsystem.h"
 
+#include "Combat/CountyCombatTarget.h"
+#include "Combat/CountyTrainingRange.h"
+
 #include "Perception/AISense_Hearing.h"
 #include "Components/DecalComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Engine/Attenuation.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -200,6 +204,52 @@ void UCountyCombatSubsystem::ReportNoise(
 	Event.Instigator = Instigator;
 	OnNoiseEmitted.Broadcast(Event);
 	UAISense_Hearing::ReportNoiseEvent(GetWorld(), Location, Event.Loudness, Instigator, Event.MaxRangeCm, NoiseType);
+}
+
+void UCountyCombatSubsystem::ReportInjuryIncident(
+	AActor* Victim,
+	AActor* Instigator,
+	const FVector& Location,
+	const FString& SourceEventId)
+{
+	UWorld* World = GetWorld();
+	if (!World || !Victim)
+	{
+		return;
+	}
+
+	// Training-range exclusion: combat targets and anything owned by a
+	// training range actor never produce incidents. This seam is the only
+	// place range exclusion is decided, so tests can target it directly.
+	if (Cast<ACountyCombatTarget>(Victim))
+	{
+		return;
+	}
+	for (TActorIterator<ACountyTrainingRange> RangeIt(World); RangeIt; ++RangeIt)
+	{
+		if (RangeIt->IsRangeOwned(Victim))
+		{
+			return;
+		}
+	}
+
+	// Dedup key: victim identity + source event id. Repeated reports of the
+	// same source event within this world collapse to one broadcast.
+	const FString VictimId = Victim->GetPathName();
+	const FString IncidentKey = VictimId + TEXT("|") + SourceEventId;
+	if (ReportedIncidentKeys.Contains(IncidentKey))
+	{
+		return;
+	}
+	ReportedIncidentKeys.Add(IncidentKey);
+
+	FCountyIncidentEvent Incident;
+	Incident.IncidentKey = IncidentKey;
+	Incident.Victim = Victim;
+	Incident.Instigator = Instigator;
+	Incident.Location = Location;
+	Incident.Kind = TEXT("firearm_injury");
+	OnIncidentReported.Broadcast(Incident);
 }
 
 void UCountyCombatSubsystem::Deinitialize()

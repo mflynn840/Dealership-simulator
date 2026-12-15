@@ -4,6 +4,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Tutorial/TutorialGuide.h"
 #include "GameFramework/GameModeBase.h"
 #include "TP_VehicleAdvGameMode.generated.h"
 
@@ -21,6 +22,10 @@ public:
 	FVector GetAdditionalVehicleLocalOffset() const { return FVector(0.0f, AdditionalVehicleOffset, 0.0f); }
 
 protected:
+	/** Tutorial guide class spawned once per world for new arrivals. */
+	UPROPERTY(EditDefaultsOnly, Category="Sandbox|Tutorial")
+	TSubclassOf<ATutorialGuideCharacter> TutorialGuideClass;
+
 	/** Second project-owned vehicle available in the initial driving sandbox. */
 	UPROPERTY(EditDefaultsOnly, Category="Sandbox|Vehicles")
 	TSubclassOf<ATP_VehicleAdvPawn> AdditionalVehiclePawnClass;
@@ -31,6 +36,7 @@ protected:
 
 private:
 	bool bAdditionalVehicleSpawned = false;
+	bool bGuideSpawned = false;
 };
 
 
