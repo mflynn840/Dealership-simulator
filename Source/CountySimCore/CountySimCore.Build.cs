@@ -6,7 +6,10 @@ public class CountySimCore : ModuleRules
 	public CountySimCore(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
-		PublicDependencyModuleNames.Add("Core");
+		PublicDependencyModuleNames.AddRange(new string[] {
+			"Core",
+			"RapidJSON"
+		});
 		PublicIncludePaths.Add(Path.Combine(ModuleDirectory, "Public"));
 	}
 }

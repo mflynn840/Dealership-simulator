@@ -41,6 +41,7 @@ public class TP_ThirdPerson : ModuleRules
 		}
 
 		PublicIncludePaths.AddRange(new string[] {
+            "TP_ThirdPerson/Combat",
 			"TP_ThirdPerson",
 			"TP_ThirdPerson/Variant_Platforming",
 			"TP_ThirdPerson/Variant_Platforming/Animation",
