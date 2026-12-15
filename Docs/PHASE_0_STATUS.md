@@ -1,5 +1,8 @@
 # Phase 0 implementation status
 
+> **Historical evidence restored on 2026-12-15.** The observations below were recorded on 2026-12-14 and are not current completion claims. The user-reported Windows Editor `No scene loaded` startup failure, the static audit in `Docs/plan/PRODUCTION_READINESS_MASTER_CHECKLIST.md`, and the first hard gate `A001` supersede any conflicting status until they are revalidated through the configured Windows MCP workflow. Do not use this document alone to declare a feature complete.
+
+
 Updated: 2026-12-14
 
 This report records observed environment and build state.

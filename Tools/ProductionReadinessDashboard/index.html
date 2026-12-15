@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Enterprise County Production Dashboard</title>
+  <link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+  <header class="page-header">
+    <div>
+      <p class="eyebrow">Enterprise County · local-only evidence tracker</p>
+      <h1>Production Readiness Dashboard</h1>
+      <p class="subtitle">Load the master checklist, track atomic evidence, and record human art/audio approvals.</p>
+    </div>
+    <div class="header-actions">
+      <label class="button primary" for="checklist-file">Load master checklist</label>
+      <input id="checklist-file" type="file" accept=".md,text/markdown" hidden>
+      <button id="export-state" class="button">Export review state</button>
+      <label class="button" for="state-file">Import review state</label>
+      <input id="state-file" type="file" accept="application/json,.json" hidden>
+    </div>
+  </header>
+
+  <main>
+    <section class="notice critical">
+      <strong>Completion rule:</strong> a package cannot be marked complete until all its checklist tasks are complete, evidence is recorded, and required human art/audio reviews are passing. This dashboard stores local review state; it never replaces checked-in code, Markdown, test logs, or the evidence archive.
+    </section>
+
+    <section id="empty-state" class="empty-state">
+      <h2>Start with the canonical checklist</h2>
+      <p>Select <code>Docs/plan/PRODUCTION_READINESS_MASTER_CHECKLIST.md</code>. The dashboard parses packages and tasks locally in your browser; no project data is uploaded.</p>
+    </section>
+
+    <section id="dashboard" hidden>
+      <div id="summary" class="summary-grid" aria-live="polite"></div>
+
+      <section class="toolbar" aria-label="Checklist filters">
+        <label>
+          Find a package or task
+          <input id="filter" type="search" placeholder="e.g. A001, vehicle, animation">
+        </label>
+        <label>
+          Section
+          <select id="section-filter"><option value="">All sections</option></select>
+        </label>
+        <label>
+          Status
+          <select id="status-filter">
+            <option value="">All statuses</option>
+            <option>Not started</option>
+            <option>In progress</option>
+            <option>Blocked</option>
+            <option>Awaiting human review</option>
+            <option>Complete</option>
+          </select>
+        </label>
+        <button id="copy-handoff" class="button">Copy selected handoff</button>
+        <button id="clear-state" class="button danger">Clear local state</button>
+      </section>
+
+      <section class="work-area">
+        <aside class="package-panel">
+          <div class="panel-heading">
+            <h2>Work packages</h2>
+            <span id="package-count"></span>
+          </div>
+          <div id="package-list" class="package-list" role="listbox" aria-label="Work packages"></div>
+        </aside>
+        <section id="package-detail" class="detail-panel" aria-live="polite">
+          <p class="muted">Select a package to inspect its forty atomic tasks and evidence gate.</p>
+        </section>
+      </section>
+    </section>
+  </main>
+
+  <template id="metric-template">
+    <article class="metric-card"><span class="metric-label"></span><strong class="metric-value"></strong><small class="metric-note"></small></article>
+  </template>
+
+  <script src="dashboard.js"></script>
+</body>
+</html>

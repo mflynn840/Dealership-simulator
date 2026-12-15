@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Enterprise County Mechanics Coverage Register Entry",
+  "type": "object",
+  "required": ["mechanic_id", "package_id", "player_loop", "authority", "data", "ui", "persistence", "network", "tests", "review"],
+  "properties": {
+    "mechanic_id": {"type": "string", "pattern": "^[a-z0-9_.-]+$"},
+    "package_id": {"type": "string", "pattern": "^[A-O][0-9]{3}$"},
+    "player_loop": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+    "authority": {"type": "string"},
+    "data": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+    "ui": {"type": "array", "items": {"type": "string"}},
+    "persistence": {"type": "string"},
+    "network": {"type": "string"},
+    "tests": {"type": "object", "required": ["unit", "functional", "video_manifest"], "properties": {"unit": {"type": "array", "items": {"type": "string"}}, "functional": {"type": "array", "items": {"type": "string"}}, "video_manifest": {"type": "string"}}},
+    "review": {"type": "object", "required": ["art_verdict", "audio_verdict"], "properties": {"art_verdict": {"enum": ["Pass", "Fail", "Conditional", "NotApplicable"]}, "audio_verdict": {"enum": ["Pass", "Fail", "Conditional", "NotApplicable"]}}}
+  },
+  "additionalProperties": false
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the checked-in UE dependency registry against project descriptors."""
+"""Validate checked-in dependency metadata and, when available, Unreal descriptors."""
 
 from __future__ import annotations
 
@@ -60,7 +60,14 @@ def main() -> int:
         action="store_true",
         help="Validate checked-in project/registry/docs without requiring an installed Unreal Engine",
     )
+    parser.add_argument(
+        "--require-engine",
+        action="store_true",
+        help="Fail when installed Unreal Engine descriptors/modules cannot be inspected",
+    )
     args = parser.parse_args()
+    if args.metadata_only and args.require_engine:
+        parser.error("--metadata-only cannot be combined with --require-engine")
 
     errors: list[str] = []
     warnings: list[str] = []
@@ -73,7 +80,25 @@ def main() -> int:
         return 2
 
     engine_root = Path(os.environ.get("UE_ROOT", Path.home() / ".local/opt/UnrealEngine-5.9")).expanduser()
-    plugin_roots = [] if args.metadata_only else [engine_root / "Engine/Plugins"]
+    engine_plugins_root = engine_root / "Engine/Plugins"
+    engine_source_root = engine_root / "Engine/Source"
+    engine_is_available = engine_plugins_root.is_dir() and engine_source_root.is_dir()
+    if args.metadata_only:
+        engine_validation_state = "not_requested"
+    elif engine_is_available:
+        engine_validation_state = "passed"
+    else:
+        engine_validation_state = "not_run"
+        warning = (
+            "NOT RUN: installed Unreal Engine descriptor/module validation is unavailable because "
+            f"{engine_plugins_root} or {engine_source_root} does not exist. "
+            "Set UE_ROOT to a complete installed engine, or run --require-engine on the approved engine host."
+        )
+        warnings.append(warning)
+        if args.require_engine:
+            errors.append(f"Installed Unreal Engine validation was required but unavailable: {engine_root}")
+
+    plugin_roots = [engine_plugins_root] if engine_validation_state == "passed" else []
     project_plugins = ROOT / "Plugins"
     if project_plugins.is_dir() and not args.metadata_only:
         plugin_roots.append(project_plugins)
@@ -89,8 +114,8 @@ def main() -> int:
             plugin_descriptors[descriptor_path.stem] = (descriptor_path, descriptor)
 
     installed_module_names: set[str] = set()
-    if not args.metadata_only:
-        all_module_files = list((engine_root / "Engine/Source").rglob("*.Build.cs"))
+    if engine_validation_state == "passed":
+        all_module_files = list(engine_source_root.rglob("*.Build.cs"))
         all_module_files.extend(path for root in plugin_roots for path in root.rglob("*.Build.cs"))
         installed_module_names = {path.name.removesuffix(".Build.cs") for path in all_module_files}
 
@@ -105,6 +130,7 @@ def main() -> int:
         ("module_owners", "project_module"),
         ("build_targets", "target"),
         ("external_development_tools", "name"),
+        ("third_party_libraries", "name"),
         ("asset_sources", "name"),
         ("future_candidates", "name"),
         ("framework_ownership", "responsibility"),
@@ -185,7 +211,7 @@ def main() -> int:
                 errors.append(f"{name}: missing local documentation {doc_path}")
 
         descriptor_entry = plugin_descriptors.get(name)
-        if args.metadata_only:
+        if engine_validation_state != "passed":
             continue
         if descriptor_entry is None:
             errors.append(f"{name}: plugin descriptor is not installed under {engine_root / 'Engine/Plugins'} or project Plugins")
@@ -252,6 +278,23 @@ def main() -> int:
         if tool.get("adoption_status") not in ALLOWED_STATUSES:
             errors.append(f"External development tool {tool.get('name', '<unnamed>')}: invalid adoption_status")
 
+    for library in registry.get("third_party_libraries", []):
+        missing = sorted(
+            {
+                "name", "version_requirement", "adoption_status", "scope", "purpose",
+                "source_files", "standalone_build", "unreal_build", "installed_current_host",
+                "official_documentation", "license_or_terms", "resolution_plan",
+            }
+            - library.keys()
+        )
+        if missing:
+            errors.append(f"Third-party library {library.get('name', '<unnamed>')}: missing fields {missing}")
+        if library.get("adoption_status") not in ALLOWED_STATUSES:
+            errors.append(f"Third-party library {library.get('name', '<unnamed>')}: invalid adoption_status")
+        for source_file in library.get("source_files", []):
+            if not (ROOT / source_file).is_file():
+                errors.append(f"Third-party library {library.get('name', '<unnamed>')}: missing source file {source_file}")
+
     for source in registry.get("asset_sources", []):
         missing = sorted({"name", "paths", "adoption_status", "license_status", "provenance_action"} - source.keys())
         if missing:
@@ -273,7 +316,7 @@ def main() -> int:
         if candidate.get("adoption_status") not in ALLOWED_STATUSES:
             errors.append(f"Future candidate {candidate.get('name', '<unnamed>')}: invalid adoption_status")
         plugin_id = candidate.get("plugin_id")
-        if plugin_id and not args.metadata_only:
+        if plugin_id and engine_validation_state == "passed":
             descriptor_entry = plugin_descriptors.get(plugin_id)
             if descriptor_entry is None:
                 errors.append(f"Future candidate {candidate.get('name')}: plugin descriptor '{plugin_id}' is not installed in this engine")
@@ -304,7 +347,7 @@ def main() -> int:
         if local_path and not (ROOT / local_path).exists() and not Path(local_path).expanduser().exists():
             errors.append(f"Sample project {sample.get('name', '<unnamed>')}: missing local path {local_path}")
         engine_relative_path = sample.get("engine_relative_path")
-        if engine_relative_path and not args.metadata_only and not (engine_root / engine_relative_path).exists():
+        if engine_relative_path and engine_validation_state == "passed" and not (engine_root / engine_relative_path).exists():
             errors.append(f"Sample project {sample.get('name', '<unnamed>')}: missing engine sample path {engine_relative_path}")
 
     for module_name, source in runtime_builds.items():
@@ -332,7 +375,7 @@ def main() -> int:
         "status": "failed" if errors else "passed",
         "engine_root": str(engine_root),
         "metadata_only": args.metadata_only,
-        "engine_descriptor_validation": not args.metadata_only,
+        "engine_descriptor_validation": engine_validation_state,
         "plugins_audited": len(registry.get("plugins", [])),
         "project_modules_audited": len(registry.get("module_owners", [])),
         "checks": checks,
@@ -342,7 +385,11 @@ def main() -> int:
     if args.json:
         print(json.dumps(report, indent=2))
     elif not args.inventory:
-        print(f"Dependency audit {report['status']}: {report['plugins_audited']} plugins and {report['project_modules_audited']} project modules checked.")
+        print(
+            f"Dependency audit {report['status']}: {report['plugins_audited']} plugins and "
+            f"{report['project_modules_audited']} project modules checked; "
+            f"engine descriptor validation={engine_validation_state}."
+        )
         for warning in warnings:
             print(f"WARN: {warning}")
         for error in errors:

@@ -6,6 +6,26 @@ tags: []
 
 # Dependency changelog
 
+## 2026-12-15 — Make dependency auditing truthful in the engine-less WSL checkout
+
+- Updated `Scripts/audit_dependencies.py` so its default mode always validates checked-in registry, project, module, target, asset, documentation, and dependency metadata. When `UE_ROOT` is unavailable, it now returns success with explicit `engine_descriptor_validation=not_run` and a concrete warning instead of producing a misleading cascade of missing-plugin errors.
+- Added `--require-engine` for approved engine hosts. It fails with one actionable error when the engine's `Engine/Plugins` or `Engine/Source` tree is absent, preserving strict installed descriptor/module validation rather than silently downgrading it.
+- Kept `--metadata-only` as an explicit CI mode; it reports `engine_descriptor_validation=not_requested`.
+- Added `Scripts/test_audit_dependencies.py`. It verifies default no-engine behavior, strict failure behavior, and metadata-only behavior through an isolated missing `UE_ROOT` fixture. The new test suite passed 3/3; default and metadata-only audits passed, while strict mode correctly rejected the absent configured engine root.
+- The no-engine `Scripts/test_cpp_core.sh` attempt initially exposed the declared `nlohmann_json` package gap. `Scripts/setup_user_nlohmann_json.sh` then staged pinned Ubuntu package `nlohmann-json3-dev=3.11.3-1` in a user-owned prefix without `sudo`; CMake resolved version 3.11.3 and `CountySimCoreTests` passed 1/1. The registry continues to record the separate source/CMake/UBT mismatch and ties its cross-platform resolution to persistence package `A007`; the user-local standalone package is not an Unreal or production-persistence verification.
+- **Safe non-Unreal verification 2026-12-15:** `python3 -m unittest discover -s Scripts -p 'test_*.py' -v` passed 65/65, including the new dependency-audit availability tests; `npm run test:dashboard` passed; JavaScript and Python syntax checks passed; all checked-in `Config`/`Docs` JSON parsed; master checklist integrity remained 250 packages × 40 tasks = 10,000 tasks; and `git diff --check` passed.
+- Updated the engineering workflow references and autonomous-agent prompt. No Unreal plugin, module, runtime dependency, asset, or shipping target changed.
+
+## 2026-12-15 — Development-only production-readiness dashboard browser harness
+
+- Added pinned `@playwright/test` `1.66.0` as a development-only Node dependency in `package.json`; it is Apache-2.0, has no Unreal module/plugin/target integration, and is not packaged with the game or server.
+- Added `Tools/ProductionReadinessDashboard/tests/run-dashboard-tests.mjs`. The harness launches the locally installed Google Chrome `144.0.7559.59` through Playwright against a private `127.0.0.1` static server; no browser binary is downloaded, no external website is contacted, and no project data leaves the machine.
+- The harness verifies canonical Markdown loading, `250` packages and `10,000` tasks, forty task rows per package, task/evidence completion gating, mandatory art/audio sign-off on player-facing package `D001`, filtering, JSON export, and local-storage resume behavior.
+- Updated `Docs/engineering/dependencies.json`, `DEPENDENCIES.md`, `DEVELOPMENT_TOOLS.md`, and dashboard instructions. No Unreal runtime dependency, engine plugin, paid package, external service, or shipping target changed.
+- **Verified 2026-12-15:** `npm run test:dashboard` passed against the installed system Google Chrome `144.0.7559.59`; `node --check` passed for the dashboard and harness; JSON schema parsing, checklist/package-count validation, entry-point link checks, and `git diff --check` passed. `python3 Scripts/audit_dependencies.py --metadata-only` passed.
+- **NOT RUN TO PASS:** the full `python3 Scripts/audit_dependencies.py` could not pass because the configured WSL engine tree under `~/.local/opt/UnrealEngine-5.9` lacks all audited plugin descriptors and the Lyra sample path. This environment blocker predates and is unrelated to the development-only dashboard harness; do not treat metadata-only validation as installed-engine verification.
+- Remaining scope: this harness does **not** validate Unreal gameplay, Windows Editor MCP, actual gameplay video capture, human review quality, or packaged builds. Those remain explicit master-checklist and gameplay-evidence gates.
+
 ## 2026-12-14 — Keep UnrealEd confined to editor automation
 
 - Added the built-in UE 5.9 `UnrealEd` module as a private dependency of `TP_ThirdPerson` only under `Target.bBuildEditor`. The `CountyFirearmPresentationTests` automation source reads `GEditor` and its editor world context; Windows editor linking exposed the missing module dependency. UE 5.9 installs this module at `Engine/Source/Editor/UnrealEd/UnrealEd.Build.cs`, whose rules reject non-editor targets. It is governed by the Unreal Engine EULA and adds no plugin or external package.

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Enterprise County Voice Coverage Register Entry",
+  "type": "object",
+  "required": ["line_id", "package_id", "speaker_id", "script_key", "rights", "synthesis", "subtitle_key", "fallback", "review"],
+  "properties": {
+    "line_id": {"type": "string", "pattern": "^[a-z0-9_.-]+$"},
+    "package_id": {"type": "string", "pattern": "^[A-O][0-9]{3}$"},
+    "speaker_id": {"type": "string"},
+    "script_key": {"type": "string"},
+    "rights": {"type": "object", "required": ["identity_basis", "model_license_record", "disclosure"], "properties": {"identity_basis": {"enum": ["fictional", "explicitly_consented"]}, "model_license_record": {"type": "string"}, "disclosure": {"type": "string"}}},
+    "synthesis": {"type": "object", "required": ["model_id", "model_version", "settings_hash", "audio_asset"], "properties": {"model_id": {"type": "string"}, "model_version": {"type": "string"}, "settings_hash": {"type": "string"}, "audio_asset": {"type": "string"}}},
+    "subtitle_key": {"type": "string"},
+    "fallback": {"type": "string"},
+    "review": {"type": "object", "required": ["audio_verdict", "reviewer", "video_manifest"], "properties": {"audio_verdict": {"enum": ["Pass", "Fail", "Conditional"]}, "reviewer": {"type": "string"}, "video_manifest": {"type": "string"}}}
+  },
+  "additionalProperties": false
+}

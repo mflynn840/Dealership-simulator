@@ -38,6 +38,13 @@ Status: implementation design pack v0.3. The v0.2 master remains the intent sour
 | [MULTIPLAYER_ARCHITECTURE.md](MULTIPLAYER_ARCHITECTURE.md) | Authority, networking, host, LAN, online | Core |
 | [PERSISTENCE_DESIGN.md](PERSISTENCE_DESIGN.md) | DB, transactions, migrations, backup | Core |
 | [ART_DIRECTION.md](ART_DIRECTION.md) | Visual quality, asset workflow, audio | World, items |
+| [PRODUCT_DECISIONS.md](PRODUCT_DECISIONS.md) | Owner-approved release direction and decision control | All scopes |
+| [MAP_DETAIL_BIBLE.md](MAP_DETAIL_BIBLE.md) | County detail, visitability, interior and review requirements | World, art, roles |
+| [ANIMATION_QUALITY_BIBLE.md](ANIMATION_QUALITY_BIBLE.md) | Action coverage, quality bar, source hierarchy and review | Player, vehicles, roles |
+| [CONTENT_RATING_AND_SAFETY_POLICY.md](CONTENT_RATING_AND_SAFETY_POLICY.md) | Mature content, player protection and moderation boundaries | Law, lifecycle, multiplayer |
+| [PERFORMANCE_BASELINE.md](PERFORMANCE_BASELINE.md) | Quality-first Windows performance and profiling gates | World, vehicles, release |
+| [ONLINE_READINESS.md](ONLINE_READINESS.md) | 30-player LAN delivery and online-server extension gate | Multiplayer, persistence |
+| [NO_WIPE_OPERATIONS_COVENANT.md](NO_WIPE_OPERATIONS_COVENANT.md) | Persistent-world operations and recovery commitment | Persistence, operations |
 | [TESTING_SPECIFICATION.md](TESTING_SPECIFICATION.md) | Acceptance tests and performance | All specs |
 | [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md) | Work packages and release gates | All specs |
 | [tutorial/introductory_script.md](tutorial/introductory_script.md) | Canonical arrival and guided-tour script, guide persona, contextual fallback dialogue | GDD, player life, world map |

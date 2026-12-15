@@ -1,201 +1,68 @@
 # Enterprise County
 
-A persistent, multiplayer economic sandbox built in Unreal Engine 5.9.
+**Status:** Production-planning and prototype-foundation project for a persistent first-/third-person Unreal Engine 5.9 economic sandbox. It is **not release-ready**. Do not interpret design documents, configuration files, prototype assets, or a successful compile as completed gameplay.
 
-## Overview
+## First Hard Gate
 
-Enterprise County is a first/third-person cooperative persistent economic sandbox where players can live, work, drive, build businesses, and interact with a simulated county economy. The game features a detailed simulation of economics, law enforcement, healthcare, construction, and vehicle operations.
+The current first task is `A001` in `Docs/plan/PRODUCTION_READINESS_MASTER_CHECKLIST.md`: repair the user-reported Windows Unreal Editor **“No scene loaded”** startup failure. Do not begin broad feature/content expansion until three cold launches reliably open the intended populated county map, the automated map smoke test passes, and video/frame evidence is reviewed.
 
-## Features
+## Approved 1.0 Direction
 
-### Core Gameplay
-- **Persistent World**: 5km x 5km county with grid-based road network
-- **First/Third Person**: Seamless camera switching (V key)
-- **Character Customization**: Body shapes, faces, hairstyles, clothing
-- **Vehicle System**: Full driving physics, fuel, damage, dealerships
-- **Economy**: Banking, markets, property, construction, businesses
-- **Law Enforcement**: Police dispatch, crimes, courts, prisons
-- **Healthcare**: Injuries, hospitals, death/respawn, morgue
-- **Construction**: Modular building system with utilities
-- **NPC Simulation**: 100+ NPCs with daily routines and jobs
+- Complete persistent `5 km × 5 km` county: urban center, commercial/civic/industrial areas, rural farms, wilderness/connectors, lake, and lakefront properties.
+- All 19 required roles; every operating business is reachable, enterable, visitable, navigable, and connected to a real gameplay loop.
+- Prioritize driving, shooting, construction, policing, NPC interaction, and convincing animation.
+- Solo and 30-player LAN play at `1.0`; clean architecture for later online dedicated-server deployment.
+- Grounded, detailed realism; free-Fab-first asset/animation pipeline, with original Blender/performance work when free approved assets do not meet quality.
+- Fully voiced NPC dialogue through benchmarked free/self-hostable AI models only, with consent/licensing, subtitles, and offline fallback.
+- Every player-facing system requires automated real-input gameplay video, authoritative assertions, inspected frames, and designated human art/audio approval before release.
 
-### Technical Architecture
-- **Pure C++ Simulation Core** (`CountySimCore`): Deterministic economy, banking, construction
-- **UE Gameplay Modules**: `TP_ThirdPerson`, `TP_VehicleAdv` for presentation
-- **Server Authority**: All authoritative state on server, clients are thin
-- **JSON Persistence**: Atomic file-backed save/load with `JsonWorldStore`
-- **UE 5.9**: Chaos Vehicles, Enhanced Input, StateTree, ControlRig
+The definitive decisions and change-control rules are in `Docs/plan/PRODUCT_DECISIONS.md`.
 
-## Quick Start
+## Current Reality
 
-### Prerequisites
-- Unreal Engine 5.9
-- Visual Studio 2022 / VS Code
-- Windows 10/11 or Linux (WSL2)
-- nlohmann-json3-dev (for JSON persistence)
+The repository contains prototype/partial foundations including `CountySimCore` types, bank/construction slices, vehicle/character/combat/tutorial implementations, configured assets, map-generation tooling, and focused tests. Significant work remains across authoritative multiplayer, durable persistence, runtime data consumption, complete business/NPC/law/medical systems, full world content, animation, audio, UI, online readiness, performance, packaging, and production review. The standalone `CountySimCore` test now passes using a user-local `nlohmann_json` package, but the prototype JSON store's Unreal `RapidJSON`/`nlohmann` integration split remains explicitly open in checklist package `A007`.
 
-### Building
-```bash
-# Linux (WSL2) - Core tests only
-./Scripts/test_cpp_core.sh
+`Docs/PHASE_0_STATUS.md` is restored historical evidence from 2026-12-14. Its observations must be revalidated; it does not override current audit findings or the master checklist.
 
-# Windows - Full editor build
-powershell.exe -File Scripts/package_windows.ps1 -Configuration Shipping
-```
+## Development Workflow
 
-### Running
-```bash
-# Launch editor
-UE_5.9/Engine/Binaries/Win64/UnrealEditor.exe EnterpriseCounty.uproject
+1. Read root `AGENTS.md`, `Docs/plan/README.md`, the relevant domain specification, `Docs/engineering/DEPENDENCIES.md`, and `Docs/engineering/FRAMEWORK_USAGE.md`.
+2. Load `Docs/plan/PRODUCTION_READINESS_MASTER_CHECKLIST.md` into `Tools/ProductionReadinessDashboard/index.html` and start the next unblocked task.
+3. Follow `Docs/engineering/GAMEPLAY_EVIDENCE_PROTOCOL.md`; create real automated gameplay evidence and obtain required human review before closing player-facing work.
+4. Use `PROMPT.md` when assigning autonomous implementation work to another agent.
+5. Update code, tests, documentation, data/asset provenance, ADRs, and evidence state together. Record unrun Windows work as `NOT RUN` with its concrete blocker.
 
-# Run packaged game
-EnterpriseCounty.exe -log -windowed -ResX=1920 -ResY=1080
-```
+### Editor and Build Safety
 
-## Project Structure
+- Keep source in the Ubuntu WSL checkout, but **do not launch/build with the Linux Unreal Editor or Linux Unreal command-line workflow**.
+- Before any Unreal validation, verify that the configured Windows project copy contains the WSL source revision.
+- Use only the configured loopback-only Windows Unreal Editor through the local Unreal MCP bridge. Never expose MCP or project files to a LAN/public network.
+- Do not use direct build/run commands from stale docs. The relevant package/workflow owns the current Windows command and evidence requirements.
 
-```
-Source/
-├── CountySimCore/          # Pure C++ simulation (no UE deps)
-│   ├── Public/             # Types, Contracts, Bank, WorldStore
-│   └── Private/            # Implementation
-├── CountyGameplayContracts/ # UE-reflected contracts
-├── CountySimUI/            # UI widgets and subsystems
-├── TP_ThirdPerson/         # Character, combat, NPC, UI
-│   ├── Character/
-│   ├── Combat/
-│   ├── NPC/
-│   └── Tutorial/
-└── TP_VehicleAdv/          # Vehicle system, tutorial
-    ├── County/
-    ├── Tutorial/
-    └── Tests/
+## Production Control Documents
 
-Config/
-├── DefaultEngine.ini
-├── DefaultGame.ini
-└── CountyWorld/            # Data-driven configs
-    ├── county_roads_v2.json
-    ├── vehicle_definitions.json
-    ├── combat_definitions.json
-    ├── economy_definitions.json
-    └── ...
+- `Docs/plan/PRODUCTION_READINESS_MASTER_CHECKLIST.md` — 250 work packages and 10,000 atomic delivery gates.
+- `Docs/plan/PRODUCT_DECISIONS.md` — owner-approved release direction and change control.
+- `Docs/plan/MAP_DETAIL_BIBLE.md` — county detail, visitability, interior, and route requirements.
+- `Docs/plan/ANIMATION_QUALITY_BIBLE.md` — action coverage, animation quality, free-asset, and Blender rules.
+- `Docs/plan/CONTENT_RATING_AND_SAFETY_POLICY.md` — mature-content and player-protection boundaries.
+- `Docs/plan/PERFORMANCE_BASELINE.md` — quality-first Windows profiling and release evidence.
+- `Docs/plan/ONLINE_READINESS.md` — 30-player LAN and later online-server gates.
+- `Docs/plan/NO_WIPE_OPERATIONS_COVENANT.md` — persistence, backup, migration, and player communication commitments.
+- `Docs/engineering/GAMEPLAY_EVIDENCE_PROTOCOL.md` — mandatory automated video and human-review procedure.
+- `Docs/engineering/quality_registers/README.md` — schemas for animation, world, mechanics, and voice coverage.
+- `Docs/engineering/AI_CONTENT_GOVERNANCE.md` — AI voice/content provenance, consent, licensing, and review.
+- `Tools/ProductionReadinessDashboard/README.md` — local evidence, blocker, and human-approval dashboard.
+- `PROMPT.md` — copy-paste autonomous agent execution prompt with subagent rules.
 
-Content/
-├── County/
-│   ├── Maps/
-│   ├── Heightmaps/
-│   ├── Blueprints/
-│   └── Tutorial/
-└── ThirdPerson/
-    └── Blueprints/
-```
+## Architecture Expectations
 
-## Key Systems
-
-### Economy (`CountySimCore`)
-- **Bank**: Wallets, transfers, opening balance, idempotent commands
-- **Market**: Listings, quotes, tax, contracts
-- **Property**: Parcels, deeds, leases, construction
-- **Construction**: Modules (foundation, floor, wall, door, roof), bills, placement validation
-
-### Vehicles (`TP_VehicleAdv`)
-- **Driving**: Chaos Vehicles physics, gears, fuel, damage
-- **Seating**: IK-based occupant animation, entry/exit
-- **Fuel**: Pumps, payment, vehicle tanks
-- **Dealership**: Showroom, test drives, financing
-
-### Law Enforcement
-- **Crimes**: Infractions → felonies with fines/jail
-- **Dispatch**: Incident → nearest vehicle → pursuit → arrest
-- **Courts**: Arrest → booking → trial → sentencing → prison
-- **Prisons**: Min/med/max security, work release, parole
-
-### Medical
-- **Injuries**: Bleeding, fractures, concussions
-- **Treatment**: Bandages, medkits, surgery, hospital stay
-- **Death**: Respawn options (hospital/home/morgue), estate system
-
-### Persistence
-- **JsonWorldStore**: Atomic JSON file commits
-- **Snapshots**: Wallets, parcels, modules, journal
-- **Replay**: `apply_replay_entry` for crash recovery
-
-## Development
-
-### Running Tests
-```bash
-# C++ core tests
-./Scripts/test_cpp_core.sh
-
-# Python tests
-python3 -m unittest discover -s Scripts -p 'test_*.py'
-
-# UE Automation Tests (in editor)
-Automation.RunTests CountyTutorialGuideTests
-```
-
-### Adding Content
-1. Define data in `Config/CountyWorld/*.json`
-2. Create Blueprint assets in `Content/County/`
-3. Implement C++ logic in appropriate module
-4. Add automation tests
-5. Update documentation
-
-## Asset Pipeline
-
-### Fab Integration
-- Downloaded packages tracked in `Config/CountyWorld/fab_asset_catalog.json`
-- Licenses tracked in `Content/ThirdPartyNotices/Fab/`
-- Retargeting to Quinn skeleton via `IKR_Quinn` / `RTG_CountyHumanFromQuinn`
-
-### Map Pipeline
-1. Terrain: `county_world_terrain.py` → R16 heightmaps
-2. Roads: `county_roads_v2.json` → `county_world_roads.py` → surface pieces
-3. Foliage: PCG graphs for procedural placement
-
-## Testing
-
-### Test Categories
-- **Unit**: C++ core (`CountySimCoreTests`), Python scripts
-- **Automation**: UE functional tests (`CountyTutorialGuideTests`)
-- **Integration**: Save/load, multiplayer, economy simulation
-- **Visual**: Screenshot comparison, performance profiling
-
-### Quality Gates
-- All unit tests pass
-- Automation tests pass
-- Static analysis: <10 warnings
-- Performance: 60fps @ 1080p, <4GB RAM
-- Visual regression: <1% pixel difference
-
-## Deployment
-
-### Build Pipeline
-1. **Validate**: CMake, static analysis
-2. **Build**: Compile modules, shaders
-3. **Test**: Unit + automation
-3. **Cook**: Win64 + Linux
-4. **Package**: Stage, archive, sign
-5. **Deploy**: Artifact repo, version manifest
-
-### Platforms
-- **Windows**: Win64 Shipping (primary)
-- **Linux**: Dedicated server (Development)
-- **Future**: Mac (Metal), Consoles
-
-## Documentation
-
-- `Docs/plan/`: Design specifications
-- `Docs/plan/Enterprise_County_GDD_v0.2.md`: Master GDD
-- `Docs/plan/README.md`: Design pack index
-- `Docs/engineering/`: Technical references
-- `Config/CountyWorld/`: Data-driven configs
+- `CountySimCore` holds pure C++ domain rules; Unreal code owns presentation, integration, physics, rendering, input, and networking adapters.
+- Server authority owns money, stock, property, health, cases, task leases, custody, and other persistent gameplay state.
+- Use checked integer currency/quantities, stable IDs, revisions, idempotent commands, receipts, permission checks, durable transactions, migrations, backups, and reconciliation.
+- Use Blueprints for configuration/presentation; avoid monolithic Character and Level Blueprints or client-authored authoritative state.
+- Reuse approved Unreal frameworks. Any new plugin, library, online backend, AI model, Fab asset, or other dependency requires verified compatibility/license/security evidence and registry updates.
 
 ## License
 
-Proprietary - Enterprise County Project. Third-party assets per their respective licenses (tracked in `Content/ThirdPartyNotices/`).
-
----
-
-*Enterprise County v0.3.0 - "A living county where every choice matters"*
+Proprietary project. Third-party assets and generated outputs require recorded provenance and approved licensing before production use.

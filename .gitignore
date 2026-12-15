@@ -45,6 +45,7 @@ Desktop.ini
 !.env.example
 .codex-local/
 .cache/
+node_modules/
 __pycache__/
 *.py[cod]
 .venv/

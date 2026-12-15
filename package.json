@@ -1,0 +1,12 @@
+{
+  "name": "enterprise-county-development-tools",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Development-only browser validation for Enterprise County production tooling.",
+  "scripts": {
+    "test:dashboard": "node Tools/ProductionReadinessDashboard/tests/run-dashboard-tests.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0"
+  }
+}

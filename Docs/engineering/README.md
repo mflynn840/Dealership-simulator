@@ -14,5 +14,8 @@ These documents describe the actual UE 5.9 project setup and framework ownership
 - [Development tools, MCP and tests](DEVELOPMENT_TOOLS.md)
 - [Architecture decision records](ARCHITECTURE_DECISIONS.md)
 - [Dependency history](DEPENDENCY_CHANGELOG.md)
+- [Gameplay evidence and human review protocol](GAMEPLAY_EVIDENCE_PROTOCOL.md)
+- [Machine-readable production quality coverage registers](quality_registers/README.md)
+- [AI-assisted content governance](AI_CONTENT_GOVERNANCE.md)
 
-Run `python3 Scripts/audit_dependencies.py` after dependency or Build.cs changes. It checks project/plugin descriptors, version records, module declarations, documentation links, and editor-only leakage declarations. UBT remains the authority for actual compilation/linkage.
+Run `python3 Scripts/audit_dependencies.py` after dependency or Build.cs changes. In the WSL source checkout without an installed engine it passes checked-in metadata validation and reports engine descriptor validation as `NOT RUN`; run `python3 Scripts/audit_dependencies.py --require-engine` on a host with the approved complete engine installation before claiming installed descriptor/module verification. `--metadata-only` is available for CI metadata validation. UBT remains the authority for actual compilation/linkage.
