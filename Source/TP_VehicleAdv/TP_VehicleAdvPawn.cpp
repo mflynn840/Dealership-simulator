@@ -641,6 +641,13 @@ void ATP_VehicleAdvPawn::DoSteering(float SteeringValue)
 	ChaosVehicleMovement->SetSteeringInput(SteeringValue);
 }
 
+void ATP_VehicleAdvPawn::ServerSteering_Implementation(float SteeringValue)
+{
+	// Server-authoritative steering: the RPC handler is the only mutation path
+	// for client intents; the replicated movement projection is the client read model.
+	DoSteering(SteeringValue);
+}
+
 void ATP_VehicleAdvPawn::DoThrottle(float ThrottleValue)
 {
 	if (bSafeDriverExitStopPending)
@@ -658,6 +665,13 @@ void ATP_VehicleAdvPawn::DoThrottle(float ThrottleValue)
 	}
 	ChaosVehicleMovement->SetBrakeInput(0.0f);
 	ChaosVehicleMovement->SetThrottleInput(DriveInput);
+}
+
+void ATP_VehicleAdvPawn::ServerThrottle_Implementation(float ThrottleValue)
+{
+	// Server-authoritative throttle: the RPC handler is the only mutation path
+	// for client intents; the replicated movement projection is the client read model.
+	DoThrottle(ThrottleValue);
 }
 
 void ATP_VehicleAdvPawn::DoBrake(float BrakeValue)
@@ -686,6 +700,13 @@ void ATP_VehicleAdvPawn::DoBrake(float BrakeValue)
 	// configured wrong-direction threshold.
 	ChaosVehicleMovement->SetThrottleInput(0.0f);
 	ChaosVehicleMovement->SetBrakeInput(ReverseInput);
+}
+
+void ATP_VehicleAdvPawn::ServerBrake_Implementation(float BrakeValue)
+{
+	// Server-authoritative brake: the RPC handler is the only mutation path
+	// for client intents; the replicated movement projection is the client read model.
+	DoBrake(BrakeValue);
 }
 
 void ATP_VehicleAdvPawn::DoBrakeStart()
@@ -762,6 +783,13 @@ void ATP_VehicleAdvPawn::DoToggleCamera()
 
 	FrontCamera->SetActive(bFrontCameraActive);
 	BackCamera->SetActive(!bFrontCameraActive);
+}
+
+void ATP_VehicleAdvPawn::ServerToggleCamera_Implementation()
+{
+	// Server-authoritative camera toggle: the RPC handler is the only mutation
+	// path for client intents; the replicated camera state is the client read model.
+	DoToggleCamera();
 }
 
 void ATP_VehicleAdvPawn::DoResetVehicle()

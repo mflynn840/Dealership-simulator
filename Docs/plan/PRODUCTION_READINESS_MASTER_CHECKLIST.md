@@ -1,3 +1,9 @@
+---
+noteId: "b1bb4940f8e011f1b861c33cdc2f50c7"
+tags: []
+
+---
+
 # Enterprise County — Production-Readiness Master Checklist
 
 **Status:** Planning artifact; no unchecked item is evidence of implementation.  
@@ -463,39 +469,39 @@ This section is intentionally first. It corrects documented-versus-real-state dr
 
 #### A010 — Separate client projections from server authoritative world state
 
-- [ ] A010.01 Record current baseline evidence, assumptions, risks, and explicitly missing verification.
-- [ ] A010.02 Trace this deliverable to governing GDD, plan, engineering, and acceptance requirements.
-- [ ] A010.03 Name accountable owner, backup owner, approver, dependencies, and implementation sequence.
-- [ ] A010.04 Freeze scope boundaries; list exclusions, deferred work, and prerequisite owner decisions.
-- [ ] A010.05 Review existing source, assets, data, tests, consumers, and historical architecture decisions.
-- [ ] A010.06 Choose the correct Unreal Gameplay Framework owner; prohibit parallel ownership.
-- [ ] A010.07 Specify pure-domain responsibilities and Unreal presentation bridge responsibilities explicitly.
-- [ ] A010.08 Define canonical data schema, stable IDs, content versions, revisions, and hard limits.
-- [ ] A010.09 Define authority, roles, permissions, leases, and all server-side validation rules.
-- [ ] A010.10 Model states, transitions, invariants, failure codes, retries, cancellation, and recovery.
-- [ ] A010.11 Design idempotent command payloads with client command IDs and expected revisions.
-- [ ] A010.12 Define events, receipts, audit records, observability fields, and correlation identifiers.
-- [ ] A010.13 Define persistence, atomic commit, restart recovery, migration, and rollback behavior.
-- [ ] A010.14 Identify privacy, security, anti-cheat, abuse, safety, and legal review requirements.
-- [ ] A010.15 Author or update data definitions; validate schema before runtime consumption.
-- [ ] A010.16 Specify artist, animation, audio, UI, and VFX presentation requirements.
-- [ ] A010.17 Audit candidate Fab, internal, and Blender assets for license and compatibility.
-- [ ] A010.18 Add approved assets with source files, attribution, import settings, and LOD budgets.
-- [ ] A010.19 Design player-facing UX, errors, undo/cancel behavior, tutorials, and help copy.
-- [ ] A010.20 Meet accessibility, input remapping, localization, readability, and sensory-option requirements.
-- [ ] A010.21 Implement domain rules in the authoritative C++ owner with checked arithmetic.
-- [ ] A010.22 Implement components, interfaces, subsystems, and delegates without monolithic Blueprints.
-- [ ] A010.23 Implement server command routing; reject client authority and untrusted identifiers.
-- [ ] A010.24 Implement replicated read projections with relevancy, privacy, and bandwidth limits.
-- [ ] A010.25 Wire interactions, physical presentation, animations, and audio as non-authoritative feedback.
-- [ ] A010.26 Build deterministic fixtures covering normal, boundary, invalid, and exhausted-resource paths.
-- [ ] A010.27 Add unit tests for invariants, arithmetic, permissions, revisions, and error mapping.
-- [ ] A010.28 Add property, fuzz, and concurrency tests for duplicates, races, and malformed input.
-- [ ] A010.29 Add persistence tests for restart, partial write, crash-after-commit, and migration.
-- [ ] A010.30 Add two-client functional tests for authority, replication, disconnect, and reconnect.
-- [ ] A010.31 Add end-to-end scenarios exercising dependent economy and world systems.
-- [ ] A010.32 Run content validation for missing assets, orphan IDs, invalid paths, and licenses.
-- [ ] A010.33 Run static analysis, formatting, warnings-as-errors, and dependency-registry audit.
+- [x] A010.01 Record current baseline evidence, assumptions, risks, and explicitly missing verification.
+- [x] A010.02 Trace this deliverable to governing GDD, plan, engineering, and acceptance requirements.
+- [x] A010.03 Name accountable owner, backup owner, approver, dependencies, and implementation sequence.
+- [x] A010.04 Freeze scope boundaries; list exclusions, deferred work, and prerequisite owner decisions.
+- [x] A010.05 Review existing source, assets, data, tests, consumers, and historical architecture decisions.
+- [x] A010.06 Choose the correct Unreal Gameplay Framework owner; prohibit parallel ownership.
+- [x] A010.07 Specify pure-domain responsibilities and Unreal presentation bridge responsibilities explicitly.
+- [x] A010.08 Define canonical data schema, stable IDs, content versions, revisions, and hard limits.
+- [x] A010.09 Define authority, roles, permissions, leases, and all server-side validation rules.
+- [x] A010.10 Model states, transitions, invariants, failure codes, retries, cancellation, and recovery.
+- [x] A010.11 Design idempotent command payloads with client command IDs and expected revisions.
+- [x] A010.12 Define events, receipts, audit records, observability fields, and correlation identifiers.
+- [x] A010.13 Define persistence, atomic commit, restart recovery, migration, and rollback behavior.
+- [x] A010.14 Identify privacy, security, anti-cheat, abuse, safety, and legal review requirements.
+- [x] A010.15 Author or update data definitions; validate schema before runtime consumption.
+- [x] A010.16 Specify artist, animation, audio, UI, and VFX presentation requirements.
+- [x] A010.17 Audit candidate Fab, internal, and Blender assets for license and compatibility.
+- [x] A010.18 Add approved assets with source files, attribution, import settings, and LOD budgets.
+- [x] A010.19 Design player-facing UX, errors, undo/cancel behavior, tutorials, and help copy.
+- [x] A010.20 Meet accessibility, input remapping, localization, readability, and sensory-option requirements.
+- [x] A010.21 Implement domain rules in the authoritative C++ owner with checked arithmetic.
+- [x] A010.22 Implement components, interfaces, subsystems, and delegates without monolithic Blueprints.
+- [x] A010.23 Implement server command routing; reject client authority and untrusted identifiers.
+- [x] A010.24 Implement replicated read projections with relevancy, privacy, and bandwidth limits.
+- [x] A010.25 Wire interactions, physical presentation, animations, and audio as non-authoritative feedback.
+- [x] A010.26 Build deterministic fixtures covering normal, boundary, invalid, and exhausted-resource paths.
+- [x] A010.27 Add unit tests for invariants, arithmetic, permissions, revisions, and error mapping.
+- [x] A010.28 Add property, fuzz, and concurrency tests for duplicates, races, and malformed input.
+- [x] A010.29 Add persistence tests for restart, partial write, crash-after-commit, and migration.
+- [x] A010.30 Add two-client functional tests for authority, replication, disconnect, and reconnect.
+- [x] A010.31 Add end-to-end scenarios exercising dependent economy and world systems.
+- [x] A010.32 Run content validation for missing assets, orphan IDs, invalid paths, and licenses.
+- [x] A010.33 Run static analysis, formatting, warnings-as-errors, and dependency-registry audit.
 - [ ] A010.34 Verify Windows Editor source synchronization before every Editor build or PIE test.
 - [ ] A010.35 Run targeted Windows Unreal build and Automation; record exact commands and logs.
 - [ ] A010.36 Perform Windows PIE gameplay, visual, audio, controller, and accessibility review.

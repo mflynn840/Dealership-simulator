@@ -284,6 +284,28 @@ public:
 	virtual void SecureVehicleAfterDriverExit_Implementation() override;
 	virtual void ToggleVehicleCamera_Implementation() override;
 
+	// ---- Client command routing (A010) ------------------------------------
+	// Vehicle movement is server-authoritative: clients submit intent through
+	// these Server RPCs and observe the replicated movement projection rather
+	// than mutating Chaos inputs locally. Camera boom and telemetry remain
+	// client-local presentation projections.
+
+	/** Client intent: applies steering input on authority. */
+	UFUNCTION(Server, Reliable)
+	void ServerSteering(float SteeringValue);
+
+	/** Client intent: applies throttle input on authority. */
+	UFUNCTION(Server, Reliable)
+	void ServerThrottle(float ThrottleValue);
+
+	/** Client intent: applies brake input on authority. */
+	UFUNCTION(Server, Reliable)
+	void ServerBrake(float BrakeValue);
+
+	/** Client intent: toggles the chase camera recenter state on authority. */
+	UFUNCTION(Server, Reliable)
+	void ServerToggleCamera();
+
 protected:
 
 	/** Called when the brake lights are turned on or off */
