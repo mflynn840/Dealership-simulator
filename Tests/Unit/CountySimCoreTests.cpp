@@ -6,6 +6,7 @@
 #include "CountySimCore/RuntimeContracts.h"
 #include "CountySimCore/TutorialGraph.h"
 #include "CountySimCore/JsonWorldStore.h"
+#include "CountySimCore/SqliteWorldStore.h"
 #include "CountySimCore/Types.h"
 
 #include <array>
@@ -807,6 +808,137 @@ void test_authenticated_command_context() {
     EXPECT(bank.wallet(wallet)->balance_minor_units == 10'000);
 }
 
+
+void test_sqlite_world_store_round_trip() {
+    const auto dir = std::filesystem::temp_directory_path() / "county_sqlite_rt";
+    std::filesystem::create_directories(dir);
+    const auto db_path = dir / "world.db";
+    std::filesystem::remove(db_path);
+    {
+        SqliteWorldStore store(db_path);
+        EXPECT(store.integrity_ok());
+        EXPECT(store.schema_version() == SqliteWorldStore::kCurrentSchemaVersion);
+        WorldSnapshot snapshot;
+        snapshot.schema_version = SqliteWorldStore::kCurrentSchemaVersion;
+        snapshot.last_sequence = 7;
+        snapshot.sim_time = *SimTime::make(12345);
+        WalletState wallet;
+        wallet.wallet_id = id("aaaa0007-0000-4000-8000-000000000001");
+        wallet.owner_id = wallet.wallet_id;
+        wallet.kind = "personal";
+        wallet.balance_minor_units = 50000;
+        wallet.revision = 3;
+        snapshot.wallets.push_back(wallet);
+        ParcelState parcel;
+        parcel.parcel_id = id("aaaa0007-0000-4000-8000-000000000002");
+        parcel.owner_id = wallet.owner_id;
+        parcel.lease_id = EntityId{};
+        parcel.bounds.min_x_cm = 0;
+        parcel.bounds.min_y_cm = 0;
+        parcel.bounds.max_x_cm = 5000;
+        parcel.bounds.max_y_cm = 5000;
+        parcel.revision = 1;
+        snapshot.parcels.push_back(parcel);
+        PlacedModule module;
+        module.module_id = id("aaaa0007-0000-4000-8000-000000000003");
+        module.parcel_id = parcel.parcel_id;
+        module.placed_by_command = id("cccc0007-0000-4000-8000-000000000001");
+        module.kind = ModuleKind::Foundation;
+        module.x_cm = 100;
+        module.y_cm = 200;
+        module.rotation_degrees = 90;
+        module.revision = 1;
+        snapshot.modules.push_back(module);
+        JournalTransaction tx;
+        tx.tx_id = id("aaaa0007-0000-4000-8000-000000000004");
+        tx.command_id = id("cccc0007-0000-4000-8000-000000000002");
+        tx.reason = "seed";
+        tx.posted_at = *SimTime::make(100);
+        JournalLine debit;
+        debit.wallet_id = wallet.wallet_id;
+        debit.signed_amount = -50000;
+        JournalLine credit;
+        credit.wallet_id = wallet.wallet_id;
+        credit.signed_amount = 50000;
+        tx.lines.push_back(debit);
+        tx.lines.push_back(credit);
+        snapshot.journal.push_back(tx);
+        EXPECT(store.commit_world(snapshot));
+    }
+    {
+        SqliteWorldStore store(db_path);
+        const auto loaded = store.load();
+        EXPECT(loaded.has_value());
+        if (loaded) {
+            EXPECT(loaded->schema_version == SqliteWorldStore::kCurrentSchemaVersion);
+            EXPECT(loaded->last_sequence == 7);
+            EXPECT(loaded->sim_time == *SimTime::make(12345));
+            EXPECT(loaded->wallets.size() == 1);
+            EXPECT(loaded->parcels.size() == 1);
+            EXPECT(loaded->modules.size() == 1);
+            EXPECT(loaded->journal.size() == 1);
+            if (!loaded->wallets.empty()) {
+                EXPECT(loaded->wallets[0].wallet_id == id("aaaa0007-0000-4000-8000-000000000001"));
+                EXPECT(loaded->wallets[0].balance_minor_units == 50000);
+                EXPECT(loaded->wallets[0].revision == 3);
+            }
+            if (!loaded->journal.empty()) {
+                EXPECT(loaded->journal[0].lines.size() == 2);
+            }
+        }
+    }
+    std::filesystem::remove_all(dir);
+}
+
+
+void test_sqlite_backup_restore_and_migrations() {
+    const auto dir = std::filesystem::temp_directory_path() / "county_sqlite_br";
+    std::filesystem::create_directories(dir);
+    const auto db_path = dir / "world.db";
+    const auto backup_path = dir / "backup.db";
+    std::filesystem::remove(db_path);
+    std::filesystem::remove(backup_path);
+    {
+        SqliteWorldStore store(db_path);
+        WorldSnapshot snapshot;
+        snapshot.schema_version = SqliteWorldStore::kCurrentSchemaVersion;
+        snapshot.last_sequence = 42;
+        WalletState wallet;
+        wallet.wallet_id = id("aaaa0009-0000-4000-8000-000000000001");
+        wallet.owner_id = wallet.wallet_id;
+        wallet.kind = "personal";
+        wallet.balance_minor_units = 999;
+        wallet.revision = 0;
+        snapshot.wallets.push_back(wallet);
+        EXPECT(store.commit_world(snapshot));
+        EXPECT(store.backup_to(backup_path));
+        EXPECT(store.receipt_count() == 0);
+    }
+    {
+        SqliteWorldStore store(db_path);
+        const auto restored = store.restore_from(backup_path, dir / "restored.db");
+        EXPECT(restored.has_value());
+        if (restored) {
+            EXPECT(restored->last_sequence == 42);
+            EXPECT(restored->wallets.size() == 1);
+        }
+        EXPECT(store.integrity_ok());
+    }
+    // Migration: a registered 0->1 migration applies on next open.
+    {
+        SqliteWorldStore store(db_path);
+        SqliteWorldStore::Migration migration;
+        migration.from_version = 0;
+        migration.to_version = 1;
+        migration.description = "test migration";
+        migration.statements.push_back("CREATE TABLE IF NOT EXISTS test_marker (x INTEGER)");
+        store.register_migration(migration);
+        EXPECT(store.run_migrations());
+        EXPECT(store.schema_version() == 1);
+    }
+    std::filesystem::remove_all(dir);
+}
+
 } // namespace
 
 int main() {
@@ -824,10 +956,12 @@ int main() {
     test_content_registry_drives_construction_cost();
     test_persistence_round_trip();
     test_json_world_store_round_trip();
+    test_sqlite_world_store_round_trip();
+    test_sqlite_backup_restore_and_migrations();
     if (failures != 0) {
         std::cerr << failures << " assertion(s) failed\n";
         return 1;
     }
-    std::cout << "CountySimCore: 14 test groups passed\n";
+    std::cout << "CountySimCore: 15 test groups passed\n";
     return 0;
 }

@@ -65,6 +65,7 @@ private:
 
 	TWeakObjectPtr<AActor> DamageInstigator;
 	TWeakObjectPtr<AActor> DamageCauser;
+	FLinearColor TracerColor = FLinearColor(1.0f, 0.72f, 0.28f, 1.0f);
 	bool bHasImpacted = false;
 
 	UFUNCTION()
@@ -72,6 +73,7 @@ private:
 		FVector NormalImpulse, const FHitResult& Hit);
 
 	UFUNCTION(NetMulticast, Unreliable)
-	void MulticastImpactEffects(FHitResult Hit, uint8 SurfaceTypeValue);
+	void MulticastImpactEffects(FVector TraceStart, FLinearColor InTracerColor, FHitResult Hit, uint8 SurfaceTypeValue,
+		AActor* HitInstigator, int32 AppliedDamage, bool bKilledTarget);
 };
 

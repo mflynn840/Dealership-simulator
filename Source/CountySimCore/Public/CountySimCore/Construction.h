@@ -6,6 +6,7 @@
 #pragma once
 
 #include "CountySimCore/Bank.h"
+#include "CountySimCore/StarterEconomyConfig.h"
 #include "CountySimCore/Types.h"
 
 #include <cstdint>
@@ -97,18 +98,30 @@ struct PlacementResult {
 // shared Bank so economy invariants hold in one place. When a ContentRegistry
 // is attached, module dimensions, material bills and item unit prices are
 // resolved from validated definition data instead of the built-in starter-kit
-// literals (A008); without one, the built-in fallback keeps prior behavior.
+// literals (A008); without one, the attached StarterEconomyConfig supplies
+// the tuning values (A009). Its defaults reproduce the pre-A009 literals, so
+// behavior is identical until a designer overrides them through config.
 class COUNTYSIMCORE_API ConstructionRegistry {
 public:
     explicit ConstructionRegistry(Bank& bank) : bank_(&bank) {}
 
     // Attaches a validated content registry for data-driven module definitions
-    // and item pricing. Passing nullptr restores the built-in fallback.
+    // and item pricing. Passing nullptr restores the config-driven fallback.
     void set_content_registry(const class ContentRegistry* registry) noexcept {
         content_registry_ = registry;
     }
     [[nodiscard]] const class ContentRegistry* content_registry() const noexcept {
         return content_registry_;
+    }
+
+    // Attaches starter-economy tuning (grid cell, rotation step, fallback
+    // prices, starter module table). Passing nullptr restores the built-in
+    // defaults declared in StarterEconomyConfig.
+    void set_starter_config(const class StarterEconomyConfig* config) noexcept {
+        starter_config_ = config;
+    }
+    [[nodiscard]] const class StarterEconomyConfig* starter_config() const noexcept {
+        return starter_config_;
     }
 
     // Registers a claimable plot. Fails on nil id or degenerate bounds.
@@ -159,6 +172,7 @@ private:
 
     Bank* bank_;
     const class ContentRegistry* content_registry_ = nullptr;
+    const class StarterEconomyConfig* starter_config_ = nullptr;
     std::map<EntityId, ParcelState> parcels_;
     std::map<EntityId, PlacedModule> modules_;
     CommandReceiptRegistry receipts_;

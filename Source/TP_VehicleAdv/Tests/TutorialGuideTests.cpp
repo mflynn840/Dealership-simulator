@@ -59,9 +59,13 @@ bool FCountyTutorialGuideSpawnTest::RunTest(const FString& Parameters)
     WorldInitialization.AllowAudioPlayback(false).RequiresHitProxies(false)
         .CreatePhysicsScene(false).CreateNavigation(false).CreateAISystem(false)
         .ShouldSimulatePhysics(false).CreateFXSystem(false);
+    const ERHIFeatureLevel::Type ActiveFeatureLevel =
+        (GEngine && GEngine->GetWorldContexts().Num() > 0 && GEngine->GetWorldContexts()[0].World())
+        ? GEngine->GetWorldContexts()[0].World()->GetFeatureLevel()
+        : ERHIFeatureLevel::SM5;
     UWorld* TestWorld = UWorld::CreateWorld(
         EWorldType::Game, false, FName(TEXT("CountyTutorialGuideWorld")),
-        GetTransientPackage(), true, ERHIFeatureLevel::SM5, &WorldInitialization);
+        GetTransientPackage(), true, ActiveFeatureLevel, &WorldInitialization);
     TestNotNull(TEXT("A transient tutorial test world is available"), TestWorld);
     if (!TestWorld)
     {

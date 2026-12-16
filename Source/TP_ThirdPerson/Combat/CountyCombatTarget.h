@@ -82,12 +82,19 @@ private:
 
 	void ApplyTargetDisabledState();
 	void ApplyTargetConfiguration();
+	void UpdateTargetLabel();
+	void RestoreTargetRotation();
+
+	FTimerHandle HitReactionTimer;
 
 	UFUNCTION()
 	void OnRep_TargetDisabled();
 
 	UFUNCTION()
 	void OnRep_TargetConfiguration();
+
+	UFUNCTION()
+	void OnTargetHealthChanged(const FCountyHealthChange& Change);
 
 	UFUNCTION()
 	void OnTargetDeath(const FCountyDamageEvent& FatalDamageEvent);

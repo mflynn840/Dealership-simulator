@@ -65,6 +65,7 @@ struct TP_THIRDPERSON_API FCountyIncidentEvent
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FCountyIncidentReported, const FCountyIncidentEvent&, IncidentEvent);
+DECLARE_MULTICAST_DELEGATE_ThreeParams(FCountyHitFeedbackNative, AActor* /*Instigator*/, int32 /*AppliedDamage*/, bool /*bKilled*/);
 
 /** World-scoped impact mark budget and noise notification seam. */
 UCLASS()
@@ -101,7 +102,11 @@ public:
 
 	void ReportNoise(AActor* Instigator, const FVector& Location, float Loudness, float MaxRangeCm, FName NoiseType);
 	void PlaySpatialSound(USoundBase* Sound, const FVector& Location, float Volume = 1.0f, float Pitch = 1.0f) const;
+	void SpawnBulletTracerTrail(const FVector& StartLocation, const FVector& EndLocation, const FLinearColor& Color, float LifetimeSeconds = 0.16f);
+	void BroadcastHitFeedback(AActor* Instigator, int32 AppliedDamage, bool bKilled);
 	virtual void Deinitialize() override;
+
+	FCountyHitFeedbackNative OnHitFeedback;
 
 private:
 	/** Reported incident dedup keys for this world's lifetime. */
@@ -120,6 +125,7 @@ private:
 	int32 MaximumImpactMarks = 256;
 	float DefaultImpactMarkLifetimeSeconds = 18.0f;
 
+	void RegisterTransientVisual(USceneComponent* Component, float LifetimeSeconds);
 	void ExpireImpactMark(TWeakObjectPtr<USceneComponent> Component);
 };
 

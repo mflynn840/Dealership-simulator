@@ -25,6 +25,7 @@ class TP_THIRDPERSON_API ACountyTrainingRange : public AActor, public ICountyInt
 
 public:
 	ACountyTrainingRange();
+	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void BeginPlay() override;
 
 	virtual FText GetInteractionPrompt_Implementation(AActor* Interactor) const override;
@@ -36,6 +37,9 @@ public:
 	/** True when the actor was spawned by this range (targets, weapons, pickups). */
 	UFUNCTION(BlueprintPure, Category="Range")
 	bool IsRangeOwned(const AActor* Actor) const;
+
+	/** True only for the dedicated reset console components so floors/tables do not steal E prompts. */
+	bool IsResetInteractionComponent(const UPrimitiveComponent* Component) const;
 
 protected:
 	UPROPERTY(EditDefaultsOnly, Category="Range|Weapons")

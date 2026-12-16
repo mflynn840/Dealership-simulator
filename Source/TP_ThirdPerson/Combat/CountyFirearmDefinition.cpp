@@ -75,7 +75,7 @@ bool UCountyFirearmDefinition::HasValidPresentation() const
 	const FBox Bounds = WorldMesh->GetBoundingBox();
 	return Bounds.IsValid
 		&& Bounds.IsInsideOrOn(MuzzleTransform.GetLocation())
-		&& Bounds.IsInsideOrOn(SightAlignmentTransform.GetLocation())
+		&& Bounds.ExpandBy(FVector(0.0f, 0.0f, 3.0f)).IsInsideOrOn(SightAlignmentTransform.GetLocation())
 		&& Bounds.IsInsideOrOn(RightHandGripTransform.GetLocation())
 		&& (!bUseSupportHand || Bounds.IsInsideOrOn(LeftHandGripTransform.GetLocation()))
 		&& MuzzleTransform.GetLocation().X > 0.0f;

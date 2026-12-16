@@ -1,3 +1,9 @@
+---
+noteId: "b1ba85f5f8e011f1b861c33cdc2f50c7"
+tags: []
+
+---
+
 # Enterprise County — Quality-First Performance Baseline
 
 **Platform focus:** Windows PC.  

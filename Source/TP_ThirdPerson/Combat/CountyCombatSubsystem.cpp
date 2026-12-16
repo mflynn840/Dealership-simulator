@@ -13,6 +13,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Engine/Attenuation.h"
+#include "GameFramework/WorldSettings.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -124,17 +125,17 @@ void UCountyCombatSubsystem::SpawnImpactEffectsForSurface(
 			MeshMark->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			MeshMark->SetCastShadow(false);
 			MeshMark->SetReceivesDecals(false);
-			MeshMark->SetRelativeScale3D(FVector(0.07f, 0.07f, 0.012f));
+			MeshMark->SetRelativeScale3D(FVector(0.018f, 0.018f, 0.005f));
 			MeshMark->SetupAttachment(Hit.GetComponent(), Hit.BoneName);
 			MeshMark->RegisterComponent();
 			const FTransform MarkTransform(
-				FRotationMatrix::MakeFromZ(Hit.ImpactNormal).Rotator(), Hit.ImpactPoint + Hit.ImpactNormal * 0.8f);
+				FRotationMatrix::MakeFromZ(Hit.ImpactNormal).Rotator(), Hit.ImpactPoint + Hit.ImpactNormal * 0.4f);
 			MeshMark->SetWorldTransform(MarkTransform);
 			if (MarkBaseMaterial)
 			{
 				if (UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(MarkBaseMaterial, MeshMark))
 				{
-					Material->SetVectorParameterValue(TEXT("Color"), GetImpactMarkColor(Surface));
+					Material->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.01f, 0.01f, 0.01f, 1.0f));
 					MeshMark->SetMaterial(0, Material);
 				}
 			}
@@ -144,15 +145,117 @@ void UCountyCombatSubsystem::SpawnImpactEffectsForSurface(
 
 	if (MarkComponent)
 	{
-		FActiveImpactMark Entry;
-		Entry.Component = MarkComponent;
-		GetWorld()->GetTimerManager().SetTimer(
-			Entry.ExpiryTimer,
-			FTimerDelegate::CreateUObject(this, &UCountyCombatSubsystem::ExpireImpactMark, Entry.Component),
-			DefaultImpactMarkLifetimeSeconds,
-			false);
-		ImpactMarks.Add(Entry);
+		RegisterTransientVisual(MarkComponent, DefaultImpactMarkLifetimeSeconds);
 	}
+
+	if (!Effect || !Effect->Particle)
+	{
+		static UStaticMesh* SparkMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+		static UMaterialInterface* SparkBaseMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial"));
+		if (SparkMesh && SparkBaseMaterial && GetWorld()->GetWorldSettings())
+		{
+			UStaticMeshComponent* SparkComponent = NewObject<UStaticMeshComponent>(GetWorld()->GetWorldSettings());
+			if (SparkComponent)
+			{
+				SparkComponent->SetMobility(EComponentMobility::Movable);
+				SparkComponent->SetStaticMesh(SparkMesh);
+				SparkComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				SparkComponent->SetCastShadow(false);
+				SparkComponent->SetReceivesDecals(false);
+				SparkComponent->RegisterComponent();
+				SparkComponent->SetWorldLocation(Hit.ImpactPoint + Hit.ImpactNormal * 1.2f);
+				SparkComponent->SetWorldScale3D(FVector(0.025f));
+				if (UMaterialInstanceDynamic* SparkMaterial = UMaterialInstanceDynamic::Create(SparkBaseMaterial, SparkComponent))
+				{
+					SparkMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor(12.0f, 8.0f, 2.5f, 1.0f));
+					SparkComponent->SetMaterial(0, SparkMaterial);
+				}
+				RegisterTransientVisual(SparkComponent, 0.05f);
+			}
+		}
+	}
+}
+
+void UCountyCombatSubsystem::SpawnBulletTracerTrail(
+	const FVector& StartLocation,
+	const FVector& EndLocation,
+	const FLinearColor& Color,
+	const float LifetimeSeconds)
+{
+	if (!GetWorld() || !GetWorld()->GetWorldSettings())
+	{
+		return;
+	}
+	const FVector Delta = EndLocation - StartLocation;
+	const float Length = Delta.Size();
+	if (Length < 10.0f)
+	{
+		return;
+	}
+
+	static UStaticMesh* TracerCylinderMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	static UMaterialInterface* EmissiveMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial"));
+	if (!TracerCylinderMesh || !EmissiveMaterial)
+	{
+		return;
+	}
+
+	UStaticMeshComponent* TracerComponent = NewObject<UStaticMeshComponent>(GetWorld()->GetWorldSettings());
+	if (!TracerComponent)
+	{
+		return;
+	}
+	TracerComponent->SetMobility(EComponentMobility::Movable);
+	TracerComponent->SetStaticMesh(TracerCylinderMesh);
+	TracerComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	TracerComponent->SetCastShadow(false);
+	TracerComponent->SetReceivesDecals(false);
+	TracerComponent->RegisterComponent();
+	const FVector Midpoint = (StartLocation + EndLocation) * 0.5f;
+	const FRotator TracerRotation = FRotationMatrix::MakeFromZ(Delta / Length).Rotator();
+	TracerComponent->SetWorldTransform(FTransform(
+		TracerRotation, Midpoint, FVector(0.007f, 0.007f, Length / 100.0f)));
+	if (UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(EmissiveMaterial, TracerComponent))
+	{
+		const FLinearColor HDRColor(Color.R * 10.0f, Color.G * 10.0f, Color.B * 10.0f, 1.0f);
+		Material->SetVectorParameterValue(TEXT("Color"), HDRColor);
+		TracerComponent->SetMaterial(0, Material);
+	}
+	RegisterTransientVisual(TracerComponent, FMath::Max(0.03f, FMath::Min(LifetimeSeconds, 0.09f)));
+}
+
+void UCountyCombatSubsystem::BroadcastHitFeedback(AActor* Instigator, const int32 AppliedDamage, const bool bKilled)
+{
+	if (AppliedDamage > 0)
+	{
+		OnHitFeedback.Broadcast(Instigator, AppliedDamage, bKilled);
+	}
+}
+
+void UCountyCombatSubsystem::RegisterTransientVisual(USceneComponent* Component, const float LifetimeSeconds)
+{
+	if (!Component || !GetWorld())
+	{
+		return;
+	}
+	while (ImpactMarks.Num() >= MaximumImpactMarks)
+	{
+		FActiveImpactMark Oldest = ImpactMarks[0];
+		if (Oldest.Component.IsValid())
+		{
+			Oldest.Component->DestroyComponent();
+		}
+		GetWorld()->GetTimerManager().ClearTimer(Oldest.ExpiryTimer);
+		ImpactMarks.RemoveAt(0, 1, EAllowShrinking::No);
+	}
+	FActiveImpactMark Entry;
+	Entry.Component = Component;
+	GetWorld()->GetTimerManager().SetTimer(
+		Entry.ExpiryTimer,
+		FTimerDelegate::CreateUObject(this, &UCountyCombatSubsystem::ExpireImpactMark, Entry.Component),
+		LifetimeSeconds,
+		false);
+	ImpactMarks.Add(Entry);
 }
 
 void UCountyCombatSubsystem::PlaySpatialSound(

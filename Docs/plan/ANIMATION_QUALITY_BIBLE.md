@@ -1,3 +1,9 @@
+---
+noteId: "b1ba85f1f8e011f1b861c33cdc2f50c7"
+tags: []
+
+---
+
 # Enterprise County — Animation and Interaction Quality Bible
 
 **Goal:** Every player-visible action looks intentional, grounded, readable, interruptible, and compatible with first-person, third-person, vehicles, multiplayer observation, and the county's realistic visual bar.

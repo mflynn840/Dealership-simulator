@@ -4,11 +4,14 @@
 
 #include "Blueprint/WidgetTree.h"
 #include "Character/CountyCharacterAppearanceComponent.h"
+#include "Combat/CountyCombatSubsystem.h"
 #include "Combat/CountyEquipmentComponent.h"
 #include "Combat/CountyFirearm.h"
 #include "Combat/CountyFirearmDefinition.h"
 #include "Combat/CountyHealthComponent.h"
 #include "Combat/CountyInteractionComponent.h"
+#include "Combat/CountyPoliceDispatchSubsystem.h"
+#include "Combat/CountyRadioBroadcastSubsystem.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/ProgressBar.h"
@@ -29,6 +32,13 @@ void UCountyCombatHUDWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
 	BuildWidgetTree();
+	if (GetWorld())
+	{
+		if (UCountyCombatSubsystem* CombatSubsystem = GetWorld()->GetSubsystem<UCountyCombatSubsystem>())
+		{
+			HitFeedbackHandle = CombatSubsystem->OnHitFeedback.AddUObject(this, &UCountyCombatHUDWidget::HandleHitFeedback);
+		}
+	}
 }
 
 void UCountyCombatHUDWidget::NativeConstruct()
@@ -37,9 +47,30 @@ void UCountyCombatHUDWidget::NativeConstruct()
 	UpdateDisplayedState();
 }
 
+void UCountyCombatHUDWidget::NativeDestruct()
+{
+	if (HitFeedbackHandle.IsValid() && GetWorld())
+	{
+		if (UCountyCombatSubsystem* CombatSubsystem = GetWorld()->GetSubsystem<UCountyCombatSubsystem>())
+		{
+			CombatSubsystem->OnHitFeedback.Remove(HitFeedbackHandle);
+		}
+		HitFeedbackHandle.Reset();
+	}
+	Super::NativeDestruct();
+}
+
 void UCountyCombatHUDWidget::NativeTick(const FGeometry& MyGeometry, const float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
+	if (HitMarkerRemainingSeconds > 0.0f)
+	{
+		HitMarkerRemainingSeconds = FMath::Max(0.0f, HitMarkerRemainingSeconds - InDeltaTime);
+		if (HitMarkerRemainingSeconds <= 0.0f && HitMarkerText)
+		{
+			HitMarkerText->SetVisibility(ESlateVisibility::Collapsed);
+		}
+	}
 	UpdateAccumulator += InDeltaTime;
 	if (UpdateAccumulator >= 0.1f)
 	{
@@ -122,6 +153,91 @@ void UCountyCombatHUDWidget::BuildWidgetTree()
 	ObstructionSlot->SetSize(FVector2D(360.0f, 26.0f));
 	ObstructionText->SetText(FText::FromString(TEXT("MUZZLE BLOCKED")));
 	ObstructionText->SetVisibility(ESlateVisibility::Collapsed);
+
+	HitMarkerText = MakeText(TEXT("HitMarkerText"), 18, FLinearColor(1.0f, 0.85f, 0.24f, 1.0f));
+	HitMarkerText->SetJustification(ETextJustify::Center);
+	UCanvasPanelSlot* HitMarkerSlot = Root->AddChildToCanvas(HitMarkerText);
+	HitMarkerSlot->SetAnchors(FAnchors(0.5f, 0.5f));
+	HitMarkerSlot->SetAlignment(FVector2D(0.5f, 0.5f));
+	HitMarkerSlot->SetPosition(FVector2D(0.0f, -26.0f));
+	HitMarkerSlot->SetSize(FVector2D(220.0f, 28.0f));
+	HitMarkerText->SetVisibility(ESlateVisibility::Collapsed);
+
+	WantedText = MakeText(TEXT("WantedText"), 20, HudWarningColor);
+	WantedText->SetJustification(ETextJustify::Right);
+	UCanvasPanelSlot* WantedSlot = Root->AddChildToCanvas(WantedText);
+	WantedSlot->SetAnchors(FAnchors(1.0f, 0.0f));
+	WantedSlot->SetAlignment(FVector2D(1.0f, 0.0f));
+	WantedSlot->SetPosition(FVector2D(-32.0f, 28.0f));
+	WantedSlot->SetSize(FVector2D(520.0f, 34.0f));
+	WantedText->SetVisibility(ESlateVisibility::Collapsed);
+
+	ObjectiveText = MakeText(TEXT("ObjectiveText"), 18, FLinearColor(0.98f, 0.85f, 0.35f, 1.0f));
+	ObjectiveText->SetJustification(ETextJustify::Left);
+	UCanvasPanelSlot* ObjectiveSlot = Root->AddChildToCanvas(ObjectiveText);
+	ObjectiveSlot->SetAnchors(FAnchors(0.0f, 0.0f));
+	ObjectiveSlot->SetAlignment(FVector2D(0.0f, 0.0f));
+	ObjectiveSlot->SetPosition(FVector2D(32.0f, 28.0f));
+	ObjectiveSlot->SetSize(FVector2D(720.0f, 34.0f));
+	ObjectiveText->SetVisibility(ESlateVisibility::Collapsed);
+
+	RadioStatusText = MakeText(TEXT("RadioStatusText"), 13, FLinearColor(0.75f, 0.90f, 1.0f, 0.92f));
+	RadioStatusText->SetJustification(ETextJustify::Left);
+	UCanvasPanelSlot* RadioSlot = Root->AddChildToCanvas(RadioStatusText);
+	RadioSlot->SetAnchors(FAnchors(0.0f, 1.0f));
+	RadioSlot->SetAlignment(FVector2D(0.0f, 1.0f));
+	RadioSlot->SetPosition(FVector2D(32.0f, -94.0f));
+	RadioSlot->SetSize(FVector2D(720.0f, 26.0f));
+	RadioStatusText->SetVisibility(ESlateVisibility::Collapsed);
+
+	TitleTopText = MakeText(TEXT("TitleTopText"), 20, FLinearColor(0.96f, 0.94f, 0.86f, 1.0f));
+	TitleTopText->SetJustification(ETextJustify::Center);
+	UCanvasPanelSlot* TitleTopSlot = Root->AddChildToCanvas(TitleTopText);
+	TitleTopSlot->SetAnchors(FAnchors(0.5f, 0.22f));
+	TitleTopSlot->SetAlignment(FVector2D(0.5f, 0.5f));
+	TitleTopSlot->SetPosition(FVector2D(0.0f, -54.0f));
+	TitleTopSlot->SetSize(FVector2D(780.0f, 32.0f));
+	TitleTopText->SetText(FText::FromString(TEXT("WELCOME TO")));
+	TitleTopText->SetVisibility(ESlateVisibility::Collapsed);
+
+	TitleMainText = MakeText(TEXT("TitleMainText"), 46, FLinearColor(0.98f, 0.78f, 0.25f, 1.0f));
+	TitleMainText->SetJustification(ETextJustify::Center);
+	UCanvasPanelSlot* TitleMainSlot = Root->AddChildToCanvas(TitleMainText);
+	TitleMainSlot->SetAnchors(FAnchors(0.5f, 0.22f));
+	TitleMainSlot->SetAlignment(FVector2D(0.5f, 0.5f));
+	TitleMainSlot->SetPosition(FVector2D(0.0f, 0.0f));
+	TitleMainSlot->SetSize(FVector2D(920.0f, 64.0f));
+	TitleMainText->SetText(FText::FromString(TEXT("ENTERPRISE COUNTY")));
+	TitleMainText->SetVisibility(ESlateVisibility::Collapsed);
+
+	TitleSubText = MakeText(TEXT("TitleSubText"), 20, FLinearColor(0.92f, 0.92f, 0.92f, 1.0f));
+	TitleSubText->SetJustification(ETextJustify::Center);
+	UCanvasPanelSlot* TitleSubSlot = Root->AddChildToCanvas(TitleSubText);
+	TitleSubSlot->SetAnchors(FAnchors(0.5f, 0.22f));
+	TitleSubSlot->SetAlignment(FVector2D(0.5f, 0.5f));
+	TitleSubSlot->SetPosition(FVector2D(0.0f, 52.0f));
+	TitleSubSlot->SetSize(FVector2D(780.0f, 32.0f));
+	TitleSubText->SetText(FText::FromString(TEXT("Your county. Your future.")));
+	TitleSubText->SetVisibility(ESlateVisibility::Collapsed);
+}
+
+void UCountyCombatHUDWidget::HandleHitFeedback(AActor* HitInstigator, const int32 AppliedDamage, const bool bKilled)
+{
+	APlayerController* PC = GetOwningPlayer();
+	if (!PC || !HitMarkerText || AppliedDamage <= 0)
+	{
+		return;
+	}
+	if (HitInstigator != PC && HitInstigator != PC->GetPawn())
+	{
+		return;
+	}
+	HitMarkerRemainingSeconds = 0.42f;
+	HitMarkerText->SetColorAndOpacity(FSlateColor(bKilled ? HudWarningColor : FLinearColor(1.0f, 0.85f, 0.24f, 1.0f)));
+	HitMarkerText->SetText(FText::FromString(bKilled
+		? FString::Printf(TEXT("X  DOWN  -%d"), AppliedDamage)
+		: FString::Printf(TEXT("X  -%d"), AppliedDamage)));
+	HitMarkerText->SetVisibility(ESlateVisibility::HitTestInvisible);
 }
 
 void UCountyCombatHUDWidget::UpdateDisplayedState()
@@ -174,5 +290,60 @@ void UCountyCombatHUDWidget::UpdateDisplayedState()
 		ObstructionText->SetVisibility(Equipment && Equipment->IsWeaponObstructed()
 			? ESlateVisibility::HitTestInvisible
 			: ESlateVisibility::Collapsed);
+	}
+	if (WantedText)
+	{
+		const UCountyPoliceDispatchSubsystem* Police = GetWorld()
+			? GetWorld()->GetSubsystem<UCountyPoliceDispatchSubsystem>()
+			: nullptr;
+		if (Police && Police->GetWantedLevel() > 0)
+		{
+			WantedText->SetText(Police->GetWantedStatusText());
+			const bool bFlashRed = GetWorld() && FMath::Fmod(GetWorld()->GetTimeSeconds(), 0.7f) < 0.35f;
+			WantedText->SetColorAndOpacity(FSlateColor(bFlashRed ? HudWarningColor : HudAccentColor));
+			WantedText->SetVisibility(ESlateVisibility::HitTestInvisible);
+		}
+		else
+		{
+			WantedText->SetVisibility(ESlateVisibility::Collapsed);
+		}
+	}
+
+	if (const UCountyRadioBroadcastSubsystem* Radio = GetWorld()
+		? GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>()
+		: nullptr)
+	{
+		FText ObjText;
+		FText RadioText;
+		bool bShowTitle = false;
+		float TitleOp = 0.0f;
+		Radio->GetHUDDisplayState(ObjText, RadioText, bShowTitle, TitleOp);
+
+		if (ObjectiveText)
+		{
+			ObjectiveText->SetText(ObjText);
+			ObjectiveText->SetVisibility(ObjText.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+		}
+		if (RadioStatusText)
+		{
+			RadioStatusText->SetText(RadioText);
+			RadioStatusText->SetVisibility(RadioText.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+		}
+		const ESlateVisibility TitleVis = bShowTitle ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed;
+		if (TitleTopText)
+		{
+			TitleTopText->SetVisibility(TitleVis);
+			TitleTopText->SetRenderOpacity(TitleOp);
+		}
+		if (TitleMainText)
+		{
+			TitleMainText->SetVisibility(TitleVis);
+			TitleMainText->SetRenderOpacity(TitleOp);
+		}
+		if (TitleSubText)
+		{
+			TitleSubText->SetVisibility(TitleVis);
+			TitleSubText->SetRenderOpacity(TitleOp);
+		}
 	}
 }

@@ -1,3 +1,9 @@
+---
+noteId: "b1ba85f3f8e011f1b861c33cdc2f50c7"
+tags: []
+
+---
+
 # Enterprise County — No-Wipe Operations Covenant
 
 ## Promise

@@ -1,3 +1,9 @@
+---
+noteId: "b1ba85f0f8e011f1b861c33cdc2f50c7"
+tags: []
+
+---
+
 # Gameplay Evidence and Human Review Protocol
 
 **Purpose:** Define the non-negotiable proof required for every player-facing feature in Enterprise County. This protocol implements the execution contract in `Docs/plan/PRODUCTION_READINESS_MASTER_CHECKLIST.md` and applies to gameplay, UI, animation, map, audio, voice, multiplayer, and packaged-build checks.

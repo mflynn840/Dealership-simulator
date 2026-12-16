@@ -11,6 +11,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Net/UnrealNetwork.h"
+#include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 
 ACountyCombatTarget::ACountyCombatTarget()
@@ -61,9 +62,9 @@ ACountyCombatTarget::ACountyCombatTarget()
 	TargetFaceMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("TargetFace"));
 	TargetFaceMesh->SetupAttachment(BackboardMesh);
 	TargetFaceMesh->SetCollisionProfileName(TEXT("BlockAllDynamic"));
-	TargetFaceMesh->SetRelativeLocation(FVector(-3.1f, 0.0f, 0.0f));
+	TargetFaceMesh->SetRelativeLocation(FVector(-54.0f, 0.0f, 0.0f));
 	TargetFaceMesh->SetRelativeRotation(FRotator(90.0f, 0.0f, 0.0f));
-	TargetFaceMesh->SetRelativeScale3D(FVector(0.38f, 0.38f, 0.025f));
+	TargetFaceMesh->SetRelativeScale3D(FVector(0.68f, 0.68f, 0.06f));
 	TargetFaceMesh->SetMaterial(0, MakeTintedMaterial(TEXT("TargetFaceMaterial"), FLinearColor(0.84f, 0.86f, 0.80f)));
 	if (CylinderMesh.Succeeded())
 	{
@@ -73,18 +74,18 @@ ACountyCombatTarget::ACountyCombatTarget()
 	TargetRingMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("TargetRing"));
 	TargetRingMesh->SetupAttachment(BackboardMesh);
 	TargetRingMesh->SetCollisionProfileName(TEXT("BlockAllDynamic"));
-	TargetRingMesh->SetRelativeLocation(FVector(-3.8f, 0.0f, 0.0f));
+	TargetRingMesh->SetRelativeLocation(FVector(-58.0f, 0.0f, 0.0f));
 	TargetRingMesh->SetRelativeRotation(FRotator(90.0f, 0.0f, 0.0f));
-	TargetRingMesh->SetRelativeScale3D(FVector(0.24f, 0.24f, 0.027f));
+	TargetRingMesh->SetRelativeScale3D(FVector(0.42f, 0.42f, 0.06f));
 	TargetRingMesh->SetMaterial(0, MakeTintedMaterial(TEXT("TargetRingMaterial"), FLinearColor(0.92f, 0.34f, 0.15f)));
 	TargetRingMesh->SetStaticMesh(CylinderMesh.Succeeded() ? CylinderMesh.Object : nullptr);
 
 	TargetCenterMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("TargetCenter"));
 	TargetCenterMesh->SetupAttachment(BackboardMesh);
 	TargetCenterMesh->SetCollisionProfileName(TEXT("BlockAllDynamic"));
-	TargetCenterMesh->SetRelativeLocation(FVector(-4.35f, 0.0f, 0.0f));
+	TargetCenterMesh->SetRelativeLocation(FVector(-62.0f, 0.0f, 0.0f));
 	TargetCenterMesh->SetRelativeRotation(FRotator(90.0f, 0.0f, 0.0f));
-	TargetCenterMesh->SetRelativeScale3D(FVector(0.10f, 0.10f, 0.03f));
+	TargetCenterMesh->SetRelativeScale3D(FVector(0.18f, 0.18f, 0.06f));
 	TargetCenterMesh->SetMaterial(0, MakeTintedMaterial(TEXT("TargetCenterMaterial"), FLinearColor(0.08f, 0.56f, 0.70f)));
 	TargetCenterMesh->SetStaticMesh(CylinderMesh.Succeeded() ? CylinderMesh.Object : nullptr);
 
@@ -92,10 +93,11 @@ ACountyCombatTarget::ACountyCombatTarget()
 
 	TargetLabelComponent = CreateDefaultSubobject<UTextRenderComponent>(TEXT("TargetDistanceLabel"));
 	TargetLabelComponent->SetupAttachment(BackboardMesh);
-	TargetLabelComponent->SetRelativeLocation(FVector(-4.2f, 0.0f, 52.0f));
+	TargetLabelComponent->SetRelativeLocation(FVector(-66.0f, 0.0f, 70.0f));
 	TargetLabelComponent->SetRelativeRotation(FRotator(-90.0f, 0.0f, 0.0f));
+	TargetLabelComponent->SetRelativeScale3D(FVector(1.0f, 1.5f, 1.5f));
 	TargetLabelComponent->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
-	TargetLabelComponent->SetWorldSize(18.0f);
+	TargetLabelComponent->SetWorldSize(24.0f);
 	TargetLabelComponent->SetTextRenderColor(FColor(45, 60, 67));
 	TargetLabelComponent->SetText(TargetLabel);
 }
@@ -113,6 +115,7 @@ void ACountyCombatTarget::BeginPlay()
 	Super::BeginPlay();
 	if (HealthComponent)
 	{
+		HealthComponent->OnHealthChanged.AddUniqueDynamic(this, &ACountyCombatTarget::OnTargetHealthChanged);
 		HealthComponent->OnDeath.AddUniqueDynamic(this, &ACountyCombatTarget::OnTargetDeath);
 	}
 	ApplyTargetConfiguration();
@@ -134,10 +137,7 @@ void ACountyCombatTarget::SetTargetConfiguration(const FText& NewLabel, const EC
 
 void ACountyCombatTarget::ApplyTargetConfiguration()
 {
-	if (TargetLabelComponent)
-	{
-		TargetLabelComponent->SetText(TargetLabel);
-	}
+	UpdateTargetLabel();
 	if (!RuntimePhysicalMaterial)
 	{
 		RuntimePhysicalMaterial = NewObject<UPhysicalMaterial>(this, TEXT("TargetSurfaceMaterial"));
@@ -172,6 +172,49 @@ void ACountyCombatTarget::ResetTarget()
 	}
 }
 
+void ACountyCombatTarget::UpdateTargetLabel()
+{
+	if (!TargetLabelComponent)
+	{
+		return;
+	}
+	if (bTargetDisabled)
+	{
+		TargetLabelComponent->SetText(FText::FromString(FString::Printf(TEXT("%s  [DOWN]"), *TargetLabel.ToString())));
+		TargetLabelComponent->SetTextRenderColor(FColor(220, 60, 60));
+		return;
+	}
+	if (HealthComponent && HealthComponent->GetCurrentHealth() < HealthComponent->GetMaximumHealth())
+	{
+		TargetLabelComponent->SetText(FText::FromString(FString::Printf(
+			TEXT("%s  [%d/%d]"), *TargetLabel.ToString(),
+			HealthComponent->GetCurrentHealth(), HealthComponent->GetMaximumHealth())));
+		TargetLabelComponent->SetTextRenderColor(FColor(235, 165, 45));
+		return;
+	}
+	TargetLabelComponent->SetText(TargetLabel);
+	TargetLabelComponent->SetTextRenderColor(FColor(45, 60, 67));
+}
+
+void ACountyCombatTarget::RestoreTargetRotation()
+{
+	if (!bTargetDisabled && BackboardMesh)
+	{
+		BackboardMesh->SetRelativeRotation(FRotator::ZeroRotator);
+	}
+}
+
+void ACountyCombatTarget::OnTargetHealthChanged(const FCountyHealthChange& Change)
+{
+	UpdateTargetLabel();
+	if (!bTargetDisabled && Change.CurrentHealth < Change.PreviousHealth && BackboardMesh && GetWorld())
+	{
+		BackboardMesh->SetRelativeRotation(FRotator(-14.0f, 0.0f, 0.0f));
+		GetWorld()->GetTimerManager().SetTimer(
+			HitReactionTimer, this, &ACountyCombatTarget::RestoreTargetRotation, 0.11f, false);
+	}
+}
+
 void ACountyCombatTarget::OnTargetDeath(const FCountyDamageEvent& FatalDamageEvent)
 {
 	(void)FatalDamageEvent;
@@ -197,5 +240,23 @@ void ACountyCombatTarget::ApplyTargetDisabledState()
 {
 	SetActorEnableCollision(!bTargetDisabled);
 	SetActorHiddenInGame(bTargetDisabled && SurfaceType == ECountyRangeTargetSurface::Reactive);
+	if (BackboardMesh)
+	{
+		if (bTargetDisabled)
+		{
+			if (GetWorld())
+			{
+				GetWorld()->GetTimerManager().ClearTimer(HitReactionTimer);
+			}
+			BackboardMesh->SetRelativeLocation(FVector(28.0f, 0.0f, 108.0f));
+			BackboardMesh->SetRelativeRotation(FRotator(-84.0f, 0.0f, 0.0f));
+		}
+		else
+		{
+			BackboardMesh->SetRelativeLocation(FVector(0.0f, 0.0f, 145.0f));
+			BackboardMesh->SetRelativeRotation(FRotator::ZeroRotator);
+		}
+	}
+	UpdateTargetLabel();
 }
 

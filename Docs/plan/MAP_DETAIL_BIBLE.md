@@ -1,3 +1,9 @@
+---
+noteId: "b1ba85f2f8e011f1b861c33cdc2f50c7"
+tags: []
+
+---
+
 # Enterprise County — Map Detail and Visitability Bible
 
 **Scope:** The complete `5 km × 5 km` persistent county approved for `1.0`: urban center, commercial and civic core, industrial/logistics zone, rural/farm belt, wilderness/roads, lake, and lakefront properties.

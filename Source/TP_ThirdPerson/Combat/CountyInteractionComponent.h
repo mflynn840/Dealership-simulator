@@ -37,8 +37,8 @@ protected:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 private:
-	UPROPERTY(EditDefaultsOnly, Category="Interaction", meta=(ClampMin="100.0", ClampMax="500.0"))
-	float InteractionRangeCm = 250.0f;
+	UPROPERTY(EditDefaultsOnly, Category="Interaction", meta=(ClampMin="100.0", ClampMax="600.0"))
+	float InteractionRangeCm = 300.0f;
 
 	TWeakObjectPtr<AActor> FocusedActor;
 	FText CurrentPrompt;

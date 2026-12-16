@@ -1,3 +1,9 @@
+---
+noteId: "b1aec620f8e011f1b861c33cdc2f50c7"
+tags: []
+
+---
+
 # Enterprise County — Autonomous Production Execution Prompt
 
 Copy everything below the divider into an agent task. Replace bracketed values only when assigning a narrower work package.

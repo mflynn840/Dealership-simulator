@@ -30,6 +30,7 @@ class TP_THIRDPERSON_API ACountyFirearm : public AActor, public ICountyInteracta
 public:
 	ACountyFirearm();
 	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	UPROPERTY(BlueprintAssignable, Category="Weapon|Events")
@@ -61,6 +62,7 @@ public:
 	void StopFiring(bool bAiming);
 
 	bool TryFire(APlayerController* FiringController, bool bAiming, bool bMoving, int32 ShotsFiredThisTrigger, bool& bOutMuzzleObstructed);
+	bool TryFireByController(AController* FiringController, bool bAiming, bool bMoving, int32 ShotsFiredThisTrigger, bool& bOutMuzzleObstructed);
 	void BeginReload();
 	int32 CompleteReload(int32 AvailableReserveAmmo);
 	void CancelReload();
@@ -69,7 +71,7 @@ public:
 	void SetStored();
 	void DropToWorld();
 	void ResetToInitialPickupState();
-	void UpdateAimingPresentation(APawn* OwnerPawn, bool bAiming, bool bFirstPerson);
+	void UpdateAimingPresentation(APawn* OwnerPawn, bool bAiming, bool bFirstPerson, float DeltaSeconds = 0.0f);
 	bool IsMuzzleObstructed(APlayerController* PlayerController) const;
 
 	virtual FText GetInteractionPrompt_Implementation(AActor* Interactor) const override;
@@ -131,13 +133,14 @@ private:
 	TObjectPtr<UAnimMontage> AimPoseMontage;
 	TWeakObjectPtr<USkeletalMeshComponent> AimPoseMesh;
 	bool bAimPoseRequested = false;
+	float FirstPersonAimAlpha = 0.0f;
 
 	UFUNCTION()
 	void OnRep_WeaponRuntimeState();
 
 	void SetFirearmState(ECountyFirearmState NewState);
 	void ApplyDefinitionPresentation();
-	void UpdateFirstPersonViewmodel(UCameraComponent* Camera, USkeletalMeshComponent* PresentationMesh, bool bAiming);
+	void UpdateFirstPersonViewmodel(UCameraComponent* Camera, USkeletalMeshComponent* PresentationMesh, bool bAiming, float DeltaSeconds = 0.0f);
 	void ClearFirstPersonViewmodel();
 	void UpdateWeaponPoseTargets(APawn* OwnerPawn, bool bUseTargets, bool bUseAimAnimationHandRotations = false);
 	void UpdateAimPose(APawn* OwnerPawn, bool bAiming);
@@ -147,11 +150,11 @@ private:
 	void SetCollisionForWorldPickup(bool bEnablePhysics);
 	FVector GetMuzzleLocation() const;
 	FTransform GetMuzzleWorldTransform() const;
-	void TraceIntendedAim(APlayerController* FiringController, FVector& OutTarget, bool& bOutMuzzleObstructed) const;
+	void TraceIntendedAim(AController* FiringController, FVector& OutTarget, bool& bOutMuzzleObstructed) const;
 	void HideMuzzleFlash();
 
 	UFUNCTION(NetMulticast, Unreliable)
-	void MulticastPlayFiringPresentation(bool bPlayCharacterFireAnimation);
+	void MulticastPlayFiringPresentation(bool bPlayCharacterFireAnimation, FVector TracerStart, FVector TracerEnd);
 
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastPlayReloadPresentation();

@@ -127,13 +127,15 @@ namespace
 
 ACountyFirearm::ACountyFirearm()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
+	PrimaryActorTick.TickGroup = TG_PostUpdateWork;
 	bReplicates = true;
 	SetReplicateMovement(true);
 
 	PickupCollision = CreateDefaultSubobject<USphereComponent>(TEXT("PickupCollision"));
 	SetRootComponent(PickupCollision);
-	PickupCollision->InitSphereRadius(18.0f);
+	PickupCollision->InitSphereRadius(24.0f);
 	PickupCollision->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 	PickupCollision->SetCollisionObjectType(ECC_WorldDynamic);
 	PickupCollision->SetCollisionResponseToAllChannels(ECR_Ignore);
@@ -224,6 +226,23 @@ void ACountyFirearm::BeginPlay()
 	SetCollisionForWorldPickup(!bEquipped);
 }
 
+void ACountyFirearm::Tick(const float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (!bEquipped || !IsValid(EquippedPawn.Get()))
+	{
+		SetActorTickEnabled(false);
+		return;
+	}
+	APawn* OwnerPawn = EquippedPawn.Get();
+	APlayerController* PC = Cast<APlayerController>(OwnerPawn->GetController());
+	UCountyEquipmentComponent* Equipment = PC ? PC->FindComponentByClass<UCountyEquipmentComponent>() : nullptr;
+	const bool bAiming = Equipment ? Equipment->IsAiming() : (FirearmState == ECountyFirearmState::Aiming);
+	const ATP_ThirdPersonCharacter* CountyCharacter = Cast<ATP_ThirdPersonCharacter>(OwnerPawn);
+	const bool bFirstPerson = CountyCharacter && CountyCharacter->IsFirstPersonView();
+	UpdateAimingPresentation(OwnerPawn, bAiming, bFirstPerson, DeltaSeconds);
+}
+
 void ACountyFirearm::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
@@ -286,6 +305,16 @@ void ACountyFirearm::StopFiring(const bool bAiming)
 
 bool ACountyFirearm::TryFire(
 	APlayerController* FiringController,
+	const bool bAiming,
+	const bool bMoving,
+	const int32 ShotsFiredThisTrigger,
+	bool& bOutMuzzleObstructed)
+{
+	return TryFireByController(FiringController, bAiming, bMoving, ShotsFiredThisTrigger, bOutMuzzleObstructed);
+}
+
+bool ACountyFirearm::TryFireByController(
+	AController* FiringController,
 	const bool bAiming,
 	const bool bMoving,
 	const int32 ShotsFiredThisTrigger,
@@ -358,7 +387,13 @@ bool ACountyFirearm::TryFire(
 	--CurrentMagazineAmmo;
 	OnAmmoChanged.Broadcast(CurrentMagazineAmmo, Definition->MagazineCapacity);
 	SetFirearmState(CurrentMagazineAmmo == 0 ? ECountyFirearmState::Empty : ECountyFirearmState::Firing);
-	MulticastPlayFiringPresentation(ShotsFiredThisTrigger == 0);
+	const FVector TracerStart = MuzzleTransform.GetLocation();
+	FVector TracerEnd = TargetPoint;
+	if (FVector::DistSquared(TracerStart, TracerEnd) < 2500.0f)
+	{
+		TracerEnd = TracerStart + AimDirection * FMath::Max(4000.0f, Definition->EffectiveRangeCm);
+	}
+	MulticastPlayFiringPresentation(ShotsFiredThisTrigger == 0, TracerStart, TracerEnd);
 	if (UCountyCombatSubsystem* CombatSubsystem = GetWorld()->GetSubsystem<UCountyCombatSubsystem>())
 	{
 		CombatSubsystem->ReportNoise(FiringController->GetPawn(), MuzzleLocation, 1.0f, 12000.0f, TEXT("firearm"));
@@ -476,6 +511,12 @@ void ACountyFirearm::SetEquipped(APawn* NewOwnerPawn, const bool bNewEquipped)
 		SetActorHiddenInGame(false);
 		AttachToComponent(AttachMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, HandSocket);
 		SetActorRelativeTransform(Definition ? Definition->HandGripTransform : FTransform::Identity);
+		if (MainMesh)
+		{
+			MainMesh->SetHiddenInGame(false, true);
+		}
+		AddTickPrerequisiteComponent(AttachMesh);
+		SetActorTickEnabled(true);
 		PlayCharacterAnimation(NewOwnerPawn, Definition ? Definition->EquipAnimation : nullptr);
 		SetFirearmState(CurrentMagazineAmmo > 0 ? ECountyFirearmState::Ready : ECountyFirearmState::Empty);
 	}
@@ -487,6 +528,8 @@ void ACountyFirearm::SetStored()
 	{
 		return;
 	}
+	SetActorTickEnabled(false);
+	FirstPersonAimAlpha = 0.0f;
 	bAimPoseRequested = false;
 	GetWorld()->GetTimerManager().ClearTimer(AimPoseResumeTimer);
 	StopAimPose();
@@ -497,6 +540,10 @@ void ACountyFirearm::SetStored()
 	SetReplicateMovement(false);
 	DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
 	SetActorHiddenInGame(true);
+	if (MainMesh)
+	{
+		MainMesh->SetHiddenInGame(false, true);
+	}
 	SetCollisionForWorldPickup(false);
 	SetFirearmState(ECountyFirearmState::Unequipped);
 }
@@ -507,12 +554,18 @@ void ACountyFirearm::DropToWorld()
 	{
 		return;
 	}
+	SetActorTickEnabled(false);
+	FirstPersonAimAlpha = 0.0f;
 	CancelReload();
 	bEquipped = false;
 	EquippedPawn.Reset();
 	DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
 	SetActorScale3D(FVector::OneVector);
 	ApplyDefinitionPresentation();
+	if (MainMesh)
+	{
+		MainMesh->SetHiddenInGame(false, true);
+	}
 	SetActorHiddenInGame(false);
 	SetReplicateMovement(true);
 	SetCollisionForWorldPickup(true);
@@ -526,6 +579,8 @@ void ACountyFirearm::ResetToInitialPickupState()
 	{
 		return;
 	}
+	SetActorTickEnabled(false);
+	FirstPersonAimAlpha = 0.0f;
 	CancelReload();
 	bEquipped = false;
 	EquippedPawn.Reset();
@@ -540,6 +595,10 @@ void ACountyFirearm::ResetToInitialPickupState()
 		? Definition->InitialFireModeIndex
 		: 0;
 	ApplyDefinitionPresentation();
+	if (MainMesh)
+	{
+		MainMesh->SetHiddenInGame(false, true);
+	}
 	SetActorHiddenInGame(false);
 	SetReplicateMovement(true);
 	SetCollisionForWorldPickup(true);
@@ -548,11 +607,16 @@ void ACountyFirearm::ResetToInitialPickupState()
 	ForceNetUpdate();
 }
 
-void ACountyFirearm::UpdateAimingPresentation(APawn* OwnerPawn, const bool bAiming, const bool bFirstPerson)
+void ACountyFirearm::UpdateAimingPresentation(
+	APawn* OwnerPawn,
+	const bool bAiming,
+	const bool bFirstPerson,
+	const float DeltaSeconds)
 {
 	if (!IsValid(OwnerPawn) || !bEquipped)
 	{
 		bAimPoseRequested = false;
+		FirstPersonAimAlpha = 0.0f;
 		StopAimPose();
 		ClearFirstPersonViewmodel();
 		if (IsValid(OwnerPawn))
@@ -568,6 +632,7 @@ void ACountyFirearm::UpdateAimingPresentation(APawn* OwnerPawn, const bool bAimi
 	}
 	if (!bFirstPerson)
 	{
+		FirstPersonAimAlpha = 0.0f;
 		ClearFirstPersonViewmodel();
 		SetActorScale3D(FVector::OneVector);
 		USceneComponent* DesiredHandParent = nullptr;
@@ -623,7 +688,7 @@ void ACountyFirearm::UpdateAimingPresentation(APawn* OwnerPawn, const bool bAimi
 		{
 			// The networked weapon remains attached to the hand for third-person
 			// observers. This local mesh follows the camera continuously in view space.
-			UpdateFirstPersonViewmodel(Camera, PresentationMesh, bAiming);
+			UpdateFirstPersonViewmodel(Camera, PresentationMesh, bAiming, DeltaSeconds);
 			UpdateWeaponPoseTargets(OwnerPawn, true, bAiming);
 		}
 	}
@@ -632,7 +697,8 @@ void ACountyFirearm::UpdateAimingPresentation(APawn* OwnerPawn, const bool bAimi
 void ACountyFirearm::UpdateFirstPersonViewmodel(
 	UCameraComponent* Camera,
 	USkeletalMeshComponent* PresentationMesh,
-	const bool bAiming)
+	const bool bAiming,
+	const float DeltaSeconds)
 {
 	if (!Camera || !Definition)
 	{
@@ -666,11 +732,12 @@ void ACountyFirearm::UpdateFirstPersonViewmodel(
 	FirstPersonViewmodel->SetStaticMesh(EquippedMesh);
 	FirstPersonViewmodel->SetVisibility(EquippedMesh != nullptr, true);
 	MainMesh->SetOwnerNoSee(EquippedMesh != nullptr);
+	MainMesh->SetHiddenInGame(EquippedMesh != nullptr, true);
 
 	const float PresentationScale = FMath::Max(0.01f, Definition->WorldMeshScale * Definition->FirstPersonWeaponScale);
 	FVector SightTarget(FMath::Clamp(Definition->FirstPersonSightDistanceCm, 40.0f, 150.0f), 0.0f, 0.0f);
 	FVector GripTarget = Definition->FirstPersonHipGripOffset;
-	if (bAiming && PresentationMesh)
+	if (PresentationMesh)
 	{
 		float MinimumSightDistance = 20.0f;
 		float MaximumSightDistance = 150.0f;
@@ -706,8 +773,14 @@ void ACountyFirearm::UpdateFirstPersonViewmodel(
 			const float ReachableMinimum = FMath::Min(FMath::Max(1.0f, MinimumSightDistance), ReachableMaximum);
 			SightTarget.X = FMath::Clamp(SightTarget.X, ReachableMinimum, ReachableMaximum);
 		}
+		if (DeltaSeconds > 0.0f && EquippedMesh)
+		{
+			const FBox MeshBox = EquippedMesh->GetBoundingBox();
+			const float MinRearClearanceX = 16.0f + (Definition->SightAlignmentTransform.GetLocation().X - MeshBox.Min.X) * PresentationScale;
+			SightTarget.X = FMath::Clamp(FMath::Max(SightTarget.X, MinRearClearanceX), 20.0f, 75.0f);
+		}
 	}
-	else if (!bAiming && PresentationMesh)
+	if (PresentationMesh)
 	{
 		FVector RightShoulder;
 		FVector LeftShoulder;
@@ -736,13 +809,14 @@ void ACountyFirearm::UpdateFirstPersonViewmodel(
 			GripTarget = CameraTransform.InverseTransformPosition(RightGripTarget);
 		}
 	}
-	const FVector ContactPoint = bAiming
-		? Definition->SightAlignmentTransform.GetLocation()
-		: Definition->RightHandGripTransform.GetLocation();
-	const FVector TargetPoint = bAiming ? SightTarget : GripTarget;
+	FirstPersonAimAlpha = (DeltaSeconds > 0.0f)
+		? FMath::FInterpTo(FirstPersonAimAlpha, bAiming ? 1.0f : 0.0f, DeltaSeconds, 16.0f)
+		: (bAiming ? 1.0f : 0.0f);
+	const FVector AimRelativeLocation = SightTarget - Definition->SightAlignmentTransform.GetLocation() * PresentationScale;
+	const FVector HipRelativeLocation = GripTarget - Definition->RightHandGripTransform.GetLocation() * PresentationScale;
 	FirstPersonViewmodel->SetRelativeRotation(FRotator::ZeroRotator);
 	FirstPersonViewmodel->SetRelativeScale3D(FVector(PresentationScale));
-	FirstPersonViewmodel->SetRelativeLocation(TargetPoint - ContactPoint * PresentationScale);
+	FirstPersonViewmodel->SetRelativeLocation(FMath::Lerp(HipRelativeLocation, AimRelativeLocation, FirstPersonAimAlpha));
 }
 
 void ACountyFirearm::ClearFirstPersonViewmodel()
@@ -755,6 +829,7 @@ void ACountyFirearm::ClearFirstPersonViewmodel()
 	if (MainMesh)
 	{
 		MainMesh->SetOwnerNoSee(false);
+		MainMesh->SetHiddenInGame(!bEquipped && GetOwner() != nullptr, true);
 	}
 }
 
@@ -873,17 +948,23 @@ void ACountyFirearm::ResumeAimPose()
 
 void ACountyFirearm::HideMuzzleFlash()
 {
+	const FVector LocalMuzzle = Definition ? Definition->MuzzleTransform.GetLocation() : FVector(48.0f, 0.0f, 2.0f);
 	if (MuzzleFlashMesh)
 	{
 		MuzzleFlashMesh->SetVisibility(false, true);
+		MuzzleFlashMesh->SetRelativeLocation(LocalMuzzle);
 	}
 	if (MuzzleFlashLight)
 	{
 		MuzzleFlashLight->SetVisibility(false, true);
+		MuzzleFlashLight->SetRelativeLocation(LocalMuzzle);
 	}
 }
 
-void ACountyFirearm::MulticastPlayFiringPresentation_Implementation(const bool bPlayCharacterFireAnimation)
+void ACountyFirearm::MulticastPlayFiringPresentation_Implementation(
+	const bool bPlayCharacterFireAnimation,
+	const FVector TracerStart,
+	const FVector TracerEnd)
 {
 	if (!Definition)
 	{
@@ -902,9 +983,10 @@ void ACountyFirearm::MulticastPlayFiringPresentation_Implementation(const bool b
 			ScheduleAimPoseResume(Definition->FireAnimation->GetPlayLength());
 		}
 	}
-	if (Definition->FireSound)
+	if (UCountyCombatSubsystem* CombatSubsystem = GetWorld()->GetSubsystem<UCountyCombatSubsystem>())
 	{
-		if (UCountyCombatSubsystem* CombatSubsystem = GetWorld()->GetSubsystem<UCountyCombatSubsystem>())
+		CombatSubsystem->SpawnBulletTracerTrail(TracerStart, TracerEnd, Definition->TracerColor, 0.16f);
+		if (Definition->FireSound)
 		{
 			CombatSubsystem->PlaySpatialSound(Definition->FireSound, GetMuzzleLocation());
 		}
@@ -916,6 +998,12 @@ void ACountyFirearm::MulticastPlayFiringPresentation_Implementation(const bool b
 	}
 	else
 	{
+		if (FirstPersonViewmodel && FirstPersonViewmodel->IsVisible())
+		{
+			const FVector ViewMuzzleLocation = GetMuzzleLocation();
+			MuzzleFlashMesh->SetWorldLocation(ViewMuzzleLocation);
+			MuzzleFlashLight->SetWorldLocation(ViewMuzzleLocation);
+		}
 		MuzzleFlashMesh->SetVisibility(true, true);
 		MuzzleFlashLight->SetVisibility(true, true);
 		GetWorld()->GetTimerManager().SetTimer(MuzzleFlashTimer, this, &ACountyFirearm::HideMuzzleFlash, 0.055f, false);
@@ -1010,6 +1098,22 @@ void ACountyFirearm::SetFirearmState(const ECountyFirearmState NewState)
 void ACountyFirearm::ApplyDefinitionPresentation()
 {
 	UMaterialInterface* BasicMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	UMaterialInterface* EmissiveMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial"));
+	const ECountyFirearmCategory Category = Definition ? Definition->Category : ECountyFirearmCategory::Handgun;
+	const FVector MuzzleLocation = Definition ? Definition->MuzzleTransform.GetLocation() : FVector(48.0f, 0.0f, 2.0f);
+	const float FlashScale = Category == ECountyFirearmCategory::Shotgun ? 0.24f : 0.15f;
+	MuzzleFlashMesh->SetRelativeLocation(MuzzleLocation);
+	MuzzleFlashMesh->SetRelativeScale3D(FVector(FlashScale, FlashScale * 0.45f, FlashScale * 0.45f));
+	MuzzleFlashLight->SetRelativeLocation(MuzzleLocation);
+	if (UMaterialInterface* FlashBaseMaterial = EmissiveMaterial ? EmissiveMaterial : BasicMaterial)
+	{
+		if (UMaterialInstanceDynamic* FlashMaterial = UMaterialInstanceDynamic::Create(FlashBaseMaterial, this, TEXT("MuzzleFlashTint")))
+		{
+			FlashMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor(12.0f, 6.5f, 1.8f, 1.0f));
+			MuzzleFlashMesh->SetMaterial(0, FlashMaterial);
+		}
+	}
+
 	const UStaticMesh* SelectedMesh = nullptr;
 	if (Definition)
 	{
@@ -1035,7 +1139,6 @@ void ACountyFirearm::ApplyDefinitionPresentation()
 	MainMesh->SetRelativeScale3D(FVector::OneVector);
 	BarrelMesh->SetVisibility(true, true);
 	GripMesh->SetVisibility(true, true);
-	const ECountyFirearmCategory Category = Definition ? Definition->Category : ECountyFirearmCategory::Handgun;
 	const bool bShoulderWeapon = Category != ECountyFirearmCategory::Handgun;
 	StockMesh->SetVisibility(bShoulderWeapon, true);
 	SightMesh->SetVisibility(Category == ECountyFirearmCategory::ScopedRifle || Category == ECountyFirearmCategory::Rifle, true);
@@ -1081,11 +1184,6 @@ void ACountyFirearm::ApplyDefinitionPresentation()
 	StockMesh->SetRelativeScale3D(StockScale);
 	SightMesh->SetRelativeLocation(FVector(16.0f, 0.0f, 11.0f));
 	SightMesh->SetRelativeScale3D(SightScale);
-	const FVector MuzzleLocation = Definition ? Definition->MuzzleTransform.GetLocation() : FVector(48.0f, 0.0f, 2.0f);
-	const float FlashScale = Category == ECountyFirearmCategory::Shotgun ? 0.18f : 0.11f;
-	MuzzleFlashMesh->SetRelativeLocation(MuzzleLocation);
-	MuzzleFlashMesh->SetRelativeScale3D(FVector(FlashScale, FlashScale * 0.45f, FlashScale * 0.45f));
-	MuzzleFlashLight->SetRelativeLocation(MuzzleLocation);
 	if (BasicMaterial)
 	{
 		FLinearColor BodyColor(0.12f, 0.15f, 0.17f, 1.0f);
@@ -1131,7 +1229,6 @@ void ACountyFirearm::ApplyDefinitionPresentation()
 		SetTint(GripMesh, TEXT("WeaponGripTint"), AccentColor);
 		SetTint(StockMesh, TEXT("WeaponStockTint"), BodyColor);
 		SetTint(SightMesh, TEXT("WeaponSightTint"), AccentColor);
-		SetTint(MuzzleFlashMesh, TEXT("MuzzleFlashTint"), FLinearColor(1.0f, 0.62f, 0.18f));
 	}
 }
 
@@ -1157,15 +1254,35 @@ void ACountyFirearm::SetCollisionForWorldPickup(const bool bEnablePhysics)
 
 FVector ACountyFirearm::GetMuzzleLocation() const
 {
-	return Definition ? GetActorTransform().TransformPosition(Definition->MuzzleTransform.GetLocation()) : GetActorLocation();
+	return GetMuzzleWorldTransform().GetLocation();
 }
 
 FTransform ACountyFirearm::GetMuzzleWorldTransform() const
 {
-	return Definition ? GetActorTransform() * Definition->MuzzleTransform : GetActorTransform();
+	if (FirstPersonViewmodel && FirstPersonViewmodel->IsVisible())
+	{
+		const FTransform ViewmodelWorld = FirstPersonViewmodel->GetComponentTransform();
+		const float FirstPersonScale = Definition ? FMath::Max(0.01f, Definition->FirstPersonWeaponScale) : 1.0f;
+		const FTransform ScaledViewmodel(ViewmodelWorld.GetRotation(), ViewmodelWorld.GetLocation(), FVector(FirstPersonScale));
+		return Definition ? (Definition->MuzzleTransform * ScaledViewmodel) : ScaledViewmodel;
+	}
+	if (const ATP_ThirdPersonCharacter* CharacterOwner = Cast<ATP_ThirdPersonCharacter>(EquippedPawn.Get()))
+	{
+		if (CharacterOwner->IsFirstPersonView())
+		{
+			if (const UCameraComponent* FirstPersonCamera = CharacterOwner->GetFirstPersonCamera())
+			{
+				const FRotator CameraRotation = FirstPersonCamera->GetComponentRotation();
+				const FVector CameraMuzzle = FirstPersonCamera->GetComponentLocation()
+					+ CameraRotation.RotateVector(FVector(55.0f, 14.0f, -12.0f));
+				return FTransform(CameraRotation, CameraMuzzle);
+			}
+		}
+	}
+	return Definition ? (Definition->MuzzleTransform * GetActorTransform()) : GetActorTransform();
 }
 
-void ACountyFirearm::TraceIntendedAim(APlayerController* FiringController, FVector& OutTarget, bool& bOutMuzzleObstructed) const
+void ACountyFirearm::TraceIntendedAim(AController* FiringController, FVector& OutTarget, bool& bOutMuzzleObstructed) const
 {
 	FVector ViewLocation = GetActorLocation();
 	FRotator ViewRotation = GetActorRotation();

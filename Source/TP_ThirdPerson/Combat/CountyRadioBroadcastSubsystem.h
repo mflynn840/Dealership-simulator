@@ -1,0 +1,113 @@
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Combat/CountyTownHall.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "CountyRadioBroadcastSubsystem.generated.h"
+
+class APlayerController;
+class APawn;
+class UAudioComponent;
+class USoundAttenuation;
+class USoundWave;
+
+UENUM(BlueprintType)
+enum class ECountyIntroBroadcastState : uint8
+{
+	PendingBoundary,
+	PlayingSegments,
+	PlayingFinale,
+	CompletedMusic,
+	Skipped,
+	AlreadyCompleted
+};
+
+/**
+ * Spatialized EC 98.7 FM opening radio broadcast, arrival title reveal, and persistent
+ * Town Hall registration objective coordinator.
+ */
+UCLASS()
+class TP_THIRDPERSON_API UCountyRadioBroadcastSubsystem : public UTickableWorldSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
+	virtual void Tick(float DeltaTime) override;
+	virtual TStatId GetStatId() const override;
+	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
+
+	UFUNCTION(BlueprintCallable, Category="EnterpriseCounty|Radio")
+	void SkipIntroBroadcast();
+
+	UFUNCTION(BlueprintCallable, Category="EnterpriseCounty|Radio")
+	void ResetAndReplayIntro();
+
+	UFUNCTION(BlueprintCallable, Category="EnterpriseCounty|Radio")
+	void CompleteResidentRegistration(AActor* Interactor);
+
+	UFUNCTION(BlueprintPure, Category="EnterpriseCounty|Radio")
+	ECountyIntroBroadcastState GetBroadcastState() const { return BroadcastState; }
+
+	UFUNCTION(BlueprintPure, Category="EnterpriseCounty|Radio")
+	bool IsResidentRegistered() const { return bResidentRegistered; }
+
+	UFUNCTION(BlueprintPure, Category="EnterpriseCounty|Radio")
+	bool IsIntroCompleted() const { return bIntroBroadcastCompleted; }
+
+	/** Snapshot consumed by HUD each frame. */
+	void GetHUDDisplayState(
+		FText& OutObjectiveText,
+		FText& OutRadioStatusText,
+		bool& bOutShowTitleCard,
+		float& OutTitleOpacity) const;
+
+	static FVector GetTownHallDeskLocation();
+	static FVector GetCountyBoundaryGateLocation();
+
+private:
+	void EnsureRadioAssetsLoaded();
+	void EnsureTownHallDeskSpawned();
+	void LoadPersistentIntroState();
+	void SavePersistentIntroState();
+
+	APawn* ResolveVehicleSpeakerHost(APlayerController* PlayerController) const;
+	void EnsureAudioComponentAttached(APawn* VehicleHost);
+	void UpdateVehicleSpeakerFilter(APlayerController* PlayerController, APawn* VehicleHost);
+	void StartSegment(int32 SegmentIndex);
+	void StartRegularRadioMusic();
+	void FinishBroadcast(bool bWasSkipped);
+	bool HasCrossedCountyBoundary(const FVector& Location) const;
+	bool IsNearTownHallArrival(const FVector& Location) const;
+
+	UPROPERTY()
+	TArray<TObjectPtr<USoundWave>> SegmentWaves;
+
+	UPROPERTY()
+	TObjectPtr<USoundWave> MusicLoopWave;
+
+	UPROPERTY()
+	TObjectPtr<USoundAttenuation> VehicleSpeakerAttenuation;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> RadioAudioComponent;
+
+	TWeakObjectPtr<APawn> BoundVehicleHost;
+	TWeakObjectPtr<ACountyTownHall> TownHallActor;
+
+	ECountyIntroBroadcastState BroadcastState = ECountyIntroBroadcastState::PendingBoundary;
+	int32 CurrentSegmentIndex = -1;
+	float CurrentSegmentElapsed = 0.0f;
+	float CurrentSegmentDuration = 0.0f;
+	float IntroPlayTime = 0.0f;
+
+	bool bIntroBroadcastCompleted = false;
+	bool bIntroBroadcastSkipped = false;
+	bool bResidentRegistered = false;
+	bool bTitleSequenceStarted = false;
+	float TitleSequenceTimer = 0.0f;
+	float TitleOpacity = 0.0f;
+	float RegistrationToastTimer = 0.0f;
+};

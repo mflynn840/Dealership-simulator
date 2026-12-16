@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(CountySimCore VERSION 0.1.0 LANGUAGES CXX)
+project(CountySimCore VERSION 0.1.0 LANGUAGES C CXX)
 
 add_library(CountySimCore STATIC
     Private/Types.cpp
@@ -24,8 +24,15 @@ if(DEFINED RAPIDJSON_INCLUDE_DIR)
     target_include_directories(CountySimCore PUBLIC ${RAPIDJSON_INCLUDE_DIR})
 elseif(DEFINED ENV{RAPIDJSON_INCLUDE_DIR})
     target_include_directories(CountySimCore PUBLIC $ENV{RAPIDJSON_INCLUDE_DIR})
-else()
+elseif(EXISTS "/usr/include/rapidjson/document.h")
     target_include_directories(CountySimCore PUBLIC /usr/include)
+elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../build/deps/rapidjson")
+    target_include_directories(CountySimCore PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../build/deps/rapidjson)
+else()
+    message(FATAL_ERROR
+        "RapidJSON headers not found. Set RAPIDJSON_INCLUDE_DIR or stage "
+        "build/deps/rapidjson (e.g. copy UE ThirdParty/RapidJSON include tree).")
 endif()
 # SqliteWorldStore links the sqlite3 C API. Standalone builds resolve it via
 # find_package, an amalgamation under build/deps, or a plain -lsqlite3; the UE
@@ -37,8 +44,17 @@ if(SQLite3_FOUND)
 elseif(DEFINED ENV{SQLITE3_AMALGAMATION_DIR})
     target_include_directories(CountySimCore PUBLIC $ENV{SQLITE3_AMALGAMATION_DIR})
     target_sources(CountySimCore PRIVATE $ENV{SQLITE3_AMALGAMATION_DIR}/sqlite3.c)
-else()
+elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../build/deps/sqlite3/sqlite3.h")
+    target_include_directories(CountySimCore PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../build/deps/sqlite3)
+    target_link_libraries(CountySimCore PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../build/deps/sqlite3/libsqlite3.a)
+elseif(EXISTS "/usr/include/sqlite3.h")
     target_link_libraries(CountySimCore PUBLIC sqlite3)
+else()
+    message(FATAL_ERROR
+        "sqlite3 not found. Run find_package(SQLite3), set SQLITE3_AMALGAMATION_DIR, "
+        "or stage build/deps/sqlite3 (sqlite3.h plus libsqlite3.a).")
 endif()
 # The UE build defines COUNTYYSIMCORE_API through UBT; standalone builds export everything.
 if(NOT COUNTYSIMCORE_API)
@@ -56,5 +72,8 @@ include(CTest)
 if(BUILD_TESTING)
     add_executable(CountySimCoreTests ../../Tests/Unit/CountySimCoreTests.cpp)
     target_link_libraries(CountySimCoreTests PRIVATE CountySimCore)
+    # Tests load Config/CountyWorld by relative path; run from the repo root.
     add_test(NAME CountySimCoreTests COMMAND CountySimCoreTests)
+    set_tests_properties(CountySimCoreTests PROPERTIES
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 endif()

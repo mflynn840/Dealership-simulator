@@ -19,6 +19,7 @@ class UCountyEquipmentComponent;
 class UCountyInteractionComponent;
 class ATutorialGuideCharacter;
 class UCountyCombatHUDWidget;
+class UCountyWeaponWheelWidget;
 class ACountyTrainingRange;
 
 /**
@@ -160,6 +161,9 @@ protected:
 	UPROPERTY()
 	TObjectPtr<UCountyCombatHUDWidget> CombatHUD;
 
+	UPROPERTY()
+	TObjectPtr<UCountyWeaponWheelWidget> WeaponWheelWidget;
+
 	UPROPERTY(Transient)
 	TObjectPtr<ACountyTrainingRange> TrainingRange;
 
@@ -205,6 +209,15 @@ protected:
 
 	UFUNCTION()
 	void CloseControlsMenu();
+
+	UFUNCTION()
+	void ToggleWeaponWheel();
+
+	UFUNCTION()
+	void CloseWeaponWheel();
+
+	UFUNCTION()
+	void SkipIntroBroadcast();
 
 	UFUNCTION()
 	void ToggleCharacterCustomization();

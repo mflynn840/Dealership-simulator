@@ -56,18 +56,21 @@ ACountyProjectile::ACountyProjectile()
 	TracerMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("TrainingTracer"));
 	TracerMesh->SetupAttachment(Collision);
 	TracerMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	TracerMesh->SetRelativeScale3D(FVector(0.65f, 0.014f, 0.014f));
+	TracerMesh->SetCastShadow(false);
+	TracerMesh->SetRelativeLocation(FVector(-12.0f, 0.0f, 0.0f));
+	TracerMesh->SetRelativeScale3D(FVector(0.24f, 0.007f, 0.007f));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> BasicMaterial(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> EmissiveMaterial(TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial"));
 	if (SphereMesh.Succeeded())
 	{
 		TracerMesh->SetStaticMesh(SphereMesh.Object);
 	}
-	if (BasicMaterial.Succeeded())
+	if (EmissiveMaterial.Succeeded())
 	{
-		if (UMaterialInstanceDynamic* TracerMaterial = UMaterialInstanceDynamic::Create(BasicMaterial.Object, this))
+		if (UMaterialInstanceDynamic* TracerMaterial = UMaterialInstanceDynamic::Create(EmissiveMaterial.Object, this))
 		{
-			TracerMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.0f, 0.72f, 0.28f, 1.0f));
+			TracerMaterial->SetVectorParameterValue(
+				TEXT("Color"), FLinearColor(TracerColor.R * 14.0f, TracerColor.G * 14.0f, TracerColor.B * 14.0f, 1.0f));
 			TracerMesh->SetMaterial(0, TracerMaterial);
 		}
 	}
@@ -109,9 +112,11 @@ void ACountyProjectile::InitializeProjectile(
 	WeaponDefinition = InDefinition;
 	if (TracerMesh && InDefinition)
 	{
+		TracerColor = InDefinition->TracerColor;
 		if (UMaterialInstanceDynamic* TracerMaterial = Cast<UMaterialInstanceDynamic>(TracerMesh->GetMaterial(0)))
 		{
-			TracerMaterial->SetVectorParameterValue(TEXT("Color"), InDefinition->TracerColor);
+			TracerMaterial->SetVectorParameterValue(
+				TEXT("Color"), FLinearColor(TracerColor.R * 14.0f, TracerColor.G * 14.0f, TracerColor.B * 14.0f, 1.0f));
 		}
 	}
 	BaseDamage = FMath::Max(1, InBaseDamage);
@@ -155,6 +160,8 @@ void ACountyProjectile::HandleProjectileHit(
 	ProjectileMovement->Deactivate();
 	Collision->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
+	int32 AppliedDamage = 0;
+	bool bKilledTarget = false;
 	const EPhysicalSurface ImpactSurface = Hit.PhysMaterial.IsValid()
 		? UPhysicalMaterial::DetermineSurfaceType(Hit.PhysMaterial.Get())
 		: SurfaceType_Default;
@@ -192,21 +199,40 @@ void ACountyProjectile::HandleProjectileHit(
 				DamageEvent.HitComponent = Hit.GetComponent();
 				DamageEvent.HitBone = Hit.BoneName;
 				DamageEvent.ImpactSurface = ToCountyImpactSurface(ImpactSurface);
-				Health->ApplyDamage(DamageEvent);
+				const int32 HealthBefore = Health->GetCurrentHealth();
+				if (Health->ApplyDamage(DamageEvent))
+				{
+					AppliedDamage = FMath::Max(1, HealthBefore - Health->GetCurrentHealth());
+					bKilledTarget = Health->IsDead();
+				}
 			}
 		}
 	}
 
-	MulticastImpactEffects(Hit, static_cast<uint8>(ImpactSurface));
+	MulticastImpactEffects(SpawnLocation, TracerColor, Hit, static_cast<uint8>(ImpactSurface),
+		DamageInstigator.Get(), AppliedDamage, bKilledTarget);
 	Destroy();
 }
 
-void ACountyProjectile::MulticastImpactEffects_Implementation(FHitResult Hit, const uint8 SurfaceTypeValue)
+void ACountyProjectile::MulticastImpactEffects_Implementation(
+	FVector TraceStart,
+	FLinearColor InTracerColor,
+	FHitResult Hit,
+	const uint8 SurfaceTypeValue,
+	AActor* HitInstigator,
+	const int32 AppliedDamage,
+	const bool bKilledTarget)
 {
 	if (UCountyCombatSubsystem* CombatSubsystem = GetWorld()->GetSubsystem<UCountyCombatSubsystem>())
 	{
+		if (WeaponDefinition && WeaponDefinition->ProjectilesPerShot > 1)
+		{
+			const FVector TraceEnd = Hit.bBlockingHit ? FVector(Hit.ImpactPoint) : GetActorLocation();
+			CombatSubsystem->SpawnBulletTracerTrail(TraceStart, TraceEnd, InTracerColor, 0.16f);
+		}
 		CombatSubsystem->SpawnImpactEffectsForSurface(
 			Hit, WeaponDefinition, static_cast<EPhysicalSurface>(SurfaceTypeValue));
+		CombatSubsystem->BroadcastHitFeedback(HitInstigator, AppliedDamage, bKilledTarget);
 	}
 }
 

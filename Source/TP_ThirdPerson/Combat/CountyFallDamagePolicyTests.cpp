@@ -25,9 +25,13 @@ namespace
 		WorldInitialization.AllowAudioPlayback(false).RequiresHitProxies(false)
 			.CreatePhysicsScene(false).CreateNavigation(false).CreateAISystem(false)
 			.ShouldSimulatePhysics(false).CreateFXSystem(false);
+		const ERHIFeatureLevel::Type ActiveFeatureLevel =
+			(GEngine && GEngine->GetWorldContexts().Num() > 0 && GEngine->GetWorldContexts()[0].World())
+			? GEngine->GetWorldContexts()[0].World()->GetFeatureLevel()
+			: ERHIFeatureLevel::SM5;
 		UWorld* TestWorld = UWorld::CreateWorld(
 			EWorldType::Game, false, WorldName,
-			GetTransientPackage(), true, ERHIFeatureLevel::SM5, &WorldInitialization);
+			GetTransientPackage(), true, ActiveFeatureLevel, &WorldInitialization);
 		if (TestWorld && GEngine)
 		{
 			GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(TestWorld);
@@ -128,6 +132,14 @@ bool FCountyIncidentRangeExclusionTest::RunTest(const FString& Parameters)
 	// A missing victim never produces anything.
 	Combat->ReportInjuryIncident(nullptr, nullptr, FVector::ZeroVector, TEXT("evt-4"));
 	TestEqual(TEXT("Null victim ignored"), Count(), 2);
+
+	TestWorld->EndPlay(EEndPlayReason::Quit);
+	TestWorld->DestroyWorld(false);
+	if (GEngine)
+	{
+		GEngine->DestroyWorldContext(TestWorld);
+	}
+	TestWorld->RemoveFromRoot();
 
 	return true;
 }

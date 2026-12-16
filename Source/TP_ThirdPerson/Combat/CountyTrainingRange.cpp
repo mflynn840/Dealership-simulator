@@ -72,6 +72,8 @@ ACountyTrainingRange::ACountyTrainingRange()
 	SetRootComponent(SceneRoot);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> BasicMaterial(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	UMaterialInterface* BaseMaterial = BasicMaterial.Object;
 	static ConstructorHelpers::FClassFinder<ATP_ThirdPersonCharacter> TrainingCharacterBP(
 		TEXT("/Game/ThirdPerson/Blueprints/BP_ThirdPersonCharacter"));
 	WeaponClass = ACountyFirearm::StaticClass();
@@ -91,17 +93,17 @@ ACountyTrainingRange::ACountyTrainingRange()
 	// Extend the collision floor under that staging area so players stand at the
 	// same elevation as the range instead of aiming from below its tabletop.
 	ConfigurePrimitive(RangeFloor, CubeMesh.Object, FVector(10700.0f, 0.0f, -8.0f),
-		FVector(226.0f, 20.0f, 0.16f), CreateTintedPrimitiveMaterial(this, TEXT("RangeFloorMaterial"), FLinearColor(0.14f, 0.18f, 0.19f)));
+		FVector(226.0f, 20.0f, 0.16f), BaseMaterial);
 
 	Backstop = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Backstop"));
 	Backstop->SetupAttachment(SceneRoot);
 	ConfigurePrimitive(Backstop, CubeMesh.Object, FVector(21300.0f, 0.0f, 510.0f),
-		FVector(2.0f, 18.0f, 10.0f), CreateTintedPrimitiveMaterial(this, TEXT("RangeBackstopMaterial"), FLinearColor(0.075f, 0.11f, 0.13f)));
+		FVector(2.0f, 18.0f, 10.0f), BaseMaterial);
 
 	WorkbenchTop = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WorkbenchTop"));
 	WorkbenchTop->SetupAttachment(SceneRoot);
 	ConfigurePrimitive(WorkbenchTop, CubeMesh.Object, FVector(-350.0f, 0.0f, 96.0f), FVector(3.0f, 6.0f, 0.12f),
-		CreateTintedPrimitiveMaterial(this, TEXT("WorkbenchMaterial"), FLinearColor(0.25f, 0.19f, 0.13f)));
+		BaseMaterial);
 
 	const FVector LegPositions[] = {
 		FVector(-500.0f, -250.0f, 45.0f), FVector(-200.0f, -250.0f, 45.0f),
@@ -117,7 +119,7 @@ ACountyTrainingRange::ACountyTrainingRange()
 	{
 		Legs[Index]->SetupAttachment(SceneRoot);
 		ConfigurePrimitive(Legs[Index], CubeMesh.Object, LegPositions[Index], FVector(0.12f, 0.12f, 0.9f),
-			CreateTintedPrimitiveMaterial(this, *FString::Printf(TEXT("WorkbenchLegMaterial%d"), Index), FLinearColor(0.18f, 0.14f, 0.10f)));
+			BaseMaterial);
 	}
 	WorkbenchLegA = Legs[0];
 	WorkbenchLegB = Legs[1];
@@ -127,7 +129,7 @@ ACountyTrainingRange::ACountyTrainingRange()
 	ConsoleMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("RangeResetConsole"));
 	ConsoleMesh->SetupAttachment(SceneRoot);
 	ConfigurePrimitive(ConsoleMesh, CubeMesh.Object, FVector(-350.0f, 430.0f, 55.0f), FVector(0.35f, 0.24f, 0.55f),
-		CreateTintedPrimitiveMaterial(this, TEXT("ResetConsoleMaterial"), FLinearColor(0.06f, 0.32f, 0.36f)));
+		BaseMaterial);
 
 	ResetCollision = CreateDefaultSubobject<UBoxComponent>(TEXT("ResetInteractionCollision"));
 	ResetCollision->SetupAttachment(SceneRoot);
@@ -153,7 +155,7 @@ ACountyTrainingRange::ACountyTrainingRange()
 	FiringLine->SetRelativeLocation(FVector(0.0f, 0.0f, 2.0f));
 	FiringLine->SetRelativeScale3D(FVector(0.06f, 9.0f, 0.025f));
 	FiringLine->SetStaticMesh(CubeMesh.Object);
-	FiringLine->SetMaterial(0, CreateTintedPrimitiveMaterial(this, TEXT("FiringLineMaterial"), FLinearColor(0.95f, 0.72f, 0.20f)));
+	FiringLine->SetMaterial(0, BaseMaterial);
 
 	for (int32 Index = 0; Index < UE_ARRAY_COUNT(RangeTargetDistancesCm); ++Index)
 	{
@@ -177,6 +179,24 @@ ACountyTrainingRange::ACountyTrainingRange()
 	ResetLabel->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
 	ResetLabel->SetWorldSize(35.0f);
 	ResetLabel->SetTextRenderColor(FColor(175, 245, 245));
+}
+
+void ACountyTrainingRange::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	if (HasAnyFlags(RF_ClassDefaultObject))
+	{
+		return;
+	}
+	if (RangeFloor) RangeFloor->SetMaterial(0, CreateTintedPrimitiveMaterial(RangeFloor, TEXT("RangeFloorMaterial"), FLinearColor(0.14f, 0.18f, 0.19f)));
+	if (Backstop) Backstop->SetMaterial(0, CreateTintedPrimitiveMaterial(Backstop, TEXT("RangeBackstopMaterial"), FLinearColor(0.075f, 0.11f, 0.13f)));
+	if (WorkbenchTop) WorkbenchTop->SetMaterial(0, CreateTintedPrimitiveMaterial(WorkbenchTop, TEXT("WorkbenchMaterial"), FLinearColor(0.25f, 0.19f, 0.13f)));
+	if (WorkbenchLegA) WorkbenchLegA->SetMaterial(0, CreateTintedPrimitiveMaterial(WorkbenchLegA, TEXT("WorkbenchLegMaterial0"), FLinearColor(0.18f, 0.14f, 0.10f)));
+	if (WorkbenchLegB) WorkbenchLegB->SetMaterial(0, CreateTintedPrimitiveMaterial(WorkbenchLegB, TEXT("WorkbenchLegMaterial1"), FLinearColor(0.18f, 0.14f, 0.10f)));
+	if (WorkbenchLegC) WorkbenchLegC->SetMaterial(0, CreateTintedPrimitiveMaterial(WorkbenchLegC, TEXT("WorkbenchLegMaterial2"), FLinearColor(0.18f, 0.14f, 0.10f)));
+	if (WorkbenchLegD) WorkbenchLegD->SetMaterial(0, CreateTintedPrimitiveMaterial(WorkbenchLegD, TEXT("WorkbenchLegMaterial3"), FLinearColor(0.18f, 0.14f, 0.10f)));
+	if (ConsoleMesh) ConsoleMesh->SetMaterial(0, CreateTintedPrimitiveMaterial(ConsoleMesh, TEXT("ResetConsoleMaterial"), FLinearColor(0.06f, 0.32f, 0.36f)));
+	if (FiringLine) FiringLine->SetMaterial(0, CreateTintedPrimitiveMaterial(FiringLine, TEXT("FiringLineMaterial"), FLinearColor(0.95f, 0.72f, 0.20f)));
 }
 
 void ACountyTrainingRange::BeginPlay()
@@ -385,6 +405,11 @@ bool ACountyTrainingRange::Interact_Implementation(AActor* Interactor)
 	}
 	ResetRangeContents();
 	return true;
+}
+
+bool ACountyTrainingRange::IsResetInteractionComponent(const UPrimitiveComponent* Component) const
+{
+	return Component != nullptr && (Component == ResetCollision.Get() || Component == ConsoleMesh.Get());
 }
 
 bool ACountyTrainingRange::IsRangeOwned(const AActor* Actor) const

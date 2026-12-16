@@ -31,8 +31,11 @@
 #include "Combat/CountyFirearm.h"
 #include "Combat/CountyFirearmDefinition.h"
 #include "Combat/CountyCombatHUDWidget.h"
+#include "Combat/CountyWeaponWheelWidget.h"
+#include "Combat/CountyRadioBroadcastSubsystem.h"
 #include "Combat/CountyTrainingRange.h"
 #include "Tutorial/TutorialGuide.h"
+#include "EngineUtils.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Widgets/Input/SVirtualJoystick.h"
 
@@ -132,8 +135,9 @@ void ATP_VehicleAdvPlayerController::SetupInputComponent()
 	InputComponent->BindKey(EKeys::F1, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleGraphicsSettings);
 	InputComponent->BindKey(EKeys::F2, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleControlsMenu);
 	InputComponent->BindKey(EKeys::F3, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleCharacterCustomization);
-	InputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleControlsMenu);
+	InputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleWeaponWheel);
 	InputComponent->BindKey(EKeys::T, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleTutorialTourPause);
+	InputComponent->BindKey(EKeys::K, IE_Pressed, this, &ATP_VehicleAdvPlayerController::SkipIntroBroadcast);
 	InputComponent->BindKey(EKeys::C, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleVehicleCamera);
 	InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ATP_VehicleAdvPlayerController::CloseGraphicsSettings);
 	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(InputComponent))
@@ -315,6 +319,58 @@ void ATP_VehicleAdvPlayerController::CloseControlsMenu()
 	CloseMenus();
 }
 
+void ATP_VehicleAdvPlayerController::SkipIntroBroadcast()
+{
+	if (!IsLocalPlayerController() || !GetWorld())
+	{
+		return;
+	}
+	if (UCountyRadioBroadcastSubsystem* Radio = GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>())
+	{
+		Radio->SkipIntroBroadcast();
+	}
+}
+
+void ATP_VehicleAdvPlayerController::ToggleWeaponWheel()
+{
+	if (!IsLocalPlayerController())
+	{
+		return;
+	}
+	if (WeaponWheelWidget && WeaponWheelWidget->IsInViewport())
+	{
+		WeaponWheelWidget->ConfirmHoveredAndClose();
+		return;
+	}
+	if (!WeaponWheelWidget)
+	{
+		WeaponWheelWidget = CreateWidget<UCountyWeaponWheelWidget>(this, UCountyWeaponWheelWidget::StaticClass());
+		if (WeaponWheelWidget)
+		{
+			WeaponWheelWidget->OnClosed.AddUObject(this, &ATP_VehicleAdvPlayerController::CloseWeaponWheel);
+		}
+	}
+	if (!WeaponWheelWidget)
+	{
+		return;
+	}
+
+	CloseMenus();
+	WeaponWheelWidget->RefreshFromEquipment(CombatEquipment);
+	WeaponWheelWidget->AddToViewport(45);
+	SetShowMouseCursor(true);
+	SetIgnoreLookInput(true);
+	FInputModeGameAndUI InputMode;
+	InputMode.SetWidgetToFocus(WeaponWheelWidget->TakeWidget());
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	SetInputMode(InputMode);
+}
+
+void ATP_VehicleAdvPlayerController::CloseWeaponWheel()
+{
+	CloseMenus();
+}
+
 void ATP_VehicleAdvPlayerController::ToggleCharacterCustomization()
 {
 	if (!IsLocalPlayerController())
@@ -458,6 +514,10 @@ void ATP_VehicleAdvPlayerController::CloseMenus()
 		CharacterCustomizationWidget->RemoveFromParent();
 		RestoreCustomizationView();
 	}
+	if (WeaponWheelWidget && WeaponWheelWidget->IsInViewport())
+	{
+		WeaponWheelWidget->RemoveFromParent();
+	}
 
 	SetShowMouseCursor(false);
 	SetIgnoreMoveInput(false);
@@ -508,10 +568,8 @@ void ATP_VehicleAdvPlayerController::ToggleVehicleSeat()
 	{
 		return;
 	}
-	if (WorldInteraction && IsValid(WorldInteraction->GetFocusedActor())
-		&& WorldInteraction->GetFocusedActor()->Implements<UCountyInteractable>())
+	if (WorldInteraction && WorldInteraction->TryInteract())
 	{
-		WorldInteraction->TryInteract();
 		return;
 	}
 
@@ -660,9 +718,17 @@ void ATP_VehicleAdvPlayerController::SelectWeapon5() { if (CombatEquipment) Comb
 
 void ATP_VehicleAdvPlayerController::EnsureTrainingRange(APawn* OnFootCharacter)
 {
-	if (!HasAuthority() || IsValid(TrainingRange) || !IsValid(OnFootCharacter))
+	if (!HasAuthority() || IsValid(TrainingRange) || !IsValid(OnFootCharacter) || !GetWorld())
 	{
 		return;
+	}
+	for (TActorIterator<ACountyTrainingRange> RangeIt(GetWorld()); RangeIt; ++RangeIt)
+	{
+		if (IsValid(*RangeIt))
+		{
+			TrainingRange = *RangeIt;
+			return;
+		}
 	}
 	const ACharacter* SpawnedCharacter = Cast<ACharacter>(OnFootCharacter);
 	const float HalfHeight = SpawnedCharacter && SpawnedCharacter->GetCapsuleComponent()
@@ -883,22 +949,49 @@ void ATP_VehicleAdvPlayerController::OnPossess(APawn* InPawn)
 		// every later seat transition instead of spawning replacement copies.
 		if (!IsValid(OnFootPawn) && OnFootPawnClass)
 		{
-			const FVector CharacterLocation = InPawn->GetActorLocation()
-				- InPawn->GetActorRightVector() * 260.0f
-				+ FVector::UpVector * 96.0f;
-			const FRotator CharacterRotation(0.0f, InPawn->GetActorRotation().Yaw + 90.0f, 0.0f);
-			FActorSpawnParameters SpawnParameters;
-			SpawnParameters.Owner = this;
-			SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-			OnFootPawn = GetWorld()->SpawnActor<ATP_ThirdPersonCharacter>(
-				OnFootPawnClass,
-				CharacterLocation,
-				CharacterRotation,
-				SpawnParameters);
-			if (OnFootPawn)
+			ATP_ThirdPersonCharacter* ExistingOnFoot = nullptr;
+			if (GetWorld())
 			{
-				SetControlRotation(CharacterRotation);
+				for (TActorIterator<ATP_ThirdPersonCharacter> CharIt(GetWorld()); CharIt; ++CharIt)
+				{
+					ATP_ThirdPersonCharacter* Candidate = *CharIt;
+					if (IsValid(Candidate) && Candidate->GetClass() == OnFootPawnClass && !Candidate->IsPlayerControlled() &&
+						FVector::DistSquared(Candidate->GetActorLocation(), InPawn->GetActorLocation()) <= FMath::Square(1000.0f))
+					{
+						if (Candidate->GetController())
+						{
+							Candidate->DetachFromControllerPendingDestroy();
+						}
+						ExistingOnFoot = Candidate;
+						break;
+					}
+				}
+			}
+			if (ExistingOnFoot)
+			{
+				OnFootPawn = ExistingOnFoot;
+				SetControlRotation(ExistingOnFoot->GetActorRotation());
 				Possess(OnFootPawn);
+			}
+			else
+			{
+				const FVector CharacterLocation = InPawn->GetActorLocation()
+					- InPawn->GetActorRightVector() * 260.0f
+					+ FVector::UpVector * 96.0f;
+				const FRotator CharacterRotation(0.0f, InPawn->GetActorRotation().Yaw + 90.0f, 0.0f);
+				FActorSpawnParameters SpawnParameters;
+				SpawnParameters.Owner = this;
+				SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+				OnFootPawn = GetWorld()->SpawnActor<ATP_ThirdPersonCharacter>(
+					OnFootPawnClass,
+					CharacterLocation,
+					CharacterRotation,
+					SpawnParameters);
+				if (OnFootPawn)
+				{
+					SetControlRotation(CharacterRotation);
+					Possess(OnFootPawn);
+				}
 			}
 		}
 		return;

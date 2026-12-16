@@ -75,7 +75,7 @@ void UControlsMenuWidget::BuildMenu()
 		MakeText(TEXT("ControlsTitle"), FText::FromString(TEXT("Controls")), 30, ControlsMenuUI::PrimaryTextColor));
 	TitleSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 2.0f));
 	UVerticalBoxSlot* SubtitleSlot = Content->AddChildToVerticalBox(
-		MakeText(TEXT("ControlsSubtitle"), FText::FromString(TEXT("Keyboard and mouse reference  ·  F2 / Tab toggles  ·  Esc closes")), 14, ControlsMenuUI::SecondaryTextColor));
+		MakeText(TEXT("ControlsSubtitle"), FText::FromString(TEXT("Keyboard and mouse reference  ·  F2 toggles  ·  Esc closes")), 14, ControlsMenuUI::SecondaryTextColor));
 	SubtitleSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 16.0f));
 
 	auto AddSection = [this, Content, &MakeText](const FString& Name)
@@ -111,7 +111,7 @@ void UControlsMenuWidget::BuildMenu()
 	AddSection(TEXT("Combat"));
 	AddRow(TEXT("Fire / aim"), TEXT("Left / right mouse"));
 	AddRow(TEXT("Reload / fire mode"), TEXT("R / B"));
-	AddRow(TEXT("Switch / drop weapon"), TEXT("1–5 or Q / G"));
+	AddRow(TEXT("Switch / drop / wheel"), TEXT("1–5, Q / G, Tab"));
 	AddRow(TEXT("Interact / reset range"), TEXT("E"));
 
 	AddSection(TEXT("Vehicle"));
@@ -125,7 +125,7 @@ void UControlsMenuWidget::BuildMenu()
 
 	AddSection(TEXT("Menus"));
 	AddRow(TEXT("Graphics settings"), TEXT("F1"));
-	AddRow(TEXT("Controls menu"), TEXT("F2  /  Tab"));
+	AddRow(TEXT("Controls menu"), TEXT("F2"));
 	AddRow(TEXT("Change character"), TEXT("F3  /  button"));
 	AddRow(TEXT("Close menu"), TEXT("Esc"));
 

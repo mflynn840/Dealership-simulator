@@ -95,9 +95,13 @@ bool FCountyHealthComponentRulesTest::RunTest(const FString& Parameters)
 	FWorldInitializationValues WorldInitialization;
 	WorldInitialization.AllowAudioPlayback(false).RequiresHitProxies(false).CreatePhysicsScene(true)
 		.CreateNavigation(false).CreateAISystem(false).ShouldSimulatePhysics(true).CreateFXSystem(false);
+	const ERHIFeatureLevel::Type ActiveFeatureLevel =
+		(GEngine && GEngine->GetWorldContexts().Num() > 0 && GEngine->GetWorldContexts()[0].World())
+		? GEngine->GetWorldContexts()[0].World()->GetFeatureLevel()
+		: ERHIFeatureLevel::SM5;
 	UWorld* TestWorld = UWorld::CreateWorld(
 		EWorldType::Game, false, FName(TEXT("CountyCombatHealthRulesWorld")), GetTransientPackage(), true,
-		ERHIFeatureLevel::SM5, &WorldInitialization);
+		ActiveFeatureLevel, &WorldInitialization);
 	TestNotNull(TEXT("A game-type physics world is available for projectile collision regressions"), TestWorld);
 	if (!TestWorld)
 	{

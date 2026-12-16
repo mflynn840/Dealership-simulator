@@ -1,3 +1,9 @@
+---
+noteId: "b1ba5ee0f8e011f1b861c33cdc2f50c7"
+tags: []
+
+---
+
 # AI-Assisted Content Governance
 
 **Applies to:** AI voice, dialogue assistance, textures, meshes, animations, music, VFX, code, marketing media, test data, and documentation.

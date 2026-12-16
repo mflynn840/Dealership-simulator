@@ -3,12 +3,31 @@
 #include "Combat/CountyInteractionComponent.h"
 
 #include "Combat/CountyInteractable.h"
+#include "Combat/CountyTrainingRange.h"
+#include "Components/PrimitiveComponent.h"
 #include "CountyGameplayContracts/CountyVehicleInterfaces.h"
+#include "Engine/OverlapResult.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
+
+namespace
+{
+	bool IsInteractableTargetHit(const AActor* Actor, const UPrimitiveComponent* Component)
+	{
+		if (!IsValid(Actor) || !Actor->Implements<UCountyInteractable>())
+		{
+			return false;
+		}
+		if (const ACountyTrainingRange* Range = Cast<ACountyTrainingRange>(Actor))
+		{
+			return Range->IsResetInteractionComponent(Component);
+		}
+		return true;
+	}
+}
 
 UCountyInteractionComponent::UCountyInteractionComponent()
 {
@@ -62,17 +81,26 @@ bool UCountyInteractionComponent::TryInteract()
 
 void UCountyInteractionComponent::ServerInteract_Implementation(AActor* RequestedTarget)
 {
-	AActor* ValidatedTarget = nullptr;
-	if (!IsValid(RequestedTarget) || !TraceForInteractable(ValidatedTarget) || ValidatedTarget != RequestedTarget)
+	if (!IsValid(RequestedTarget) || !RequestedTarget->Implements<UCountyInteractable>())
 	{
 		return;
 	}
 	APlayerController* PlayerController = Cast<APlayerController>(GetOwner());
-	AActor* Interactor = PlayerController ? PlayerController->GetPawn() : nullptr;
-	if (Interactor && ValidatedTarget->Implements<UCountyInteractable>())
+	APawn* Interactor = PlayerController ? PlayerController->GetPawn() : nullptr;
+	if (!Interactor)
 	{
-		ICountyInteractable::Execute_Interact(ValidatedTarget, Interactor);
+		return;
 	}
+	AActor* ValidatedTarget = nullptr;
+	const bool bTraceMatched = TraceForInteractable(ValidatedTarget) && ValidatedTarget == RequestedTarget;
+	const bool bIsRangeActor = Cast<ACountyTrainingRange>(RequestedTarget) != nullptr;
+	const bool bWithinAuthoritativeRange = !bIsRangeActor
+		&& FVector::Distance(Interactor->GetActorLocation(), RequestedTarget->GetActorLocation()) <= (InteractionRangeCm + 90.0f);
+	if (!bTraceMatched && !bWithinAuthoritativeRange)
+	{
+		return;
+	}
+	ICountyInteractable::Execute_Interact(RequestedTarget, Interactor);
 }
 
 bool UCountyInteractionComponent::TraceForInteractable(AActor*& OutTarget) const
@@ -86,16 +114,79 @@ bool UCountyInteractionComponent::TraceForInteractable(AActor*& OutTarget) const
 	FVector ViewLocation;
 	FRotator ViewRotation;
 	PlayerController->GetPlayerViewPoint(ViewLocation, ViewRotation);
-	const FVector End = ViewLocation + ViewRotation.Vector() * InteractionRangeCm;
-	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(CountyInteraction), true, PlayerController->GetPawn());
-	FHitResult Hit;
-	if (!GetWorld()->LineTraceSingleByChannel(Hit, ViewLocation, End, ECC_Visibility, QueryParams)
-		|| !Hit.GetActor() || !Hit.GetActor()->Implements<UCountyInteractable>())
+	const FVector ViewDir = ViewRotation.Vector().GetSafeNormal();
+	const APawn* Pawn = PlayerController->GetPawn();
+	// Offset past third-person camera boom distance so InteractionRangeCm measures reach from the character.
+	const float CameraToPawnDist = Pawn ? FMath::Max(0.0f, FVector::DotProduct(Pawn->GetActorLocation() - ViewLocation, ViewDir)) : 0.0f;
+	const FVector TraceStart = ViewLocation + ViewDir * FMath::Max(0.0f, CameraToPawnDist - 40.0f);
+	const FVector TraceEnd = ViewLocation + ViewDir * (CameraToPawnDist + InteractionRangeCm);
+	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(CountyInteraction), true, Pawn);
+	if (Pawn)
 	{
-		return false;
+		TArray<AActor*> AttachedActors;
+		Pawn->GetAttachedActors(AttachedActors);
+		QueryParams.AddIgnoredActors(AttachedActors);
 	}
-	OutTarget = Hit.GetActor();
-	return true;
+
+	FHitResult Hit;
+	if (GetWorld()->LineTraceSingleByChannel(Hit, TraceStart, TraceEnd, ECC_Visibility, QueryParams)
+		&& IsInteractableTargetHit(Hit.GetActor(), Hit.GetComponent()))
+	{
+		OutTarget = Hit.GetActor();
+		return true;
+	}
+
+	const FVector OverlapOrigin = Pawn ? Pawn->GetActorLocation() + FVector(0.0f, 0.0f, 45.0f) : TraceStart;
+	TArray<FOverlapResult> Overlaps;
+	const FCollisionObjectQueryParams ObjectQuery(FCollisionObjectQueryParams::AllDynamicObjects);
+	if (GetWorld()->OverlapMultiByObjectType(
+		Overlaps, OverlapOrigin, FQuat::Identity, ObjectQuery,
+		FCollisionShape::MakeSphere(InteractionRangeCm), QueryParams))
+	{
+		AActor* BestActor = nullptr;
+		float BestScore = MAX_flt;
+		for (const FOverlapResult& Overlap : Overlaps)
+		{
+			AActor* Candidate = Overlap.GetActor();
+			UPrimitiveComponent* CandidateComponent = Overlap.GetComponent();
+			if (!IsInteractableTargetHit(Candidate, CandidateComponent))
+			{
+				continue;
+			}
+			const FVector CandidateLocation = CandidateComponent
+				? CandidateComponent->GetComponentLocation()
+				: Candidate->GetActorLocation();
+			const float DistFromOrigin = FVector::Distance(OverlapOrigin, CandidateLocation);
+			if (DistFromOrigin > InteractionRangeCm)
+			{
+				continue;
+			}
+			const FVector ToCandidate = (CandidateLocation - TraceStart).GetSafeNormal();
+			const float AimDot = FVector::DotProduct(ViewDir, ToCandidate);
+			if (AimDot < 0.50f && DistFromOrigin > 130.0f)
+			{
+				continue;
+			}
+			const float PerpDist = FMath::PointDistToLine(CandidateLocation, ViewDir, TraceStart);
+			if (PerpDist > 95.0f && DistFromOrigin > 130.0f)
+			{
+				continue;
+			}
+			const float Score = PerpDist * 2.0f + DistFromOrigin * 0.25f;
+			if (Score < BestScore)
+			{
+				BestScore = Score;
+				BestActor = Candidate;
+			}
+		}
+		if (BestActor)
+		{
+			OutTarget = BestActor;
+			return true;
+		}
+	}
+
+	return false;
 }
 
 bool UCountyInteractionComponent::FindNearbyVehicle(AActor*& OutVehicle) const

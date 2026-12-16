@@ -1,3 +1,9 @@
+---
+noteId: "b1baad01f8e011f1b861c33cdc2f50c7"
+tags: []
+
+---
+
 # Enterprise County — Product Decision Register
 
 **Status:** Owner-approved direction captured 2026-12-15.  
