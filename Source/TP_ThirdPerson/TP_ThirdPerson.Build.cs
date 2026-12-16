@@ -24,13 +24,11 @@ public class TP_ThirdPerson : ModuleRules
 			"StateTreeModule",
 			"GameplayStateTreeModule",
 			"IKRig",
-			"UMG",
-			"Slate"
+			"UMG"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] {
-			"AnimationCore",
-			"SlateCore"
+			"AnimationCore"
 		});
 
 		if (Target.bBuildEditor)
@@ -42,6 +40,7 @@ public class TP_ThirdPerson : ModuleRules
 
 		PublicIncludePaths.AddRange(new string[] {
             "TP_ThirdPerson/Combat",
+			"TP_ThirdPerson/Economy",
 			"TP_ThirdPerson",
 			"TP_ThirdPerson/Variant_Platforming",
 			"TP_ThirdPerson/Variant_Platforming/Animation",

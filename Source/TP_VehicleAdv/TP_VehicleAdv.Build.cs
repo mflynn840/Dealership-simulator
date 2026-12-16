@@ -24,8 +24,7 @@ public class TP_VehicleAdv : ModuleRules
 			"ChaosVehiclesCore",
 			"PhysicsCore",
 			"TP_ThirdPerson",
-			"UMG",
-			"Slate"
+			"UMG"
 		});
 
 		PublicIncludePaths.AddRange(new string[] {

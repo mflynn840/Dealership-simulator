@@ -11,9 +11,7 @@ public class CountySimUI : ModuleRules
 			"Core",
 			"CoreUObject",
 			"Engine",
-			"UMG",
-			"Slate",
-			"SlateCore"
+			"UMG"
 		});
 	}
 }

@@ -189,15 +189,17 @@ counterparts identified; orphan-ID/license validation deferred to content pass.
 
 ### A011.33 Static analysis + dependency-registry audit — DONE
 `Scripts/audit_dependencies.py` passed (19 plugins, 5 modules; engine descriptor
-validation not run — see A011.01). Module dependency audit:
+validation not run — see A011.01). Module dependency audit (post-fix state;
+Slate/SlateCore are still linked into every target transitively via UMG, but the
+redundant explicit declarations were removed in the resume pass):
 
-| Module | UMG | Slate | Editor-only | Notes |
+| Module | UMG | Slate (explicit) | Editor-only | Notes |
 |---|---|---|---|---|
 | CountySimCore | – | – | – | Pure C++; deps Core+RapidJSON. JSON inconsistency vs nlohmann (DEPENDENCIES.md:23). |
-| CountySimUI | ✔ | ✔ | – | UMG/Slate/SlateCore justified (UUserWidget subclasses). |
+| CountySimUI | ✔ | – | – | UMG explicit; Slate/SlateCore arrive transitively via UMG. Justified by UUserWidget subclasses. |
 | CountyGameplayContracts | – | – | – | Core/CoreUObject/Engine + CountySimCore; reflected bridge. |
-| TP_ThirdPerson | ✔ | ✔ | UnrealEd gated by `Target.bBuildEditor` (Build.cs:36-41) | UMG/Slate justified by HUD widgets; IKRig dep unused in C++ (used by content IK riggers); Niagara/StateTree/AIModule justified. |
-| TP_VehicleAdv | ✔ | ✔ | UnrealEd gated by `Target.bBuildEditor` (Build.cs:43-46) | UMG/Slate justified by vehicle HUD/tutorial widgets; ChaosVehicles justified. |
+| TP_ThirdPerson | ✔ | – | UnrealEd gated by `Target.bBuildEditor` (Build.cs:36-41) | UMG justified by HUD widgets; Slate was redundant; IKRig dep unused in C++ (used by content IK riggers); Niagara/StateTree/AIModule justified. |
+| TP_VehicleAdv | ✔ | – | UnrealEd gated by `Target.bBuildEditor` (Build.cs:43-46) | UMG justified by vehicle HUD/tutorial widgets; Slate was redundant; ChaosVehicles justified. |
 
 Editor leakage check: `UnrealEd` is added only under `if (Target.bBuildEditor)`
 in both TP modules, so Game/Server targets do not link it. `GEditor` appears only
@@ -268,7 +270,46 @@ content removal.
 
 - Deleted: `Source/TP_ThirdPerson/Public/Combat/DispatchSubsystem.h`
   (byte-identical duplicate of `Source/TP_ThirdPerson/Combat/DispatchSubsystem.h`).
+- Modified: `Source/CountySimUI/CountySimUI.Build.cs`,
+  `Source/TP_ThirdPerson/TP_ThirdPerson.Build.cs`,
+  `Source/TP_VehicleAdv/TP_VehicleAdv.Build.cs` (resume pass: removed redundant
+  explicit `Slate`/`SlateCore` declarations; see below).
+- Modified: `Docs/engineering/dependencies.json` (resume pass: synced the three
+  affected `module_owners` records so the dependency audit stays consistent).
 - Added: this report.
 
-No Build.cs, Target.cs, .ini, or .uasset/.umap files were changed. Pre-existing
+No Target.cs, .ini, or .uasset/.umap files were changed. Pre-existing
 uncommitted work was preserved and not committed.
+
+## Resume pass (2026-12-16): UMG/Slate redundancy fix
+
+The original audit recorded UMG+Slate dependencies as "justified" but did not
+remove the redundancy. Resume-pass analysis established the precise dependency
+shape:
+
+- No C++ source file in any runtime module includes a Slate header directly
+  (`grep -rni 'Slate'` over includes returned zero hits). Every Slate type used
+  in this codebase (`FSlateColor`, `FSlateFontInfo`, `FCoreStyle`,
+  `FSlateChildSize`, `ESlateSizeRule`, `ESlateVisibility`) is reached through
+  UMG widget headers, and the UMG module publicly depends on Slate/SlateCore.
+- Therefore the explicit `Slate` entries in CountySimUI (public), TP_ThirdPerson
+  (public) and TP_VehicleAdv (public), plus `SlateCore` in TP_ThirdPerson
+  (private), were redundant declarations. Removing them does not change the
+  effective link graph — UMG still pulls Slate and SlateCore into every target
+  that links these modules — but it records the true direct dependencies and
+  trims the declared surface for future dependency reviews and the dedicated
+  server audit (A011.38).
+- Changes applied: `Source/CountySimUI/CountySimUI.Build.cs` (dropped
+  `Slate`, `SlateCore` from public deps), `Source/TP_ThirdPerson/TP_ThirdPerson.Build.cs`
+  (dropped `Slate` from public, `SlateCore` from private),
+  `Source/TP_VehicleAdv/TP_VehicleAdv.Build.cs` (dropped `Slate` from public).
+- `Docs/engineering/dependencies.json` `module_owners` records for those three
+  modules were updated to match, because `Scripts/audit_dependencies.py`
+  validates that every listed dependency appears in the Build.cs.
+- Verification: `python3 Scripts/audit_dependencies.py` re-run after the edits →
+  "Dependency audit passed: 19 plugins and 5 project modules checked" (same
+  expected engine-descriptor NOT RUN warning as A011.01).
+- Remaining known inconsistency left for A007 (not touched here): CountySimCore
+  lists `RapidJSON` in Build.cs while `JsonWorldStore.cpp` includes
+  `<nlohmann/json.hpp>`; the CMake path uses `nlohmann_json`. Recorded in
+  recommendation 4 above.

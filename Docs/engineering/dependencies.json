@@ -1125,9 +1125,7 @@
         "Core",
         "CoreUObject",
         "Engine",
-        "UMG",
-        "Slate",
-        "SlateCore"
+        "UMG"
       ],
       "private_dependencies": [],
       "domain": "Shared presentation widgets",
@@ -1161,14 +1159,12 @@
         "StateTreeModule",
         "GameplayStateTreeModule",
         "UMG",
-        "Slate",
         "CountyGameplayContracts",
         "Niagara",
         "IKRig"
       ],
       "private_dependencies": [
         "AnimationCore",
-        "SlateCore",
         "UnrealEd (Target.bBuildEditor only)"
       ],
       "domain": "Player, camera, template combat/AI",
@@ -1190,7 +1186,6 @@
         "PhysicsCore",
         "TP_ThirdPerson",
         "UMG",
-        "Slate",
         "CountyGameplayContracts"
       ],
       "private_dependencies": [
