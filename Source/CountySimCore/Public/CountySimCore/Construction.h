@@ -94,10 +94,22 @@ struct PlacementResult {
 };
 
 // Authoritative parcel/construction registry. Bill debits go through the
-// shared Bank so economy invariants hold in one place.
+// shared Bank so economy invariants hold in one place. When a ContentRegistry
+// is attached, module dimensions, material bills and item unit prices are
+// resolved from validated definition data instead of the built-in starter-kit
+// literals (A008); without one, the built-in fallback keeps prior behavior.
 class COUNTYSIMCORE_API ConstructionRegistry {
 public:
     explicit ConstructionRegistry(Bank& bank) : bank_(&bank) {}
+
+    // Attaches a validated content registry for data-driven module definitions
+    // and item pricing. Passing nullptr restores the built-in fallback.
+    void set_content_registry(const class ContentRegistry* registry) noexcept {
+        content_registry_ = registry;
+    }
+    [[nodiscard]] const class ContentRegistry* content_registry() const noexcept {
+        return content_registry_;
+    }
 
     // Registers a claimable plot. Fails on nil id or degenerate bounds.
     [[nodiscard]] bool register_parcel(EntityId parcel_id, ParcelBounds bounds);
@@ -146,6 +158,7 @@ private:
         std::int64_t x_cm, std::int64_t y_cm) const;
 
     Bank* bank_;
+    const class ContentRegistry* content_registry_ = nullptr;
     std::map<EntityId, ParcelState> parcels_;
     std::map<EntityId, PlacedModule> modules_;
     CommandReceiptRegistry receipts_;

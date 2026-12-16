@@ -1,5 +1,7 @@
 #include "CountySimCore/Construction.h"
 
+#include "CountySimCore/ContentRegistry.h"
+
 #include <utility>
 
 namespace county::sim {
@@ -15,7 +17,25 @@ std::string_view to_string(ModuleKind kind) noexcept {
     }
 }
 
-std::optional<ModuleDef> module_def(ModuleKind kind) {
+namespace {
+
+// Canonical module ids used to look up a ContentRegistry definition for a
+// ModuleKind. These match the construction_definitions.json module keys.
+constexpr std::string_view module_kind_id(ModuleKind kind) noexcept {
+    switch (kind) {
+        case ModuleKind::Foundation: return "foundation";
+        case ModuleKind::Floor: return "floor";
+        case ModuleKind::Wall: return "wall";
+        case ModuleKind::DoorFrame: return "door_frame";
+        case ModuleKind::Roof: return "roof";
+        default: return {};
+    }
+}
+
+// Built-in starter-kit fallback used when no ContentRegistry is attached or
+// when the registry has no definition for the requested kind. Preserves the
+// pre-A008 hard-coded dimensions and material bills.
+std::optional<ModuleDef> builtin_module_def(ModuleKind kind) {
     switch (kind) {
         case ModuleKind::Foundation: {
             ModuleDef def;
@@ -75,6 +95,32 @@ std::optional<ModuleDef> module_def(ModuleKind kind) {
         default:
             return std::nullopt;
     }
+}
+
+} // namespace
+
+std::optional<ModuleDef> module_def(ModuleKind kind) {
+    return builtin_module_def(kind);
+}
+
+// Registry-aware resolution: prefer validated definition data, fall back to
+// the built-in starter-kit table. Used by ConstructionRegistry::place_module.
+std::optional<ModuleDef> resolve_module_def(ModuleKind kind, const ContentRegistry* registry) {
+    if (registry && registry->has_construction_data()) {
+        const auto id = module_kind_id(kind);
+        if (!id.empty()) {
+            if (const auto content = registry->module(std::string(id))) {
+                ModuleDef def;
+                def.kind = kind;
+                def.width_cm = content->width_cm;
+                def.depth_cm = content->depth_cm;
+                def.height_cm = content->height_cm;
+                def.bill = content->bill;
+                return def;
+            }
+        }
+    }
+    return builtin_module_def(kind);
 }
 
 bool ParcelBounds::contains(std::int64_t x_cm, std::int64_t y_cm) const noexcept {
@@ -274,7 +320,7 @@ PlacementResult ConstructionRegistry::place_module(
             return result;
     }
 
-    const auto def = module_def(kind);
+    const auto def = resolve_module_def(kind, content_registry_);
     if (!def) {
         result.error = ConstructionError::BadModuleKind;
         return result;
@@ -318,14 +364,22 @@ PlacementResult ConstructionRegistry::place_module(
     // Atomic bill debit through the shared Bank. Bill total is a single
     // aggregated cost; the starter kit uses one lumber-type line so the
     // transfer is one command. Failures here leave no placed module.
+    // Unit prices resolve from the attached ContentRegistry item table when
+    // present; otherwise the built-in starter-kit prices apply as fallback.
     std::int64_t bill_total = 0;
     for (const auto& [item, quantity] : def->bill) {
-        // Unit price fixed for the starter kit slice: lumber 120, concrete
-        // 200, fasteners 40 minor units. Catalog pricing is a later slice.
         std::int64_t unit = 0;
-        if (item.value() == "item.lumber") unit = 120;
-        else if (item.value() == "item.concrete") unit = 200;
-        else if (item.value() == "item.fasteners") unit = 40;
+        if (content_registry_) {
+            if (const auto price = content_registry_->item_unit_price(item)) {
+                unit = *price;
+            }
+        }
+        if (unit == 0) {
+            // Built-in starter-kit fallback prices (minor units).
+            if (item.value() == "item.lumber") unit = 120;
+            else if (item.value() == "item.concrete") unit = 200;
+            else if (item.value() == "item.fasteners") unit = 40;
+        }
         const auto line = Money::checked_multiply(Money::from_minor_units(unit), quantity.units());
         if (!line) {
             result.error = ConstructionError::InvalidAmount;
