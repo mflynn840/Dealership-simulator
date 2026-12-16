@@ -59,6 +59,38 @@ Method: static configuration, source, and git-history review plus minimal safe c
 
 No other config files were modified. Uncommitted work by other agents (Docs/, Source/ combat and vehicle files, `Config/DefaultEditorPerProjectUserSettings.ini`) was preserved and NOT staged.
 
+## Resume pass 2026-12-16 (network-bindings completion)
+
+The package heading also requires **verifying network bindings** for the LAN target
+(30 players, `Docs/plan/ONLINE_READINESS.md`; UDP 7777 game transport, private-interface
+bind, `Docs/plan/MULTIPLAYER_ARCHITECTURE.md`). Pass 1 covered token rotation and dev
+listeners but left no versioned network-binding defaults. This resume pass completed that
+scope in `Config/DefaultEngine.ini`:
+
+| File | Change | Rationale |
+|---|---|---|
+| `Config/DefaultEngine.ini` | `SecurityToken=REPLACE_WITH_LOCAL_TOKEN` -> `SecurityToken=` (empty) | The placeholder is not a real token and adds no security value; an empty value is the honest "no committed token" state. Developers set a fresh local token via the Editor AFS settings UI (per-user config), never in versioned config. |
+| `Config/DefaultEngine.ini` | New `[/Script/Engine.NetDriver]` section: `NetServerMaxTickRate=30`, `MaxNetTickRate=60`, `MaxClientRate=229000`, `MaxInternetClientRate=229000`, `MaxDownloadSize=16777216`, `InitialConnectTimeout=20.0`, `ConnectionTimeout=60.0`, `KeepAliveTime=3.0`, `ServerTravelPause=3.0`, `RelevantTimeout=10.0`, `bClampListenServerTickRate=True` | LAN server defaults consistent with the 30-player target and the architecture doc's 30 Hz server / 60 FPS client targets. Every key was verified as a `UPROPERTY(Config)` of `UNetDriver` (`config=Engine`) in the UE 5.9 engine headers (`Engine/Source/Runtime/Engine/Classes/Engine/NetDriver.h`), so no dead config keys are introduced. |
+
+Bind-address/port policy (documented in the same file): the built-in HTTP server stays
+loopback (`[HTTPServer.Listeners] DefaultBindAddress=127.0.0.1`, verified unchanged);
+the dedicated-server bind address and port are supplied at launch (`-PORT=7777` or server
+config) so LAN operators point the server at their private interface without editing
+versioned config, and no automatic public-port opening is configured.
+
+PvP note: `Docs/plan/PRODUCT_DECISIONS.md` records "PvP default on" as the product
+direction, while the current implementation defaults player-versus-player damage **off**
+(`Source/TP_ThirdPerson/Combat/CountyHealthComponent.h:93-95`, asserted by
+`EnterpriseCounty.Combat.Health.Rules`). Flipping that default is a gameplay-code decision
+owned by the combat/A011 packages, not a config-security change; recorded here as an open
+consistency gate rather than silently changed.
+
+Verification for this pass: `git diff Config/DefaultEngine.ini` shows exactly the token
+line change plus the new NetDriver section; no other `Config/*.ini` files were touched;
+sibling agents' committed work (A011/A013/A014/A015) and uncommitted edits were preserved.
+Runtime proof of the bindings (packaged Win64 client + dedicated server on LAN hardware)
+remains `NOT RUN` under OA4.
+
 ## Per-microtask status (A012.01–A012.40)
 
 The forty microtasks are the standard delivery-gate template. Statuses below reflect what this static-analysis task could honestly demonstrate; gameplay-facing gates requiring Editor/builds are `NOT RUN` with the concrete blocker recorded.
@@ -73,7 +105,7 @@ The forty microtasks are the standard delivery-gate template. Statuses below ref
 | A012.06 | N/A (written rationale) | No gameplay-framework ownership decision is required by the config-security scope; no parallel ownership introduced. |
 | A012.07 | N/A (written rationale) | No pure-domain vs presentation split applies to config/network-binding work. |
 | A012.08 | N/A (written rationale) | No canonical data schema introduced; config keys are Unreal engine-defined. |
-| A012.09 | PARTIAL | Authority/permissions reviewed at the config level: AFS is editor-time, HTTP bind loopback, MCP editor-only. Server-side gameplay validation rules are out of this package's scope (covered by A011/A013 packages). |
+| A012.09 | PARTIAL | Authority/permissions reviewed at the config level: AFS is editor-time, HTTP bind loopback, MCP editor-only. Resume pass added versioned LAN server defaults (`[/Script/Engine.NetDriver]`, 30 Hz tick, rate caps, timeouts) consistent with the 30-player LAN target. Server-side gameplay validation rules are out of this package's scope (covered by A011/A013 packages). |
 | A012.10 | N/A (written rationale) | No state machines introduced by config changes; AFS connection states are engine-managed. |
 | A012.11 | N/A (written rationale) | No command payloads introduced. |
 | A012.12 | PARTIAL | Observability note: AFS `bLogFiles=False`, `bReportStats=False` (`Config/DefaultEngine.ini:73-74`) keep dev-service telemetry off; no audit records needed for config-only change. |
@@ -84,7 +116,7 @@ The forty microtasks are the standard delivery-gate template. Statuses below ref
 | A012.21–A012.25 | N/A (written rationale) | Domain-rule, component, command-routing, replication, and presentation-wiring microtasks are gameplay-implementation gates with no config-security deliverable; they are covered by the A011/A013 packages. |
 | A012.26–A012.31 | NOT RUN | Fixtures/unit/property/persistence/two-client/E2E tests for network bindings require Editor and packaged runs. Blocker: no Editor/build authorized for this task; Windows Editor path owned by another agent. |
 | A012.32 | PARTIAL | Content validation for this package = config secret scan (F4, clean). Full asset-license validation belongs to A012.17/A017-style packages. |
-| A012.33 | PARTIAL | Static analysis performed: config grep for secrets, git-history token trace, uproject plugin allow-list review. Formatting/warnings-as-errors and dependency-registry audit are build-gated → NOT RUN. |
+| A012.33 | PARTIAL | Static analysis performed: config grep for secrets, git-history token trace, uproject plugin allow-list review; resume pass verified every new NetDriver key against UE 5.9 engine headers. Formatting/warnings-as-errors and dependency-registry audit are build-gated → NOT RUN. |
 | A012.34 | NOT RUN | Windows Editor source synchronization check requires the Windows Editor path; blocker as above. |
 | A012.35–A012.38 | NOT RUN | Targeted Windows build/Automation, PIE review, profiling, and packaged Win64 client/dedicated-server tests all require Editor/build hardware not authorized for this task. These are the gates that would close the F3 residual verification gap. |
 | A012.39 | DONE (this report) | Specs/registries updated via this handoff report; evidence index entry recorded here. Release notes not applicable to a config-only change. |
@@ -92,7 +124,7 @@ The forty microtasks are the standard delivery-gate template. Statuses below ref
 
 ## Owner action items (required before A012 can close)
 
-- **OA1 — ROTATE/REVOKE the exposed Android File Server token (BLOCKING, owner-only).** The token `01A268E5E76A7610A63B965D8CAFD360` is public in `origin/main` history since 2026-12-12 (`5904c4cf`). Anyone with repo access (or a future public mirror) can authenticate to any machine still accepting that token. Action: in the Android File Server settings (or the associated service), revoke the old token and issue a new one; store the new token only in local/per-user config or a secret manager, never in versioned `Config/`. The versioned config now carries the placeholder `REPLACE_WITH_LOCAL_TOKEN`.
+- **OA1 — ROTATE/REVOKE the exposed Android File Server token (BLOCKING, owner-only).** The token `01A268E5E76A7610A63B965D8CAFD360` is public in `origin/main` history since 2026-12-12 (`5904c4cf`). Anyone with repo access (or a future public mirror) can authenticate to any machine still accepting that token. Action: in the Android File Server settings (or the associated service), revoke the old token and issue a new one; store the new token only in local/per-user config or a secret manager, never in versioned `Config/`. The versioned config now carries an empty `SecurityToken=` (resume pass replaced the interim `REPLACE_WITH_LOCAL_TOKEN` placeholder with the honest empty state).
 - **OA2 — Confirm no development machine still trusts the old token.** After rotation, verify Android devices/edge machines reconnect with the new token; old-token sessions should fail.
 - **OA3 — Decide on git-history remediation (owner decision).** Options: (a) accept history exposure and rely on rotation (acceptable if the repo stays private and the token is rotated); (b) rewrite history with `git filter-repo` and force-push (requires coordinating all clones; owner approval needed before any force-push to `main`).
 - **OA4 — Verify shipping-target listeners at runtime (blocked: builds not authorized here).** Package a Win64 Shipping build and confirm no development listeners are open (e.g., netstat/Process Monitor during launch, AFS absent from staged binaries). This closes the F3 residual gap and microtasks A012.35–A012.38.
