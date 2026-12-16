@@ -12,6 +12,7 @@
 #include "Combat/CountyInteractionComponent.h"
 #include "Combat/CountyPoliceDispatchSubsystem.h"
 #include "Combat/CountyRadioBroadcastSubsystem.h"
+#include "Components/Border.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/ProgressBar.h"
@@ -219,6 +220,20 @@ void UCountyCombatHUDWidget::BuildWidgetTree()
 	TitleSubSlot->SetSize(FVector2D(780.0f, 32.0f));
 	TitleSubText->SetText(FText::FromString(TEXT("Your county. Your future.")));
 	TitleSubText->SetVisibility(ESlateVisibility::Collapsed);
+
+	TopLetterboxBar = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("TopLetterboxBar"));
+	TopLetterboxBar->SetBrushColor(FLinearColor(0.0f, 0.0f, 0.0f, 0.78f));
+	UCanvasPanelSlot* TopBarSlot = Root->AddChildToCanvas(TopLetterboxBar);
+	TopBarSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 0.0f));
+	TopBarSlot->SetOffsets(FMargin(0.0f, 0.0f, 0.0f, 36.0f));
+	TopLetterboxBar->SetVisibility(ESlateVisibility::Collapsed);
+
+	BottomLetterboxBar = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("BottomLetterboxBar"));
+	BottomLetterboxBar->SetBrushColor(FLinearColor(0.0f, 0.0f, 0.0f, 0.78f));
+	UCanvasPanelSlot* BottomBarSlot = Root->AddChildToCanvas(BottomLetterboxBar);
+	BottomBarSlot->SetAnchors(FAnchors(0.0f, 1.0f, 1.0f, 1.0f));
+	BottomBarSlot->SetOffsets(FMargin(0.0f, -36.0f, 0.0f, 36.0f));
+	BottomLetterboxBar->SetVisibility(ESlateVisibility::Collapsed);
 }
 
 void UCountyCombatHUDWidget::HandleHitFeedback(AActor* HitInstigator, const int32 AppliedDamage, const bool bKilled)
@@ -317,7 +332,18 @@ void UCountyCombatHUDWidget::UpdateDisplayedState()
 		FText RadioText;
 		bool bShowTitle = false;
 		float TitleOp = 0.0f;
-		Radio->GetHUDDisplayState(ObjText, RadioText, bShowTitle, TitleOp);
+		bool bCinematicBars = false;
+		Radio->GetHUDDisplayState(ObjText, RadioText, bShowTitle, TitleOp, bCinematicBars);
+
+		const ESlateVisibility BarVis = bCinematicBars ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed;
+		if (TopLetterboxBar)
+		{
+			TopLetterboxBar->SetVisibility(BarVis);
+		}
+		if (BottomLetterboxBar)
+		{
+			BottomLetterboxBar->SetVisibility(BarVis);
+		}
 
 		if (ObjectiveText)
 		{

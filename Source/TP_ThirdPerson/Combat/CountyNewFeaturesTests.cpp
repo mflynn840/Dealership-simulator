@@ -118,11 +118,12 @@ bool FCountyNewFeaturesIntegrationTest::RunTest(const FString& Parameters)
 		FText RadioText;
 		bool bTitle = false;
 		float TitleOp = 0.0f;
-		Radio->GetHUDDisplayState(ObjText, RadioText, bTitle, TitleOp);
+		bool bCinematicBars = false;
+		Radio->GetHUDDisplayState(ObjText, RadioText, bTitle, TitleOp, bCinematicBars);
 		TestTrue(TEXT("Objective remains hidden before broadcast finishes or skips"), ObjText.IsEmpty());
 
 		Radio->SkipIntroBroadcast();
-		Radio->GetHUDDisplayState(ObjText, RadioText, bTitle, TitleOp);
+		Radio->GetHUDDisplayState(ObjText, RadioText, bTitle, TitleOp, bCinematicBars);
 		TestFalse(TEXT("Objective appears immediately after skip/finish"), ObjText.IsEmpty());
 		TestTrue(TEXT("Objective instructs visiting Town Hall"),
 			ObjText.ToString().Contains(TEXT("Town Hall")));

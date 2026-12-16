@@ -95,6 +95,17 @@ private:
     std::int64_t seconds_ = 0;
 };
 
+// Starter kit modules (CON-02). Bill items are DefinitionIds in ITEM_CATALOG.
+enum class ModuleKind : std::uint8_t {
+    Foundation,
+    Floor,
+    Wall,
+    DoorFrame,
+    Roof,
+};
+
+[[nodiscard]] std::string_view to_string(ModuleKind kind) noexcept;
+
 using Revision = std::uint64_t;
 
 } // namespace county::sim

@@ -138,6 +138,7 @@ void ATP_VehicleAdvPlayerController::SetupInputComponent()
 	InputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleWeaponWheel);
 	InputComponent->BindKey(EKeys::T, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleTutorialTourPause);
 	InputComponent->BindKey(EKeys::K, IE_Pressed, this, &ATP_VehicleAdvPlayerController::SkipIntroBroadcast);
+	InputComponent->BindKey(EKeys::G, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleIntroAutoCruise);
 	InputComponent->BindKey(EKeys::C, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleVehicleCamera);
 	InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ATP_VehicleAdvPlayerController::CloseGraphicsSettings);
 	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(InputComponent))
@@ -328,6 +329,18 @@ void ATP_VehicleAdvPlayerController::SkipIntroBroadcast()
 	if (UCountyRadioBroadcastSubsystem* Radio = GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>())
 	{
 		Radio->SkipIntroBroadcast();
+	}
+}
+
+void ATP_VehicleAdvPlayerController::ToggleIntroAutoCruise()
+{
+	if (!IsLocalPlayerController() || !GetWorld())
+	{
+		return;
+	}
+	if (UCountyRadioBroadcastSubsystem* Radio = GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>())
+	{
+		Radio->ToggleAutoCruise();
 	}
 }
 
@@ -904,6 +917,46 @@ void ATP_VehicleAdvPlayerController::Tick(float Delta)
 		}
 	}
 
+	if (IsValid(VehiclePawn) && GetPawn() == VehiclePawn)
+	{
+		if (UCountyRadioBroadcastSubsystem* Radio = GetWorld() ? GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>() : nullptr)
+		{
+			if (Radio->IsAutoCruiseActive())
+			{
+				const bool bManualInput =
+					IsInputKeyDown(EKeys::W) || IsInputKeyDown(EKeys::S)
+					|| IsInputKeyDown(EKeys::A) || IsInputKeyDown(EKeys::D)
+					|| IsInputKeyDown(EKeys::Up) || IsInputKeyDown(EKeys::Down)
+					|| IsInputKeyDown(EKeys::Left) || IsInputKeyDown(EKeys::Right)
+					|| IsInputKeyDown(EKeys::SpaceBar);
+				if (bManualInput)
+				{
+					Radio->NotifyManualDrivingInput();
+				}
+				else
+				{
+					float AutoThrottle = 0.0f;
+					float AutoSteer = 0.0f;
+					float AutoBrake = 0.0f;
+					const float FwdSpeed = CountyGameplayContracts::Vehicle::GetForwardSpeedCmPerSecond(VehiclePawn);
+					Radio->UpdateAutoCruiseStep(
+						VehiclePawn->GetActorLocation(),
+						VehiclePawn->GetActorRotation().Yaw,
+						FwdSpeed,
+						AutoThrottle,
+						AutoSteer,
+						AutoBrake);
+					VehiclePawn->DoSteering(AutoSteer);
+					VehiclePawn->DoThrottle(AutoThrottle);
+					VehiclePawn->DoBrake(AutoBrake);
+
+					const FRotator DesiredCamRot(-9.0f, VehiclePawn->GetActorRotation().Yaw, 0.0f);
+					SetControlRotation(FMath::RInterpTo(GetControlRotation(), DesiredCamRot, Delta, 2.2f));
+				}
+			}
+		}
+	}
+
 	if (IsValid(VehiclePawn) && IsValid(VehicleUI) && GetPawn() == VehiclePawn)
 	{
 		if (const UChaosVehicleMovementComponent* Movement = VehiclePawn->GetChaosVehicleMovement())
@@ -970,8 +1023,6 @@ void ATP_VehicleAdvPlayerController::OnPossess(APawn* InPawn)
 			if (ExistingOnFoot)
 			{
 				OnFootPawn = ExistingOnFoot;
-				SetControlRotation(ExistingOnFoot->GetActorRotation());
-				Possess(OnFootPawn);
 			}
 			else
 			{
@@ -987,11 +1038,31 @@ void ATP_VehicleAdvPlayerController::OnPossess(APawn* InPawn)
 					CharacterLocation,
 					CharacterRotation,
 					SpawnParameters);
-				if (OnFootPawn)
+			}
+
+			UCountyRadioBroadcastSubsystem* Radio = GetWorld() ? GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>() : nullptr;
+			if (!GIsAutomationTesting && Radio && Radio->ShouldStartDriveInIntro() && VehiclePawn)
+			{
+				if (ATP_ThirdPersonCharacter* CustomizableCharacter = Cast<ATP_ThirdPersonCharacter>(OnFootPawn))
 				{
-					SetControlRotation(CharacterRotation);
-					Possess(OnFootPawn);
+					if (UCountyCharacterAppearanceComponent* Appearance = CustomizableCharacter->GetAppearanceComponent())
+					{
+						Appearance->LoadPlayerAppearance();
+					}
 				}
+				if (OnFootPawn && !CountyGameplayContracts::Vehicle::TryEnter(VehiclePawn, OnFootPawn))
+				{
+					OnFootPawn->SetActorHiddenInGame(true);
+					OnFootPawn->SetActorEnableCollision(false);
+				}
+				EnsureTrainingRange(OnFootPawn ? OnFootPawn.Get() : InPawn);
+				Radio->BeginDriveInIntro(VehiclePawn);
+				SetControlRotation(FRotator(-9.0f, 180.0f, 0.0f));
+			}
+			else if (OnFootPawn)
+			{
+				SetControlRotation(OnFootPawn->GetActorRotation());
+				Possess(OnFootPawn);
 			}
 		}
 		return;

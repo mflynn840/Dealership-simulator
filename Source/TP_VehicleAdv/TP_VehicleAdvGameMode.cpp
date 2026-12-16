@@ -18,7 +18,7 @@ ATP_VehicleAdvGameMode::ATP_VehicleAdvGameMode()
 	// a UCountyAuthenticatedPlayerState so the economy subsystem can resolve
 	// caller identity from the authenticated connection, never from client
 	// strings.
-	PlayerStateClass = UCountyAuthenticatedPlayerState::StaticClass();
+	PlayerStateClass = ACountyAuthenticatedPlayerState::StaticClass();
 	AdditionalVehiclePawnClass = ACountyCargoVanPawn::StaticClass();
 	TutorialGuideClass = ATutorialGuideCharacter::StaticClass();
 }
@@ -55,7 +55,7 @@ void ATP_VehicleAdvGameMode::HandleStartingNewPlayer_Implementation(APlayerContr
 	if (NewPlayer && NewPlayer->HasAuthority() && NewPlayer->PlayerState)
 	{
 		// PlayerState is an Actor; resolve the county identity subclass.
-		if (auto* CountyState = Cast<UCountyAuthenticatedPlayerState>(NewPlayer->PlayerState))
+		if (auto* CountyState = Cast<ACountyAuthenticatedPlayerState>(NewPlayer->PlayerState))
 		{
 			if (!CountyState->HasAuthenticatedIdentity())
 			{

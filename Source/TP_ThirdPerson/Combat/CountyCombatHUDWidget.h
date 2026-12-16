@@ -6,6 +6,7 @@
 #include "Blueprint/UserWidget.h"
 #include "CountyCombatHUDWidget.generated.h"
 
+class UBorder;
 class UCountyHealthComponent;
 class UProgressBar;
 class UTextBlock;
@@ -65,6 +66,12 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> TitleSubText;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UBorder> TopLetterboxBar;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UBorder> BottomLetterboxBar;
 
 	float UpdateAccumulator = 0.0f;
 	float HitMarkerRemainingSeconds = 0.0f;

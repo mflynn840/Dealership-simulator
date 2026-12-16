@@ -5,6 +5,8 @@
 #include "Combat/CountyIntroSaveGame.h"
 #include "Combat/CountyTownHall.h"
 #include "Components/AudioComponent.h"
+#include "Components/PrimitiveComponent.h"
+#include "CountyGameplayContracts/CountyVehicleInterfaces.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
@@ -32,11 +34,24 @@ namespace
 	constexpr float TitleFadeInSeconds = 1.2f;
 	constexpr float TitleHoldSeconds = 6.0f;
 	constexpr float TitleFadeOutSeconds = 1.6f;
+
+	const FVector IntroStartLocation(-2600.0f, 9200.0f, 608.0f);
+	const FRotator IntroStartRotation(0.0f, 180.0f, 0.0f);
+
+	const FVector CruiseWaypoints[6] = {
+		FVector(-6200.0f, 9200.0f, 585.0f),
+		FVector(-10000.0f, 9200.0f, 585.0f),
+		FVector(-10000.0f, 4600.0f, 585.0f),
+		FVector(-10000.0f, 0.0f, 585.0f),
+		FVector(-17200.0f, 0.0f, 585.0f),
+		FVector(-22600.0f, 0.0f, 585.0f)
+	};
 }
 
 FVector UCountyRadioBroadcastSubsystem::GetTownHallDeskLocation()
 {
-	return FVector(-24150.0f, 0.0f, 587.0f);
+	// Inside the Town Hall open grand entrance lobby facing East (+X) onto Civic Plaza.
+	return FVector(-25250.0f, -400.0f, 750.0f);
 }
 
 FVector UCountyRadioBroadcastSubsystem::GetCountyBoundaryGateLocation()
@@ -52,6 +67,20 @@ bool UCountyRadioBroadcastSubsystem::DoesSupportWorldType(const EWorldType::Type
 TStatId UCountyRadioBroadcastSubsystem::GetStatId() const
 {
 	RETURN_QUICK_DECLARE_CYCLE_STAT(UCountyRadioBroadcastSubsystem, STATGROUP_Tickables);
+}
+
+void UCountyRadioBroadcastSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	LoadPersistentIntroState();
+	if (bIntroBroadcastCompleted)
+	{
+		BroadcastState = ECountyIntroBroadcastState::AlreadyCompleted;
+	}
+	else
+	{
+		BroadcastState = ECountyIntroBroadcastState::PendingBoundary;
+	}
 }
 
 void UCountyRadioBroadcastSubsystem::OnWorldBeginPlay(UWorld& InWorld)
@@ -74,9 +103,124 @@ void UCountyRadioBroadcastSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 			TownHallActor->SetResidentRegisteredVisual(bResidentRegistered);
 		}
 	}
-	else
+	else if (BroadcastState != ECountyIntroBroadcastState::PlayingSegments
+		&& BroadcastState != ECountyIntroBroadcastState::PlayingFinale)
 	{
 		BroadcastState = ECountyIntroBroadcastState::PendingBoundary;
+	}
+}
+
+bool UCountyRadioBroadcastSubsystem::ShouldStartDriveInIntro() const
+{
+	const UWorld* World = GetWorld();
+	return World
+		&& World->GetPhysicsScene() != nullptr
+		&& !bIntroBroadcastCompleted
+		&& !bIntroBroadcastSkipped
+		&& World->GetMapName().Contains(TEXT("Lvl_CountyDrivingSandbox"));
+}
+
+void UCountyRadioBroadcastSubsystem::BeginDriveInIntro(APawn* VehicleHost)
+{
+	EnsureRadioAssetsLoaded();
+	if (VehicleHost)
+	{
+		VehicleHost->SetActorLocationAndRotation(IntroStartLocation, IntroStartRotation, false, nullptr, ETeleportType::TeleportPhysics);
+		if (UPrimitiveComponent* RootPrim = Cast<UPrimitiveComponent>(VehicleHost->GetRootComponent()))
+		{
+			RootPrim->SetPhysicsLinearVelocity(FVector::ZeroVector);
+			RootPrim->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
+		}
+		EnsureAudioComponentAttached(VehicleHost);
+	}
+
+	bAutoCruiseActive = true;
+	CurrentCruiseWaypointIndex = 0;
+	IntroPlayTime = 0.0f;
+
+	if (APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr)
+	{
+		UpdateVehicleSpeakerFilter(PC, VehicleHost);
+	}
+
+	if (BroadcastState == ECountyIntroBroadcastState::PendingBoundary)
+	{
+		StartSegment(0);
+	}
+}
+
+void UCountyRadioBroadcastSubsystem::NotifyManualDrivingInput()
+{
+	bAutoCruiseActive = false;
+}
+
+void UCountyRadioBroadcastSubsystem::ToggleAutoCruise()
+{
+	if (BroadcastState == ECountyIntroBroadcastState::PlayingSegments
+		|| BroadcastState == ECountyIntroBroadcastState::PlayingFinale
+		|| BroadcastState == ECountyIntroBroadcastState::PendingBoundary)
+	{
+		bAutoCruiseActive = !bAutoCruiseActive;
+	}
+	else
+	{
+		bAutoCruiseActive = false;
+	}
+}
+
+void UCountyRadioBroadcastSubsystem::UpdateAutoCruiseStep(
+	const FVector& CarPos,
+	const float CarYawDeg,
+	const float ForwardSpeedCmS,
+	float& OutThrottle,
+	float& OutSteering,
+	float& OutBrake)
+{
+	OutThrottle = 0.0f;
+	OutSteering = 0.0f;
+	OutBrake = 0.0f;
+
+	if (!bAutoCruiseActive)
+	{
+		return;
+	}
+
+	while (CurrentCruiseWaypointIndex < 5
+		&& FVector::Dist2D(CarPos, CruiseWaypoints[CurrentCruiseWaypointIndex]) < 950.0f)
+	{
+		++CurrentCruiseWaypointIndex;
+	}
+
+	const FVector& Target = CruiseWaypoints[FMath::Clamp(CurrentCruiseWaypointIndex, 0, 5)];
+	const float DistToFinal = FVector::Dist2D(CarPos, CruiseWaypoints[5]);
+	if (CurrentCruiseWaypointIndex >= 5 && DistToFinal < 850.0f)
+	{
+		// Arrived cleanly in front of Town Hall Plaza: brake smoothly to rest.
+		bAutoCruiseActive = false;
+		OutBrake = 0.9f;
+		return;
+	}
+
+	const FVector ToTarget = (Target - CarPos).GetSafeNormal2D();
+	const float TargetYawDeg = ToTarget.Rotation().Yaw;
+	const float YawDelta = FMath::FindDeltaAngleDegrees(CarYawDeg, TargetYawDeg);
+	OutSteering = FMath::Clamp(YawDelta / 30.0f, -1.0f, 1.0f);
+
+	const float TurnSlowdown = FMath::GetMappedRangeValueClamped(FVector2D(8.0f, 55.0f), FVector2D(1550.0f, 750.0f), FMath::Abs(YawDelta));
+	const float PlazaSlowdown = FMath::GetMappedRangeValueClamped(FVector2D(850.0f, 4500.0f), FVector2D(450.0f, 1550.0f), DistToFinal);
+	const float DesiredSpeed = FMath::Min(TurnSlowdown, PlazaSlowdown);
+
+	if (ForwardSpeedCmS < DesiredSpeed - 120.0f)
+	{
+		OutThrottle = 0.62f;
+	}
+	else if (ForwardSpeedCmS > DesiredSpeed + 180.0f)
+	{
+		OutBrake = 0.45f;
+	}
+	else
+	{
+		OutThrottle = 0.22f;
 	}
 }
 
@@ -110,9 +254,9 @@ void UCountyRadioBroadcastSubsystem::EnsureRadioAssetsLoaded()
 			Settings.bSpatialize = true;
 			Settings.DistanceAlgorithm = EAttenuationDistanceModel::Logarithmic;
 			Settings.AttenuationShape = EAttenuationShape::Sphere;
-			Settings.AttenuationShapeExtents = FVector(180.0f, 0.0f, 0.0f);
+			Settings.AttenuationShapeExtents = FVector(220.0f, 0.0f, 0.0f);
 			Settings.FalloffDistance = 4200.0f;
-			Settings.dBAttenuationAtMax = -52.0f;
+			Settings.dBAttenuationAtMax = -48.0f;
 		}
 	}
 }
@@ -184,7 +328,7 @@ APawn* UCountyRadioBroadcastSubsystem::ResolveVehicleSpeakerHost(APlayerControll
 		return nullptr;
 	}
 	APawn* ActivePawn = PlayerController->GetPawn();
-	if (ActivePawn && ActivePawn->GetClass()->GetName().Contains(TEXT("Vehicle")))
+	if (ActivePawn && ActivePawn->GetClass()->ImplementsInterface(UCountyVehicleInterface::StaticClass()))
 	{
 		return ActivePawn;
 	}
@@ -197,13 +341,13 @@ APawn* UCountyRadioBroadcastSubsystem::ResolveVehicleSpeakerHost(APlayerControll
 		for (TActorIterator<APawn> It(World); It; ++It)
 		{
 			APawn* Candidate = *It;
-			if (IsValid(Candidate) && Candidate->GetClass()->GetName().Contains(TEXT("Vehicle")))
+			if (IsValid(Candidate) && Candidate->GetClass()->ImplementsInterface(UCountyVehicleInterface::StaticClass()))
 			{
 				return Candidate;
 			}
 		}
 	}
-	return ActivePawn;
+	return nullptr;
 }
 
 void UCountyRadioBroadcastSubsystem::EnsureAudioComponentAttached(APawn* VehicleHost)
@@ -252,15 +396,22 @@ void UCountyRadioBroadcastSubsystem::UpdateVehicleSpeakerFilter(APlayerControlle
 	RadioAudioComponent->SetLowPassFilterEnabled(true);
 	if (bPlayerInsideVehicle)
 	{
-		// Realistic car radio cabin equalization while seated inside.
-		RadioAudioComponent->SetVolumeMultiplier(1.0f);
-		RadioAudioComponent->SetLowPassFilterFrequency(14500.0f);
+		// Clear inside-cabin stereo radio speaker presence regardless of chase camera boom distance.
+		RadioAudioComponent->bAllowSpatialization = false;
+		RadioAudioComponent->bOverrideAttenuation = true;
+		RadioAudioComponent->AttenuationOverrides.bAttenuate = false;
+		RadioAudioComponent->AttenuationOverrides.bSpatialize = false;
+		RadioAudioComponent->SetVolumeMultiplier(1.85f);
+		RadioAudioComponent->SetLowPassFilterFrequency(9500.0f);
 	}
 	else
 	{
-		// Muffled exterior vehicle-speaker attenuation when player steps out of the car.
-		RadioAudioComponent->SetVolumeMultiplier(0.72f);
-		RadioAudioComponent->SetLowPassFilterFrequency(920.0f);
+		// Realistic distance-attenuated & door-muffled exterior vehicle speaker when player steps out.
+		RadioAudioComponent->bOverrideAttenuation = false;
+		RadioAudioComponent->bAllowSpatialization = true;
+		RadioAudioComponent->AttenuationSettings = VehicleSpeakerAttenuation;
+		RadioAudioComponent->SetVolumeMultiplier(0.95f);
+		RadioAudioComponent->SetLowPassFilterFrequency(880.0f);
 	}
 }
 
@@ -301,7 +452,6 @@ void UCountyRadioBroadcastSubsystem::StartRegularRadioMusic()
 		if (RadioAudioComponent->Sound != MusicLoopWave || !RadioAudioComponent->IsPlaying())
 		{
 			RadioAudioComponent->SetSound(MusicLoopWave);
-			RadioAudioComponent->SetVolumeMultiplier(0.55f);
 			RadioAudioComponent->Play(0.0f);
 		}
 	}
@@ -313,6 +463,7 @@ void UCountyRadioBroadcastSubsystem::FinishBroadcast(const bool bWasSkipped)
 	{
 		return;
 	}
+	bAutoCruiseActive = false;
 	bIntroBroadcastCompleted = true;
 	bIntroBroadcastSkipped = bWasSkipped;
 	BroadcastState = bWasSkipped ? ECountyIntroBroadcastState::Skipped : ECountyIntroBroadcastState::CompletedMusic;
@@ -332,6 +483,7 @@ void UCountyRadioBroadcastSubsystem::FinishBroadcast(const bool bWasSkipped)
 
 void UCountyRadioBroadcastSubsystem::SkipIntroBroadcast()
 {
+	bAutoCruiseActive = false;
 	if (BroadcastState == ECountyIntroBroadcastState::PendingBoundary
 		|| BroadcastState == ECountyIntroBroadcastState::PlayingSegments
 		|| BroadcastState == ECountyIntroBroadcastState::PlayingFinale)
@@ -461,7 +613,7 @@ void UCountyRadioBroadcastSubsystem::Tick(const float DeltaTime)
 		CurrentSegmentElapsed += DeltaTime;
 		if (PlayerPawn && IsNearTownHallArrival(PlayerLoc) && IntroPlayTime >= MinHostIntroBeforeArrivalSyncSeconds)
 		{
-			// Synchronize the final arrival segment as the player drives up to Town Hall.
+			// Synchronize the final arrival segment as the player approaches Town Hall.
 			StartSegment(5);
 			break;
 		}
@@ -507,10 +659,12 @@ void UCountyRadioBroadcastSubsystem::GetHUDDisplayState(
 	FText& OutObjectiveText,
 	FText& OutRadioStatusText,
 	bool& bOutShowTitleCard,
-	float& OutTitleOpacity) const
+	float& OutTitleOpacity,
+	bool& bOutCinematicBars) const
 {
 	bOutShowTitleCard = bTitleSequenceStarted && TitleOpacity > 0.01f;
 	OutTitleOpacity = FMath::Clamp(TitleOpacity, 0.0f, 1.0f);
+	bOutCinematicBars = bAutoCruiseActive || bOutShowTitleCard;
 
 	// Objective stays hidden until the broadcast concludes or is skipped.
 	if (BroadcastState == ECountyIntroBroadcastState::CompletedMusic
@@ -542,7 +696,9 @@ void UCountyRadioBroadcastSubsystem::GetHUDDisplayState(
 		break;
 	case ECountyIntroBroadcastState::PlayingSegments:
 	case ECountyIntroBroadcastState::PlayingFinale:
-		OutRadioStatusText = FText::FromString(TEXT("EC 98.7 FM · Voice of Enterprise County  ·  [K] Skip Broadcast"));
+		OutRadioStatusText = bAutoCruiseActive
+			? FText::FromString(TEXT("EC 98.7 FM · Voice of Enterprise County  ·  Auto-Drive Active ([WASD] Take Wheel · [K] Skip)"))
+			: FText::FromString(TEXT("EC 98.7 FM · Voice of Enterprise County  ·  [G] Resume Auto-Drive · [K] Skip"));
 		break;
 	default:
 		OutRadioStatusText = FText::FromString(TEXT("EC 98.7 FM · Americana Radio"));

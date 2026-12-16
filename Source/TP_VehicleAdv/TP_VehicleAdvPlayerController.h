@@ -220,6 +220,9 @@ protected:
 	void SkipIntroBroadcast();
 
 	UFUNCTION()
+	void ToggleIntroAutoCruise();
+
+	UFUNCTION()
 	void ToggleCharacterCustomization();
 
 	UFUNCTION()

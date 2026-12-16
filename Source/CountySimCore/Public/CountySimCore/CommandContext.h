@@ -59,7 +59,7 @@ public:
 // Validates and stamps command envelopes before a domain service touches
 // state. Validation is pure: no world, clock, or IO access, so it is fully
 // unit-testable and reusable by every authoritative system (A005.23).
-class CommandContextValidator {
+class COUNTYSIMCORE_API CommandContextValidator {
 public:
     // Checks the envelope shape: non-nil command id, non-nil actor and
     // session ids, non-empty verb, and a supported schema version.

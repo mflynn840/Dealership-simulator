@@ -54,21 +54,58 @@ struct StarterEconomyConfig {
 
     // Built-in starter-kit module table used when no ContentRegistry is
     // attached. Defaults match the pre-A009 built-in fallback bills.
-    std::vector<StarterModuleConfig> starter_modules = {
-        {"foundation", ModuleKind::Foundation, 200, 200, 30,
-         {{"item.concrete", Quantity::make(4).value_or(Quantity{})}}},
-        {"floor", ModuleKind::Floor, 200, 200, 10,
-         {{"item.lumber", Quantity::make(2).value_or(Quantity{})},
-          {"item.fasteners", Quantity::make(1).value_or(Quantity{})}}},
-        {"wall", ModuleKind::Wall, 200, 10, 300,
-         {{"item.lumber", Quantity::make(2).value_or(Quantity{})},
-          {"item.fasteners", Quantity::make(1).value_or(Quantity{})}}},
-        {"door_frame", ModuleKind::DoorFrame, 100, 10, 200,
-         {{"item.lumber", Quantity::make(2).value_or(Quantity{})}}},
-        {"roof", ModuleKind::Roof, 200, 200, 10,
-         {{"item.lumber", Quantity::make(2).value_or(Quantity{})},
-          {"item.fasteners", Quantity::make(1).value_or(Quantity{})}}},
-    };
+    std::vector<StarterModuleConfig> starter_modules;
+    
+    StarterEconomyConfig() {
+        StarterModuleConfig foundation;
+        foundation.id = "foundation";
+        foundation.kind = ModuleKind::Foundation;
+        foundation.width_cm = 200;
+        foundation.depth_cm = 200;
+        foundation.height_cm = 30;
+        foundation.bill.push_back({DefinitionId::parse("item.concrete").value(), Quantity::make(4).value_or(Quantity{})});
+        
+        StarterModuleConfig floor;
+        floor.id = "floor";
+        floor.kind = ModuleKind::Floor;
+        floor.width_cm = 200;
+        floor.depth_cm = 200;
+        floor.height_cm = 10;
+        floor.bill.push_back({DefinitionId::parse("item.lumber").value(), Quantity::make(2).value_or(Quantity{})});
+        floor.bill.push_back({DefinitionId::parse("item.fasteners").value(), Quantity::make(1).value_or(Quantity{})});
+        
+        StarterModuleConfig wall;
+        wall.id = "wall";
+        wall.kind = ModuleKind::Wall;
+        wall.width_cm = 200;
+        wall.depth_cm = 10;
+        wall.height_cm = 300;
+        wall.bill.push_back({DefinitionId::parse("item.lumber").value(), Quantity::make(2).value_or(Quantity{})});
+        wall.bill.push_back({DefinitionId::parse("item.fasteners").value(), Quantity::make(1).value_or(Quantity{})});
+        
+        StarterModuleConfig door_frame;
+        door_frame.id = "door_frame";
+        door_frame.kind = ModuleKind::DoorFrame;
+        door_frame.width_cm = 100;
+        door_frame.depth_cm = 10;
+        door_frame.height_cm = 200;
+        door_frame.bill.push_back({DefinitionId::parse("item.lumber").value(), Quantity::make(2).value_or(Quantity{})});
+        
+        StarterModuleConfig roof;
+        roof.id = "roof";
+        roof.kind = ModuleKind::Roof;
+        roof.width_cm = 200;
+        roof.depth_cm = 200;
+        roof.height_cm = 10;
+        roof.bill.push_back({DefinitionId::parse("item.lumber").value(), Quantity::make(2).value_or(Quantity{})});
+        roof.bill.push_back({DefinitionId::parse("item.fasteners").value(), Quantity::make(1).value_or(Quantity{})});
+        
+        starter_modules.push_back(std::move(foundation));
+        starter_modules.push_back(std::move(floor));
+        starter_modules.push_back(std::move(wall));
+        starter_modules.push_back(std::move(door_frame));
+        starter_modules.push_back(std::move(roof));
+    }
 
     // Resolves the fallback unit price for a bill item. Returns false when
     // the item has no configured fallback price.

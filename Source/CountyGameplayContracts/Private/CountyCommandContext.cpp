@@ -7,7 +7,7 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
 
-void UCountyAuthenticatedPlayerState::SetAuthenticatedIdentity(const FString& InAccountId, const FString& InSessionId)
+void ACountyAuthenticatedPlayerState::SetAuthenticatedIdentity(const FString& InAccountId, const FString& InSessionId)
 {
 	// Server-only assignment at login (GameMode PostLogin or an auth
 	// adapter). Client replicas receive these values through normal
@@ -16,7 +16,7 @@ void UCountyAuthenticatedPlayerState::SetAuthenticatedIdentity(const FString& In
 	SessionId = InSessionId;
 }
 
-county::sim::AuthenticatedActor UCountyAuthenticatedPlayerState::ToAuthenticatedActor() const
+county::sim::AuthenticatedActor ACountyAuthenticatedPlayerState::ToAuthenticatedActor() const
 {
 	county::sim::AuthenticatedActor Actor;
 	if (const auto ParsedAccount = county::sim::EntityId::parse(TCHAR_TO_UTF8(*AccountId)))
@@ -67,8 +67,8 @@ std::optional<county::sim::AuthenticatedActor> UCountyCommandContext::ResolveAut
 		return std::nullopt;
 	}
 
-	const auto* CountyState = PlayerState->GetClass()->IsChildOf(UCountyAuthenticatedPlayerState::StaticClass())
-		? static_cast<const UCountyAuthenticatedPlayerState*>(PlayerState)
+	const auto* CountyState = PlayerState->GetClass()->IsChildOf(ACountyAuthenticatedPlayerState::StaticClass())
+		? static_cast<const ACountyAuthenticatedPlayerState*>(PlayerState)
 		: nullptr;
 	if (!CountyState || !CountyState->HasAuthenticatedIdentity())
 	{
@@ -107,8 +107,8 @@ county::sim::CommandContextError UCountyCommandContext::MakeCommand(
 		return OutError;
 	}
 
-	county::sim::CommandContextValidator::stamp_command_id(OutCommand, CommandId);
-	county::sim::CommandContextValidator::bind_actor(OutCommand, *Actor);
+	(void)county::sim::CommandContextValidator::stamp_command_id(OutCommand, CommandId);
+	(void)county::sim::CommandContextValidator::bind_actor(OutCommand, *Actor);
 
 	OutError = county::sim::CommandContextValidator::validate(OutCommand);
 	return OutError;

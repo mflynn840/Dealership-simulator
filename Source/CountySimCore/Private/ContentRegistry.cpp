@@ -340,8 +340,8 @@ void ContentRegistry::validate_and_store_economy(const std::string& file,
                 ContentItemDefinition def;
                 def.id = *id;
                 if (auto n = json_str(item, "name")) def.name = *n;
-                if (auto p = json_int(item, "base_price_ec")) def.base_price_ec = *p;
-                else if (auto p = json_int(item, "price_per_round_ec")) def.base_price_ec = *p;
+                if (auto base_price = json_int(item, "base_price_ec")) def.base_price_ec = *base_price;
+                else if (auto round_price = json_int(item, "price_per_round_ec")) def.base_price_ec = *round_price;
                 if (auto u = json_str(item, "unit")) def.unit = *u;
                 items_[*id] = def;
             }

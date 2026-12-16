@@ -4,7 +4,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "TP_VehicleAdvPawn.h"
+#include "TP_VehicleAdv/TP_VehicleAdvPawn.h"
 #include "TP_VehicleAdvOffroadCar.generated.h"
 
 /**

@@ -75,7 +75,7 @@ public:
 
 	/** Creates the caller's personal wallet once per identity. Idempotent. */
 	UFUNCTION(BlueprintCallable, Category="Economy", meta=(ReturnDisplayName="Wallet Id"))
-	FString EnsurePlayerWallet(const AActor* Caller, const FString& CommandId) const;
+	FString EnsurePlayerWallet(const AActor* Caller, const FString& CommandId);
 
 	/** Seeds a wallet from the world origin; dev/first-play setup only. */
 	UFUNCTION(BlueprintCallable, Category="Economy", meta=(ReturnDisplayName="Error Code"))
@@ -152,7 +152,7 @@ public:
 
 	/** Submits a wallet-creation intent from any machine. */
 	UFUNCTION(BlueprintCallable, Category="Economy")
-	void RequestEnsurePlayerWallet(const FString& CommandId) const;
+	void RequestEnsurePlayerWallet(const FString& CommandId, const AActor* Caller);
 
 	/** Submits a transfer intent from any machine. */
 	UFUNCTION(BlueprintCallable, Category="Economy")
@@ -161,11 +161,12 @@ public:
 		const FString& DebitWalletId,
 		const FString& CreditWalletId,
 		int64 AmountMinorUnits,
-		const FString& Reason) const;
+		const FString& Reason,
+		const AActor* Caller);
 
 	/** Submits a parcel-claim intent from any machine. */
 	UFUNCTION(BlueprintCallable, Category="Construction")
-	void RequestClaimParcel(const FString& CommandId, const FString& ParcelId) const;
+	void RequestClaimParcel(const FString& CommandId, const FString& ParcelId, const AActor* Caller);
 
 	/** Submits a module-placement intent from any machine. */
 	UFUNCTION(BlueprintCallable, Category="Construction")
@@ -174,7 +175,8 @@ public:
 		const FString& ParcelId,
 		int32 Kind,
 		const FIntPoint& OriginCm,
-		int32 RotationDegrees) const;
+		int32 RotationDegrees,
+		const AActor* Caller);
 
 protected:
 	// ---- Validated client command RPCs ------------------------------------
@@ -184,30 +186,32 @@ protected:
 	// the calling client observes acknowledgements, not silent state changes
 	// (NET-03: command results travel on a reliable ordered channel).
 
-	UFUNCTION(Server, Reliable, WithResult)
-	void ServerEnsurePlayerWallet(const FString& CommandId);
+	UFUNCTION(Server, Reliable)
+	void ServerEnsurePlayerWallet(const FString& CommandId, const AActor* Caller);
 	void ServerEnsurePlayerWallet_Return(const FString& WalletId) const;
 
-	UFUNCTION(Server, Reliable, WithResult)
+	UFUNCTION(Server, Reliable)
 	void ServerTransfer(
 		const FString& CommandId,
 		const FString& DebitWalletId,
 		const FString& CreditWalletId,
 		int64 AmountMinorUnits,
-		const FString& Reason);
+		const FString& Reason,
+		const AActor* Caller);
 	void ServerTransfer_Return(const FCountyTransferResultView& Result) const;
 
-	UFUNCTION(Server, Reliable, WithResult)
-	void ServerClaimParcel(const FString& CommandId, const FString& ParcelId);
+	UFUNCTION(Server, Reliable)
+	void ServerClaimParcel(const FString& CommandId, const FString& ParcelId, const AActor* Caller);
 	void ServerClaimParcel_Return(int32 ErrorCode) const;
 
-	UFUNCTION(Server, Reliable, WithResult)
+	UFUNCTION(Server, Reliable)
 	void ServerPlaceModule(
 		const FString& CommandId,
 		const FString& ParcelId,
 		int32 Kind,
 		const FIntPoint& OriginCm,
-		int32 RotationDegrees);
+		int32 RotationDegrees,
+		const AActor* Caller);
 	void ServerPlaceModule_Return(const FCountyPlacementResultView& Result) const;
 
 private:

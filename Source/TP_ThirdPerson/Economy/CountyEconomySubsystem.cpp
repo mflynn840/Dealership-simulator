@@ -155,8 +155,10 @@ county::sim::EntityId UCountyEconomySubsystem::DeriveIdentity(const FString& Ide
     // Non-UUID names (the common case) derive a deterministic v4-shaped id.
     county::sim::EntityId::Bytes Derived{};
     std::uint64_t Hash = 1469598103934665603ull; // FNV-1a 64 offset basis
-    for (const char Character : TCHAR_TO_UTF8(*IdentityKey))
+    const ANSICHAR* Utf8Str = TCHAR_TO_UTF8(*IdentityKey);
+    for (const ANSICHAR* Ptr = Utf8Str; *Ptr; ++Ptr)
     {
+        const char Character = *Ptr;
         Hash = static_cast<std::uint64_t>(
             (Hash ^ static_cast<std::uint8_t>(Character)) * 1099511628211ull);
     }
@@ -284,18 +286,18 @@ void UCountyEconomySubsystem::PublishReceipt(const FCountyCommandReceiptView& Re
 }
 
 FString UCountyEconomySubsystem::EnsurePlayerWallet(
-    const AActor* Caller, const FString& CommandId) const
+    const AActor* Caller, const FString& CommandId)
 {
-    if (!HasServerAuthority())
+    if (!this->HasServerAuthority())
     {
         return FString();
     }
-    const auto ActorId = ResolveActorIdentity(Caller);
+    const auto ActorId = this->ResolveActorIdentity(Caller);
     if (ActorId.is_nil())
     {
         return FString();
     }
-    if (ParseCommandId(CommandId).is_nil())
+    if (this->ParseCommandId(CommandId).is_nil())
     {
         return FString();
     }
@@ -418,13 +420,13 @@ FCountyTransferResultView UCountyEconomySubsystem::Transfer(
     Receipt.CommandId = CommandId;
     Receipt.ErrorCode = View.ErrorCode;
     Receipt.CommittedSequence = View.CommittedSequence;
-    if (const auto DebitState = Bank.wallet(Debit))
+    if (const auto DebitState2 = Bank.wallet(Debit))
     {
-        Receipt.ChangedRevisions.Add(static_cast<int64>(DebitState->revision));
+        Receipt.ChangedRevisions.Add(static_cast<int64>(DebitState2->revision));
     }
-    if (const auto CreditState = Bank.wallet(Credit))
+    if (const auto CreditState2 = Bank.wallet(Credit))
     {
-        Receipt.ChangedRevisions.Add(static_cast<int64>(CreditState->revision));
+        Receipt.ChangedRevisions.Add(static_cast<int64>(CreditState2->revision));
     }
     PublishReceipt(Receipt);
     return View;
@@ -651,14 +653,15 @@ void UCountyEconomySubsystem::GetModulesOnParcel(
 // results return to the calling client on the reliable channel so UI observes
 // acknowledgements of committed state only (NET-03).
 
-void UCountyEconomySubsystem::RequestEnsurePlayerWallet(const FString& CommandId) const
+void UCountyEconomySubsystem::RequestEnsurePlayerWallet(
+    const FString& CommandId, const AActor* Caller)
 {
     if (HasServerAuthority())
     {
-        (void)EnsurePlayerWallet(GetOwner(), CommandId);
+        (void)EnsurePlayerWallet(Caller, CommandId);
         return;
     }
-    ServerEnsurePlayerWallet(CommandId);
+    ServerEnsurePlayerWallet(CommandId, Caller);
 }
 
 void UCountyEconomySubsystem::RequestTransfer(
@@ -666,25 +669,26 @@ void UCountyEconomySubsystem::RequestTransfer(
     const FString& DebitWalletId,
     const FString& CreditWalletId,
     const int64 AmountMinorUnits,
-    const FString& Reason) const
+    const FString& Reason,
+    const AActor* Caller)
 {
     if (HasServerAuthority())
     {
-        (void)Transfer(GetOwner(), CommandId, DebitWalletId, CreditWalletId, AmountMinorUnits, Reason);
+        (void)Transfer(Caller, CommandId, DebitWalletId, CreditWalletId, AmountMinorUnits, Reason);
         return;
     }
-    ServerTransfer(CommandId, DebitWalletId, CreditWalletId, AmountMinorUnits, Reason);
+    ServerTransfer(CommandId, DebitWalletId, CreditWalletId, AmountMinorUnits, Reason, Caller);
 }
 
 void UCountyEconomySubsystem::RequestClaimParcel(
-    const FString& CommandId, const FString& ParcelId) const
+    const FString& CommandId, const FString& ParcelId, const AActor* Caller)
 {
     if (HasServerAuthority())
     {
-        (void)ClaimParcel(GetOwner(), CommandId, ParcelId);
+        (void)ClaimParcel(Caller, CommandId, ParcelId);
         return;
     }
-    ServerClaimParcel(CommandId, ParcelId);
+    ServerClaimParcel(CommandId, ParcelId, Caller);
 }
 
 void UCountyEconomySubsystem::RequestPlaceModule(
@@ -692,19 +696,21 @@ void UCountyEconomySubsystem::RequestPlaceModule(
     const FString& ParcelId,
     const int32 Kind,
     const FIntPoint& OriginCm,
-    const int32 RotationDegrees) const
+    const int32 RotationDegrees,
+    const AActor* Caller)
 {
     if (HasServerAuthority())
     {
-        (void)PlaceModule(GetOwner(), CommandId, ParcelId, Kind, OriginCm, RotationDegrees);
+        (void)PlaceModule(Caller, CommandId, ParcelId, Kind, OriginCm, RotationDegrees);
         return;
     }
-    ServerPlaceModule(CommandId, ParcelId, Kind, OriginCm, RotationDegrees);
+    ServerPlaceModule(CommandId, ParcelId, Kind, OriginCm, RotationDegrees, Caller);
 }
 
-void UCountyEconomySubsystem::ServerEnsurePlayerWallet_Implementation(const FString& CommandId)
+void UCountyEconomySubsystem::ServerEnsurePlayerWallet_Implementation(
+    const FString& CommandId, const AActor* Caller)
 {
-    ServerEnsurePlayerWallet_Return(EnsurePlayerWallet(GetOwner(), CommandId));
+    ServerEnsurePlayerWallet_Return(EnsurePlayerWallet(Caller, CommandId));
 }
 
 void UCountyEconomySubsystem::ServerTransfer_Implementation(
@@ -712,16 +718,17 @@ void UCountyEconomySubsystem::ServerTransfer_Implementation(
     const FString& DebitWalletId,
     const FString& CreditWalletId,
     const int64 AmountMinorUnits,
-    const FString& Reason)
+    const FString& Reason,
+    const AActor* Caller)
 {
     ServerTransfer_Return(Transfer(
-        GetOwner(), CommandId, DebitWalletId, CreditWalletId, AmountMinorUnits, Reason));
+        Caller, CommandId, DebitWalletId, CreditWalletId, AmountMinorUnits, Reason));
 }
 
 void UCountyEconomySubsystem::ServerClaimParcel_Implementation(
-    const FString& CommandId, const FString& ParcelId)
+    const FString& CommandId, const FString& ParcelId, const AActor* Caller)
 {
-    ServerClaimParcel_Return(ClaimParcel(GetOwner(), CommandId, ParcelId));
+    ServerClaimParcel_Return(ClaimParcel(Caller, CommandId, ParcelId));
 }
 
 void UCountyEconomySubsystem::ServerPlaceModule_Implementation(
@@ -729,8 +736,9 @@ void UCountyEconomySubsystem::ServerPlaceModule_Implementation(
     const FString& ParcelId,
     const int32 Kind,
     const FIntPoint& OriginCm,
-    const int32 RotationDegrees)
+    const int32 RotationDegrees,
+    const AActor* Caller)
 {
     ServerPlaceModule_Return(PlaceModule(
-        GetOwner(), CommandId, ParcelId, Kind, OriginCm, RotationDegrees));
+        Caller, CommandId, ParcelId, Kind, OriginCm, RotationDegrees));
 }

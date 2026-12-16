@@ -25,8 +25,8 @@ enum class ECountyIntroBroadcastState : uint8
 };
 
 /**
- * Spatialized EC 98.7 FM opening radio broadcast, arrival title reveal, and persistent
- * Town Hall registration objective coordinator.
+ * Spatialized EC 98.7 FM opening radio broadcast, smooth drive-in cruise assist,
+ * arrival title reveal, and persistent Town Hall registration objective coordinator.
  */
 UCLASS()
 class TP_THIRDPERSON_API UCountyRadioBroadcastSubsystem : public UTickableWorldSubsystem
@@ -34,10 +34,17 @@ class TP_THIRDPERSON_API UCountyRadioBroadcastSubsystem : public UTickableWorldS
 	GENERATED_BODY()
 
 public:
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
 	virtual void Tick(float DeltaTime) override;
 	virtual TStatId GetStatId() const override;
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
+
+	UFUNCTION(BlueprintPure, Category="EnterpriseCounty|Radio")
+	bool ShouldStartDriveInIntro() const;
+
+	UFUNCTION(BlueprintCallable, Category="EnterpriseCounty|Radio")
+	void BeginDriveInIntro(APawn* VehicleHost);
 
 	UFUNCTION(BlueprintCallable, Category="EnterpriseCounty|Radio")
 	void SkipIntroBroadcast();
@@ -47,6 +54,24 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category="EnterpriseCounty|Radio")
 	void CompleteResidentRegistration(AActor* Interactor);
+
+	UFUNCTION(BlueprintPure, Category="EnterpriseCounty|Radio")
+	bool IsAutoCruiseActive() const { return bAutoCruiseActive; }
+
+	UFUNCTION(BlueprintCallable, Category="EnterpriseCounty|Radio")
+	void NotifyManualDrivingInput();
+
+	UFUNCTION(BlueprintCallable, Category="EnterpriseCounty|Radio")
+	void ToggleAutoCruise();
+
+	/** Computes smooth steering, throttle, and braking along the County Entry -> Town Hall route. */
+	void UpdateAutoCruiseStep(
+		const FVector& CarPos,
+		float CarYawDeg,
+		float ForwardSpeedCmS,
+		float& OutThrottle,
+		float& OutSteering,
+		float& OutBrake);
 
 	UFUNCTION(BlueprintPure, Category="EnterpriseCounty|Radio")
 	ECountyIntroBroadcastState GetBroadcastState() const { return BroadcastState; }
@@ -62,7 +87,8 @@ public:
 		FText& OutObjectiveText,
 		FText& OutRadioStatusText,
 		bool& bOutShowTitleCard,
-		float& OutTitleOpacity) const;
+		float& OutTitleOpacity,
+		bool& bOutCinematicBars) const;
 
 	static FVector GetTownHallDeskLocation();
 	static FVector GetCountyBoundaryGateLocation();
@@ -110,4 +136,7 @@ private:
 	float TitleSequenceTimer = 0.0f;
 	float TitleOpacity = 0.0f;
 	float RegistrationToastTimer = 0.0f;
+
+	bool bAutoCruiseActive = false;
+	int32 CurrentCruiseWaypointIndex = 0;
 };

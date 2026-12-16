@@ -17,17 +17,6 @@
 
 namespace county::sim {
 
-// Starter kit modules (CON-02). Bill items are DefinitionIds in ITEM_CATALOG.
-enum class ModuleKind : std::uint8_t {
-    Foundation,
-    Floor,
-    Wall,
-    DoorFrame,
-    Roof,
-};
-
-[[nodiscard]] std::string_view to_string(ModuleKind kind) noexcept;
-
 // Two-metre grid dimensions and material bill per CON-02 starter kit.
 struct ModuleDef {
     ModuleKind kind;
@@ -107,20 +96,20 @@ public:
 
     // Attaches a validated content registry for data-driven module definitions
     // and item pricing. Passing nullptr restores the config-driven fallback.
-    void set_content_registry(const class ContentRegistry* registry) noexcept {
+    void set_content_registry(const struct ContentRegistry* registry) noexcept {
         content_registry_ = registry;
     }
-    [[nodiscard]] const class ContentRegistry* content_registry() const noexcept {
+    [[nodiscard]] const struct ContentRegistry* content_registry() const noexcept {
         return content_registry_;
     }
 
     // Attaches starter-economy tuning (grid cell, rotation step, fallback
     // prices, starter module table). Passing nullptr restores the built-in
     // defaults declared in StarterEconomyConfig.
-    void set_starter_config(const class StarterEconomyConfig* config) noexcept {
+    void set_starter_config(const struct StarterEconomyConfig* config) noexcept {
         starter_config_ = config;
     }
-    [[nodiscard]] const class StarterEconomyConfig* starter_config() const noexcept {
+    [[nodiscard]] const struct StarterEconomyConfig* starter_config() const noexcept {
         return starter_config_;
     }
 
@@ -171,8 +160,8 @@ private:
         std::int64_t x_cm, std::int64_t y_cm) const;
 
     Bank* bank_;
-    const class ContentRegistry* content_registry_ = nullptr;
-    const class StarterEconomyConfig* starter_config_ = nullptr;
+    const struct ContentRegistry* content_registry_ = nullptr;
+    const struct StarterEconomyConfig* starter_config_ = nullptr;
     std::map<EntityId, ParcelState> parcels_;
     std::map<EntityId, PlacedModule> modules_;
     CommandReceiptRegistry receipts_;

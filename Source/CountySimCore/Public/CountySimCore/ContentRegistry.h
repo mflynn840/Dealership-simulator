@@ -92,7 +92,7 @@ struct ContentFileResult {
 
 // The validated, versioned content registry. Load once at world startup;
 // all accessors are const/read-only afterwards.
-class COUNTYSIMCORE_API ContentRegistry {
+struct COUNTYSIMCORE_API ContentRegistry {
 public:
     ContentRegistry() = default;
 

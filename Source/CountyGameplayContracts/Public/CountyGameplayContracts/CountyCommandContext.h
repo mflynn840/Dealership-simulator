@@ -38,7 +38,7 @@ class UWorld;
  * untrusted cosmetic claim and is never used as an authority key.
  */
 UCLASS(transient, BlueprintType, meta=(ShortName="CountyPS"))
-class COUNTYGAMEPLAYCONTRACTS_API UCountyAuthenticatedPlayerState : public APlayerState
+class COUNTYGAMEPLAYCONTRACTS_API ACountyAuthenticatedPlayerState : public APlayerState
 {
 	GENERATED_BODY()
 
