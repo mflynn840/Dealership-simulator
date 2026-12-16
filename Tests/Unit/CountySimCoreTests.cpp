@@ -1,5 +1,7 @@
 #include "CountySimCore/Bank.h"
+#include "CountySimCore/CommandContext.h"
 #include "CountySimCore/Construction.h"
+#include "CountySimCore/ContentRegistry.h"
 #include "CountySimCore/WorldStore.h"
 #include "CountySimCore/RuntimeContracts.h"
 #include "CountySimCore/TutorialGraph.h"
@@ -123,6 +125,75 @@ void test_fake_clock_and_deterministic_schedule() {
     EXPECT(ready.size() == 1 && ready.front().task_id == task_b);
     EXPECT(scheduler.take_due(*SimTime::make(10), 10).front().task_id == task_a);
     EXPECT(scheduler.size() == 0);
+}
+void test_command_context_validation() {
+    // A004 economy authority migration relies on CommandContextValidator
+    // before touching Bank or ConstructionRegistry. Covers nil ids,
+    // unauthenticated actors, and deterministic personal-wallet derivation.
+    const auto actor = id("bbbb0006-0000-4000-8000-000000000001");
+    const auto session = id("cccc0006-0000-4000-8000-000000000001");
+    const auto command = id("dddd0006-0000-4000-8000-000000000001");
+
+    // Valid envelope passes.
+    AuthenticatedCommand valid;
+    valid.command_id = command;
+    valid.actor_id = actor;
+    valid.session_id = session;
+    valid.verb = "Transfer";
+    EXPECT(CommandContextValidator::validate(valid) == CommandContextError::None);
+
+    // Nil command id rejected.
+    auto nil_command = valid;
+    nil_command.command_id = EntityId{};
+    EXPECT(CommandContextValidator::validate(nil_command) == CommandContextError::InvalidCommandId);
+
+    // Nil actor id rejected (unauthenticated).
+    auto nil_actor = valid;
+    nil_actor.actor_id = EntityId{};
+    EXPECT(CommandContextValidator::validate(nil_actor) == CommandContextError::UnauthenticatedActor);
+
+    // Nil session id rejected.
+    auto nil_session = valid;
+    nil_session.session_id = EntityId{};
+    EXPECT(CommandContextValidator::validate(nil_session) == CommandContextError::UnauthenticatedActor);
+
+    // Empty verb rejected.
+    auto empty_verb = valid;
+    empty_verb.verb.clear();
+    EXPECT(CommandContextValidator::validate(empty_verb) == CommandContextError::InvalidCommandId);
+
+    // stamp_command_id rejects nil ids.
+    AuthenticatedCommand stamped;
+    EXPECT(!CommandContextValidator::stamp_command_id(stamped, EntityId{}));
+    EXPECT(CommandContextValidator::stamp_command_id(stamped, command));
+    EXPECT(stamped.command_id == command);
+
+    // bind_actor replaces caller-supplied identity with server-resolved.
+    const AuthenticatedActor auth{actor, session, "TestPlayer"};
+    AuthenticatedCommand bound;
+    bound.actor_id = id("99999999-9999-4999-8999-999999999999"); // caller-supplied, untrusted
+    bound.session_id = id("88888888-8888-4888-8888-888888888888");
+    EXPECT(CommandContextValidator::bind_actor(bound, auth));
+    EXPECT(bound.actor_id == actor);
+    EXPECT(bound.session_id == session);
+
+    // bind_actor rejects incomplete actor context.
+    const AuthenticatedActor incomplete{EntityId{}, session, "X"};
+    AuthenticatedCommand bind_target;
+    EXPECT(!CommandContextValidator::bind_actor(bind_target, incomplete));
+
+    // personal_wallet_id is deterministic and distinct per actor.
+    const auto wallet_a = CommandContextValidator::personal_wallet_id(actor);
+    const auto wallet_b = CommandContextValidator::personal_wallet_id(actor);
+    EXPECT(wallet_a == wallet_b); // idempotent
+    EXPECT(!wallet_a.is_nil());
+    const auto other_actor = id("bbbb0006-0000-4000-8000-000000000002");
+    const auto other_wallet = CommandContextValidator::personal_wallet_id(other_actor);
+    EXPECT(wallet_a != other_wallet); // distinct actors get distinct wallets
+    EXPECT(!other_wallet.is_nil());
+
+    // Nil actor id yields nil wallet (rejected by caller).
+    EXPECT(CommandContextValidator::personal_wallet_id(EntityId{}).is_nil());
 }
 
 void test_bank_transfer_ledger() {
@@ -458,6 +529,76 @@ void test_construction_claim_and_place() {
     EXPECT(zero_sum == 2'000'000);
 }
 
+// A008: the ContentRegistry drives starter construction costs. A foundation
+// built from registry data (4 concrete at the registry item price) must debit
+// exactly quantity * registry_price, proving consumption replaced the hard-coded
+// starter cost. Also verifies the built-in fallback still works with no registry.
+void test_content_registry_drives_construction_cost() {
+    Bank bank;
+    ConstructionRegistry construction(bank);
+    const auto parcel_id = id("eeee0002-0000-4000-8000-000000000001");
+    const auto treasury = id("aaaa0004-0000-4000-8000-000000000003");
+    const auto player_wallet = id("aaaa0004-0000-4000-8000-000000000001");
+    const auto owner = id("bbbb0004-0000-4000-8000-000000000001");
+    const auto t0 = *SimTime::make(0);
+
+    ParcelBounds bounds;
+    bounds.min_x_cm = 0;
+    bounds.min_y_cm = 0;
+    bounds.max_x_cm = 2000;
+    bounds.max_y_cm = 2000;
+    EXPECT(construction.register_parcel(parcel_id, bounds));
+    EXPECT(bank.open_wallet(treasury, treasury, "treasury"));
+    EXPECT(bank.open_wallet(player_wallet, owner, "personal"));
+    EXPECT(bank.opening_balance(id("dddd0005-0000-4000-8000-000000000000"),
+                                owner, player_wallet, 1'000'000, "seed", t0).error == BankError::None);
+    EXPECT(construction.claim_parcel(id("dddd0005-0000-4000-8000-000000000001"),
+                                     owner, parcel_id, t0) == ConstructionError::None);
+
+    // Build a registry from the real Config/CountyWorld definitions.
+    ContentRegistry registry;
+    std::vector<ContentIssue> issues;
+    const bool loaded = registry.load_directory(
+        std::filesystem::path("Config/CountyWorld"), &issues);
+    EXPECT(loaded);
+    EXPECT(registry.has_construction_data());
+
+    // The foundation module must come from data, not the built-in literal.
+    const auto foundation_def = registry.module("foundation");
+    EXPECT(foundation_def.has_value());
+    if (foundation_def) {
+        EXPECT(foundation_def->width_cm == 200);
+        EXPECT(foundation_def->depth_cm == 200);
+        EXPECT(foundation_def->height_cm == 30);
+        EXPECT(!foundation_def->bill.empty());
+    }
+
+    // Attach the registry and place a foundation; the debit must equal the
+    // registry-driven bill (sum of quantity * item_unit_price over the bill).
+    construction.set_content_registry(&registry);
+    std::int64_t expected_bill = 0;
+    if (foundation_def) {
+        for (const auto& [item, quantity] : foundation_def->bill) {
+            const auto price = registry.item_unit_price(item);
+            EXPECT(price.has_value());
+            if (price) expected_bill += *price * quantity.units();
+        }
+    }
+    EXPECT(expected_bill > 0);
+
+    const auto placed = construction.place_module(
+        id("dddd0005-0000-4000-8000-000000000002"), owner, parcel_id,
+        ModuleKind::Foundation, 100, 100, 0, player_wallet, treasury, t0);
+    EXPECT(placed.error == ConstructionError::None);
+    EXPECT(bank.wallet(player_wallet)->balance_minor_units == 1'000'000 - expected_bill);
+    EXPECT(bank.wallet(treasury)->balance_minor_units == expected_bill);
+
+    // Compatibility alias: an alias resolves to the canonical module id.
+    registry.add_alias("base_slab", "foundation");
+    EXPECT(registry.resolve_alias("base_slab") && *registry.resolve_alias("base_slab") == "foundation");
+    EXPECT(!registry.resolve_alias("nonexistent_alias").has_value());
+}
+
 
 void test_persistence_round_trip() {
     Bank bank;
@@ -599,6 +740,73 @@ void test_json_world_store_round_trip() {
     std::filesystem::remove(file_path);
 }
 
+void test_authenticated_command_context() {
+    const auto actor = id("bbbb0005-0000-4000-8000-000000000001");
+    const auto session = id("cccc0005-0000-4000-8000-000000000001");
+    const auto command = id("dddd0005-0000-4000-8000-000000000001");
+
+    // A fully bound envelope validates cleanly.
+    AuthenticatedCommand envelope;
+    envelope.verb = "Transfer";
+    EXPECT(CommandContextValidator::stamp_command_id(envelope, command));
+    EXPECT(CommandContextValidator::bind_actor(envelope, {actor, session, "Player One"}));
+    EXPECT(CommandContextValidator::validate(envelope) == CommandContextError::None);
+    EXPECT(envelope.actor_id == actor);
+    EXPECT(envelope.session_id == session);
+
+    // Nil command id is rejected before any domain rule runs.
+    AuthenticatedCommand nil_command;
+    nil_command.verb = "Transfer";
+    EXPECT(CommandContextValidator::bind_actor(nil_command, {actor, session, ""}));
+    EXPECT(CommandContextValidator::validate(nil_command) == CommandContextError::InvalidCommandId);
+    EXPECT(!CommandContextValidator::stamp_command_id(nil_command, EntityId{}));
+
+    // Unauthenticated callers (nil actor or session) are rejected.
+    AuthenticatedCommand unauthenticated;
+    unauthenticated.verb = "ClaimParcel";
+    EXPECT(CommandContextValidator::stamp_command_id(unauthenticated, command));
+    EXPECT(CommandContextValidator::validate(unauthenticated) == CommandContextError::UnauthenticatedActor);
+    EXPECT(!CommandContextValidator::bind_actor(unauthenticated, {EntityId{}, session, ""}));
+    EXPECT(!CommandContextValidator::bind_actor(unauthenticated, {actor, EntityId{}, ""}));
+    EXPECT(CommandContextValidator::bind_actor(unauthenticated, {actor, session, ""}));
+    EXPECT(CommandContextValidator::validate(unauthenticated) == CommandContextError::None);
+
+    // Empty verb and unsupported schema versions are rejected.
+    AuthenticatedCommand no_verb = envelope;
+    no_verb.verb.clear();
+    EXPECT(CommandContextValidator::validate(no_verb) == CommandContextError::InvalidCommandId);
+    AuthenticatedCommand bad_schema = envelope;
+    bad_schema.schema_version = 99;
+    EXPECT(CommandContextValidator::validate(bad_schema) == CommandContextError::InvalidCommandId);
+
+    // Binding replaces any caller-supplied identity: a command never keeps a
+    // client-chosen player or session id (CORE_ARCHITECTURE §4).
+    AuthenticatedCommand spoofed = envelope;
+    spoofed.actor_id = id("99999999-9999-4999-8999-999999999999");
+    spoofed.session_id = id("88888888-8888-4888-8999-999999999999");
+    EXPECT(CommandContextValidator::bind_actor(spoofed, {actor, session, ""}));
+    EXPECT(spoofed.actor_id == actor);
+    EXPECT(spoofed.session_id == session);
+
+    // Personal wallet derivation is deterministic, nil-safe, and matches the
+    // subsystem derivation migrated services already use.
+    const auto wallet = CommandContextValidator::personal_wallet_id(actor);
+    EXPECT(!wallet.is_nil());
+    EXPECT(CommandContextValidator::personal_wallet_id(actor) == wallet);
+    EXPECT(CommandContextValidator::personal_wallet_id(EntityId{}).is_nil());
+    // XOR 0xA5 flips the high nibble of every byte, so the derived id keeps
+    // canonical UUID shape and round-trips through parse/to_string.
+    EXPECT(EntityId::parse(wallet.to_string()) == wallet);
+
+    // The derived wallet id is a valid canonical UUID usable by Bank.
+    Bank bank;
+    EXPECT(bank.open_wallet(wallet, actor, "personal"));
+    const auto zero_time = *SimTime::make(0);
+    const auto funded = bank.opening_balance(command, actor, wallet, 10'000, "seed", zero_time);
+    EXPECT(funded.error == BankError::None);
+    EXPECT(bank.wallet(wallet)->balance_minor_units == 10'000);
+}
+
 } // namespace
 
 int main() {
@@ -607,16 +815,19 @@ int main() {
     test_command_idempotency();
     test_expected_revisions();
     test_fake_clock_and_deterministic_schedule();
+    test_command_context_validation();
+    test_authenticated_command_context();
     test_bank_transfer_ledger();
     test_bank_overdraft_and_revisions();
     test_tutorial_tour_progression();
     test_construction_claim_and_place();
+    test_content_registry_drives_construction_cost();
     test_persistence_round_trip();
     test_json_world_store_round_trip();
     if (failures != 0) {
         std::cerr << failures << " assertion(s) failed\n";
         return 1;
     }
-    std::cout << "CountySimCore: 10 test groups passed\n";
+    std::cout << "CountySimCore: 14 test groups passed\n";
     return 0;
 }
