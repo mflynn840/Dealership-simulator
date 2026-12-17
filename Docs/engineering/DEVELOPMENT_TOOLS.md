@@ -26,7 +26,7 @@ tags: []
 
 ## Unreal MCP: verified capabilities and safety
 
-The configured Windows Editor exposes Epic's `ModelContextProtocol` and `EditorToolset` through the OpenHands private relay. A read-only `GetCurrentLevel` call succeeded on 2026-12-14. `CaptureEditorImage` was also tried but returned “Failed to capture any editor windows”; image review is currently blocked until that is resolved. Linux launch, build, automation, and WSL capture scripts are disabled at the user's request. Do not claim a visual or test result based on historical captures; inspect actual returned evidence from the Windows Editor.
+The configured Windows Editor exposes Epic's `ModelContextProtocol` and `EditorToolset` through the private LocalLLM relay. `python3 Scripts/unreal_mcp_smoke_test.py` passed on 2026-12-16: it initialized the Editor MCP, discovered EditorToolset, read `/Game/County/Maps/Lvl_CountyDrivingSandbox`, and captured an editor image at `Saved/UnrealMCPSmoke/editor.png`. The smoke test did not start PIE or run gameplay. Re-run it to verify that Codex can use the local loopback endpoint before editor work. Linux launch/build/automation remains disabled. This smoke test does not clear the separate startup-map, asset, shader, or gameplay visual gates.
 
 ## Official sample project evaluations
 

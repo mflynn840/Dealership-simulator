@@ -117,7 +117,7 @@ This section is intentionally first. It corrects documented-versus-real-state dr
 - [x] A001.33 Update truthful README, Phase 0 status, startup-map policy, and evidence index after verification.
 - [x] A001.34 Verify package/cook configuration includes the canonical county map and excludes test-map defaulting.
 - [x] A001.35 Run targeted Windows build and Editor Automation; record source sync, commands, logs, and results.
-- [x] A001.36 Perform an actual Windows PIE spawn, interaction, movement, and map-view gameplay capture.
+- [ ] A001.36 Perform an actual Windows PIE spawn, interaction, movement, and map-view gameplay capture.
 - [ ] A001.37 Profile startup time, map load time, memory, streaming, and shader stalls against initial budgets.
 - [x] A001.38 Test a packaged Win64 launch opens the canonical county map without Editor-only state.
 - [ ] A001.39 Obtain independent review of logs, three cold-launch videos, frames, and automated smoke artifacts.
@@ -9558,13 +9558,17 @@ This section is intentionally first. It corrects documented-versus-real-state dr
 - [ ] N001.31 Add end-to-end scenarios exercising dependent economy and world systems.
 - [ ] N001.32 Run content validation for missing assets, orphan IDs, invalid paths, and licenses.
 - [ ] N001.33 Run static analysis, formatting, warnings-as-errors, and dependency-registry audit.
-- [ ] N001.34 Verify Windows Editor source synchronization before every Editor build or PIE test.
+- [ ] N001.34 Verify Windows Editor source synchronization before every Editor build or PIE test and keep MCP smoke access available to Codex.
 - [ ] N001.35 Run targeted Windows Unreal build and Automation; record exact commands and logs.
 - [ ] N001.36 Perform Windows PIE gameplay, visual, audio, controller, and accessibility review.
 - [ ] N001.37 Profile CPU, GPU, memory, IO, networking, hitches, and scalability budgets.
 - [ ] N001.38 Test packaged Win64 client and dedicated-server behavior on target hardware.
 - [ ] N001.39 Update specs, ADRs, registries, release notes, evidence index, and remaining gates.
 - [ ] N001.40 Obtain cross-discipline sign-off; close only demonstrated production acceptance criteria.
+- [x] N001.41 Verify Codex can connect to the loopback Windows Editor MCP, discover its editor tools, inspect the active map, and save a smoke-test screenshot without starting PIE.
+- [ ] N001.42 Record and review real Windows gameplay videos for intro drive, opening doors, each weapon category, vehicle entry/exit/driving, and the combined core loop; retain assertions, logs, telemetry, and Qwen 4 review for every run.
+
+**Codex MCP checkpoint, 2026-12-16:** `python3 Scripts/unreal_mcp_smoke_test.py` passed against the private Windows UE 5.9 MCP at `127.0.0.1:8001`. It discovered the EditorToolset, read `/Game/County/Maps/Lvl_CountyDrivingSandbox`, and saved an editor screenshot/report under ignored `Saved/UnrealMCPSmoke/`. It did not start PIE or run gameplay. Full map, shader, asset-import, saved-map, and in-game verification remains open; A001.36 and N001.36 stay unchecked until explicitly authorized and performed.
 
 #### N002 — Build core unit and property test suites for IDs, money, quantities, revisions, and scheduler
 

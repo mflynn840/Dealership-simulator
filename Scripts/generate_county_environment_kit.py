@@ -117,6 +117,10 @@ def main():
         mesh = bpy.data.meshes.new(basin.key)
         mesh.from_pydata(vertices, [], faces)
         mesh.update()
+        uvs = mesh.uv_layers.new(name="WaterPosition")
+        for loop in mesh.loops:
+            x, y, _ = mesh.vertices[loop.vertex_index].co
+            uvs.data[loop.index].uv = (x * 0.25, y * 0.25)
         obj = bpy.data.objects.new(basin.key, mesh)
         bpy.context.collection.objects.link(obj)
         obj.select_set(True)

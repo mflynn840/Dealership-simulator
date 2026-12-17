@@ -74,7 +74,7 @@ namespace
 		{TEXT("warden"), TEXT("County jail intake officer"), FVector(-18100, 2500, 585)},
 	};
 
-	const TCHAR* GetName(FName Id)
+	const TCHAR* GetContactDisplayName(FName Id)
 	{
 		for (const FContactSite& Site : Sites)
 		{
@@ -180,7 +180,7 @@ void UCountyQuestSubsystem::OnWorldBeginPlay(UWorld& World)
 	{
 		SpawnContact(Site.Id, Site.Name, Site.Location, true);
 	}
-	SpawnContact(TEXT("mayor"), GetName(TEXT("mayor")),
+	SpawnContact(TEXT("mayor"), GetContactDisplayName(FName(TEXT("mayor"))),
 		UCountyRadioBroadcastSubsystem::GetTownHallDeskLocation() + FVector(0, 250, 0), false);
 
 	// Short, curbside walks along the existing intro route.
@@ -236,7 +236,7 @@ TArray<FCountyQuestEntry> UCountyQuestSubsystem::GetJournal() const
 		const int32 Progress = SideProgress.FindRef(Side.Id);
 		const FName Next = Progress == 0 ? Side.Start : (Progress == 1 ? Side.Middle : Side.End);
 		Entries.Add({Side.Id, Progress > 0 ? Side.Title : TEXT("Undiscovered side quest"),
-			FString::Printf(TEXT("Talk to %s"), GetName(Next)), true, Progress == 3, Progress > 0});
+			FString::Printf(TEXT("Talk to %s"), GetContactDisplayName(Next)), true, Progress == 3, Progress > 0});
 	}
 	return Entries;
 }
@@ -262,7 +262,7 @@ FString UCountyQuestSubsystem::GetTrackedObjective() const
 			const int32 Progress = SideProgress.FindRef(Side.Id);
 			const FName Contact = Progress == 0 ? Side.Start : (Progress == 1 ? Side.Middle : Side.End);
 			const TCHAR* Title = Progress > 0 ? Side.Title : TEXT("Undiscovered side quest");
-			return FString::Printf(TEXT("%s\nTalk to %s"), Title, GetName(Contact));
+			return FString::Printf(TEXT("%s\nTalk to %s"), Title, GetContactDisplayName(Contact));
 		}
 	}
 	return FString();
@@ -331,7 +331,7 @@ bool UCountyQuestSubsystem::Talk(ACountyQuestContact& Contact, AActor* Interacto
 	const FName Speaker = Contact.GetContactId();
 	auto Speak = [&](const TCHAR* Line, const FString& VoiceId = FString())
 	{
-		Subtitle = FString::Printf(TEXT("%s: %s"), GetName(Speaker), Line);
+		Subtitle = FString::Printf(TEXT("%s: %s"), GetContactDisplayName(Speaker), Line);
 		double Duration = FMath::Clamp(Subtitle.Len() / 17.0, 3.0, 13.0);
 		if (!VoiceId.IsEmpty())
 		{

@@ -15,11 +15,11 @@ ACountyQuestContact::ACountyQuestContact()
 	PrimaryActorTick.bStartWithTickEnabled = false;
 	AutoPossessAI = EAutoPossessAI::Disabled;
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
-	static ConstructorHelpers::FObjectFinder<USkeletalMesh> Mesh(
+	static ConstructorHelpers::FObjectFinder<USkeletalMesh> QuestMesh(
 		TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"));
-	if (Mesh.Succeeded())
+	if (QuestMesh.Succeeded())
 	{
-		GetMesh()->SetSkeletalMesh(Mesh.Object);
+		GetMesh()->SetSkeletalMesh(QuestMesh.Object);
 	}
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> Idle(
 		TEXT("/Game/Characters/Mannequins/Anims/Unarmed/MM_Idle.MM_Idle"));

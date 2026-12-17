@@ -2,6 +2,8 @@ name: Quality gates
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
   pull_request:
@@ -37,3 +39,53 @@ jobs:
 
       - name: Run CountySimCore tests
         run: ctest --test-dir build/CountySimCore --output-on-failure
+
+  windows-release:
+    name: Build and publish Windows installer
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: native-tests
+    runs-on: [self-hosted, Windows, X64, ue59-release]
+    timeout-minutes: 240
+    permissions:
+      contents: write
+    steps:
+      - name: Check out Git-tracked source
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Build and stage Windows game package
+        shell: pwsh
+        run: ./Scripts/package_windows.ps1 -Configuration Shipping
+
+      - name: Build self-extracting installer
+        id: package
+        shell: pwsh
+        run: |
+          $archiveRoot = Join-Path $env:LOCALAPPDATA 'EnterpriseCounty\Builds\Windows\Shipping'
+          $installer = Join-Path $env:RUNNER_TEMP 'installer.exe'
+          ./Scripts/Build-WindowsReleaseInstaller.ps1 -PackageDirectory $archiveRoot -OutputPath $installer
+          "installer=$installer" >> $env:GITHUB_OUTPUT
+
+      - name: Publish installer as latest successful push
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT_SHA: ${{ github.sha }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          $tag = "build-$($env:COMMIT_SHA.Substring(0, 12))"
+          $headers = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = 'application/vnd.github+json'
+            'X-GitHub-Api-Version' = '2022-11-28'
+          }
+          $release = Invoke-RestMethod -Method Post `
+            -Uri "https://api.github.com/repos/$env:REPOSITORY/releases" `
+            -Headers $headers `
+            -ContentType 'application/json' `
+            -Body (@{ tag_name = $tag; target_commitish = $env:COMMIT_SHA; name = "Windows build $($env:COMMIT_SHA.Substring(0, 12))"; body = "Automated Shipping build from $env:COMMIT_SHA. Published after source gates and UE 5.9 packaging passed."; draft = $false; prerelease = $false; make_latest = 'true' } | ConvertTo-Json)
+          $assetName = 'installer.exe'
+          $uploadUri = $release.upload_url.Split('{')[0] + '?name=' + [uri]::EscapeDataString($assetName)
+          Invoke-RestMethod -Method Post -Uri $uploadUri -Headers $headers `
+            -ContentType 'application/octet-stream' -InFile '${{ steps.package.outputs.installer }}' | Out-Null

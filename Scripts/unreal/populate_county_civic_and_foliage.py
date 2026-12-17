@@ -30,6 +30,7 @@ OPTIMIZED_FOLIAGE_FOLDER = "/Game/County/Environment/Meshes/OptimizedFoliage"
 HISM_CELL_SIZE_CM = 50_000.0
 GENERATED_DESCRIPTOR_PREFIXES = (
     "CivicV1_",
+    "CountyLegacyInterior_",
     "PrefabV1_",
     "CountyWorldHISM_",
     "CountyWorldSkyAtmosphereV1",
@@ -40,6 +41,7 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from county_environment_detail import dress_room, import_detail_meshes, make_water_material, place_water  # noqa: E402
+from county_legacy_interiors import dress_legacy_buildings  # noqa: E402
 
 from county_world_setdressing import (  # noqa: E402
     _distance_to_segment,
@@ -2105,6 +2107,7 @@ def main() -> None:
         ],
         "tree_lods": "project-owned copies created; UE static-mesh LOD pass pending",
         "civic_sites": site_results,
+        "legacy_buildings": dress_legacy_buildings(actor_subsystem, detail_meshes, _load_asset),
         "water_bodies": water_results,
         "fab_prefab_sites": prefab_results,
         "civic_detail_actor_count": civic_detail_count + road_detail_count + approach_connections["detail_actor_count"],

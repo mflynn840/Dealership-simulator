@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+
 import unreal
 
 from county_world_terrain import height_at_world_cm, water_surface_height_cm
@@ -44,26 +46,43 @@ def import_detail_meshes(project_root, layout):
     assets = unreal.AssetToolsHelpers.get_asset_tools()
     library = unreal.EditorAssetLibrary
     result = {}
-    names = (PENDANT, LINEAR, BOARD, LANDING, *(f"SM_{basin.key}" for basin in basins_from_layout(layout)))
+    basins = {f"SM_{basin.key}": basin for basin in basins_from_layout(layout)}
+    names = (PENDANT, LINEAR, BOARD, LANDING, *basins)
     for name in names:
         folder = f"/Game/County/Environment/Meshes/CountyDetail/{name}"
         paths = library.list_assets(folder, recursive=False) if library.does_directory_exist(folder) else []
         existing = [library.load_asset(path) for path in paths]
         meshes = [asset for asset in existing if isinstance(asset, unreal.StaticMesh)]
-        if not meshes:
-            source = project_root / "Assets/Source/CountyEnvironment" / f"{name}.glb"
-            if not source.is_file():
-                raise RuntimeError(f"Missing Blender environment mesh: {source}")
+        source = project_root / "Assets/Source/CountyEnvironment" / f"{name}.glb"
+        if not source.is_file():
+            raise RuntimeError(f"Missing Blender environment mesh: {source}")
+        digest = hashlib.sha256(source.read_bytes()).hexdigest()
+        current = len(meshes) == 1 and library.get_metadata_tag(meshes[0], "CountySourceSHA256") == digest
+        if not current:
             task = unreal.AssetImportTask()
             task.filename = str(source)
             task.destination_path = folder
             task.automated = True
+            task.replace_existing = True
             task.save = True
             assets.import_asset_tasks([task])
             meshes = [asset for asset in task.get_objects() if isinstance(asset, unreal.StaticMesh)]
         if len(meshes) != 1:
             raise RuntimeError(f"Expected one static mesh for {name}, found {len(meshes)}")
-        result[name] = meshes[0]
+        mesh = meshes[0]
+        if name in basins:
+            bounds = mesh.get_bounding_box()
+            expected_x = basins[name].radii_m[0] * 200.0
+            expected_y = basins[name].radii_m[1] * 200.0
+            if not (0.80 < (bounds.max.x - bounds.min.x) / expected_x < 1.22
+                    and 0.80 < (bounds.max.y - bounds.min.y) / expected_y < 1.22
+                    and abs(bounds.max.z - bounds.min.z) < 1.0):
+                raise RuntimeError(f"Unexpected imported shore size or axes for {name}")
+        if not current:
+            library.set_metadata_tag(mesh, "CountySourceSHA256", digest)
+            if not library.save_loaded_asset(mesh):
+                raise RuntimeError(f"Could not save the reimported mesh {name}")
+        result[name] = mesh
     return result
 
 
@@ -106,18 +125,18 @@ def make_water_material():
     ripple = graph.create_material_expression(material, unreal.MaterialExpressionCustom, 0, 50)
     ripple.set_editor_property("description", "Two crossing wind ripples")
     ripple.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-    ripple.set_editor_property("inputs", [unreal.CustomInput(input_name="WorldPosition"), unreal.CustomInput(input_name="Seconds")])
+    ripple.set_editor_property("inputs", [unreal.CustomInput(input_name="WaterUV"), unreal.CustomInput(input_name="Seconds")])
     ripple.set_editor_property("code", """
-        float2 p = WorldPosition.xy * 0.021;
+        float2 p = WaterUV * 8.4;
         float a = dot(p, float2(0.93, 0.36)) + Seconds * 1.18;
         float b = dot(p, float2(-0.48, 0.88)) * 2.2 - Seconds * 1.73;
         return normalize(float3(0.070 * cos(a) - 0.022 * cos(b),
                                 0.028 * cos(a) + 0.046 * cos(b), 1.0));
     """)
-    pos = graph.create_material_expression(material, unreal.MaterialExpressionWorldPosition, -400, 80)
+    uv = graph.create_material_expression(material, unreal.MaterialExpressionTextureCoordinate, -400, 80)
     time = graph.create_material_expression(material, unreal.MaterialExpressionTime, -400, 195)
     if not (
-        graph.connect_material_expressions(pos, "", ripple, "WorldPosition")
+        graph.connect_material_expressions(uv, "", ripple, "WaterUV")
         and graph.connect_material_expressions(time, "", ripple, "Seconds")
         and graph.connect_material_property(ripple, "", unreal.MaterialProperty.MP_NORMAL)
     ):

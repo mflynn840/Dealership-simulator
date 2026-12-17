@@ -27,7 +27,7 @@ Use LocalLLM's `gameplay-video-mcp` for Qwen 4-assisted review of real gameplay 
 
 ## CI and artifacts
 
-GitHub-hosted Linux CI runs source-level tests only. Windows Unreal build/automation/PIE and video capture remain local Windows Editor gates unless a secured, interactive Windows runner is deliberately configured. Never upload editor logs, clips, or project assets to public artifacts. Keep evidence in the approved private workspace and attach stable references to the test report. A missing Editor, recording, analysis job, or report is `NOT RUN`/failed, never a silent skip.
+GitHub-hosted Linux CI runs source-level tests. The configured Windows self-hosted runner builds and cooks Shipping packages from the Git checkout on pushes to `main`; it does not launch the game or record gameplay. Windows Editor automation, PIE, visual review, and video capture remain separate local Editor gates. Never upload editor logs, clips, or project assets to public artifacts. Keep evidence in the approved private workspace and attach stable references to the test report. A missing Editor, recording, analysis job, or report is `NOT RUN`/failed, never a silent skip.
 
 ## Current availability check
 
@@ -38,3 +38,26 @@ docker compose -f /home/michael/AI/LocalLLM/compose.yaml exec -T gameplay-video-
 ```
 
 The video analyzer uses `GAMEPLAY_VLM_MODEL`, `GAMEPLAY_VLM_URL`, and `GAMEPLAY_VLM_CAPABILITIES` from LocalLLM configuration. Verify the running service's `gameplay_video_status` and model health before submitting clips. Do not print API keys into logs or test output.
+
+## County evidence bundle
+
+Record the real Windows gameplay session with its HUD and game audio. Copy the private recording and accompanying evidence into the WSL checkout's ignored `Saved` area. Use one run ID per recording. The building inventory in `Saved/CountyWorld/civic_foliage_import_result.json` gives the location IDs for legacy buildings. Use a separate clip per building.
+
+```bash
+python3 Scripts/gameplay_video_evidence.py prepare \
+  --scenario building-interior --run-id townhall-001 --location county.town_hall \
+  --commit "$WINDOWS_BUILD_COMMIT" --engine-build "$WINDOWS_ENGINE_BUILD" \
+  --map Lvl_CountyDrivingSandbox --seed 42 --capture-source windows-editor \
+  --video Saved/incoming/townhall.mp4 --report Saved/incoming/townhall-tests.json \
+  --log Saved/incoming/Editor.log --telemetry Saved/incoming/townhall-telemetry.json
+```
+
+Pass the saved `analyze_gameplay.json` from that bundle to the existing LocalLLM `analyze_gameplay` tool. The path must be visible inside the configured private analyzer mount. Save the submission response, then save the terminal `get_analysis_status` response. Keep both with the recording.
+
+```bash
+python3 Scripts/gameplay_video_evidence.py retain-review --run-id townhall-001 \
+  --submission Saved/incoming/townhall-submission.json \
+  --result Saved/incoming/townhall-analysis.json
+```
+
+The bundle checks the MP4 container and hashes the evidence. The analyzer owns video decoding. Run the gameplay assertions separately and use the existing timestamp review procedure before recording any verdict. `prepare --help` lists scenarios for the drive-in, phone and tracking, side quests, dealership mastery, mayor finale, custody ending, dialogue audio, buildings, lake, pond, and minimap.

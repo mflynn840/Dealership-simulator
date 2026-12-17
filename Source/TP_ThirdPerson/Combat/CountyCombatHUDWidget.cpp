@@ -265,12 +265,12 @@ void UCountyCombatHUDWidget::BuildWidgetTree()
 	QuestObjectiveText = MakeText(TEXT("QuestObjectiveText"), 12, FLinearColor(1.0f, 0.88f, 0.64f));
 	QuestObjectiveText->SetAutoWrapText(true);
 	QuestObjectiveText->SetVisibility(ESlateVisibility::Collapsed);
-	if (UCanvasPanelSlot* ObjectiveSlot = Root->AddChildToCanvas(QuestObjectiveText))
+	if (UCanvasPanelSlot* QuestObjectiveSlot = Root->AddChildToCanvas(QuestObjectiveText))
 	{
-		ObjectiveSlot->SetAnchors(FAnchors(1.0f, 0.0f));
-		ObjectiveSlot->SetAlignment(FVector2D(1.0f, 0.0f));
-		ObjectiveSlot->SetPosition(FVector2D(-24.0f, 326.0f));
-		ObjectiveSlot->SetSize(FVector2D(260.0f, 100.0f));
+		QuestObjectiveSlot->SetAnchors(FAnchors(1.0f, 0.0f));
+		QuestObjectiveSlot->SetAlignment(FVector2D(1.0f, 0.0f));
+		QuestObjectiveSlot->SetPosition(FVector2D(-24.0f, 326.0f));
+		QuestObjectiveSlot->SetSize(FVector2D(260.0f, 100.0f));
 	}
 
 	BannerToastText = MakeText(TEXT("BannerToastText"), 17, FLinearColor(1.0f, 0.78f, 0.24f, 1.0f));
