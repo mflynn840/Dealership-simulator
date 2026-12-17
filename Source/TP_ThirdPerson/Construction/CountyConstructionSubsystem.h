@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "CountySimCore/Bank.h"
 #include "CountySimCore/Construction.h"
+#include "CountySimCore/Dealership.h"
 #include "Construction/CountyConstructionTypes.h"
 #include "Subsystems/WorldSubsystem.h"
 #include <memory>
@@ -111,6 +112,8 @@ public:
 	const TArray<FString>& GetOwnedVehicleIds() const { return OwnedVehicleIds; }
 
 	bool PurchaseDealershipVehicle(const FString& CarId);
+	bool ConfirmPurchasedVehicleDelivery(const FGuid& InstanceId);
+	const county::sim::DealerVehicle* FindPurchasedVehicle(const FGuid& InstanceId) const;
 	bool PurchaseCatalogItem(const FString& ItemId, int32 Quantity, const FString& OptionalPlotId = FString());
 	FVector GetDealershipDeliveryPadLocation() const;
 
@@ -206,6 +209,7 @@ private:
 	FCountyPlotState* FindPlotMutable(const FString& PlotId);
 
 	county::sim::Bank Bank;
+	std::unique_ptr<county::sim::Dealership> PurchasedVehicles;
 	std::unique_ptr<county::sim::ConstructionRegistry> Construction;
 	county::sim::EntityId PlayerOwnerId;
 	county::sim::EntityId PlayerWalletId;

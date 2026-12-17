@@ -14,6 +14,7 @@
 #include "TP_VehicleAdvUI.h"
 #include "TP_VehicleAdvGameMode.h"
 #include "County/CountyCargoVanPawn.h"
+#include "County/CountyDealershipVehiclePawn.h"
 #include "County/CountyStarterCarPawn.h"
 #include "TP_VehicleAdv/Components/VehicleSeatComponent.h"
 #include "TP_ThirdPersonCharacter.h"
@@ -400,6 +401,42 @@ bool FEnterpriseCountyVehicleControlsTest::RunTest(const FString& Parameters)
 	}
 	TestTrue(TEXT("Vehicle mouse-look context maps Mouse X to the vehicle look action"), bMouseXOrbitMappingFound);
 
+	Vehicle->Destroy();
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FEnterpriseCountyDealershipVariantChassisTest,
+	"EnterpriseCounty.Vehicle.DealershipVariantHasChaosPhysicsChassis",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEnterpriseCountyDealershipVariantChassisTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	if (!TestNotNull(TEXT("The editor world is available"), World))
+	{
+		return false;
+	}
+
+	FActorSpawnParameters SpawnParameters;
+	SpawnParameters.ObjectFlags |= RF_Transient;
+	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	ACountyDealershipVehiclePawn* Vehicle = World->SpawnActor<ACountyDealershipVehiclePawn>(
+		ACountyDealershipVehiclePawn::StaticClass(), FVector(0.0, 0.0, 200.0), FRotator::ZeroRotator, SpawnParameters);
+	if (!TestNotNull(TEXT("The native dealership vehicle variant spawns"), Vehicle))
+	{
+		return false;
+	}
+
+	USkeletalMesh* PhysicsChassis = Vehicle->GetMesh() ? Vehicle->GetMesh()->GetSkeletalMeshAsset() : nullptr;
+	TestNotNull(TEXT("Chaos wheel simulation has a skinned chassis mesh"), PhysicsChassis);
+	if (PhysicsChassis)
+	{
+		TestEqual(TEXT("The dealership variant reuses the authored offroad physics chassis"),
+			PhysicsChassis->GetName(), FString(TEXT("SKM_Offroad")));
+		TestNotNull(TEXT("The physics chassis retains its wheel collision asset"), PhysicsChassis->GetPhysicsAsset());
+	}
+	TestNotNull(TEXT("The dealership vehicle owns a Chaos wheeled movement component"), Vehicle->GetChaosVehicleMovement().Get());
 	Vehicle->Destroy();
 	return true;
 }

@@ -461,10 +461,25 @@ bool FCountyDealershipCatalogLanTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Dealership offers at least 10 vehicle types"), ConSys->GetDealershipCatalog().Num() >= 10);
 		TestTrue(TEXT("Full product catalog has all 24 ITEM_CATALOG entries"), ConSys->GetFullProductCatalog().Num() >= 24);
 
+		TArray<FGuid> PurchasedIds;
+		const FDelegateHandle PurchaseListener = ConSys->OnVehiclePurchaseSpawnRequested.AddLambda(
+			[&PurchasedIds](const FCountyDealershipCarSpec& Spec, const FVector&, const FRotator&)
+			{
+				PurchasedIds.Add(Spec.VehicleInstanceId);
+			});
 		const int64 BeforeBal = ConSys->GetPlayerBalanceCents();
-		TestTrue(TEXT("Buy Car Dealership vehicle (#7 Sedan)"), ConSys->PurchaseDealershipVehicle(TEXT("car_civic_sedan")));
-		TestTrue(TEXT("Balance debited by vehicle price"), ConSys->GetPlayerBalanceCents() < BeforeBal);
-		TestTrue(TEXT("Owned vehicle recorded"), ConSys->GetOwnedVehicleIds().Contains(TEXT("car_civic_sedan")));
+		TestTrue(TEXT("Buy dealership sedan"), ConSys->PurchaseDealershipVehicle(TEXT("car_civic_sedan")));
+		TestTrue(TEXT("Buy a second sedan"), ConSys->PurchaseDealershipVehicle(TEXT("car_civic_sedan")));
+		ConSys->OnVehiclePurchaseSpawnRequested.Remove(PurchaseListener);
+		TestEqual(TEXT("Each sedan debited its catalog price"), ConSys->GetPlayerBalanceCents(), BeforeBal - 3700000);
+		TestTrue(TEXT("Catalog model is recorded"), ConSys->GetOwnedVehicleIds().Contains(TEXT("car_civic_sedan")));
+		if (TestEqual(TEXT("Two vehicle handover requests"), PurchasedIds.Num(), 2))
+		{
+			TestTrue(TEXT("Each unit received a distinct identifier"), PurchasedIds[0] != PurchasedIds[1]);
+			TestTrue(TEXT("Second unit has a title"), ConSys->FindPurchasedVehicle(PurchasedIds[1]) != nullptr);
+			TestTrue(TEXT("Delivery acknowledges a purchased unit"), ConSys->ConfirmPurchasedVehicleDelivery(PurchasedIds[0]));
+			TestFalse(TEXT("Duplicate delivery rejected"), ConSys->ConfirmPurchasedVehicleDelivery(PurchasedIds[0]));
+		}
 
 		TestTrue(TEXT("Buy Catalog item.raw_food x10"), ConSys->PurchaseCatalogItem(TEXT("item.raw_food"), 10));
 		const int32* StockPtr = ConSys->GetOwnedCatalogInventory().Find(TEXT("item.raw_food"));

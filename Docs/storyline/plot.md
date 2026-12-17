@@ -28,7 +28,7 @@ Along the way, ten side stories follow residents solving modest problems togethe
 | Reed | Former worker | Wants lost wages and events described truthfully |
 | Alex Morgan | County orientation guide | Helps new arrivals understand the town at their own pace |
 
-The first eight characters are part of the wider design cast. Their additional business campaigns are not authored in this slice yet. Current quest scripts develop the dealership, the county side stories and the underworld opening. The working contact names and IDs follow the existing quest implementation.
+The current dealership cast anchors the first playable campaign. The wider game adds a distinct story for every business type and the future roles in the design catalog: retail, restaurant, fuel service, housing, construction, manufacturing, agriculture, cooperative production, a fictional materials studio, laundry, arcade, real estate, clinic, freight, wholesale, banking, utility service, repair, public safety, regional investigation, revenue review, emergency response, civic leadership, and court. Those arcs are authored in [`dialogue/campaigns/`](dialogue/campaigns/README.md), including roles not yet connected to gameplay.
 
 ## Story progression
 
@@ -49,8 +49,10 @@ The individual Markdown scripts are under [`dialogue/`](dialogue/README.md):
 
 Each script has a synopsis, gameplay objective and a complete recording transcript. Existing first-line IDs remain stable for compatibility with the current quest slice. New spoken lines have their own stable IDs. The recorder also reads the canonical [introductory tour script](../plan/tutorial/introductory_script.md).
 
+The current implemented slice now has full Markdown transcripts for all 26 dealership chapters, all 10 side stories and all five underworld chapters. The interaction scripts cover the fixed orientation-guide lines, all 14 business mentor variants, the mentor's shared walkthrough, and all six county-radio segments. The cue sheet inventories each audio effect currently referenced by gameplay code. Every transcript and generated source WAV is kept in a reviewable source folder; see [`dialogue/README.md`](dialogue/README.md) for the local Qwen3-TTS recorder and Windows Editor import path.
+
 ## Story and runtime status
 
-The current quest subsystem advances one authored line when a contact is used. The longer transcripts in `dialogue/` are the authored source for voice production; multi-line playback sequencing has not been connected to the Unreal quest subsystem. The audio tooling will produce one take per transcript line so those takes can be reviewed, collected and imported independently.
+The current quest subsystem advances one authored line when a contact is used. The longer transcripts in `dialogue/` are the authored source for voice production; multi-line playback sequencing has not been connected to the Unreal quest subsystem. The local recorder produces one take per transcript line. New takes remain draft material until they are reviewed and imported in the Windows Unreal Editor.
 
-This content covers the questlines currently present in the story slice. It does not claim that all long-term business campaigns, ambient dialogue, music or sound effects have been authored. Quest progress persistence and multiplayer quest state remain separate implementation gates.
+The folder now contains both current campaign scripts and authored future campaign scripts. The future files are design and recording sources; they do not claim that the corresponding career systems, choices, persistence, or quest progression are implemented. Quest progress persistence, multiplayer quest state, and multi-line playback remain implementation gates.

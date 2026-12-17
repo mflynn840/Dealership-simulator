@@ -1259,24 +1259,71 @@ void UCountyConstructionSubsystem::SpawnDealershipShowroom(UWorld& InWorld)
 	}
 }
 
+const county::sim::DealerVehicle* UCountyConstructionSubsystem::FindPurchasedVehicle(const FGuid& InstanceId) const
+{
+	const FString IdText = InstanceId.ToString(EGuidFormats::DigitsWithHyphensLower);
+	const auto Id = county::sim::EntityId::parse(TCHAR_TO_UTF8(*IdText));
+	return PurchasedVehicles && Id ? PurchasedVehicles->vehicle(*Id) : nullptr;
+}
+
+bool UCountyConstructionSubsystem::ConfirmPurchasedVehicleDelivery(const FGuid& InstanceId)
+{
+	const county::sim::DealerVehicle* Vehicle = FindPurchasedVehicle(InstanceId);
+	if (!Vehicle || !GetWorld() || GetWorld()->GetNetMode() != NM_Standalone)
+	{
+		return false;
+	}
+	return PurchasedVehicles->receive(PlayerOwnerId, Vehicle->id, Vehicle->revision) == county::sim::DealerError::None;
+}
+
 bool UCountyConstructionSubsystem::PurchaseDealershipVehicle(const FString& CarId)
 {
+	using namespace county::sim;
+	UWorld* World = GetWorld();
+	if (!PurchasedVehicles || !World || World->GetNetMode() != NM_Standalone)
+	{
+		return false;
+	}
+
 	const FCountyDealershipCarSpec* Spec = DealershipCars.FindByPredicate(
 		[&](const FCountyDealershipCarSpec& C) { return C.CarId == CarId; });
 	if (!Spec)
 	{
 		return false;
 	}
-	if (!DebitPlayer(Spec->PriceCents, FString::Printf(TEXT("Dealership Purchase: %s"), *Spec->DisplayName)))
+	const FString ModelName = TEXT("vehicle.") + Spec->CarId;
+	const auto Model = DefinitionId::parse(TCHAR_TO_UTF8(*ModelName));
+	const FGuid InstanceId = FGuid::NewGuid();
+	const FString InstanceText = InstanceId.ToString(EGuidFormats::DigitsWithHyphensLower);
+	const auto VehicleId = EntityId::parse(TCHAR_TO_UTF8(*InstanceText));
+	const FString CommandText = FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphensLower);
+	const auto CommandId = EntityId::parse(TCHAR_TO_UTF8(*CommandText));
+	if (!Model || !VehicleId || !CommandId)
 	{
-		PostBanner(FString::Printf(TEXT("Insufficient funds for %s ($%lld)!"), *Spec->DisplayName, Spec->PriceCents / 100));
 		return false;
+	}
+	const Money Price = Money::from_minor_units(Spec->PriceCents);
+	const SimTime Now = SimTime::make(FMath::TruncToInt64(World->GetTimeSeconds())).value_or(SimTime{});
+	const DealerError Result = PurchasedVehicles->order(
+		{*CommandId, PlayerOwnerId, *VehicleId, *Model, TreasuryWalletId, Price, Price}, Now);
+	if (Result != DealerError::None)
+	{
+		PostBanner(FString::Printf(TEXT("Could not purchase %s ($%lld)."), *Spec->DisplayName, Spec->PriceCents / 100));
+		return false;
+	}
+
+	TransactionLog.Insert(FString::Printf(TEXT("-$%lld  Dealership Purchase: %s"), Spec->PriceCents / 100, *Spec->DisplayName), 0);
+	if (TransactionLog.Num() > 24)
+	{
+		TransactionLog.SetNum(24);
 	}
 	OwnedVehicleIds.Add(Spec->CarId);
 	const FVector PadLoc = GetDealershipDeliveryPadLocation() + FVector(0.0f, (OwnedVehicleIds.Num() % 3) * 380.0f, 0.0f);
-	OnVehiclePurchaseSpawnRequested.Broadcast(*Spec, PadLoc, FRotator(0.0f, -90.0f, 0.0f));
-	PlayCountySFX(GetWorld(), TEXT("/Game/County/Audio/SFX/SFX_CashRegister.SFX_CashRegister"), PadLoc, 0.7f);
-	PostBanner(FString::Printf(TEXT("Purchased %s (-$%lld)! Parked at Dealership Handover Pad!"),
+	FCountyDealershipCarSpec PurchasedSpec = *Spec;
+	PurchasedSpec.VehicleInstanceId = InstanceId;
+	OnVehiclePurchaseSpawnRequested.Broadcast(PurchasedSpec, PadLoc, FRotator(0.0f, -90.0f, 0.0f));
+	PlayCountySFX(World, TEXT("/Game/County/Audio/SFX/SFX_CashRegister.SFX_CashRegister"), PadLoc, 0.7f);
+	PostBanner(FString::Printf(TEXT("Purchased %s (-$%lld). Delivery requested at the handover pad."),
 		*Spec->DisplayName, Spec->PriceCents / 100));
 	return true;
 }

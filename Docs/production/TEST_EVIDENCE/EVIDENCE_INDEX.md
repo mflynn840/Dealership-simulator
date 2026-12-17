@@ -50,7 +50,7 @@ Automation test files inventoried for the index (16 `IMPLEMENT_*_AUTOMATION_TEST
 | `Saved/CombatReview/` | 266 | local (git-ignored) | frame-review standard | Local review only |
 | `Saved/VehicleReview/` | 2498 | local (git-ignored) | frame-review standard | Local review only |
 | `Saved/CombatFrameworkBaseline/` | 12 | local (git-ignored) | baseline capture | Local reference |
-| `Saved/CombatAudioSource/` | 14 | local (git-ignored) | audio source capture | Local reference |
+| `Assets/Source/GameAudio/SFX/Combat/` | 14 | project source folder | Stable Audio 3 Medium combat SFX replacement set | Review draft; editor import and playback review pending |
 | `Saved/McpEvidence/` | 5 | local (git-ignored) | MCP-observed state | Local reference for A001 diagnostics |
 
 Note: `Saved/` captures are git-ignored local artifacts. Per the protocol, only metadata,

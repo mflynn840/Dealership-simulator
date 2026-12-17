@@ -41,7 +41,7 @@ def main() -> None:
         relative = recording.relative_to(sfx_root)
         if relative.parts[0] == "Combat":
             destination = "/Game/County/Combat/Audio"
-        elif relative.parts[0] == "County":
+        elif relative.parts[0] in {"County", "Future"}:
             destination = "/Game/County/Audio/SFX"
         else:
             raise RuntimeError(f"Unrecognized generated SFX folder: {relative}")

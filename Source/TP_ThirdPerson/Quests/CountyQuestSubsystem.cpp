@@ -1,6 +1,7 @@
 #include "Quests/CountyQuestSubsystem.h"
 
 #include "Combat/CountyRadioBroadcastSubsystem.h"
+#include "Components/AudioComponent.h"
 #include "Construction/CountyConstructionSubsystem.h"
 #include "Engine/World.h"
 #include "Engine/TargetPoint.h"
@@ -8,6 +9,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundWave.h"
+#include "TimerManager.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
@@ -16,38 +18,10 @@
 
 namespace
 {
-	enum class EGate
-	{
-		Talk, OwnLot, Wholesale, Inspect, TestDrive, FirstSale, Open, Price, Staff, Campaign,
-		Bay, PauseStock, ThirdSale, TierTwo, ResumeStock, Profit, TierThree
-	};
-
-	struct FMainBeat
-	{
-		FName Id;
-		const TCHAR* Title;
-		FName Speaker;
-		EGate Gate;
-		const TCHAR* Objective;
-		const TCHAR* Line;
-	};
-
-	struct FSideStory
-	{
-		FName Id;
-		const TCHAR* Title;
-		FName Start;
-		FName Middle;
-		FName End;
-		const TCHAR* StartLine;
-		const TCHAR* MiddleLine;
-		const TCHAR* EndLine;
-	};
+	using EGate = ECountyQuestBusinessGate;
 
 #include "CountyQuestStory.inl"
 
-	static_assert(UE_ARRAY_COUNT(Dealership) == 26);
-	static_assert(UE_ARRAY_COUNT(SideStories) == 10);
 	const FString StarterLotId(TEXT("Plot_MainStreetShop"));
 
 	struct FContactSite
@@ -83,7 +57,7 @@ namespace
 				return Site.Name;
 			}
 		}
-		return TEXT("Mayor Calder");
+		return TEXT("Mayor Evelyn Ward");
 	}
 
 	bool MeetsGate(const UCountyConstructionSubsystem* Business, EGate Gate)
@@ -127,6 +101,16 @@ namespace
 	}
 }
 
+TSet<FName> UCountyQuestSubsystem::GetSandboxContactIds()
+{
+	TSet<FName> Result = {FName(TEXT("mayor"))};
+	for (const FContactSite& Site : Sites)
+	{
+		Result.Add(Site.Id);
+	}
+	return Result;
+}
+
 bool UCountyQuestSubsystem::DoesSupportWorldType(EWorldType::Type WorldType) const
 {
 	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
@@ -141,7 +125,28 @@ void UCountyQuestSubsystem::OnWorldBeginPlay(UWorld& World)
 		return;
 	}
 
-	Tracked = Dealership[0].Id;
+	Catalog = LoadObject<UCountyQuestCatalog>(nullptr,
+		TEXT("/Game/County/Quests/DA_CountyQuestCatalog.DA_CountyQuestCatalog"), nullptr, LOAD_NoWarn);
+	if (Catalog)
+	{
+		const TArray<FText> Errors = Catalog->Validate(GetSandboxContactIds());
+		for (const FText& Error : Errors)
+		{
+			UE_LOG(LogTemp, Error, TEXT("County quest catalog: %s"), *Error.ToString());
+		}
+		if (!Errors.IsEmpty())
+		{
+			Catalog = nullptr;
+		}
+	}
+	if (!Catalog)
+	{
+		Catalog = NewObject<UCountyQuestCatalog>(this);
+		Catalog->Dealership = DefaultDealership;
+		Catalog->Underworld = DefaultUnderworld;
+		Catalog->SideStories = DefaultSideStories;
+	}
+	Tracked = Catalog->Dealership.IsEmpty() ? NAME_None : Catalog->Dealership[0].Id;
 	auto SpawnContact = [&World, this](FName Id, const TCHAR* Name, FVector Site, bool bFindGround) -> ACountyQuestContact*
 	{
 		const FName AnchorTag(*FString::Printf(TEXT("CountyQuestContact_%s"), *Id.ToString()));
@@ -199,6 +204,12 @@ void UCountyQuestSubsystem::OnWorldBeginPlay(UWorld& World)
 	}
 }
 
+void UCountyQuestSubsystem::Deinitialize()
+{
+	GetWorld()->GetTimerManager().ClearTimer(DialogueTimer);
+	Super::Deinitialize();
+}
+
 ACountyQuestContact* UCountyQuestSubsystem::FindContact(FName Id) const
 {
 	for (const TWeakObjectPtr<ACountyQuestContact>& Contact : Contacts)
@@ -214,55 +225,58 @@ ACountyQuestContact* UCountyQuestSubsystem::FindContact(FName Id) const
 TArray<FCountyQuestEntry> UCountyQuestSubsystem::GetJournal() const
 {
 	TArray<FCountyQuestEntry> Entries;
-	if (Contacts.IsEmpty())
+	if (!Catalog || Contacts.IsEmpty())
 	{
 		return Entries;
 	}
 
-	auto AddChapter = [&Entries](const FMainBeat& Beat, bool bComplete)
+	auto AddChapter = [&Entries](const FCountyQuestChapter& Beat, ECountyQuestJournalCategory Category, bool bComplete)
 	{
-		Entries.Add({Beat.Id, Beat.Title, Beat.Objective, false, bComplete, true});
+		Entries.Add({Beat.Id, Beat.Title, Beat.Objective, Category, bComplete, true});
 	};
-	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Dealership) && Index <= MainStep; ++Index)
+	for (int32 Index = 0; Index < Catalog->Dealership.Num() && Index <= MainStep; ++Index)
 	{
-		AddChapter(Dealership[Index], Index < MainStep);
+		const FCountyQuestChapter& Beat = Catalog->Dealership[Index];
+		const ECountyQuestJournalCategory Category = Beat.Gate == EGate::Talk
+			? ECountyQuestJournalCategory::MainStory : ECountyQuestJournalCategory::Business;
+		AddChapter(Beat, Category, Index < MainStep);
 	}
-	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Underworld) && Index <= UnderworldStep; ++Index)
+	for (int32 Index = 0; Index < Catalog->Underworld.Num() && Index <= UnderworldStep; ++Index)
 	{
-		AddChapter(Underworld[Index], Index < UnderworldStep);
+		AddChapter(Catalog->Underworld[Index], ECountyQuestJournalCategory::Underworld, Index < UnderworldStep);
 	}
-	for (const FSideStory& Side : SideStories)
+	for (const FCountySideQuest& Side : Catalog->SideStories)
 	{
 		const int32 Progress = SideProgress.FindRef(Side.Id);
 		const FName Next = Progress == 0 ? Side.Start : (Progress == 1 ? Side.Middle : Side.End);
-		Entries.Add({Side.Id, Progress > 0 ? Side.Title : TEXT("Undiscovered side quest"),
-			FString::Printf(TEXT("Talk to %s"), GetContactDisplayName(Next)), true, Progress == 3, Progress > 0});
+		Entries.Add({Side.Id, Progress > 0 ? Side.Title : FString(TEXT("Undiscovered side quest")),
+			FString::Printf(TEXT("Talk to %s"), GetContactDisplayName(Next)), ECountyQuestJournalCategory::SideQuest, Progress == 3, Progress > 0});
 	}
 	return Entries;
 }
 
 FString UCountyQuestSubsystem::GetTrackedObjective() const
 {
-	if (Contacts.IsEmpty())
+	if (!Catalog || Contacts.IsEmpty())
 	{
 		return FString();
 	}
-	if (MainStep < UE_ARRAY_COUNT(Dealership) && Tracked == Dealership[MainStep].Id)
+	if (MainStep < Catalog->Dealership.Num() && Tracked == Catalog->Dealership[MainStep].Id)
 	{
-		return FString::Printf(TEXT("%s\n%s"), Dealership[MainStep].Title, Dealership[MainStep].Objective);
+		return FString::Printf(TEXT("%s\n%s"), *Catalog->Dealership[MainStep].Title, *Catalog->Dealership[MainStep].Objective);
 	}
-	if (UnderworldStep < UE_ARRAY_COUNT(Underworld) && Tracked == Underworld[UnderworldStep].Id)
+	if (UnderworldStep < Catalog->Underworld.Num() && Tracked == Catalog->Underworld[UnderworldStep].Id)
 	{
-		return FString::Printf(TEXT("%s\n%s"), Underworld[UnderworldStep].Title, Underworld[UnderworldStep].Objective);
+		return FString::Printf(TEXT("%s\n%s"), *Catalog->Underworld[UnderworldStep].Title, *Catalog->Underworld[UnderworldStep].Objective);
 	}
-	for (const FSideStory& Side : SideStories)
+	for (const FCountySideQuest& Side : Catalog->SideStories)
 	{
 		if (Tracked == Side.Id)
 		{
 			const int32 Progress = SideProgress.FindRef(Side.Id);
 			const FName Contact = Progress == 0 ? Side.Start : (Progress == 1 ? Side.Middle : Side.End);
-			const TCHAR* Title = Progress > 0 ? Side.Title : TEXT("Undiscovered side quest");
-			return FString::Printf(TEXT("%s\nTalk to %s"), Title, GetContactDisplayName(Contact));
+			const FString Title = Progress > 0 ? Side.Title : FString(TEXT("Undiscovered side quest"));
+			return FString::Printf(TEXT("%s\nTalk to %s"), *Title, GetContactDisplayName(Contact));
 		}
 	}
 	return FString();
@@ -270,13 +284,27 @@ FString UCountyQuestSubsystem::GetTrackedObjective() const
 
 void UCountyQuestSubsystem::ToggleTracking(FName Id)
 {
-	Tracked = Tracked == Id ? NAME_None : Id;
-	++Revision;
+	if (Tracked == Id)
+	{
+		Tracked = NAME_None;
+		++Revision;
+		return;
+	}
+	const TArray<FCountyQuestEntry> Entries = GetJournal();
+	if (Entries.ContainsByPredicate([Id](const FCountyQuestEntry& Entry) { return Entry.Id == Id && !Entry.bComplete; }))
+	{
+		Tracked = Id;
+		++Revision;
+	}
 }
 
 TArray<FCountyQuestMarker> UCountyQuestSubsystem::GetMarkers() const
 {
 	TArray<FCountyQuestMarker> Markers;
+	if (!Catalog)
+	{
+		return Markers;
+	}
 	auto AddMarker = [&](FName Speaker, const TCHAR* Label, bool bDiscovery)
 	{
 		if (const ACountyQuestContact* Contact = FindContact(Speaker))
@@ -284,15 +312,15 @@ TArray<FCountyQuestMarker> UCountyQuestSubsystem::GetMarkers() const
 			Markers.Add({Contact->GetActorLocation(), Label, bDiscovery});
 		}
 	};
-	if (MainStep < UE_ARRAY_COUNT(Dealership) && Tracked == Dealership[MainStep].Id)
+	if (MainStep < Catalog->Dealership.Num() && Tracked == Catalog->Dealership[MainStep].Id)
 	{
-		AddMarker(Dealership[MainStep].Speaker, TEXT("!"), false);
+		AddMarker(Catalog->Dealership[MainStep].Speaker, TEXT("!"), false);
 	}
-	if (UnderworldStep < UE_ARRAY_COUNT(Underworld) && Tracked == Underworld[UnderworldStep].Id)
+	if (UnderworldStep < Catalog->Underworld.Num() && Tracked == Catalog->Underworld[UnderworldStep].Id)
 	{
-		AddMarker(Underworld[UnderworldStep].Speaker, TEXT("!"), false);
+		AddMarker(Catalog->Underworld[UnderworldStep].Speaker, TEXT("!"), false);
 	}
-	for (const FSideStory& Side : SideStories)
+	for (const FCountySideQuest& Side : Catalog->SideStories)
 	{
 		const int32 Progress = SideProgress.FindRef(Side.Id);
 		if (Progress == 0)
@@ -316,40 +344,31 @@ bool UCountyQuestSubsystem::Talk(ACountyQuestContact& Contact, AActor* Interacto
 {
 	APawn* Pawn = Cast<APawn>(Interactor);
 	const APlayerController* Player = Pawn ? Cast<APlayerController>(Pawn->GetController()) : nullptr;
-	if (GetWorld()->GetNetMode() != NM_Standalone || !Contact.HasAuthority() || !Player || !Player->HasAuthority()
+	if (!Catalog || GetWorld()->GetNetMode() != NM_Standalone || !Contact.HasAuthority() || !Player || !Player->HasAuthority()
 		|| FindContact(Contact.GetContactId()) != &Contact
 		|| FVector::DistSquared(Contact.GetActorLocation(), Pawn->GetActorLocation()) > FMath::Square(410.0))
 	{
 		return false;
 	}
 	// Consume the interaction once during the current line. The journal retains it after the subtitle fades.
-	if (GetWorld()->GetTimeSeconds() < SubtitleUntil)
+	if (!PendingDialogue.IsEmpty() || GetWorld()->GetTimeSeconds() < SubtitleUntil)
 	{
 		return true;
 	}
 
 	const FName Speaker = Contact.GetContactId();
-	auto Speak = [&](const TCHAR* Line, const FString& VoiceId = FString())
+	auto Speak = [&](const FString& Text, FName VoiceId = NAME_None)
 	{
-		Subtitle = FString::Printf(TEXT("%s: %s"), GetContactDisplayName(Speaker), Line);
-		double Duration = FMath::Clamp(Subtitle.Len() / 17.0, 3.0, 13.0);
-		if (!VoiceId.IsEmpty())
-		{
-			const FString AssetName = TEXT("VO_") + VoiceId.ToLower().Replace(TEXT("-"), TEXT("_"));
-			const FString Path = FString::Printf(TEXT("/Game/County/Audio/QuestVoice/%s.%s"), *AssetName, *AssetName);
-			if (USoundWave* Voice = LoadObject<USoundWave>(nullptr, *Path, nullptr, LOAD_NoWarn))
-			{
-				UGameplayStatics::SpawnSoundAttached(Voice, Contact.GetRootComponent());
-				Duration = FMath::Max(Duration, static_cast<double>(Voice->GetDuration()));
-			}
-			ConversationLog.Add(Subtitle);
-			++Revision;
-		}
-		SubtitleUntil = GetWorld()->GetTimeSeconds() + Duration;
+		FCountyQuestLine Line;
+		Line.Speaker = Speaker;
+		Line.VoiceId = VoiceId;
+		Line.Text = Text;
+		DialoguePawn = Pawn;
+		PlayDialogueLine(Line, &Contact, !VoiceId.IsNone());
 		return true;
 	};
 
-	auto AdvanceChapter = [&](const FMainBeat& Beat, int32& Step)
+	auto AdvanceChapter = [&](const FCountyQuestChapter& Beat, int32& Step)
 	{
 		if (!MeetsGate(GetWorld()->GetSubsystem<UCountyConstructionSubsystem>(), Beat.Gate))
 		{
@@ -374,23 +393,25 @@ bool UCountyQuestSubsystem::Talk(ACountyQuestContact& Contact, AActor* Interacto
 		++Step;
 		if (Tracked == Beat.Id)
 		{
-			if (&Step == &UnderworldStep && Step < UE_ARRAY_COUNT(Underworld))
+			if (&Step == &UnderworldStep && Step < Catalog->Underworld.Num())
 			{
-				Tracked = Underworld[Step].Id;
+				Tracked = Catalog->Underworld[Step].Id;
 			}
-			else if (MainStep < UE_ARRAY_COUNT(Dealership))
+			else if (MainStep < Catalog->Dealership.Num())
 			{
-				Tracked = Dealership[MainStep].Id;
+				Tracked = Catalog->Dealership[MainStep].Id;
 			}
 			else
 			{
 				Tracked = NAME_None;
 			}
 		}
-		return Speak(Beat.Line, Beat.Id.ToString());
+		Speak(Beat.Line, Beat.Id);
+		QueueDialogue(Beat.FollowUp, *Pawn);
+		return true;
 	};
 
-	auto AdvanceSide = [&](const FSideStory& Side)
+	auto AdvanceSide = [&](const FCountySideQuest& Side)
 	{
 		const int32 Progress = SideProgress.FindRef(Side.Id);
 		if ((Progress == 0 && Side.Start == Speaker) || (Progress == 1 && Side.Middle == Speaker)
@@ -403,38 +424,39 @@ bool UCountyQuestSubsystem::Talk(ACountyQuestContact& Contact, AActor* Interacto
 			}
 			else
 			{
-				Tracked = MainStep < UE_ARRAY_COUNT(Dealership) ? Dealership[MainStep].Id : NAME_None;
+				Tracked = MainStep < Catalog->Dealership.Num() ? Catalog->Dealership[MainStep].Id : NAME_None;
 			}
 			const FString VoiceId = FString::Printf(TEXT("%s_%d"), *Side.Id.ToString(), Progress);
-			Speak(Progress == 0 ? Side.StartLine : (Progress == 1 ? Side.MiddleLine : Side.EndLine), VoiceId);
+			Speak(Progress == 0 ? Side.StartLine : (Progress == 1 ? Side.MiddleLine : Side.EndLine), FName(*VoiceId));
+			QueueDialogue(Progress == 0 ? Side.StartFollowUp : (Progress == 1 ? Side.MiddleFollowUp : Side.EndFollowUp), *Pawn);
 			return true;
 		}
 		return false;
 	};
 
-	for (const FSideStory& Side : SideStories)
+	for (const FCountySideQuest& Side : Catalog->SideStories)
 	{
 		if (Tracked == Side.Id && AdvanceSide(Side))
 		{
 			return true;
 		}
 	}
-	if (UnderworldStep < UE_ARRAY_COUNT(Underworld) && Underworld[UnderworldStep].Speaker == Speaker
-		&& Underworld[UnderworldStep].Id == Tracked)
+	if (UnderworldStep < Catalog->Underworld.Num() && Catalog->Underworld[UnderworldStep].Speaker == Speaker
+		&& Catalog->Underworld[UnderworldStep].Id == Tracked)
 	{
-		return AdvanceChapter(Underworld[UnderworldStep], UnderworldStep);
+		return AdvanceChapter(Catalog->Underworld[UnderworldStep], UnderworldStep);
 	}
-	if (MainStep < UE_ARRAY_COUNT(Dealership) && Dealership[MainStep].Speaker == Speaker)
+	if (MainStep < Catalog->Dealership.Num() && Catalog->Dealership[MainStep].Speaker == Speaker)
 	{
-		return AdvanceChapter(Dealership[MainStep], MainStep);
+		return AdvanceChapter(Catalog->Dealership[MainStep], MainStep);
 	}
-	if (UnderworldStep < UE_ARRAY_COUNT(Underworld) && Underworld[UnderworldStep].Speaker == Speaker)
+	if (UnderworldStep < Catalog->Underworld.Num() && Catalog->Underworld[UnderworldStep].Speaker == Speaker)
 	{
-		const FMainBeat& Beat = Underworld[UnderworldStep];
+		const FCountyQuestChapter& Beat = Catalog->Underworld[UnderworldStep];
 		Tracked = Beat.Id;
 		return AdvanceChapter(Beat, UnderworldStep);
 	}
-	for (const FSideStory& Side : SideStories)
+	for (const FCountySideQuest& Side : Catalog->SideStories)
 	{
 		if (AdvanceSide(Side))
 		{
@@ -444,51 +466,103 @@ bool UCountyQuestSubsystem::Talk(ACountyQuestContact& Contact, AActor* Interacto
 	return Speak(TEXT("Good to see you around town."));
 }
 
+bool UCountyQuestSubsystem::CanSkipDialogue(const APlayerController* Player) const
+{
+	const APawn* Pawn = DialoguePawn.Get();
+	return Player && Player->IsLocalController() && Pawn && Pawn->GetController() == Player
+		&& (GetWorld()->GetTimeSeconds() < SubtitleUntil || !PendingDialogue.IsEmpty());
+}
+
+void UCountyQuestSubsystem::SkipDialogue(const APlayerController* Player)
+{
+	if (!CanSkipDialogue(Player))
+	{
+		return;
+	}
+	GetWorld()->GetTimerManager().ClearTimer(DialogueTimer);
+	if (UAudioComponent* Audio = DialogueAudio.Get())
+	{
+		Audio->Stop();
+	}
+	DialogueAudio.Reset();
+	DialoguePawn.Reset();
+	PendingDialogue.Reset();
+	SubtitleUntil = 0.0;
+	++Revision;
+}
+
+void UCountyQuestSubsystem::PlayDialogueLine(const FCountyQuestLine& Line, AActor* Source, bool bRecord)
+{
+	const TCHAR* DisplayName = Line.Speaker == TEXT("player") ? TEXT("You") : GetContactDisplayName(Line.Speaker);
+	Subtitle = FString::Printf(TEXT("%s: %s"), DisplayName, *Line.Text);
+	double Duration = FMath::Clamp(Subtitle.Len() / 17.0, 3.0, 13.0);
+	if (bRecord)
+	{
+		const FString AssetName = TEXT("VO_") + Line.VoiceId.ToString().ToLower().Replace(TEXT("-"), TEXT("_"));
+		const FString Path = FString::Printf(TEXT("/Game/County/Audio/QuestVoice/%s.%s"), *AssetName, *AssetName);
+		if (Source && Source->GetRootComponent())
+		{
+			if (USoundWave* Voice = LoadObject<USoundWave>(nullptr, *Path, nullptr, LOAD_NoWarn))
+			{
+				DialogueAudio = UGameplayStatics::SpawnSoundAttached(Voice, Source->GetRootComponent());
+				Duration = FMath::Max(Duration, static_cast<double>(Voice->GetDuration()));
+			}
+		}
+		ConversationLog.Add(Subtitle);
+		++Revision;
+	}
+	SubtitleUntil = GetWorld()->GetTimeSeconds() + Duration;
+}
+
+void UCountyQuestSubsystem::QueueDialogue(const TArray<FCountyQuestLine>& FollowUp, APawn& PlayerPawn)
+{
+	PendingDialogue = FollowUp;
+	DialoguePawn = &PlayerPawn;
+	if (!PendingDialogue.IsEmpty())
+	{
+		const float Delay = static_cast<float>(SubtitleUntil - GetWorld()->GetTimeSeconds());
+		GetWorld()->GetTimerManager().SetTimer(DialogueTimer, this, &UCountyQuestSubsystem::ContinueDialogue, Delay, false);
+	}
+}
+
+void UCountyQuestSubsystem::ContinueDialogue()
+{
+	APawn* Pawn = DialoguePawn.Get();
+	if (!Pawn || !Pawn->IsPlayerControlled() || PendingDialogue.IsEmpty())
+	{
+		PendingDialogue.Reset();
+		return;
+	}
+	const FCountyQuestLine Line = PendingDialogue[0];
+	PendingDialogue.RemoveAt(0);
+	AActor* Speaker = Line.Speaker == TEXT("player") ? static_cast<AActor*>(Pawn) : FindContact(Line.Speaker);
+	PlayDialogueLine(Line, Speaker, true);
+	if (!PendingDialogue.IsEmpty())
+	{
+		const float Delay = static_cast<float>(SubtitleUntil - GetWorld()->GetTimeSeconds());
+		GetWorld()->GetTimerManager().SetTimer(DialogueTimer, this, &UCountyQuestSubsystem::ContinueDialogue, Delay, false);
+	}
+}
+
 #if WITH_DEV_AUTOMATION_TESTS
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCountyQuestStoryTest, "County.Quests.StoryContent",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FCountyQuestStoryTest::RunTest(const FString& Parameters)
 {
-	TSet<FName> QuestIds;
-	TSet<FName> Contacts = {FName(TEXT("mayor"))};
-	for (const FContactSite& Site : Sites)
-	{
-		Contacts.Add(Site.Id);
-	}
+	UCountyQuestCatalog* TestCatalog = NewObject<UCountyQuestCatalog>();
+	TestCatalog->Dealership = DefaultDealership;
+	TestCatalog->Underworld = DefaultUnderworld;
+	TestCatalog->SideStories = DefaultSideStories;
+	const TSet<FName> Contacts = UCountyQuestSubsystem::GetSandboxContactIds();
+	TestTrue(TEXT("Sandbox content validates"), TestCatalog->Validate(Contacts).IsEmpty());
+	TestEqual(TEXT("The dealership finale leads to Town Hall"), DefaultDealership.Last().Speaker, FName(TEXT("mayor")));
 
-	auto CheckId = [&](FName Id)
-	{
-		TestFalse(FString::Printf(TEXT("Unique quest ID %s"), *Id.ToString()), QuestIds.Contains(Id));
-		QuestIds.Add(Id);
-	};
-	auto CheckChapter = [&](const FMainBeat& Beat)
-	{
-		CheckId(Beat.Id);
-		TestTrue(FString::Printf(TEXT("Known speaker for %s"), Beat.Title), Contacts.Contains(Beat.Speaker));
-		TestTrue(FString::Printf(TEXT("Objective and dialogue for %s"), Beat.Title), *Beat.Objective && *Beat.Line);
-	};
-
-	for (const FMainBeat& Beat : Dealership)
-	{
-		CheckChapter(Beat);
-	}
-	for (const FMainBeat& Beat : Underworld)
-	{
-		CheckChapter(Beat);
-	}
-	TSet<FName> DiscoveryContacts;
-	for (const FSideStory& Side : SideStories)
-	{
-		CheckId(Side.Id);
-		TestTrue(FString::Printf(TEXT("Known contacts for %s"), Side.Title),
-			Contacts.Contains(Side.Start) && Contacts.Contains(Side.Middle) && Contacts.Contains(Side.End));
-		TestFalse(FString::Printf(TEXT("Separate minimap discovery for %s"), Side.Title),
-			DiscoveryContacts.Contains(Side.Start));
-		DiscoveryContacts.Add(Side.Start);
-	}
-	TestEqual(TEXT("The dealership's mastery chapter leads to Town Hall"),
-		Dealership[UE_ARRAY_COUNT(Dealership) - 1].Speaker, FName(TEXT("mayor")));
+	TestCatalog->SideStories[0].Id = DefaultDealership[0].Id;
+	TestFalse(TEXT("Duplicate ID across campaigns fails"), TestCatalog->Validate(Contacts).IsEmpty());
+	TestCatalog->SideStories = DefaultSideStories;
+	TestCatalog->Dealership[0].Speaker = TEXT("missing_contact");
+	TestFalse(TEXT("Unknown contacts fail"), TestCatalog->Validate(Contacts).IsEmpty());
 	return true;
 }
 #endif

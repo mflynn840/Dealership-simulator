@@ -431,6 +431,10 @@ struct TP_THIRDPERSON_API FCountyDealershipCarSpec
 	UPROPERTY(BlueprintReadOnly)
 	FString CarId;
 
+	// Populated for a purchased unit sent to the handover spawner.
+	UPROPERTY(BlueprintReadOnly)
+	FGuid VehicleInstanceId;
+
 	UPROPERTY(BlueprintReadOnly)
 	FString DisplayName;
 

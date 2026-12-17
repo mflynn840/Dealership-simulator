@@ -1,5 +1,6 @@
 #include "CountySimCore/Bank.h"
 #include "CountySimCore/Construction.h"
+#include "CountySimCore/Dealership.h"
 #include "CountySimCore/TutorialGraph.h"
 #include "CountySimCore/Types.h"
 #include "CountySimCore/WorldStore.h"
@@ -59,6 +60,72 @@ void test_bank_authority_and_idempotency() {
     EXPECT(bank.transfer(id("77777777-7777-4777-8777-777777777777"), player, wallet_a, wallet_b, 5000, "overdraw", now).error == BankError::InsufficientFunds);
 }
 
+void test_dealership_settles_each_vehicle_once() {
+    const auto dealer = id("10000000-0000-4000-8000-000000000001");
+    const auto dealer_wallet = id("10000000-0000-4000-8000-000000000002");
+    const auto supplier = id("10000000-0000-4000-8000-000000000003");
+    const auto buyer = id("10000000-0000-4000-8000-000000000004");
+    const auto buyer_wallet = id("10000000-0000-4000-8000-000000000005");
+    const auto vin = id("10000000-0000-4000-8000-000000000006");
+    const auto quote = id("10000000-0000-4000-8000-000000000007");
+    const auto sale_command = id("10000000-0000-4000-8000-000000000008");
+    const auto competing_quote = id("10000000-0000-4000-8000-000000000009");
+    const auto competing_sale = id("10000000-0000-4000-8000-000000000010");
+    const auto now = *SimTime::make(25);
+    const auto cost = Money::from_minor_units(350000);
+    const auto ask = Money::from_minor_units(540000);
+    const auto offer = Money::from_minor_units(470000);
+
+    Bank bank;
+    EXPECT(bank.open_wallet(dealer_wallet, dealer, "company"));
+    EXPECT(bank.open_wallet(supplier, supplier, "supplier"));
+    EXPECT(bank.open_wallet(buyer_wallet, buyer, "personal"));
+    EXPECT(bank.opening_balance(dealer, dealer, dealer_wallet, 400000, "dealer funds", now).error == BankError::None);
+    EXPECT(bank.opening_balance(buyer, buyer, buyer_wallet, 500000, "buyer funds", now).error == BankError::None);
+
+    Dealership lot(bank, dealer, dealer, dealer_wallet);
+    DealerOrder order{vin, dealer, vin, *DefinitionId::parse("vehicle.trail_buggy"), supplier, cost, ask, 24000, 90};
+    auto unaffordable = order;
+    unaffordable.acquisition_cost = Money::from_minor_units(450000);
+    EXPECT(lot.order(unaffordable, now) == DealerError::PaymentFailed);
+    EXPECT(!lot.vehicle(vin));
+    EXPECT(lot.order(order, now) == DealerError::None);
+    EXPECT(lot.order(order, now) == DealerError::None);
+    EXPECT(lot.order(unaffordable, now) == DealerError::CommandConflict);
+    EXPECT(bank.wallet(dealer_wallet)->balance_minor_units == 50000);
+    EXPECT(lot.receive(buyer, vin, 1) == DealerError::Unauthorized);
+    EXPECT(lot.receive(dealer, vin, 1) == DealerError::None);
+    EXPECT(lot.list(dealer, vin, 1, ask) == DealerError::StaleRevision);
+    EXPECT(lot.list(dealer, vin, 2, ask) == DealerError::None);
+
+    const DealerCustomer customer{buyer, buyer_wallet, Money::from_minor_units(475000), ask};
+    EXPECT(lot.negotiate(dealer, vin, customer, ask, 0).decision == OfferDecision::Counteroffer);
+    EXPECT(lot.negotiate(dealer, vin, customer, ask, 3).decision == OfferDecision::WalkedAway);
+    EXPECT(lot.accept_offer(dealer, quote, vin, 3, customer, offer, 0, now) == DealerError::None);
+    EXPECT(lot.list(dealer, vin, 3, ask) == DealerError::None);
+    const DealerSale sale{sale_command, dealer, quote};
+    EXPECT(lot.sell(sale, now) == DealerError::StaleRevision);
+    EXPECT(lot.accept_offer(dealer, quote, vin, 4, customer, offer, 0, now) == DealerError::CommandConflict);
+    EXPECT(lot.accept_offer(dealer, competing_quote, vin, 4, customer, offer, 0, now) == DealerError::None);
+
+    const DealerSale current_sale{sale_command, dealer, competing_quote};
+    EXPECT(lot.sell(current_sale, *now.checked_advance(120)) == DealerError::InvalidQuote);
+    EXPECT(bank.transfer(supplier, buyer, buyer_wallet, supplier, 40000, "prior purchase", now).error == BankError::None);
+    EXPECT(lot.sell(current_sale, now) == DealerError::PaymentFailed);
+    EXPECT(lot.vehicle(vin)->owner == dealer);
+    EXPECT(!lot.sale_record(sale_command));
+    EXPECT(bank.transfer(competing_sale, supplier, supplier, buyer_wallet, 40000, "refund", now).error == BankError::None);
+    EXPECT(lot.sell(current_sale, now) == DealerError::None);
+    EXPECT(lot.sell(current_sale, now) == DealerError::None);
+    EXPECT(lot.sell({competing_sale, dealer, competing_quote}, now) == DealerError::StaleRevision);
+    EXPECT(lot.vehicle(vin)->owner == buyer);
+    EXPECT(lot.vehicle(vin)->status == DealerStockStatus::Sold);
+    EXPECT(lot.sale_record(sale_command)->gross_profit.minor_units() == 120000);
+    EXPECT(bank.wallet(dealer_wallet)->balance_minor_units == 520000);
+    EXPECT(bank.wallet(buyer_wallet)->balance_minor_units == 30000);
+    EXPECT(bank.journal_balances_wallets());
+}
+
 void test_tutorial_route_evidence_is_idempotent() {
     TutorialTourController tour(TutorialRoute::short_route());
     EXPECT(!tour.is_completed());
@@ -90,12 +157,13 @@ void test_memory_world_store_round_trip() {
 int main() {
     test_checked_values_and_ids();
     test_bank_authority_and_idempotency();
+    test_dealership_settles_each_vehicle_once();
     test_tutorial_route_evidence_is_idempotent();
     test_memory_world_store_round_trip();
     if (failures) {
         std::cerr << failures << " assertion(s) failed\n";
         return 1;
     }
-    std::cout << "CountySimCore: 4 test groups passed\n";
+    std::cout << "CountySimCore: 5 test groups passed\n";
     return 0;
 }

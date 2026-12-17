@@ -1,36 +1,68 @@
-# Quest dialogue scripts
+---
+noteId: "bebd88a0f9c211f1bf1cdb1a40483c15"
+tags: []
 
-These Markdown files are the authored source for the current quest slice. Edit the quest text here; `Scripts/record_quest_voice.py` reads the transcript headings and generates one audio take for each line.
+---
 
-## Contents
+# Game dialogue and voice source
 
-- `dealership/`: 26 main-story chapters, including the Town Hall finale.
-- `side-stories/`: 10 optional stories with three conversations each.
-- `underworld/`: five chapters in the fictional underworld arc.
-- `Docs/plan/tutorial/introductory_script.md`: the existing orientation tour, also read by the recorder.
+`Docs/storyline/plot.md` is the campaign overview. Full authored transcripts are split by campaign in this folder:
 
-Each file contains the quest ID, campaign, contact, gameplay objective, story context and dialogue. The first take in each current quest retains its existing voice ID. Additional lines use stable IDs derived from the quest. `Player` lines are included in quest takes; free-form tutorial player responses are not recorded.
+- `dealership/`: 26 main-story chapters.
+- `side-stories/`: 10 optional stories, each with three conversations.
+- `underworld/`: five story chapters.
+- `campaigns/`: 27 additional business, civic, public-service, support-operator, and scenario campaigns; each has three quest files and four spoken lines per quest. This includes planned roles that do not exist in runtime yet.
+- `interactions/`: the business mentor, the six EC 98.7 radio clips, and a map to the canonical orientation guide.
+- `Docs/plan/tutorial/introductory_script.md`: Alex's complete fixed orientation dialogue and contextual lines. Player-selected, typed or microphone replies are not synthesized.
+- `sound-effects.md`: every currently referenced game SFX cue and its purpose.
 
-## Record every authored line
+Each quest transcript carries its story, objective, player decision, consequence, completion state, and spoken dialogue. The recorder recursively reads every Markdown quest and writes one WAV per spoken line; stable quest IDs preserve existing Sound Wave IDs and give planned campaigns collision-free names.
 
-Create an isolated Python 3.12 environment with `Scripts/setup_quest_voice_env.sh`, then run:
+## Local Qwen recording
+
+The project pins `qwen-tts==0.1.1` in an isolated virtual environment. On a CUDA-equipped WSL machine, run:
 
 ```bash
+./Scripts/setup_quest_voice_env.sh
 source .venv/quest-voice/bin/activate
 python Scripts/record_quest_voice.py --dry-run
 python Scripts/record_quest_voice.py
 ```
 
-The recorder uses the local `Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign` open-weight model, driven by fictional character voice descriptions in `Scripts/data/quest_voice_profiles.json`. Set `HF_HOME` if you want model weights stored outside the default Hugging Face cache. The generated 24 kHz WAV files are saved under `Assets/Source/QuestVoice/Generated/`, grouped by campaign and quest. Existing files are skipped, so a stopped run can be resumed; `--overwrite` regenerates takes.
+The first full recording run downloads `Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign` from Hugging Face into the local model cache (about 4.5 GB of model files). It uses the local GPU and needs no API key or remote speech service. Fictional speaker descriptions and per-line acting direction come from the transcript and `Scripts/data/quest_voice_profiles.json`. Each line has a stable seed, so a selected line can be regenerated consistently. The recorder resumes by skipping existing WAVs.
 
-Use `--limit 5` for a short local preview, `--only-quest first-key` to render one quest, and `--exclude-tutorial` when you want only quest and side-quest content. `--rebuild-voice-bank` refreshes the cached fictional voice references before rendering.
+Useful options:
 
-The output includes `recording_manifest.json` with the model, package version, line IDs, source files and prompt hashes. It contains no personal voice samples. Generated audio is draft material until a human reviews pronunciation, acting, clipping, consistency and subtitle timing.
+```bash
+python Scripts/record_quest_voice.py --limit 5
+python Scripts/record_quest_voice.py --only-quest first-key
+python Scripts/record_quest_voice.py --exclude-tutorial
+python Scripts/record_quest_voice.py --exclude-interactions
+python Scripts/record_quest_voice.py --overwrite
+```
 
-## Unreal import
+`--dry-run` validates every transcript and prints all output paths. `--limit` renders only the first N parsed lines. `--only-quest` limits speech generation to one quest by filename stem. `--overwrite` regenerates matching audio. Source audio and the provenance/coverage manifest live together in `Assets/Source/GameAudio/`.
 
-After recording, open the configured Windows Unreal Editor and run `Scripts/unreal/import_county_quest_voice.py`. Verify the Windows project copy contains the current WSL source and generated WAV files before importing. Generated takes override the older Flite placeholders when a matching take ID exists. The current quest runtime still plays only its original single-line beat; additional takes are prepared for later dialogue sequencing.
+## Sound effects and Unreal import
 
-## Voice provenance
+The sound-effect catalog is `Scripts/data/game_sfx_cues.json`. It includes every SFX currently loaded by the game plus planned cues for business, career, civic, and interface interactions. The cue sheet at [`sound-effects.md`](sound-effects.md) lists all 52 cues and their source paths.
 
-Qwen3-TTS code and model weights are published under Apache-2.0. The package is a local authoring tool, not a game/runtime dependency. Only synthetic fictional voice descriptions are used. See `Assets/Source/QuestVoice/README.md` for provenance, disclosure and human-review notes.
+Install the dedicated local Stable Audio 3 environment, confirm Hugging Face access to the gated `stabilityai/stable-audio-3-medium` weights, then render all current and planned effects:
+
+```bash
+./Scripts/setup_game_sfx_env.sh
+.venv/game-sfx/bin/python Scripts/generate_game_sfx.py --dry-run
+.venv/game-sfx/bin/python Scripts/generate_game_sfx.py
+```
+
+Stable Audio 3 Medium generates the standalone SFX locally as 44.1 kHz stereo WAVs. Each catalog entry records its prompt, seed, duration, loop status, category and destination. The generator pins its code commit and the Hugging Face model revision, skips existing takes by default, and writes `Assets/Source/GameAudio/SFX/sfx_manifest.json`. Use `--only SFX_CashRegister --overwrite` to regenerate one cue. The short audio samples are generated by Stable Audio, not by Qwen TTS.
+
+The model is under Stability AI's Community License and includes a T5Gemma component under Google's Gemma Terms. The Community License permits commercial use below its USD $1M annual-revenue threshold; commercial use of Stability research outputs requires registration, and a separate Enterprise License is needed above the threshold. See the [current license terms](https://stability.ai/license) before a commercial release. The owner has accepted Hugging Face's model terms for this project. Generated sources remain review drafts.
+
+To replace the current Unreal Sound Waves, synchronize the WSL source and WAVs into the configured Windows project copy, open that copy in the configured Windows Unreal Editor, and run `Scripts/unreal/import_county_quest_voice.py` in the Editor. The importer replaces matching quest, tutorial, radio and current SFX Sound Waves by name; planned cues are collected as source WAVs until their gameplay hooks are implemented. Linux Unreal Editor/build paths remain disabled. This task prepares the WAV sources and importer; it does not import assets or verify playback in the Windows Editor.
+
+The engine currently plays the existing first line for each quest beat. The rest of each fully authored conversation is recorded as source material, but multi-line quest playback still needs to be wired into the dialogue runtime. Synthetic takes remain draft material until human review for pronunciation, acting, clipping, voice consistency, subtitle timing, accessibility, and the project's content/license requirements.
+
+## Model and identity record
+
+Qwen3-TTS's official model card identifies the 1.7B VoiceDesign model as Apache-2.0 and documents English speech generation through `generate_voice_design`: [model card](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign), [official inference implementation](https://github.com/QwenLM/Qwen3-TTS). Only authored fictional voice descriptions are used; no real-person audio is recorded, cloned or implied. `Assets/Source/GameAudio/recording_manifest.json` records model identity, prompt/text hashes, seeds, source transcript and pending human-review status. Do not present AI draft dialogue as accepted human performance.

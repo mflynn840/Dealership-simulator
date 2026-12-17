@@ -89,3 +89,63 @@ For the brokerage, pull current county comparisons before you set a price. Host 
 ### [Ment_Bus_DoctorsOffice] jordan | reassuring, careful
 
 For the doctor's office, check patients in, use the triage and care stations in the right order, and keep medical kits supplied. Explain the bill clearly and settle it after care is finished.
+
+## Future business and career walkthroughs
+
+These lines are recorded for the complete planned game. They are authored interactions, not evidence that these roles are available in the current build. Role-specific game rules stay symbolic and fictional.
+
+### [Ment_Future_RestrictedLab] jordan | cautious, procedural
+
+The fictional restricted-site arc starts after the site is closed. Work from authorized records, sealed inventory tokens, and worker-support tasks. There are no production steps to learn here.
+
+### [Ment_Future_RestrictedCrop] jordan | careful, compliance-aware
+
+The crop-policy storyline uses abstract plot capacity and sealed game tokens. Check the license state, stop assignments during a review, and use only the options the game says are authorized.
+
+### [Ment_Future_CrisisResponse] jordan | reassuring, concise
+
+As a response volunteer, follow the published route, share verified updates, and record only what the desk needs. Your job is to help people find services and return the county to normal.
+
+### [Ment_Future_OptInChallenge] jordan | playful, clear about boundaries
+
+The festival challenge is a staged puzzle that every participant accepts. Stay in the marked area, use its clue cards, and return the prop to the marshal when the round ends.
+
+### [Ment_Future_Police] jordan | respectful, service-minded
+
+On a police shift, take assigned calls, stay inside your authorization, and write down what you actually observed. Progress comes from validated public service, not fines or seizures.
+
+### [Ment_Future_RegionalInvestigation] jordan | precise, collaborative
+
+Regional investigations begin with a valid referral. Request only the records it authorizes, coordinate with the local agency, and return evidence when the review is complete.
+
+### [Ment_Future_RevenueReview] jordan | patient, fair
+
+For a revenue review, compare the game return with its authorized ledger period. Explain any difference, remove duplicate assessments, and keep the correction and appeal path visible.
+
+### [Ment_Future_Freight] jordan | practical, upbeat
+
+Freight work starts with a real manifest and available vehicle capacity. Confirm the route, protect custody at each handoff, and give customers a time you can meet.
+
+### [Ment_Future_Wholesale] jordan | organized, businesslike
+
+The wholesale desk sells from counted inventory. Reconcile each delivery and credit, publish the order cut-off, and never offer stock that has not arrived.
+
+### [Ment_Future_Bank] jordan | warm, measured
+
+At the bank, review authorized business records and offer terms the borrower can understand. Protect reserves, document changes, and ask before changing a payment schedule.
+
+### [Ment_Future_Utility] jordan | steady, reassuring
+
+Utility service follows confirmed capacity and repair windows. Publish the next update, record meter corrections, and tell every affected customer the same verified facts.
+
+### [Ment_Future_Repair] jordan | patient, hands-on
+
+The repair shop runs on clear estimates and customer approval. Check parts before you promise a date, update the queue when a delivery slips, and charge only for approved work.
+
+### [Ment_Future_Mayor] jordan | thoughtful, civic-minded
+
+As mayor, publish the cost beside each promise. Fund the work before calling it started, report delays plainly, and return to the public at the checkpoint you set.
+
+### [Ment_Future_Court] jordan | composed, impartial
+
+The courthouse needs a fair record, a clear decision, and an appeal path. Keep private material scoped, give both sides the same notice, and never fill a gap with a guess.

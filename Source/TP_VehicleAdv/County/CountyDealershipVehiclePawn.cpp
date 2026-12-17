@@ -3,11 +3,14 @@
 #include "County/CountyDealershipVehiclePawn.h"
 
 #include "ChaosWheeledVehicleMovementComponent.h"
+#include "Animation/AnimInstance.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/SkeletalMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "UObject/ConstructorHelpers.h"
 
 namespace
 {
@@ -25,6 +28,26 @@ namespace
 
 ACountyDealershipVehiclePawn::ACountyDealershipVehiclePawn()
 {
+	// This native dealership variant does not inherit the starter-car Blueprint's
+	// component defaults. Chaos still needs the authored skinned chassis for wheel
+	// bones and physics even though the model-specific body is rendered as static meshes.
+	static ConstructorHelpers::FObjectFinder<USkeletalMesh> PhysicsChassis(
+		TEXT("/Game/Vehicles/OffroadCar/SKM_Offroad.SKM_Offroad"));
+	if (PhysicsChassis.Succeeded() && GetMesh())
+	{
+		GetMesh()->SetSkeletalMesh(PhysicsChassis.Object);
+		GetMesh()->SetVisibility(false, false);
+		GetMesh()->SetHiddenInGame(true, false);
+	}
+
+	static ConstructorHelpers::FClassFinder<UAnimInstance> VehicleAnimation(
+		TEXT("/Game/Vehicles/OffroadCar/Offroad_AnimBP"));
+	if (VehicleAnimation.Succeeded() && GetMesh())
+	{
+		GetMesh()->SetAnimationMode(EAnimationMode::AnimationBlueprint);
+		GetMesh()->SetAnimInstanceClass(VehicleAnimation.Class);
+	}
+
 	ApplyOffroadCockpitProfile();
 }
 

@@ -56,13 +56,18 @@ jobs:
 
       - name: Build and stage Windows game package
         shell: powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File {0}
-        run: ./Scripts/package_windows.ps1 -Configuration Shipping
+        run: |
+          $buildRoot = Join-Path $env:RUNNER_TEMP ("EnterpriseCounty-$($env:GITHUB_RUN_ID)-$($env:GITHUB_RUN_ATTEMPT)")
+          $workspaceRoot = Join-Path $buildRoot 'PackageStage'
+          $archiveRoot = Join-Path $buildRoot 'Builds'
+          ./Scripts/package_windows.ps1 -Configuration Shipping -WorkspaceRoot $workspaceRoot -ArchiveRoot $archiveRoot
 
       - name: Build self-extracting installer
         shell: powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File {0}
         run: |
-          $archiveRoot = Join-Path $env:LOCALAPPDATA 'EnterpriseCounty\Builds\Windows\Shipping'
-          $installer = Join-Path $env:RUNNER_TEMP 'installer.exe'
+          $buildRoot = Join-Path $env:RUNNER_TEMP ("EnterpriseCounty-$($env:GITHUB_RUN_ID)-$($env:GITHUB_RUN_ATTEMPT)")
+          $archiveRoot = Join-Path $buildRoot 'Builds\Shipping'
+          $installer = Join-Path $buildRoot 'installer.exe'
           ./Scripts/Build-WindowsReleaseInstaller.ps1 -PackageDirectory $archiveRoot -OutputPath $installer
 
       - name: Publish installer as latest successful push
@@ -85,7 +90,8 @@ jobs:
             -Body (@{ tag_name = $tag; target_commitish = $env:COMMIT_SHA; name = "Windows build $($env:COMMIT_SHA.Substring(0, 12))"; body = "Automated Shipping build from $env:COMMIT_SHA. Published after source gates and UE 5.9 packaging passed."; draft = $false; prerelease = $false; make_latest = 'true' } | ConvertTo-Json)
           $assetName = 'installer.exe'
           $uploadUri = $release.upload_url.Split('{')[0] + '?name=' + [uri]::EscapeDataString($assetName)
-          $installer = Join-Path $env:RUNNER_TEMP 'installer.exe'
+          $buildRoot = Join-Path $env:RUNNER_TEMP ("EnterpriseCounty-$($env:GITHUB_RUN_ID)-$($env:GITHUB_RUN_ATTEMPT)")
+          $installer = Join-Path $buildRoot 'installer.exe'
           if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) { throw "Installer not found: $installer" }
           Invoke-RestMethod -Method Post -Uri $uploadUri -Headers $headers `
             -ContentType 'application/octet-stream' -InFile $installer | Out-Null

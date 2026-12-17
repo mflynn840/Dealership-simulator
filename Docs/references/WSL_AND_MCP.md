@@ -6,7 +6,7 @@ tags: []
 
 # WSL, Epic sign-in, and Unreal MCP
 
-> **Current decision:** The Linux Unreal Engine, Editor, and Linux build/test path are disabled at the user's request. Do not follow the historical Linux/DZN setup instructions in this document or run the legacy WSL scripts. Use the configured Windows Unreal Editor through the OpenHands Unreal MCP relay. The Linux engine checkout has been deleted; the Windows Editor does not need it.
+> **Current decision:** The Linux Unreal Engine, Editor, and Linux build/test path are disabled at the user's request. Do not follow the historical Linux/DZN setup instructions in this document or run the legacy WSL scripts. Use the configured Windows Unreal installation. Prefer the OpenHands Unreal MCP relay for automation; when it is unavailable, agents may launch the Windows Editor or game directly using verified Windows paths. Verify the Windows project copy is synchronized with WSL source before using it for a build or gameplay test. The Linux engine checkout has been deleted; the Windows Editor does not need it.
 
 ## WSL workstation
 
@@ -17,7 +17,7 @@ tags: []
 - [Epic Games Launcher for Linux](https://launcher.epicgames.com/)
 - [Install Unreal Engine](https://dev.epicgames.com/documentation/en-us/unreal-engine/install-unreal-engine?application_version=5.9)
 
-Keep source edits in the WSL project checkout. The supported Editor runtime is the separately configured Windows project; do not install or launch the Linux Editor.
+Keep source edits in the WSL project checkout. The supported Editor runtime is the separately configured Windows project; do not install or launch the Linux Editor. Starting the Windows Editor/game directly is permitted if MCP is unavailable. Resolve its executable and project path from the local configuration or Windows installation rather than assuming a path; a direct launch does not by itself prove source synchronization or gameplay success.
 
 WSL-specific GPU, GUI, disk, compiler, login persistence, and file permission behavior must be measured here. The host GPU being visible does not prove Unreal's Vulkan renderer or editor is healthy.
 
@@ -53,7 +53,7 @@ For this project, use the Windows Editor configured by `OPENHANDS_UNREAL_EDITOR_
 
 UE 5.9's MCP plugin is experimental and runs inside the editor. This project enables Epic's `ModelContextProtocol` plugin and `EditorToolset`. Keep the Windows Editor listener on `127.0.0.1:8001`; OpenHands connects through the private relay at `http://unreal-mcp-bridge:8000/mcp`. Do not launch a separate Linux MCP endpoint.
 
-Use the configured Windows Editor through the LocalLLM OpenHands stack. Do not launch the Linux Editor or its command-line variant.
+Use the configured Windows Editor through the LocalLLM OpenHands stack when automation is needed. If MCP is unavailable, directly starting the verified Windows Editor/game is allowed. Do not launch the Linux Editor or its command-line variant.
 
 For other MCP clients, do not point at the stack ingress port 8000. The private OpenHands relay and Windows Editor listener are configured by the LocalLLM stack.
 

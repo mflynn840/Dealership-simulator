@@ -28,7 +28,7 @@ This document records the implementation state of the health, firearm, projectil
 - The runtime range is spawned when the player is on foot beside the current sandbox. It provides a primitive workbench, five weapons, five ammo stacks, paper/metal range targets at 5, 15, 25, 50, 100 and 200 metres, a stationary test character, and an E reset interaction. Reset restores targets, ammo and range weapon/equipment state.
 - The first-person camera is capsule-attached at a standing eye point, 72 cm above the capsule center and 16 cm forward, and is reasserted after appearance mesh changes. The range floor extends under the workbench staging area so on-foot players have a walkable surface there.
 - The native UMG widget displays health, ammunition, reserve, interaction prompt, reticle and muzzle obstruction. Controls are documented in the controls screen.
-- `Config/DefaultEngine.ini` defines a swept projectile channel and physical surface types. Generated original SoundWave assets and `Scripts/generate_combat_audio.py` supply synthetic category-specific fire/reload/empty/impact sounds. Their source WAVs are generated under ignored `Saved/CombatAudioSource/`.
+- `Config/DefaultEngine.ini` defines a swept projectile channel and physical surface types. `Scripts/generate_combat_audio.py` now delegates to the local Stable Audio 3 Medium catalog and writes the replacement category-specific fire/reload/empty/impact sources under `Assets/Source/GameAudio/SFX/Combat/`.
 
 ## Prototype limits
 

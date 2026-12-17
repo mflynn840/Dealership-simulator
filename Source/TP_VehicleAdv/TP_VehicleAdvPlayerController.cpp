@@ -573,28 +573,43 @@ void ATP_VehicleAdvPlayerController::HandleDealershipVehiclePurchase(
 	const FCountyDealershipCarSpec& Spec, const FVector& SpawnLoc, const FRotator& SpawnRot)
 {
 	UWorld* World = GetWorld();
-	if (!World || !World->GetPhysicsScene()) return;
+	if (!World || !World->GetPhysicsScene() || !HasAuthority())
+	{
+		return;
+	}
+	UCountyConstructionSubsystem* Construction = World->GetSubsystem<UCountyConstructionSubsystem>();
+	const county::sim::DealerVehicle* Vehicle = Construction ? Construction->FindPurchasedVehicle(Spec.VehicleInstanceId) : nullptr;
+	if (!Vehicle || Vehicle->status != county::sim::DealerStockStatus::Ordered)
+	{
+		return;
+	}
 
 	FActorSpawnParameters SP;
 	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-
+	UClass* VehicleClass = ACountyDealershipVehiclePawn::StaticClass();
 	if (Spec.ChassisHint == TEXT("OffroadBuggy"))
 	{
-		if (UClass* StarterCls = LoadClass<ATP_VehicleAdvPawn>(nullptr, TEXT("/Game/County/Vehicles/BP_CountyStarterCar.BP_CountyStarterCar_C")))
+		if (UClass* StarterClass = LoadClass<ATP_VehicleAdvPawn>(nullptr, TEXT("/Game/County/Vehicles/BP_CountyStarterCar.BP_CountyStarterCar_C")))
 		{
-			World->SpawnActor<ATP_VehicleAdvPawn>(StarterCls, SpawnLoc, SpawnRot, SP);
-			return;
+			VehicleClass = StarterClass;
 		}
 	}
-	if (Spec.CarId == TEXT("car_cargo_van"))
+	else if (Spec.CarId == TEXT("car_cargo_van"))
 	{
-		World->SpawnActor<ACountyCargoVanPawn>(ACountyCargoVanPawn::StaticClass(), SpawnLoc, SpawnRot, SP);
-		return;
+		VehicleClass = ACountyCargoVanPawn::StaticClass();
 	}
-	if (ACountyDealershipVehiclePawn* DealerPawn = World->SpawnActor<ACountyDealershipVehiclePawn>(
-		ACountyDealershipVehiclePawn::StaticClass(), SpawnLoc, SpawnRot, SP))
+
+	if (ATP_VehicleAdvPawn* PurchasedPawn = World->SpawnActor<ATP_VehicleAdvPawn>(VehicleClass, SpawnLoc, SpawnRot, SP))
 	{
-		DealerPawn->ConfigureModelVariant(Spec.DisplayName, Spec.ChassisHint, Spec.PaintColor, Spec.Horsepower);
+		PurchasedPawn->VehicleInstanceId = Spec.VehicleInstanceId;
+		if (ACountyDealershipVehiclePawn* DealerPawn = Cast<ACountyDealershipVehiclePawn>(PurchasedPawn))
+		{
+			DealerPawn->ConfigureModelVariant(Spec.DisplayName, Spec.ChassisHint, Spec.PaintColor, Spec.Horsepower);
+		}
+		if (!Construction->ConfirmPurchasedVehicleDelivery(Spec.VehicleInstanceId))
+		{
+			PurchasedPawn->Destroy();
+		}
 	}
 }
 

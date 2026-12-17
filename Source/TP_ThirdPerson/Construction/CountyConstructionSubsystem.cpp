@@ -52,6 +52,7 @@ void UCountyConstructionSubsystem::Initialize(FSubsystemCollectionBase& Collecti
 	InitStarterBlueprints();
 	InitExtendedBusinessTemplates();
 	InitDealershipAndProductCatalog();
+	PurchasedVehicles = std::make_unique<county::sim::Dealership>(Bank, PlayerOwnerId, PlayerOwnerId, PlayerWalletId);
 	InitNpcTownFirms();
 	RefreshCandidatePool();
 }
@@ -59,6 +60,7 @@ void UCountyConstructionSubsystem::Initialize(FSubsystemCollectionBase& Collecti
 void UCountyConstructionSubsystem::Deinitialize()
 {
 	DestroyGhostActors();
+	PurchasedVehicles.reset();
 	Construction.reset();
 	Super::Deinitialize();
 }

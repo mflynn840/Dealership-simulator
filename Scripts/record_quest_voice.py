@@ -163,13 +163,16 @@ def collect_lines(args: argparse.Namespace) -> list[Line]:
     for path in sorted(DIALOGUE.rglob("*.md")):
         if path.name.lower() == "readme.md":
             continue
-        if path.parent.name in {"dealership", "side-stories", "underworld"}:
+        if path.parent.name != "interactions":
+            # Quest material is intentionally discovered recursively so
+            # future business, civic, support-role, and scenario campaigns
+            # remain ordinary Markdown sources rather than hard-coded cases.
             parsed = list(quest_lines(path))
             if args.only_quest and path.stem != args.only_quest:
                 continue
             lines.extend(parsed)
         elif path.parent.name == "interactions":
-            if not args.exclude_interactions:
+            if not args.exclude_interactions and not args.only_quest:
                 group = "Radio" if path.name == "radio-broadcasts.md" else "Tutorial" if path.name == "business-mentor.md" else "Interactions"
                 lines.extend(structured_lines(path, "radio" if group == "Radio" else "interaction", group))
     if not args.exclude_tutorial and not args.only_quest:
@@ -180,6 +183,7 @@ def collect_lines(args: argparse.Namespace) -> list[Line]:
 def validate(lines: list[Line], profiles: dict[str, str]) -> None:
     seen: set[str] = set()
     files: set[str] = set()
+    quest_asset_names: set[str] = set()
     missing_profiles: set[str] = set()
     for line in lines:
         identity = f"{line.kind}:{line.line_id}"
@@ -190,6 +194,10 @@ def validate(lines: list[Line], profiles: dict[str, str]) -> None:
         if output in files:
             raise ValueError(f"Duplicate output WAV path: {line.output}")
         files.add(output)
+        if line.kind == "quest":
+            if line.asset_name.casefold() in quest_asset_names:
+                raise ValueError(f"Quest voice IDs must be unique in Unreal's flat QuestVoice folder: {line.asset_name}")
+            quest_asset_names.add(line.asset_name.casefold())
         if line.speaker not in profiles:
             missing_profiles.add(line.speaker)
         if not line.text.strip():
@@ -297,6 +305,9 @@ def main() -> int:
             continue
         profile = profiles.get(line.speaker, profiles["default"])
         instruction = f"{profile} Delivery for this line: {line.direction}. Use natural conversational English with smooth phrasing, clear consonants, and no added words."
+        seed = int(hashlib.sha256(line.line_id.encode("utf-8")).hexdigest()[:8], 16)
+        torch.manual_seed(seed)
+        torch.cuda.manual_seed_all(seed)
         wavs, sample_rate = model.generate_voice_design(
             text=line.text,
             language="English",
@@ -317,6 +328,7 @@ def main() -> int:
             "spoken_text": line.text,
             "text_sha256": text_hash,
             "voice_instruction_sha256": prompt_hash,
+            "seed": seed,
             "file": destination.relative_to(ROOT).as_posix(),
             "sample_rate_hz": sample_rate,
             "channels": 1,
@@ -333,6 +345,14 @@ def main() -> int:
         rendered += 1
         print(f"[{index}/{len(lines)}] rendered {destination} ({sample_rate} Hz)", flush=True)
 
+    coverage: dict[str, int] = {}
+    for entry in manifest["recordings"]:
+        coverage[entry.get("speaker", "unknown")] = coverage.get(entry.get("speaker", "unknown"), 0) + 1
+    manifest["voice_coverage"] = coverage
+    manifest["selected_transcript_lines"] = len(lines)
+    manifest["recordings_written_this_run"] = rendered
+    manifest["existing_recordings_skipped_this_run"] = skipped
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Finished: {rendered} rendered, {skipped} existing WAVs skipped; manifest: {manifest_path}")
     return 0
 

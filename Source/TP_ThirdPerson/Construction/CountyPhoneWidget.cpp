@@ -38,7 +38,8 @@ void UCountyPhoneWidget::NativeTick(const FGeometry& MyGeometry, const float InD
 		if (CurrentTab == EPhoneTab::Quests)
 		{
 			const UCountyQuestSubsystem* Quests = GetWorld()->GetSubsystem<UCountyQuestSubsystem>();
-			if (Quests && Quests->GetRevision() != JournalRevision)
+			if (Quests && (Quests->GetRevision() != JournalRevision
+				|| Quests->CanSkipDialogue(GetOwningPlayer()) != bCanSkipQuestDialogue))
 			{
 				RebuildTabContents();
 			}
@@ -374,6 +375,13 @@ void UCountyPhoneWidget::RebuildTabContents()
 			AddDescription(TEXT("Quests are available in the solo County Driving Sandbox."));
 			return;
 		}
+		bCanSkipQuestDialogue = Quests->CanSkipDialogue(GetOwningPlayer());
+		if (bCanSkipQuestDialogue)
+		{
+			DynamicListBox->AddChildToVerticalBox(MakeDynamicButton(TEXT("Skip dialogue"), ButtonColor,
+				[this, Quests]() { Quests->SkipDialogue(GetOwningPlayer()); RebuildTabContents(); }));
+		}
+
 		DynamicListBox->AddChildToVerticalBox(MakeDynamicButton(
 			bShowQuestHistory ? TEXT("Show objectives") : TEXT("Show completed quests and conversations"),
 			ButtonColor, [this]() { bShowQuestHistory = !bShowQuestHistory; RebuildTabContents(); }));
@@ -395,23 +403,31 @@ void UCountyPhoneWidget::RebuildTabContents()
 			}
 			return;
 		}
-		AddRowHeader(TEXT("Story objectives"), Gold);
-		for (const FCountyQuestEntry& Entry : Journal)
+		auto ShowCategory = [&](ECountyQuestJournalCategory Category, const TCHAR* Label)
 		{
-			if (Entry.Id == TEXT("lost-fold"))
+			bool bHasHeading = false;
+			for (const FCountyQuestEntry& Entry : Journal)
 			{
-				AddRowHeader(TEXT("Side quests · ? on the map"), Gold);
+				if (Entry.Category != Category || Entry.bComplete)
+				{
+					continue;
+				}
+				if (!bHasHeading)
+				{
+					AddRowHeader(Label, Gold);
+					bHasHeading = true;
+				}
+				const bool bTracked = Quests->GetTracked() == Entry.Id;
+				DynamicListBox->AddChildToVerticalBox(MakeDynamicButton(
+					FString::Printf(TEXT("%s  %s"), bTracked ? TEXT("Untrack") : TEXT("Track"), *Entry.Title),
+					ButtonColor, [this, Quests, Id = Entry.Id]() { Quests->ToggleTracking(Id); RebuildTabContents(); }));
+				AddDescription(Entry.Objective);
 			}
-			if (Entry.bComplete)
-			{
-				continue;
-			}
-			const bool bTracked = Quests->GetTracked() == Entry.Id;
-			DynamicListBox->AddChildToVerticalBox(MakeDynamicButton(
-				FString::Printf(TEXT("%s  %s"), bTracked ? TEXT("Untrack") : TEXT("Track"), *Entry.Title),
-				ButtonColor, [this, Quests, Id = Entry.Id]() { Quests->ToggleTracking(Id); RebuildTabContents(); }));
-			AddDescription(Entry.Objective);
-		}
+		};
+		ShowCategory(ECountyQuestJournalCategory::MainStory, TEXT("Main story"));
+		ShowCategory(ECountyQuestJournalCategory::Business, TEXT("Business"));
+		ShowCategory(ECountyQuestJournalCategory::SideQuest, TEXT("Side quests · ? on the map"));
+		ShowCategory(ECountyQuestJournalCategory::Underworld, TEXT("Underworld"));
 	}
 	else if (CurrentTab == EPhoneTab::BuildMart)
 	{

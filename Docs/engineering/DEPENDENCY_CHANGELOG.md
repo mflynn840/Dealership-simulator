@@ -6,6 +6,14 @@ tags: []
 
 # Dependency changelog
 
+## 2026-12-16 — Add local Qwen3-TTS dialogue and Stable Audio 3 SFX authoring
+
+- Added an authoring-only Python 3.12 environment using `qwen-tts==0.1.1` and the official `Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign` model for fictional English dialogue. The model card identifies Apache-2.0; the recorder uses local CUDA and does not add an API, game/runtime package, Unreal module or plugin.
+- Added Stability AI's official Stable Audio 3 Medium local text-to-audio model for the complete current/planned SFX catalog, with its code repository and model weight revisions pinned. Its code is MIT; weights use the Stability AI Community License and include a T5Gemma component subject to Gemma Terms. User accepted Hugging Face's gated model access terms. Commercial use remains subject to the model's revenue and registration terms.
+- Records voice profiles, source transcript paths, per-line direction/text hashes, deterministic seeds and human-review status in the source-audio manifest. No performer samples or personal voice data are used.
+- SFX generation remains a standard-library procedural authoring script and is not a Qwen model dependency. No project runtime module or target was changed.
+- Verification: `Scripts/audit_dependencies.py` required after the registry update; Qwen and Stable Audio package/model generation are recorded by the setup and recording commands. Windows UE import and playback remain a separate editor gate.
+
 ## 2026-12-15 — Make dependency auditing truthful in the engine-less WSL checkout
 
 - Updated `Scripts/audit_dependencies.py` so its default mode always validates checked-in registry, project, module, target, asset, documentation, and dependency metadata. When `UE_ROOT` is unavailable, it now returns success with explicit `engine_descriptor_validation=not_run` and a concrete warning instead of producing a misleading cascade of missing-plugin errors.

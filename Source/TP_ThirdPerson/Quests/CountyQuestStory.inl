@@ -1,5 +1,5 @@
 // Stable IDs are used by the journal and map. Order is the story sequence.
-const FMainBeat Dealership[] = {
+const TArray<FCountyQuestChapter> DefaultDealership = {
 	{TEXT("first-key"), TEXT("The First Key"), TEXT("clerk"), EGate::Talk, TEXT("Meet the business clerk near the Town Hall parking lot."), TEXT("Your grandfather sold his last car to pay the rent. He left you a key and an empty ledger. Mara kept his lot number. Go see her before the offer expires.")},
 	{TEXT("empty-lot"), TEXT("An Empty Lot"), TEXT("mara"), EGate::Talk, TEXT("Find Mara by Lot 01 on Main Street."), TEXT("He had a chair, a kettle, and a promise that nobody drove home with a surprise. You have a phone and a credit line. Keep the promise.")},
 	{TEXT("purchase"), TEXT("Sign Your Name"), TEXT("mara"), EGate::OwnLot, TEXT("In Phone > Businesses, buy Lot 01 as a Car Dealership, then talk to Mara."), TEXT("Ten thousand for the lot. Write that in the ledger as your investment. It takes more than an open gate to earn it back.")},
@@ -28,7 +28,7 @@ const FMainBeat Dealership[] = {
 	{TEXT("town-finale"), TEXT("A Seat at Town Hall"), TEXT("mayor"), EGate::Talk, TEXT("Meet the mayor inside Town Hall."), TEXT("You started with a key to one empty lot. Now the radio station, the drivers, and a few families have a reason to count on it. Keep a chair open at the counter for the next person trying to start out.")},
 };
 
-const FSideStory SideStories[] = {
+const TArray<FCountySideQuest> DefaultSideStories = {
 	{TEXT("lost-fold"), TEXT("The Folded Timetable"), TEXT("jo"), TEXT("clerk"), TEXT("dana"),
 	 TEXT("The first bus vanished from the printed schedule. Take my old copy to the clerk. There are still people standing by the stop at dawn."),
 	 TEXT("We moved the stop during paving and forgot to put it back on the public sheet. Take the corrected copy to the station. They can read it before the shift change."),
@@ -71,7 +71,7 @@ const FSideStory SideStories[] = {
 	 TEXT("I'll put the date on the community bulletin and call out the people helping clean up afterward. They'll hear Ruth's name first.")},
 };
 
-const FMainBeat Underworld[] = {
+const TArray<FCountyQuestChapter> DefaultUnderworld = {
 	{TEXT("sealed-offer"), TEXT("The Sealed Offer"), TEXT("vale"), EGate::Talk, TEXT("Meet Vale at the Back-Alley Depot."), TEXT("You want a shortcut. Everybody does the first time. I took one and someone else has held it over me for ten years. Meet Reed if you're still listening.")},
 	{TEXT("missing-name"), TEXT("A Missing Name"), TEXT("reed"), EGate::Talk, TEXT("Ask Reed about the missing worker."), TEXT("That last job was mine. I lost my work and my friends lost their wages. Vale kept saying the next deal would put it right. I want a witness who'll say what happened.")},
 	{TEXT("old-friend"), TEXT("The Cost of Silence"), TEXT("vale"), EGate::Talk, TEXT("Confront Vale about Reed."), TEXT("Reed never got paid. Neither did you. Sit with that for a minute. I've already handed the county my statement and put your name on it.")},

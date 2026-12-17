@@ -161,6 +161,10 @@ protected:
 	FTimerHandle FlipCheckTimer;
 
 public:
+	/** Inventory identifier assigned when the purchased vehicle is delivered. */
+	UPROPERTY(BlueprintReadOnly, Transient, Category="Vehicle|Ownership")
+	FGuid VehicleInstanceId;
+
 	ATP_VehicleAdvPawn();
 
 	/** Default outside diameter for the procedural reference wheel, in centimeters. */

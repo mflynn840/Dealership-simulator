@@ -1491,6 +1491,28 @@
       "official_documentation": "https://git-lfs.com/",
       "platform_compatibility": "Installed in WSL; Git attributes are checked in the repository.",
       "license_or_terms": "MIT; content stored by LFS retains its original license."
+    },
+    {
+      "name": "Qwen3-TTS local dialogue authoring",
+      "version": "qwen-tts==0.1.1; Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+      "verified_version": "qwen-tts 0.1.1; torch 2.15.0+cu132; transformers 4.57.3; Python 3.12.3",
+      "adoption_status": "Configured",
+      "runtime_dependency": false,
+      "purpose": "Render fictional quest, tutorial, mentor and radio dialogue from Markdown transcripts to source WAVs; never shipped in the game.",
+      "official_documentation": "https://github.com/QwenLM/Qwen3-TTS",
+      "platform_compatibility": "Dedicated Python 3.12 virtual environment on Ubuntu 24.04 WSL with CUDA GPU; source WAVs are imported only in the configured Windows UE 5.9 Editor.",
+      "license_or_terms": "Qwen3-TTS code and model Apache-2.0; transitive Python packages retain their own licenses. Synthetic voice drafts require human review and use fictional profiles only."
+    },
+    {
+      "name": "Stable Audio 3 Medium local SFX authoring",
+      "version": "Stability-AI/stable-audio-3 commit 4007b6f2987bcb760626c2b4ae3e3541753984e9; stabilityai/stable-audio-3-medium revision d4d3579395a8ac0df4ab13b5b1d7138ce7290f81; torch 2.7.1+cu128",
+      "verified_version": "stable-audio-3 0.1.0; torch 2.7.1+cu128; transformers 5.8.0; Python 3.10.20; CUDA available on NVIDIA GeForce RTX 5080; pinned model configuration download verified",
+      "adoption_status": "Configured",
+      "runtime_dependency": false,
+      "purpose": "Generate original current and planned game SFX from a checked-in prompt/seed catalog, locally to source WAVs; never shipped in the game.",
+      "official_documentation": "https://github.com/Stability-AI/stable-audio-3",
+      "platform_compatibility": "Ubuntu 24.04 WSL, Python 3.12, CUDA GPU; RTX 5080 16 GB has ample VRAM for the official Medium model memory profile. Windows UE 5.9 Editor imports generated WAV sources.",
+      "license_or_terms": "Stable Audio 3 code MIT; model under Stability AI Community License and model includes a T5Gemma component under Google Gemma Terms of Use. Commercial use under the Community License revenue threshold requires registration; above USD $1M annual revenue requires an Enterprise License. No game/runtime dependency."
     }
   ],
   "third_party_libraries": [

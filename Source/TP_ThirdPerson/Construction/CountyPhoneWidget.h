@@ -86,6 +86,7 @@ private:
 	int32 SelectedPlotIndex = 0;
 	FCountyMaterialCost CartMaterials;
 	TArray<ECountyMachineKind> CartMachines;
+	bool bCanSkipQuestDialogue = false;
 	int32 JournalRevision = INDEX_NONE;
 	bool bShowQuestHistory = false;
 	float RefreshAccum = 0.0f;
