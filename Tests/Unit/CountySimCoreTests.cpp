@@ -294,6 +294,186 @@ void test_memory_world_store_round_trip() {
     EXPECT(loaded->last_sequence == 7);
     EXPECT(loaded->sim_time.seconds() == 123);
 }
+
+void test_company_roles_withdraw_and_station_leases() {
+    auto mk = [](std::uint8_t m) {
+        EntityId::Bytes b{};
+        b[14] = 0xAA;
+        b[15] = m;
+        return EntityId(b);
+    };
+    Bank bank;
+    const auto owner = mk(1), owner_personal = mk(2), company_wallet = mk(3), site = mk(4), worker = mk(5),
+               supplier = mk(6), buyer = mk(7), station = mk(8), other_worker = mk(9);
+    const auto now = *SimTime::make(100);
+    EXPECT(bank.open_wallet(owner_personal, owner, "personal"));
+    EXPECT(bank.open_wallet(company_wallet, owner, "company"));
+    EXPECT(bank.open_wallet(supplier, supplier, "supplier"));
+    EXPECT(bank.open_wallet(buyer, buyer, "market"));
+    EXPECT(bank.opening_balance(mk(10), owner, company_wallet, 100000, "cap", now).error == BankError::None);
+    EXPECT(bank.opening_balance(mk(11), buyer, buyer, 100000, "mkt", now).error == BankError::None);
+
+    BusinessSnapshot snap;
+    snap.supplier_wallet = supplier;
+    snap.buyer_wallet = buyer;
+    snap.supplier_stock.fill(100);
+    BusinessOperations ops(bank, snap);
+    EXPECT(ops.register_site(site, owner, company_wallet, BusinessActivity::Laundry));
+    EXPECT(ops.hire(worker, owner, company_wallet, site, CompanyRole::Employee));
+    EXPECT(ops.hire(other_worker, owner, company_wallet, site, CompanyRole::Employee));
+
+    // Employee cannot withdraw company funds or execute manager ops
+    EXPECT(ops.owner_withdraw(mk(12), worker, site, owner_personal, 1000, now).error == BankError::InvalidWallet);
+    EXPECT(ops.execute({mk(13), worker, site, 1, BusinessAction::Receive}, now).error == BusinessError::Denied);
+
+    // Promote to Manager -> can execute Receive, still cannot withdraw owner draw
+    EXPECT(ops.set_worker_role(worker, owner, CompanyRole::Manager));
+    EXPECT(ops.owner_withdraw(mk(14), worker, site, owner_personal, 1000, now).error == BankError::InvalidWallet);
+    EXPECT(ops.execute({mk(15), worker, site, 1, BusinessAction::Receive}, now).error == BusinessError::None);
+    EXPECT(ops.owner_withdraw(mk(16), owner, site, owner_personal, 5000, now).error == BankError::None);
+    EXPECT(bank.wallet(owner_personal)->balance_minor_units == 5000);
+
+    // Exclusive station lease prevents two workers claiming same washer simultaneously
+    EXPECT(ops.claim_station(station, site, worker, now, 30));
+    EXPECT(!ops.claim_station(station, site, other_worker, *now.checked_advance(10), 30));
+    EXPECT(ops.release_station(station, worker));
+    EXPECT(ops.claim_station(station, site, other_worker, *now.checked_advance(10), 30));
+    EXPECT(bank.journal_balances_wallets());
+}
+
+void test_specialized_county_domains_and_restore() {
+    auto mk = [](std::uint8_t hi, std::uint8_t lo) {
+        EntityId::Bytes b{};
+        b[13] = hi;
+        b[15] = lo;
+        return EntityId(b);
+    };
+    Bank bank;
+    const auto now = *SimTime::make(200);
+    const auto owner = mk(1, 1), driver = mk(1, 2), supplier = mk(1, 3), tenant = mk(1, 4),
+               buyer = mk(1, 5), broker = mk(1, 6), client = mk(1, 7), officer = mk(1, 8), reviewer = mk(1, 9);
+    const auto w_owner = mk(2, 1), w_driver = mk(2, 2), w_supplier = mk(2, 3), w_tenant = mk(2, 4),
+               w_buyer = mk(2, 5), w_broker = mk(2, 6), w_client = mk(2, 7), w_escrow = mk(2, 8),
+               w_warranty = mk(2, 9), w_public = mk(2, 10), w_lender = mk(2, 11);
+    EXPECT(bank.open_wallet(w_owner, owner, "company"));
+    EXPECT(bank.open_wallet(w_driver, driver, "personal"));
+    EXPECT(bank.open_wallet(w_supplier, supplier, "supplier"));
+    EXPECT(bank.open_wallet(w_tenant, tenant, "personal"));
+    EXPECT(bank.open_wallet(w_buyer, buyer, "personal"));
+    EXPECT(bank.open_wallet(w_broker, broker, "company"));
+    EXPECT(bank.open_wallet(w_client, client, "personal"));
+    EXPECT(bank.open_wallet(w_escrow, owner, "escrow"));
+    EXPECT(bank.open_wallet(w_warranty, owner, "escrow"));
+    EXPECT(bank.open_wallet(w_public, owner, "treasury"));
+    EXPECT(bank.open_wallet(w_lender, owner, "treasury"));
+
+    EXPECT(bank.opening_balance(mk(3, 1), owner, w_owner, 500000, "seed", now).error == BankError::None);
+    EXPECT(bank.opening_balance(mk(3, 2), driver, w_driver, 50000, "seed", now).error == BankError::None);
+    EXPECT(bank.opening_balance(mk(3, 3), tenant, w_tenant, 100000, "seed", now).error == BankError::None);
+    EXPECT(bank.opening_balance(mk(3, 4), buyer, w_buyer, 2500000, "seed", now).error == BankError::None);
+    EXPECT(bank.opening_balance(mk(3, 5), client, w_client, 500000, "seed", now).error == BankError::None);
+    EXPECT(bank.opening_balance(mk(3, 6), owner, w_warranty, 200000, "seed", now).error == BankError::None);
+    EXPECT(bank.opening_balance(mk(3, 7), owner, w_public, 200000, "seed", now).error == BankError::None);
+    EXPECT(bank.opening_balance(mk(3, 8), owner, w_lender, 1000000, "seed", now).error == BankError::None);
+
+    CountyDomains dom(bank);
+
+    // 1. Gas Station partial fill & unused escrow refund
+    const auto st = mk(4, 1), pump = mk(4, 2), veh = mk(4, 3);
+    EXPECT(dom.register_fuel_station(st, owner, w_owner, w_escrow, 1000000, 10000, 200) == DomainError::None);
+    EXPECT(dom.deliver_fuel(mk(5, 1), owner, st, w_supplier, 100, 10000, now) == DomainError::None);
+    EXPECT(dom.start_pump(mk(5, 2), pump, st, driver, w_driver, veh, 20, now) == DomainError::None);
+    EXPECT(dom.start_pump(mk(5, 3), pump, st, driver, w_driver, veh, 10, now) == DomainError::Busy);
+    EXPECT(dom.dispense_pump(pump, 12500) == 12500); // 12.5 L out of 20 L
+    EXPECT(dom.settle_pump(mk(5, 4), driver, pump, now) == DomainError::None);
+    // 12.5 L * 200 cents = 2500 cents charged; 1500 refunded from 4000 escrow
+    EXPECT(bank.wallet(w_driver)->balance_minor_units == 47500);
+    EXPECT(dom.fuel_station(st)->stock_ml == 87500);
+
+    // 2. Repair Shop + Warranty
+    const auto shop = mk(6, 1), wo1 = mk(6, 2);
+    EXPECT(dom.register_repair_shop(shop, owner, w_owner, w_warranty) == DomainError::None);
+    EXPECT(dom.create_repair_order(wo1, shop, veh, driver, w_driver, RepairServiceKind::Brakes, 2, 24000, true) == DomainError::None);
+    EXPECT(dom.approve_and_assign_bay(owner, wo1, 0) == DomainError::InsufficientStock);
+    EXPECT(dom.restock_repair_parts(mk(6, 3), owner, shop, w_supplier, 5, 5000, now) == DomainError::None);
+    EXPECT(dom.approve_and_assign_bay(owner, wo1, 0) == DomainError::None);
+    EXPECT(dom.complete_repair_and_invoice(mk(6, 4), owner, wo1, now) == DomainError::None);
+    EXPECT(dom.repair_order(wo1)->settled);
+    EXPECT(bank.wallet(w_warranty)->balance_minor_units == 176000);
+
+    // 3. Landlord + Real Estate (once-per-period rent, stale title rejected, lease preserved across sale)
+    const auto prop = mk(7, 1), lease = mk(7, 2);
+    EXPECT(dom.register_property(prop, owner, w_owner, 1500000, true) == DomainError::None);
+    EXPECT(dom.sign_lease(mk(7, 3), prop, lease, tenant, w_tenant, w_escrow, 40000, 40000, now) == DomainError::None);
+    EXPECT(dom.collect_rent(mk(7, 4), owner, prop, 1, now) == DomainError::None);
+    EXPECT(dom.collect_rent(mk(7, 5), owner, prop, 1, now) == DomainError::Conflict);
+    EXPECT(dom.list_property_for_sale(owner, prop, 3, broker, w_broker, 1500000, 500) == DomainError::None);
+    EXPECT(dom.submit_property_escrow(mk(7, 6), prop, buyer, w_buyer, w_escrow, 1500000, now) == DomainError::None);
+    EXPECT(dom.close_property_sale(mk(7, 7), broker, prop, 4, now) == DomainError::StaleRevision);
+    EXPECT(dom.close_property_sale(mk(7, 7), broker, prop, 5, now) == DomainError::None);
+    EXPECT(dom.property(prop)->deed_owner == buyer);
+    EXPECT(dom.property(prop)->lease.active);
+    EXPECT(bank.wallet(w_broker)->balance_minor_units == 75000);
+
+    // 4. Contractor (failed inspection blocks milestone payout)
+    const auto con = mk(8, 1), parcel = mk(8, 2);
+    EXPECT(dom.accept_contractor_bid(mk(8, 3), con, owner, w_owner, client, w_client, w_escrow,
+                                     parcel, "TPL_RetailStore", 10, 2, 50000, now) == DomainError::None);
+    EXPECT(dom.advance_contract_phase(owner, con) == DomainError::InsufficientStock);
+    EXPECT(dom.deliver_contract_materials(owner, con, 10) == DomainError::None);
+    EXPECT(dom.advance_contract_phase(owner, con) == DomainError::None);
+    EXPECT(dom.inspect_contract_work(reviewer, con, false, 2) == DomainError::None);
+    EXPECT(dom.settle_contract_milestone(mk(8, 4), owner, con, now) == DomainError::PreconditionFailed);
+    EXPECT(dom.inspect_contract_work(reviewer, con, true, 0) == DomainError::None);
+    EXPECT(dom.settle_contract_milestone(mk(8, 4), owner, con, now) == DomainError::None);
+
+    // 5. Clinic (consent + supply + no duplicate billing)
+    const auto clinic = mk(9, 1), appt = mk(9, 2);
+    EXPECT(dom.register_clinic(clinic, owner, w_owner, w_public, 2) == DomainError::None);
+    EXPECT(dom.check_in_patient(appt, clinic, driver, w_driver, 0, 55, 10000, true, true) == DomainError::None);
+    EXPECT(dom.complete_and_bill_visit(mk(9, 3), owner, appt, now) == DomainError::None);
+    EXPECT(dom.appointment(appt)->patient_health_after == 85);
+    EXPECT(dom.complete_and_bill_visit(mk(9, 4), owner, appt, now) == DomainError::Conflict);
+
+    // 6. Warehouse + Policy + Agency Cases + Bank Loans + WorldStore Snapshot Restore
+    const auto wh = mk(10, 1), man = mk(10, 2);
+    EXPECT(dom.register_warehouse(wh, owner, w_owner, 100) == DomainError::None);
+    EXPECT(dom.warehouse_receive(owner, wh, "item.lumber", 25) == DomainError::None);
+    EXPECT(dom.dispatch_warehouse_manifest(mk(10, 3), owner, man, wh, client, w_client, parcel, "item.lumber", 10, 5000, now) == DomainError::None);
+    EXPECT(dom.warehouse(wh)->bins.at("item.lumber") == 15);
+
+    EXPECT(dom.run_restricted_production(parcel, true, true, 1) == DomainError::PolicyBlocked);
+    dom.set_policy(WorldPolicyConfig{true, true, true});
+    EXPECT(dom.run_restricted_production(parcel, true, false, 1) == DomainError::PreconditionFailed);
+    EXPECT(dom.run_restricted_production(parcel, true, true, 3) == DomainError::None);
+    EXPECT(dom.restricted_token_balance(parcel) == 3);
+
+    const auto c_fbi = mk(11, 1), c_irs1 = mk(11, 2), c_irs2 = mk(11, 3);
+    EXPECT(dom.open_agency_case(c_fbi, PublicAgencyKind::FBI, officer, shop, 0, 0, false) == DomainError::Unauthorized);
+    EXPECT(dom.open_agency_case(c_fbi, PublicAgencyKind::FBI, officer, shop, 0, 0, true) == DomainError::None);
+    EXPECT(dom.review_agency_case(officer, c_fbi, true) == DomainError::Unauthorized);
+    EXPECT(dom.review_agency_case(reviewer, c_fbi, true) == DomainError::None);
+    EXPECT(dom.open_agency_case(c_irs1, PublicAgencyKind::IRS, officer, shop, 2026, 4000, true) == DomainError::None);
+    EXPECT(dom.open_agency_case(c_irs2, PublicAgencyKind::IRS, officer, shop, 2026, 4000, true) == DomainError::Conflict);
+
+    const auto loan = mk(12, 1);
+    EXPECT(dom.originate_loan(mk(12, 2), loan, owner, w_owner, w_lender, 100000, 1000, now) == DomainError::None);
+    EXPECT(dom.loan(loan)->remaining_cents == 110000);
+    EXPECT(dom.repay_loan(mk(12, 3), owner, loan, 110000, now) == DomainError::None);
+    EXPECT(!dom.loan(loan)->active);
+
+    ConstructionRegistry construction(bank);
+    MemoryWorldStore store;
+    EXPECT(store.commit_world(capture_world(bank, construction, now, 10, nullptr, &dom)));
+    auto restored = restore_world(*store.load());
+    EXPECT(restored.domains != nullptr);
+    if (restored.domains) {
+        EXPECT(restored.domains->property(prop)->deed_owner == buyer);
+        EXPECT(restored.domains->restricted_token_balance(parcel) == 3);
+        EXPECT(restored.domains->warehouse(wh)->bins.at("item.lumber") == 15);
+    }
+    EXPECT(bank.journal_balances_wallets());
+}
 }
 
 int main() {
@@ -304,10 +484,12 @@ int main() {
     test_memory_world_store_round_trip();
     test_business_stock_settlement_payroll_and_restore();
     test_each_business_activity_respects_finite_supplier_capacity();
+    test_company_roles_withdraw_and_station_leases();
+    test_specialized_county_domains_and_restore();
     if (failures) {
         std::cerr << failures << " assertion(s) failed\n";
         return 1;
     }
-    std::cout << "CountySimCore: 5 test groups passed\n";
+    std::cout << "CountySimCore: 9 test groups passed\n";
     return 0;
 }

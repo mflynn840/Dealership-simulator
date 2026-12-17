@@ -20,3 +20,8 @@ void UTP_VehicleAdvUI::UpdateGear(int32 NewGear)
 	// call the Blueprint handler
 	OnGearUpdate(NewGear);
 }
+
+void UTP_VehicleAdvUI::UpdateFuel(const float NormalizedFuel, const float RemainingLiters, const float CapacityLiters)
+{
+	OnFuelUpdate(NormalizedFuel, RemainingLiters, CapacityLiters);
+}

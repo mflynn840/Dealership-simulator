@@ -19,6 +19,7 @@
 #include "Components/TextBlock.h"
 #include "Construction/CountyConstructionSubsystem.h"
 #include "Construction/CountyMinimapWidget.h"
+#include "CountyGameplayContracts/CountyVehicleInterfaces.h"
 #include "Quests/CountyQuestSubsystem.h"
 #include "Engine/LocalPlayer.h"
 #include "GameFramework/PlayerController.h"
@@ -295,6 +296,51 @@ void UCountyCombatHUDWidget::BuildWidgetTree()
 		HKSlot->SetSize(FVector2D(760.0f, 22.0f));
 	}
 	HotkeysHintText->SetText(FText::FromString(TEXT("[Up / P] Phone / Dealership / Catalog / HR   ·   [B] Build   ·   [M] Map   ·   [F4] LAN Co-op   ·   [Tab] Weapons")));
+
+	// Vehicle Fuel Gauge & Zone Speed Limit (positioned cleanly above Gear/MPH cluster)
+	FuelBar = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass(), TEXT("FuelBar"));
+	FuelBar->SetFillColorAndOpacity(FLinearColor(0.22f, 0.86f, 0.45f, 1.0f));
+	if (UCanvasPanelSlot* FBarSlot = Root->AddChildToCanvas(FuelBar))
+	{
+		FBarSlot->SetAnchors(FAnchors(1.0f, 1.0f));
+		FBarSlot->SetAlignment(FVector2D(1.0f, 1.0f));
+		FBarSlot->SetPosition(FVector2D(-32.0f, -168.0f));
+		FBarSlot->SetSize(FVector2D(260.0f, 16.0f));
+	}
+	FuelBar->SetVisibility(ESlateVisibility::Collapsed);
+
+	FuelText = MakeText(TEXT("FuelText"), 17, HudTextColor);
+	FuelText->SetJustification(ETextJustify::Right);
+	if (UCanvasPanelSlot* FTxtSlot = Root->AddChildToCanvas(FuelText))
+	{
+		FTxtSlot->SetAnchors(FAnchors(1.0f, 1.0f));
+		FTxtSlot->SetAlignment(FVector2D(1.0f, 1.0f));
+		FTxtSlot->SetPosition(FVector2D(-32.0f, -188.0f));
+		FTxtSlot->SetSize(FVector2D(360.0f, 24.0f));
+	}
+	FuelText->SetVisibility(ESlateVisibility::Collapsed);
+
+	SpeedLimitText = MakeText(TEXT("SpeedLimitText"), 17, FLinearColor(0.95f, 0.90f, 0.55f, 1.0f));
+	SpeedLimitText->SetJustification(ETextJustify::Right);
+	if (UCanvasPanelSlot* SpdSlot = Root->AddChildToCanvas(SpeedLimitText))
+	{
+		SpdSlot->SetAnchors(FAnchors(1.0f, 1.0f));
+		SpdSlot->SetAlignment(FVector2D(1.0f, 1.0f));
+		SpdSlot->SetPosition(FVector2D(-32.0f, -216.0f));
+		SpdSlot->SetSize(FVector2D(480.0f, 26.0f));
+	}
+	SpeedLimitText->SetVisibility(ESlateVisibility::Collapsed);
+
+	TrafficStopText = MakeText(TEXT("TrafficStopText"), 20, HudWarningColor);
+	TrafficStopText->SetJustification(ETextJustify::Center);
+	if (UCanvasPanelSlot* TStopSlot = Root->AddChildToCanvas(TrafficStopText))
+	{
+		TStopSlot->SetAnchors(FAnchors(0.5f, 0.0f));
+		TStopSlot->SetAlignment(FVector2D(0.5f, 0.0f));
+		TStopSlot->SetPosition(FVector2D(0.0f, 112.0f));
+		TStopSlot->SetSize(FVector2D(860.0f, 36.0f));
+	}
+	TrafficStopText->SetVisibility(ESlateVisibility::Collapsed);
 }
 
 void UCountyCombatHUDWidget::ToggleFullMap()
@@ -379,7 +425,7 @@ void UCountyCombatHUDWidget::UpdateDisplayedState()
 			? FText::Format(NSLOCTEXT("CountyCombatHUD", "AmmoReadout", "{0}    {1} / {2}   ·   {3} reserve"),
 				Definition->DisplayName,
 				FText::AsNumber(Weapon->GetMagazineAmmo()),
-				FText::AsNumber(Definition->MagazineCapacity),
+				FText::AsNumber(Weapon->GetEffectiveMagazineCapacity()),
 				FText::AsNumber(Equipment->GetCurrentWeaponReserveAmmo()))
 			: FText::GetEmpty());
 	}
@@ -537,6 +583,72 @@ void UCountyCombatHUDWidget::UpdateDisplayedState()
 			BannerToastText->SetVisibility((!bCinematicBars && !Toast.IsEmpty())
 				? ESlateVisibility::HitTestInvisible
 				: ESlateVisibility::Collapsed);
+		}
+
+		// Vehicle Fuel & Zone Speed Limit HUD telemetry
+		APawn* ControlledPawn = PC ? PC->GetPawn() : nullptr;
+		const bool bDrivingVehicle = IsValid(ControlledPawn)
+			&& ControlledPawn->GetClass()->ImplementsInterface(UCountyVehicleInterface::StaticClass());
+		if (bDrivingVehicle && !bCinematicBars)
+		{
+			const float FuelFrac = CountyGameplayContracts::Vehicle::GetFuelFraction(ControlledPawn);
+			const float FuelLiters = CountyGameplayContracts::Vehicle::GetFuelLiters(ControlledPawn);
+			const float FuelCap = CountyGameplayContracts::Vehicle::GetFuelCapacityLiters(ControlledPawn);
+			const float SpeedMPH = FMath::Abs(CountyGameplayContracts::Vehicle::GetForwardSpeedCmPerSecond(ControlledPawn)) * 0.0223694f;
+			const FCountySpeedZoneInfo Zone = UCountyPoliceDispatchSubsystem::GetSpeedZoneAtLocation(ControlledPawn->GetActorLocation());
+			const bool bOverLimit = SpeedMPH > (Zone.SpeedLimitMPH + 5.0f);
+
+			if (FuelBar)
+			{
+				FuelBar->SetPercent(FuelFrac);
+				const FLinearColor FuelCol = (FuelFrac <= 0.12f)
+					? HudWarningColor
+					: (FuelFrac <= 0.30f ? FLinearColor(0.98f, 0.68f, 0.18f, 1.0f) : FLinearColor(0.22f, 0.88f, 0.48f, 1.0f));
+				FuelBar->SetFillColorAndOpacity(FuelCol);
+				FuelBar->SetVisibility(ESlateVisibility::HitTestInvisible);
+			}
+			if (FuelText)
+			{
+				const TCHAR* LowTag = (FuelLiters <= 0.05f) ? TEXT("  [EMPTY]") : (FuelFrac <= 0.20f ? TEXT("  [LOW FUEL]") : TEXT(""));
+				FuelText->SetText(FText::FromString(FString::Printf(
+					TEXT("GAS  %.1f / %.0f L (%d%%)%s"),
+					FuelLiters, FuelCap, FMath::RoundToInt(FuelFrac * 100.0f), LowTag)));
+				FuelText->SetColorAndOpacity(FSlateColor(FuelFrac <= 0.20f ? HudWarningColor : HudTextColor));
+				FuelText->SetVisibility(ESlateVisibility::HitTestInvisible);
+			}
+			if (SpeedLimitText)
+			{
+				SpeedLimitText->SetText(FText::FromString(FString::Printf(
+					TEXT("%s · LIMIT %.0f MPH  |  %.0f MPH%s"),
+					*Zone.ZoneName, Zone.SpeedLimitMPH, SpeedMPH, bOverLimit ? TEXT("  [SPEEDING]") : TEXT(""))));
+				SpeedLimitText->SetColorAndOpacity(FSlateColor(bOverLimit ? HudWarningColor : FLinearColor(0.85f, 0.94f, 1.0f, 1.0f)));
+				SpeedLimitText->SetVisibility(ESlateVisibility::HitTestInvisible);
+			}
+		}
+		else
+		{
+			if (FuelBar) FuelBar->SetVisibility(ESlateVisibility::Collapsed);
+			if (FuelText) FuelText->SetVisibility(ESlateVisibility::Collapsed);
+			if (SpeedLimitText) SpeedLimitText->SetVisibility(ESlateVisibility::Collapsed);
+		}
+
+		if (TrafficStopText)
+		{
+			const UCountyPoliceDispatchSubsystem* Police = GetWorld() ? GetWorld()->GetSubsystem<UCountyPoliceDispatchSubsystem>() : nullptr;
+			if (Police && Police->GetTrafficStopState() != ECountyTrafficStopState::None && !bCinematicBars)
+			{
+				const bool bFlash = GetWorld() && FMath::Fmod(GetWorld()->GetTimeSeconds(), 0.6f) < 0.3f;
+				const bool bTicket = Police->GetTrafficStopState() == ECountyTrafficStopState::CitationIssued;
+				TrafficStopText->SetText(Police->GetTrafficStopStatusText());
+				TrafficStopText->SetColorAndOpacity(FSlateColor(bTicket
+					? FLinearColor(0.32f, 0.95f, 0.55f, 1.0f)
+					: (bFlash ? HudWarningColor : FLinearColor(0.25f, 0.72f, 1.0f, 1.0f))));
+				TrafficStopText->SetVisibility(ESlateVisibility::HitTestInvisible);
+			}
+			else
+			{
+				TrafficStopText->SetVisibility(ESlateVisibility::Collapsed);
+			}
 		}
 	}
 }

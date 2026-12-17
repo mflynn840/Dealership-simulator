@@ -16,7 +16,28 @@ class UPointLightComponent;
 
 DECLARE_MULTICAST_DELEGATE_TwoParams(FCountyWantedStateChanged, int32 /*WantedLevel*/, const FText& /*StatusText*/);
 
-/** Dispatches Sheriff deputies and patrol cruisers in response to non-training injury/death incidents. */
+UENUM(BlueprintType)
+enum class ECountyTrafficStopState : uint8
+{
+	None,
+	PullOverOrdered,
+	CitationIssued,
+	Evading
+};
+
+USTRUCT(BlueprintType)
+struct TP_THIRDPERSON_API FCountySpeedZoneInfo
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category="Traffic")
+	FString ZoneName = TEXT("COMMERCIAL CORRIDOR");
+
+	UPROPERTY(BlueprintReadOnly, Category="Traffic")
+	float SpeedLimitMPH = 45.0f;
+};
+
+/** Dispatches Sheriff deputies and patrol cruisers in response to non-training injury/death incidents and traffic enforcement. */
 UCLASS()
 class TP_THIRDPERSON_API UCountyPoliceDispatchSubsystem : public UWorldSubsystem
 {
@@ -32,6 +53,24 @@ public:
 	int32 GetWantedLevel() const { return WantedLevel; }
 	FText GetWantedStatusText() const { return WantedStatusText; }
 
+	UFUNCTION(BlueprintPure, Category="Police|Traffic")
+	static FCountySpeedZoneInfo GetSpeedZoneAtLocation(const FVector& WorldLocation);
+
+	UFUNCTION(BlueprintPure, Category="Police|Traffic")
+	ECountyTrafficStopState GetTrafficStopState() const { return TrafficStopState; }
+
+	UFUNCTION(BlueprintPure, Category="Police|Traffic")
+	FText GetTrafficStopStatusText() const { return TrafficStopStatusText; }
+
+	UFUNCTION(BlueprintPure, Category="Police|Traffic")
+	float GetActiveTrafficStopLimitMPH() const { return TrafficStopLimitMPH; }
+
+	UFUNCTION(BlueprintPure, Category="Police|Traffic")
+	int32 GetLastTicketAmountCents() const { return LastTicketCents; }
+
+	UFUNCTION(BlueprintCallable, Category="Police|Traffic")
+	void EvaluateVehicleTrafficStep(AActor* VehicleActor, float SpeedMPH, float DeltaSeconds);
+
 	UFUNCTION(BlueprintCallable, Category="Police")
 	void ClearWantedState();
 
@@ -43,6 +82,16 @@ public:
 private:
 	int32 WantedLevel = 0;
 	FText WantedStatusText;
+	ECountyTrafficStopState TrafficStopState = ECountyTrafficStopState::None;
+	FText TrafficStopStatusText;
+	float TrafficStopLimitMPH = 45.0f;
+	float RecordedViolationMPH = 0.0f;
+	float OverSpeedLimitSeconds = 0.0f;
+	float StoppedForStopSeconds = 0.0f;
+	float TrafficStopElapsedSeconds = 0.0f;
+	float CitationDisplayRemainingSeconds = 0.0f;
+	int32 LastTicketCents = 0;
+	TWeakObjectPtr<AActor> TrafficStopCruiser;
 	TWeakObjectPtr<AActor> CurrentSuspect;
 	TArray<TWeakObjectPtr<ATP_ThirdPersonCharacter>> DispatchedOfficers;
 	TArray<TWeakObjectPtr<AActor>> DispatchedCruisers;
@@ -51,6 +100,7 @@ private:
 	bool bBeaconPhaseRed = true;
 	float EvasionSeconds = 0.0f;
 	FTimerHandle DispatchMonitorTimer;
+	FTimerHandle TrafficMonitorTimer;
 
 	UFUNCTION()
 	void HandleIncidentReported(const FCountyIncidentEvent& IncidentEvent);
@@ -58,5 +108,7 @@ private:
 	void DispatchSquadAround(const FVector& IncidentLocation, AActor* Suspect, int32 OfficerCount);
 	FVector ResolveGroundLocation(const FVector& ApproxLocation) const;
 	void TickDispatchMonitor();
+	void TickTrafficMonitor();
+	void ClearTrafficStopOnly();
 	void BroadcastWantedState();
 };

@@ -8,6 +8,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Construction/CountyBuildActors.h"
 #include "Construction/CountyBuildingDoor.h"
+#include "Construction/CountyBusinessActors.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
@@ -58,6 +59,22 @@ void UCountyConstructionSubsystem::Initialize(FSubsystemCollectionBase& Collecti
 		50000000, "Initial funded county customer demand", county::sim::SimTime{});
 	BusinessOperations = std::make_unique<county::sim::BusinessOperations>(Bank, std::move(businessMarket));
 
+	DomainEscrowWalletId = MakeDeterministicId(1050);
+	DomainPublicWalletId = MakeDeterministicId(1051);
+	DomainLenderWalletId = MakeDeterministicId(1052);
+	DomainWarrantyWalletId = MakeDeterministicId(1053);
+	(void)Bank.open_wallet(DomainEscrowWalletId, MarketOwner, "escrow");
+	(void)Bank.open_wallet(DomainPublicWalletId, MarketOwner, "treasury");
+	(void)Bank.open_wallet(DomainLenderWalletId, MarketOwner, "treasury");
+	(void)Bank.open_wallet(DomainWarrantyWalletId, MarketOwner, "escrow");
+	(void)Bank.opening_balance(MakeDeterministicId(1054), MarketOwner, DomainPublicWalletId,
+		20000000, "Public county coverage & responder reserve", county::sim::SimTime{});
+	(void)Bank.opening_balance(MakeDeterministicId(1055), MarketOwner, DomainLenderWalletId,
+		50000000, "County community bank lending reserve", county::sim::SimTime{});
+	(void)Bank.opening_balance(MakeDeterministicId(1056), MarketOwner, DomainWarrantyWalletId,
+		10000000, "Dealership warranty & service reserve", county::sim::SimTime{});
+	CountyDomains = std::make_unique<county::sim::CountyDomains>(Bank);
+
 	TransactionLog.Add(TEXT("+$1,000,000  Enterprise County Resident Capital"));
 	InitStarterPlots();
 	InitStarterBlueprints();
@@ -71,6 +88,8 @@ void UCountyConstructionSubsystem::Initialize(FSubsystemCollectionBase& Collecti
 void UCountyConstructionSubsystem::Deinitialize()
 {
 	DestroyGhostActors();
+	ActiveCustomers.Reset();
+	CountyDomains.reset();
 	BusinessOperations.reset();
 	PurchasedVehicles.reset();
 	Construction.reset();
@@ -116,6 +135,15 @@ void UCountyConstructionSubsystem::InitStarterPlots()
 		FVector(6000.0f, -14600.0f, 584.0f), FVector(2400.0f, 2400.0f, 0.0f), FVector(0.0f, 1400.0f, 0.0f));
 	AddPlot(TEXT("Plot_IndustrialSouth"), TEXT("Lot 06 · Back-Alley Depot"), TEXT("Industrial"),
 		FVector(-15400.0f, -14600.0f, 584.0f), FVector(2400.0f, 2400.0f, 0.0f), FVector(0.0f, 1400.0f, 0.0f));
+	AddPlot(TEXT("Plot_RoadsideFuel"), TEXT("Lot 07 · Mile Marker Station"), TEXT("Commercial"),
+		FVector(-8200.0f, 2400.0f, 584.0f), FVector(2000.0f, 2000.0f, 0.0f), FVector(0.0f, -1200.0f, 0.0f));
+	AddPlot(TEXT("Plot_GreenvalleyFarm"), TEXT("Lot 08 · Greenvalley Acreage"), TEXT("Agricultural"),
+		FVector(11000.0f, 6200.0f, 584.0f), FVector(2800.0f, 2800.0f, 0.0f), FVector(0.0f, -1500.0f, 0.0f));
+	AddPlot(TEXT("Plot_CivicWarehouse"), TEXT("Lot 09 · Freight & Repair Hub"), TEXT("Industrial"),
+		FVector(-5200.0f, -14600.0f, 584.0f), FVector(2400.0f, 2400.0f, 0.0f), FVector(0.0f, 1400.0f, 0.0f));
+	AddPlot(TEXT("Plot_LakefrontEstate"), TEXT("Lot 10 · Northwood Lakefront Estate"), TEXT("Residential"),
+		FVector(14200.0f, 14800.0f, 584.0f), FVector(2600.0f, 2600.0f, 0.0f), FVector(0.0f, -1400.0f, 0.0f));
+	Plots.Last().PriceCents = 4500000; // $45,000 premier lakefront parcel
 }
 
 void UCountyConstructionSubsystem::InitStarterBlueprints()
@@ -221,6 +249,38 @@ void UCountyConstructionSubsystem::InitStarterBlueprints()
 		T.Machines.Add({FVector(120.0f, 120.0f, 34.0f), 0.0f, ECountyMachineKind::GoodsPacker});
 		Blueprints.Add(T);
 	}
+
+	// 4. Lakefront Custom Residence (8x8m two-story starter frame with deck & utilities)
+	{
+		FCountyBuildingTemplate T;
+		T.TemplateId = TEXT("bp_lakefront_home");
+		T.DisplayName = TEXT("Northwood Lakefront Home (8x8m)");
+		T.Category = TEXT("Residential");
+		for (int32 gx = -1; gx <= 1; ++gx)
+		{
+			for (int32 gy = -1; gy <= 1; ++gy)
+			{
+				T.Modules.Add({gx, gy, 0, ECountyBuildPieceKind::Foundation, 0, ECountyBuildFinishStyle::NaturalCedar});
+				T.Modules.Add({gx, gy, 0, ECountyBuildPieceKind::SlopedRoof, 0, ECountyBuildFinishStyle::NaturalCedar});
+			}
+		}
+		T.Modules.Add({0, -1, 0, ECountyBuildPieceKind::DoorFrame, 90, ECountyBuildFinishStyle::NaturalCedar});
+		T.Modules.Add({-1, -1, 0, ECountyBuildPieceKind::WindowWall, 90, ECountyBuildFinishStyle::NaturalCedar});
+		T.Modules.Add({1, -1, 0, ECountyBuildPieceKind::WindowWall, 90, ECountyBuildFinishStyle::NaturalCedar});
+		for (int32 gx = -1; gx <= 1; ++gx)
+		{
+			T.Modules.Add({gx, 1, 0, ECountyBuildPieceKind::WindowWall, 90, ECountyBuildFinishStyle::NaturalCedar});
+		}
+		for (int32 gy = -1; gy <= 1; ++gy)
+		{
+			T.Modules.Add({-1, gy, 0, ECountyBuildPieceKind::Wall, 0, ECountyBuildFinishStyle::NaturalCedar});
+			T.Modules.Add({1, gy, 0, ECountyBuildPieceKind::Wall, 0, ECountyBuildFinishStyle::NaturalCedar});
+		}
+		T.Machines.Add({FVector(-140.0f, 120.0f, 34.0f), 0.0f, ECountyMachineKind::UtilityPanel});
+		T.Machines.Add({FVector(0.0f, 120.0f, 34.0f), 0.0f, ECountyMachineKind::WaterNode});
+		T.Machines.Add({FVector(120.0f, -20.0f, 34.0f), 0.0f, ECountyMachineKind::KitchenStation});
+		Blueprints.Add(T);
+	}
 }
 
 void UCountyConstructionSubsystem::OnWorldBeginPlay(UWorld& InWorld)
@@ -269,6 +329,25 @@ void UCountyConstructionSubsystem::SpawnWorldPropsAndDoors(UWorld& InWorld)
 
 	// 2.5 Spawn Enterprise Auto Dealership Showroom with 10 showcase cars!
 	SpawnDealershipShowroom(InWorld);
+
+	// 2.6 Spawn Mile Marker Gas Station canopy, dual pumps, and NPC attendant at Plot_RoadsideFuel!
+	bool bHasGasPump = false;
+	for (TActorIterator<ACountyGasStationPump> It(&InWorld); It; ++It)
+	{
+		bHasGasPump = true;
+		break;
+	}
+	if (!bHasGasPump)
+	{
+		if (const FCountyPlotState* GasPlot = FindPlotById(TEXT("Plot_RoadsideFuel")))
+		{
+			if (ACountyGasStationPump* Station = InWorld.SpawnActor<ACountyGasStationPump>(
+				ACountyGasStationPump::StaticClass(), GasPlot->CenterWorld, FRotator::ZeroRotator, SP))
+			{
+				Station->ConfigureStation(GasPlot->PlotId);
+			}
+		}
+	}
 
 	// 3. Ensure every placed Buildings04 building has an interactive swinging door in its open doorway!
 	for (TActorIterator<AActor> It(&InWorld); It; ++It)
@@ -448,6 +527,7 @@ bool UCountyConstructionSubsystem::PurchasePlotAsBusiness(const FString& PlotId,
 	P->Business.BusinessType = BusinessType;
 	P->Business.CompanyName = FString::Printf(TEXT("%s (%s)"), *P->DisplayName, *GetBusinessDisplayName(BusinessType));
 	P->Business.CustomerQueueCount = 2;
+	EnsurePlotDomainInitialized(*P);
 	SyncNpcTownFirmsWithPlayerOwnership();
 	if (P->PlotActor.IsValid())
 	{

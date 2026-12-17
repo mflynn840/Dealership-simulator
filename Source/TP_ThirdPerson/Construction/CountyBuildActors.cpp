@@ -11,6 +11,8 @@
 #include "Construction/CountyConstructionSubsystem.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 
@@ -507,6 +509,12 @@ int64 ACountyPlacedMachine::GetMachinePriceCents(const ECountyMachineKind Kind)
 	case ECountyMachineKind::SynthesisStation: return 240000;
 	case ECountyMachineKind::CuringRack: return 65000;
 	case ECountyMachineKind::AirScrubber: return 90000;
+	case ECountyMachineKind::FuelPump: return 110000;
+	case ECountyMachineKind::RepairLift: return 150000;
+	case ECountyMachineKind::WasherDryer: return 55000;
+	case ECountyMachineKind::ArcadeCabinet: return 85000;
+	case ECountyMachineKind::ClinicExamBed: return 95000;
+	case ECountyMachineKind::WarehouseRack: return 40000;
 	default: return 25000;
 	}
 }
@@ -527,6 +535,12 @@ FString ACountyPlacedMachine::GetMachineDisplayName(const ECountyMachineKind Kin
 	case ECountyMachineKind::SynthesisStation: return TEXT("Processing Vat Bench");
 	case ECountyMachineKind::CuringRack: return TEXT("Curing & Drying Cabinet");
 	case ECountyMachineKind::AirScrubber: return TEXT("Carbon Air Scrubber");
+	case ECountyMachineKind::FuelPump: return TEXT("Automated Fuel Dispenser");
+	case ECountyMachineKind::RepairLift: return TEXT("Hydraulic Vehicle Lift");
+	case ECountyMachineKind::WasherDryer: return TEXT("Commercial Washer-Dryer");
+	case ECountyMachineKind::ArcadeCabinet: return TEXT("Enterprise Arcade Cabinet");
+	case ECountyMachineKind::ClinicExamBed: return TEXT("Clinic Triage & Exam Bed");
+	case ECountyMachineKind::WarehouseRack: return TEXT("Pallet Distribution Rack");
 	default: return TEXT("Machine");
 	}
 }
@@ -539,10 +553,15 @@ int32 ACountyPlacedMachine::GetMachinePowerDraw(const ECountyMachineKind Kind)
 	case ECountyMachineKind::LumberCutter:
 	case ECountyMachineKind::KitchenStation:
 	case ECountyMachineKind::SynthesisStation:
-	case ECountyMachineKind::AirScrubber: return 2;
+	case ECountyMachineKind::AirScrubber:
+	case ECountyMachineKind::RepairLift:
+	case ECountyMachineKind::WasherDryer: return 2;
 	case ECountyMachineKind::GoodsPacker:
 	case ECountyMachineKind::PosTerminal:
-	case ECountyMachineKind::BotanicalPlanter: return 1;
+	case ECountyMachineKind::BotanicalPlanter:
+	case ECountyMachineKind::FuelPump:
+	case ECountyMachineKind::ArcadeCabinet:
+	case ECountyMachineKind::ClinicExamBed: return 1;
 	default: return 0;
 	}
 }
@@ -554,7 +573,9 @@ int32 ACountyPlacedMachine::GetMachineWaterDraw(const ECountyMachineKind Kind)
 	case ECountyMachineKind::WaterNode: return -20; // supplies 20 water!
 	case ECountyMachineKind::KitchenStation:
 	case ECountyMachineKind::BotanicalPlanter:
-	case ECountyMachineKind::SynthesisStation: return 1;
+	case ECountyMachineKind::SynthesisStation:
+	case ECountyMachineKind::WasherDryer:
+	case ECountyMachineKind::ClinicExamBed: return 1;
 	default: return 0;
 	}
 }
@@ -660,6 +681,43 @@ void ACountyPlacedMachine::ConfigureMachine(
 		AddPart(FVector(0.0f, 0.0f, 45.0f), FRotator::ZeroRotator, FVector(1.80f, 1.40f, 0.90f), C(FLinearColor(0.85f, 0.38f, 0.08f, 1.0f)));
 		AddPart(FVector(0.0f, 0.0f, 110.0f), FRotator::ZeroRotator, FVector(0.75f, 0.12f, 0.75f), C(FLinearColor(0.70f, 0.74f, 0.78f, 1.0f)), true, true);
 		IndicatorLed = AddPart(FVector(88.0f, 0.0f, 75.0f), FRotator::ZeroRotator, FVector(0.08f, 0.28f, 0.12f), C(FLinearColor(0.95f, 0.68f, 0.15f, 1.0f)), false);
+		break;
+
+	case ECountyMachineKind::FuelPump:
+		AddPart(FVector(0.0f, 0.0f, 70.0f), FRotator::ZeroRotator, FVector(0.85f, 0.55f, 1.40f), C(FLinearColor(0.82f, 0.16f, 0.14f, 1.0f)));
+		AddPart(FVector(0.0f, 0.0f, 155.0f), FRotator::ZeroRotator, FVector(0.95f, 0.62f, 0.22f), C(FLinearColor(0.92f, 0.92f, 0.94f, 1.0f)));
+		IndicatorLed = AddPart(FVector(44.0f, 0.0f, 115.0f), FRotator::ZeroRotator, FVector(0.05f, 0.38f, 0.22f), C(FLinearColor(0.20f, 0.95f, 0.50f, 1.0f)), false);
+		break;
+
+	case ECountyMachineKind::RepairLift:
+		AddPart(FVector(-100.0f, 0.0f, 115.0f), FRotator::ZeroRotator, FVector(0.30f, 0.30f, 2.30f), C(FLinearColor(0.14f, 0.42f, 0.78f, 1.0f)));
+		AddPart(FVector( 100.0f, 0.0f, 115.0f), FRotator::ZeroRotator, FVector(0.30f, 0.30f, 2.30f), C(FLinearColor(0.14f, 0.42f, 0.78f, 1.0f)));
+		AddPart(FVector(0.0f, 0.0f, 18.0f), FRotator::ZeroRotator, FVector(2.20f, 1.60f, 0.16f), C(FLinearColor(0.24f, 0.26f, 0.30f, 1.0f)));
+		IndicatorLed = AddPart(FVector(-100.0f, 18.0f, 165.0f), FRotator::ZeroRotator, FVector(0.12f, 0.08f, 0.16f), C(FLinearColor(0.95f, 0.72f, 0.15f, 1.0f)), false);
+		break;
+
+	case ECountyMachineKind::WasherDryer:
+		AddPart(FVector(0.0f, 0.0f, 55.0f), FRotator::ZeroRotator, FVector(0.95f, 0.90f, 1.10f), C(FLinearColor(0.90f, 0.92f, 0.95f, 1.0f)));
+		AddPart(FVector(48.0f, 0.0f, 56.0f), FRotator(90.0f, 0.0f, 0.0f), FVector(0.45f, 0.45f, 0.08f), C(FLinearColor(0.22f, 0.65f, 0.88f, 1.0f)), false, true);
+		IndicatorLed = AddPart(FVector(46.0f, 22.0f, 98.0f), FRotator::ZeroRotator, FVector(0.05f, 0.18f, 0.10f), C(FLinearColor(0.20f, 0.90f, 0.95f, 1.0f)), false);
+		break;
+
+	case ECountyMachineKind::ArcadeCabinet:
+		AddPart(FVector(0.0f, 0.0f, 82.0f), FRotator::ZeroRotator, FVector(0.78f, 0.72f, 1.64f), C(FLinearColor(0.20f, 0.12f, 0.42f, 1.0f)));
+		IndicatorLed = AddPart(FVector(36.0f, 0.0f, 118.0f), FRotator(-14.0f, 0.0f, 0.0f), FVector(0.06f, 0.56f, 0.42f), C(FLinearColor(0.18f, 0.88f, 1.0f, 1.0f)), false);
+		break;
+
+	case ECountyMachineKind::ClinicExamBed:
+		AddPart(FVector(0.0f, 0.0f, 40.0f), FRotator::ZeroRotator, FVector(1.85f, 0.85f, 0.24f), C(FLinearColor(0.92f, 0.95f, 0.98f, 1.0f)));
+		AddPart(FVector(-65.0f, 0.0f, 20.0f), FRotator::ZeroRotator, FVector(0.16f, 0.65f, 0.40f), C(FLinearColor(0.55f, 0.60f, 0.65f, 1.0f)));
+		AddPart(FVector( 65.0f, 0.0f, 20.0f), FRotator::ZeroRotator, FVector(0.16f, 0.65f, 0.40f), C(FLinearColor(0.55f, 0.60f, 0.65f, 1.0f)));
+		IndicatorLed = AddPart(FVector(-82.0f, 0.0f, 64.0f), FRotator::ZeroRotator, FVector(0.12f, 0.50f, 0.14f), C(FLinearColor(0.20f, 0.92f, 0.68f, 1.0f)), false);
+		break;
+
+	case ECountyMachineKind::WarehouseRack:
+		AddPart(FVector(0.0f, 0.0f, 95.0f), FRotator::ZeroRotator, FVector(1.80f, 0.85f, 1.90f), C(FLinearColor(0.18f, 0.42f, 0.62f, 1.0f)));
+		AddPart(FVector(0.0f, 0.0f, 55.0f), FRotator::ZeroRotator, FVector(1.40f, 0.72f, 0.42f), C(FLinearColor(0.68f, 0.48f, 0.24f, 1.0f)));
+		IndicatorLed = AddPart(FVector(0.0f, 44.0f, 175.0f), FRotator::ZeroRotator, FVector(0.45f, 0.06f, 0.12f), C(FLinearColor(0.95f, 0.78f, 0.22f, 1.0f)), false);
 		break;
 
 	case ECountyMachineKind::GoodsPacker:
@@ -779,13 +837,30 @@ FText ACountyPlacedMachine::GetInteractionPrompt_Implementation(AActor* /*Intera
 	return FText::FromString(FString::Printf(TEXT("E  Start Production Batch on %s"), *Name));
 }
 
-bool ACountyPlacedMachine::Interact_Implementation(AActor* /*Interactor*/)
+bool ACountyPlacedMachine::Interact_Implementation(AActor* Interactor)
 {
 	if (bGhostMode)
 	{
 		return false;
 	}
 	UCountyConstructionSubsystem* Sys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr;
+	if (Sys && MachineKind == ECountyMachineKind::ArcadeCabinet)
+	{
+		if (APawn* Pawn = Cast<APawn>(Interactor))
+		{
+			if (APlayerController* PC = Cast<APlayerController>(Pawn->GetController()))
+			{
+				Sys->OpenArcadeCabinetGame(PlotId, PC);
+			}
+		}
+	}
+	if (Sys && MachineKind == ECountyMachineKind::ClinicExamBed && Interactor)
+	{
+		if (HasAuthority() && Sys->CompleteClinicVisit(PlotId, Interactor, true, false))
+		{
+			return true;
+		}
+	}
 	FText BusinessPrompt;
 	if (Sys && Sys->GetBusinessMachinePrompt(PlotId, MachineKind, BusinessPrompt))
 	{

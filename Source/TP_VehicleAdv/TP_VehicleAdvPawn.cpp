@@ -500,6 +500,23 @@ void ATP_VehicleAdvPawn::Tick(float Delta)
 	const float SpeedKmh = FMath::Abs(ChaosVehicleMovement->GetForwardSpeed()) * 0.036f;
 	UpdateSpeedPresentation(SpeedKmh);
 
+	// Universal fuel consumption on all base ATP_VehicleAdvPawn cars
+	if (GetController() && ChaosVehicleMovement && !ChaosVehicleMovement->IsParked() && FuelTankCapacityLiters > 0.0f)
+	{
+		const float DistanceThisTickKm = SpeedKmh * (Delta / 3600.0f);
+		const float Throttle = ChaosVehicleMovement->GetThrottleInput();
+		const float FuelUsed = DistanceThisTickKm * (FuelConsumptionLitersPer100Km / 100.0f)
+			+ (0.85f * (Delta / 3600.0f) * (0.15f + Throttle));
+		if (FuelUsed > 0.0f)
+		{
+			CurrentFuelLiters = FMath::Clamp(CurrentFuelLiters - FuelUsed, 0.0f, FuelTankCapacityLiters);
+		}
+		if (CurrentFuelLiters <= 0.0f && Throttle > 0.0f)
+		{
+			ChaosVehicleMovement->SetThrottleInput(0.0f);
+		}
+	}
+
 	if (!GIsAutomationTesting && EngineAudioComp && TireAudioComp && ChaosVehicleMovement)
 	{
 		const float MaxRPM = FMath::Max(1000.0f, ChaosVehicleMovement->EngineSetup.MaxRPM);
@@ -694,6 +711,11 @@ void ATP_VehicleAdvPawn::DoThrottle(float ThrottleValue)
 		ChaosVehicleMovement->SetBrakeInput(1.0f);
 		return;
 	}
+	if (!HasFuel())
+	{
+		ChaosVehicleMovement->SetThrottleInput(0.0f);
+		return;
+	}
 	const float DriveInput = FMath::Clamp(ThrottleValue, 0.0f, 1.0f);
 	if (DriveInput > KINDA_SMALL_NUMBER)
 	{
@@ -848,6 +870,48 @@ void ATP_VehicleAdvPawn::FlippedCheck()
 		// we're upright. reset the flipped check flag
 		bPreviousFlipCheck = false;
 	}
+}
+
+void ATP_VehicleAdvPawn::ConsumeFuelLiters(const float AmountLiters)
+{
+	if (AmountLiters > 0.0f)
+	{
+		CurrentFuelLiters = FMath::Clamp(CurrentFuelLiters - AmountLiters, 0.0f, FMath::Max(1.0f, FuelTankCapacityLiters));
+	}
+}
+
+float ATP_VehicleAdvPawn::RefuelVehicleLiters_Implementation(float AmountLiters)
+{
+	if (AmountLiters <= 0.0f || FuelTankCapacityLiters <= 0.0f)
+	{
+		return 0.0f;
+	}
+	const float Space = FMath::Max(0.0f, FuelTankCapacityLiters - CurrentFuelLiters);
+	const float Added = FMath::Min(Space, AmountLiters);
+	CurrentFuelLiters = FMath::Clamp(CurrentFuelLiters + Added, 0.0f, FuelTankCapacityLiters);
+	return Added;
+}
+
+float ATP_VehicleAdvPawn::GetVehicleFuelFraction_Implementation() const
+{
+	return FuelTankCapacityLiters > 0.0f
+		? FMath::Clamp(CurrentFuelLiters / FuelTankCapacityLiters, 0.0f, 1.0f)
+		: 0.0f;
+}
+
+float ATP_VehicleAdvPawn::GetVehicleFuelLiters_Implementation() const
+{
+	return FMath::Max(0.0f, CurrentFuelLiters);
+}
+
+float ATP_VehicleAdvPawn::GetVehicleFuelCapacityLiters_Implementation() const
+{
+	return FMath::Max(1.0f, FuelTankCapacityLiters);
+}
+
+bool ATP_VehicleAdvPawn::RepairVehicleCondition_Implementation(float AmountBps, const FString& ServiceDescription)
+{
+	return false;
 }
 
 #undef LOCTEXT_NAMESPACE

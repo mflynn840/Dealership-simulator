@@ -97,6 +97,18 @@ private:
 	TObjectPtr<UTextBlock> QuestObjectiveText;
 	int32 QuestObjectiveRevision = INDEX_NONE;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UProgressBar> FuelBar;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> FuelText;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> SpeedLimitText;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> TrafficStopText;
+
 	bool bFullMapOpen = false;
 
 	float UpdateAccumulator = 0.0f;

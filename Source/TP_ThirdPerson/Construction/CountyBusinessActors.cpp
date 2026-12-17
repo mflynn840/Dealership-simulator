@@ -2,14 +2,18 @@
 
 #include "Construction/CountyBusinessActors.h"
 
+#include "Combat/CountyCombatSubsystem.h"
+#include "Combat/CountyHealthComponent.h"
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Construction/CountyConstructionSubsystem.h"
+#include "CountyGameplayContracts/CountyVehicleInterfaces.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Sound/SoundWave.h"
@@ -186,6 +190,7 @@ ACountyEmployeeCharacter::ACountyEmployeeCharacter()
 	InteractBox->SetCollisionObjectType(ECC_WorldDynamic);
 	InteractBox->SetCollisionResponseToAllChannels(ECR_Ignore);
 	InteractBox->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+	InteractBox->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
 
 	OverheadLabel = CreateDefaultSubobject<UTextRenderComponent>(TEXT("EmpLabel"));
 	OverheadLabel->SetupAttachment(Root);
@@ -193,6 +198,59 @@ ACountyEmployeeCharacter::ACountyEmployeeCharacter()
 	OverheadLabel->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
 	OverheadLabel->SetWorldSize(18.0f);
 	OverheadLabel->SetTextRenderColor(FColor(240, 240, 255));
+
+	HealthComponent = CreateDefaultSubobject<UCountyHealthComponent>(TEXT("EmployeeHealth"));
+}
+
+void ACountyEmployeeCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+	if (HealthComponent)
+	{
+		HealthComponent->OnDamageReceived.AddUniqueDynamic(this, &ACountyEmployeeCharacter::HandleShotDamage);
+		HealthComponent->OnDeath.AddUniqueDynamic(this, &ACountyEmployeeCharacter::HandleDeath);
+	}
+}
+
+void ACountyEmployeeCharacter::HandleShotDamage(const FCountyDamageEvent& DamageEvent)
+{
+	if (bDeceased) return;
+	ShowSpeechReaction(TEXT("Help! Someone is shooting! Call Sheriff!"), 4.5f);
+	WaitTimer = 0.0f;
+	if (UWorld* World = GetWorld())
+	{
+		if (UCountyCombatSubsystem* Combat = World->GetSubsystem<UCountyCombatSubsystem>())
+		{
+			const FString EvId = FString::Printf(TEXT("emp_assault_%u_%.2f"), GetUniqueID(), World->GetTimeSeconds());
+			Combat->ReportInjuryIncident(this, DamageEvent.DamageInstigator, GetActorLocation(), EvId);
+		}
+	}
+}
+
+void ACountyEmployeeCharacter::HandleDeath(const FCountyDamageEvent& FatalDamageEvent)
+{
+	if (bDeceased) return;
+	bDeceased = true;
+	CleanupTimer = 10.0f;
+	if (InteractBox)
+	{
+		InteractBox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+	SetActorRotation(FRotator(-88.0f, GetActorRotation().Yaw, 0.0f));
+	SetActorLocation(GetActorLocation() + FVector(0.0f, 0.0f, 18.0f));
+	if (OverheadLabel)
+	{
+		OverheadLabel->SetTextRenderColor(FColor(255, 75, 75));
+		OverheadLabel->SetText(FText::FromString(TEXT("EMPLOYEE DOWN — POLICE DISPATCHED")));
+	}
+	if (UWorld* World = GetWorld())
+	{
+		if (UCountyCombatSubsystem* Combat = World->GetSubsystem<UCountyCombatSubsystem>())
+		{
+			const FString EvId = FString::Printf(TEXT("emp_homicide_%u"), GetUniqueID());
+			Combat->ReportInjuryIncident(this, FatalDamageEvent.DamageInstigator, GetActorLocation(), EvId);
+		}
+	}
 }
 
 void ACountyEmployeeCharacter::OnConstruction(const FTransform& Transform)
@@ -283,6 +341,15 @@ void ACountyEmployeeCharacter::ShowSpeechReaction(const FString& Line, const flo
 void ACountyEmployeeCharacter::Tick(const float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	if (bDeceased)
+	{
+		CleanupTimer -= DeltaTime;
+		if (CleanupTimer <= 0.0f)
+		{
+			Destroy();
+		}
+		return;
+	}
 	if (SpeechTimer > 0.0f)
 	{
 		SpeechTimer -= DeltaTime;
@@ -743,4 +810,493 @@ bool ACountyDealershipShowroom::Interact_Implementation(AActor* /*Interactor*/)
 			*Next.DisplayName, Next.PriceCents / 100, Next.Horsepower)));
 	}
 	return bOk;
+}
+
+// ============================================================
+// ACountyCustomerNPC
+// ============================================================
+ACountyCustomerNPC::ACountyCustomerNPC()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("CustRoot"));
+	SetRootComponent(Root);
+
+	InteractBox = CreateDefaultSubobject<UBoxComponent>(TEXT("CustInteract"));
+	InteractBox->SetupAttachment(Root);
+	InteractBox->SetBoxExtent(FVector(55.0f, 55.0f, 100.0f));
+	InteractBox->SetRelativeLocation(FVector(0.0f, 0.0f, 95.0f));
+	InteractBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	InteractBox->SetCollisionObjectType(ECC_WorldDynamic);
+	InteractBox->SetCollisionResponseToAllChannels(ECR_Ignore);
+	InteractBox->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+	InteractBox->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
+
+	StatusLabel = CreateDefaultSubobject<UTextRenderComponent>(TEXT("CustLabel"));
+	StatusLabel->SetupAttachment(Root);
+	StatusLabel->SetRelativeLocation(FVector(0.0f, 0.0f, 200.0f));
+	StatusLabel->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
+	StatusLabel->SetWorldSize(18.0f);
+	StatusLabel->SetTextRenderColor(FColor(180, 235, 255));
+
+	HealthComponent = CreateDefaultSubobject<UCountyHealthComponent>(TEXT("CustomerHealth"));
+}
+
+void ACountyCustomerNPC::BeginPlay()
+{
+	Super::BeginPlay();
+	if (HealthComponent)
+	{
+		HealthComponent->OnDamageReceived.AddUniqueDynamic(this, &ACountyCustomerNPC::HandleShotDamage);
+		HealthComponent->OnDeath.AddUniqueDynamic(this, &ACountyCustomerNPC::HandleDeath);
+	}
+}
+
+void ACountyCustomerNPC::HandleShotDamage(const FCountyDamageEvent& DamageEvent)
+{
+	if (bDeceased) return;
+	MarkFrustrated(TEXT("Shots fired! Run!"));
+	if (UWorld* World = GetWorld())
+	{
+		if (UCountyCombatSubsystem* Combat = World->GetSubsystem<UCountyCombatSubsystem>())
+		{
+			const FString EvId = FString::Printf(TEXT("cust_assault_%u_%.2f"), GetUniqueID(), World->GetTimeSeconds());
+			Combat->ReportInjuryIncident(this, DamageEvent.DamageInstigator, GetActorLocation(), EvId);
+		}
+	}
+}
+
+void ACountyCustomerNPC::HandleDeath(const FCountyDamageEvent& FatalDamageEvent)
+{
+	if (bDeceased) return;
+	bDeceased = true;
+	bLeaving = true;
+	LeaveDestroyTimer = 10.0f;
+	if (InteractBox)
+	{
+		InteractBox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+	SetActorRotation(FRotator(-88.0f, GetActorRotation().Yaw, 0.0f));
+	SetActorLocation(GetActorLocation() + FVector(0.0f, 0.0f, 18.0f));
+	if (StatusLabel)
+	{
+		StatusLabel->SetTextRenderColor(FColor(255, 70, 70));
+		StatusLabel->SetText(FText::FromString(FString::Printf(TEXT("%s [DECEASED]"), *CustomerName)));
+	}
+	if (UWorld* World = GetWorld())
+	{
+		if (UCountyCombatSubsystem* Combat = World->GetSubsystem<UCountyCombatSubsystem>())
+		{
+			const FString EvId = FString::Printf(TEXT("cust_homicide_%u"), GetUniqueID());
+			Combat->ReportInjuryIncident(this, FatalDamageEvent.DamageInstigator, GetActorLocation(), EvId);
+		}
+	}
+}
+
+void ACountyCustomerNPC::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	BuildMesh();
+}
+
+void ACountyCustomerNPC::BuildMesh()
+{
+	if (Parts.Num() > 0) return;
+	const FLinearColor Jacket(FMath::FRandRange(0.18f, 0.72f), FMath::FRandRange(0.18f, 0.65f), FMath::FRandRange(0.24f, 0.75f), 1.0f);
+	AddPart(FVector(0.0f, -11.0f, 44.0f), FVector(0.17f, 0.17f, 0.86f), FLinearColor(0.14f, 0.16f, 0.22f, 1.0f));
+	AddPart(FVector(0.0f,  11.0f, 44.0f), FVector(0.17f, 0.17f, 0.86f), FLinearColor(0.14f, 0.16f, 0.22f, 1.0f));
+	AddPart(FVector(0.0f,   0.0f, 114.0f), FVector(0.26f, 0.44f, 0.62f), Jacket);
+	AddPart(FVector(0.0f, -28.0f, 112.0f), FVector(0.13f, 0.13f, 0.54f), FLinearColor(0.84f, 0.68f, 0.56f, 1.0f));
+	AddPart(FVector(0.0f,  28.0f, 112.0f), FVector(0.13f, 0.13f, 0.54f), FLinearColor(0.84f, 0.68f, 0.56f, 1.0f));
+	AddPart(FVector(0.0f,   0.0f, 158.0f), FVector(0.23f, 0.23f, 0.25f), FLinearColor(0.84f, 0.68f, 0.56f, 1.0f));
+}
+
+UStaticMeshComponent* ACountyCustomerNPC::AddPart(const FVector& RelLoc, const FVector& Scale, const FLinearColor& Color)
+{
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this);
+	Comp->SetupAttachment(Root);
+	Comp->RegisterComponent();
+	if (Cube) Comp->SetStaticMesh(Cube);
+	Comp->SetRelativeLocation(RelLoc);
+	Comp->SetRelativeScale3D(Scale);
+	Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Comp->SetMaterial(0, MakeBizColor(Comp, TEXT("CustMat"), Color));
+	Parts.Add(Comp);
+	return Comp;
+}
+
+void ACountyCustomerNPC::ConfigureCustomer(const FString& InCustomerName, const FString& InPlotId,
+	const FVector& InEntryPoint, const FVector& InQueuePoint, const int32 InBudgetCents)
+{
+	CustomerName = InCustomerName;
+	TargetPlotId = InPlotId;
+	EntryPoint = InEntryPoint;
+	QueuePoint = InQueuePoint;
+	BudgetCents = InBudgetCents;
+	BuildMesh();
+	if (StatusLabel)
+	{
+		StatusLabel->SetText(FText::FromString(FString::Printf(
+			TEXT("%s\nVisiting ($%d budget)"), *CustomerName, BudgetCents / 100)));
+	}
+}
+
+void ACountyCustomerNPC::MarkServed(const FString& FeedbackLine)
+{
+	bServed = true;
+	bLeaving = true;
+	LeaveDestroyTimer = 3.5f;
+	if (StatusLabel)
+	{
+		StatusLabel->SetTextRenderColor(FColor(115, 255, 145));
+		StatusLabel->SetText(FText::FromString(FString::Printf(TEXT("%s\n\"%s\""), *CustomerName, *FeedbackLine)));
+	}
+}
+
+void ACountyCustomerNPC::MarkFrustrated(const FString& ReasonLine)
+{
+	bServed = false;
+	bLeaving = true;
+	LeaveDestroyTimer = 3.5f;
+	if (StatusLabel)
+	{
+		StatusLabel->SetTextRenderColor(FColor(255, 100, 90));
+		StatusLabel->SetText(FText::FromString(FString::Printf(TEXT("%s\n\"%s\""), *CustomerName, *ReasonLine)));
+	}
+}
+
+void ACountyCustomerNPC::Tick(const float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+	if (bDeceased)
+	{
+		LeaveDestroyTimer -= DeltaTime;
+		if (LeaveDestroyTimer <= 0.0f)
+		{
+			Destroy();
+		}
+		return;
+	}
+	if (bLeaving)
+	{
+		LeaveDestroyTimer -= DeltaTime;
+		const FVector Cur = GetActorLocation();
+		FVector ToExit = EntryPoint - Cur;
+		ToExit.Z = 0.0f;
+		const float Dist = ToExit.Size();
+		if (Dist > 25.0f)
+		{
+			const FVector Dir = ToExit / Dist;
+			SetActorLocation(Cur + Dir * FMath::Min(Dist, 145.0f * DeltaTime));
+			SetActorRotation(FMath::RInterpTo(GetActorRotation(), Dir.Rotation(), DeltaTime, 6.0f));
+		}
+		if (LeaveDestroyTimer <= 0.0f)
+		{
+			Destroy();
+		}
+		return;
+	}
+
+	if (!bAtQueue)
+	{
+		const FVector Cur = GetActorLocation();
+		FVector ToQueue = QueuePoint - Cur;
+		ToQueue.Z = 0.0f;
+		const float Dist = ToQueue.Size();
+		if (Dist <= 30.0f)
+		{
+			bAtQueue = true;
+			if (StatusLabel)
+			{
+				StatusLabel->SetTextRenderColor(FColor(255, 225, 110));
+				StatusLabel->SetText(FText::FromString(FString::Printf(TEXT("%s\nWaiting for service [E]"), *CustomerName)));
+			}
+		}
+		else
+		{
+			const FVector Dir = ToQueue / Dist;
+			WalkPhase += DeltaTime * 6.5f;
+			FVector NextLoc = Cur + Dir * FMath::Min(Dist, 130.0f * DeltaTime);
+			NextLoc.Z = QueuePoint.Z + FMath::Abs(FMath::Sin(WalkPhase)) * 2.5f;
+			SetActorLocation(NextLoc);
+			SetActorRotation(FMath::RInterpTo(GetActorRotation(), Dir.Rotation(), DeltaTime, 6.0f));
+		}
+		return;
+	}
+
+	PatienceRemaining -= DeltaTime;
+	if (PatienceRemaining <= 0.0f)
+	{
+		if (UCountyConstructionSubsystem* Sys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr)
+		{
+			Sys->NotifyCustomerAbandoned(TargetPlotId);
+		}
+		MarkFrustrated(TEXT("Wait is too long — leaving!"));
+	}
+}
+
+FText ACountyCustomerNPC::GetInteractionPrompt_Implementation(AActor* /*Interactor*/) const
+{
+	if (bLeaving)
+	{
+		return FText::FromString(FString::Printf(TEXT("%s (Leaving)"), *CustomerName));
+	}
+	return FText::FromString(FString::Printf(TEXT("E  Serve Customer %s ($%d budget)"), *CustomerName, BudgetCents / 100));
+}
+
+bool ACountyCustomerNPC::Interact_Implementation(AActor* /*Interactor*/)
+{
+	if (bLeaving) return false;
+	if (UCountyConstructionSubsystem* Sys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr)
+	{
+		if (Sys->AdvanceBusinessLoopStep(TargetPlotId, true))
+		{
+			MarkServed(TEXT("Great service! Thank you!"));
+			return true;
+		}
+		MarkFrustrated(TEXT("Out of stock or closed!"));
+	}
+	return false;
+}
+
+// ============================================================
+// ACountyGasStationPump
+// ============================================================
+ACountyGasStationPump::ACountyGasStationPump()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("GasStationRoot"));
+	SetRootComponent(Root);
+
+	InteractBox = CreateDefaultSubobject<UBoxComponent>(TEXT("GasInteractBox"));
+	InteractBox->SetupAttachment(Root);
+	InteractBox->SetBoxExtent(FVector(240.0f, 160.0f, 120.0f));
+	InteractBox->SetRelativeLocation(FVector(0.0f, 0.0f, 110.0f));
+	InteractBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	InteractBox->SetCollisionObjectType(ECC_WorldDynamic);
+	InteractBox->SetCollisionResponseToAllChannels(ECR_Ignore);
+	InteractBox->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+
+	StationSignText = CreateDefaultSubobject<UTextRenderComponent>(TEXT("StationSignText"));
+	StationSignText->SetupAttachment(Root);
+	StationSignText->SetRelativeLocation(FVector(0.0f, 0.0f, 385.0f));
+	StationSignText->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
+	StationSignText->SetWorldSize(42.0f);
+	StationSignText->SetTextRenderColor(FColor(255, 210, 75));
+	StationSignText->SetText(FText::FromString(TEXT("COUNTY FUEL · $1.60 / L")));
+
+	PumpStatusText = CreateDefaultSubobject<UTextRenderComponent>(TEXT("PumpStatusText"));
+	PumpStatusText->SetupAttachment(Root);
+	PumpStatusText->SetRelativeLocation(FVector(0.0f, 0.0f, 225.0f));
+	PumpStatusText->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
+	PumpStatusText->SetWorldSize(20.0f);
+	PumpStatusText->SetTextRenderColor(FColor(145, 245, 200));
+	PumpStatusText->SetText(FText::FromString(TEXT("Pull in & stop OR [E] to Fill Tank")));
+}
+
+void ACountyGasStationPump::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	BuildStationVisuals();
+}
+
+void ACountyGasStationPump::ConfigureStation(const FString& InPlotId)
+{
+	LinkedPlotId = InPlotId;
+	BuildStationVisuals();
+}
+
+UStaticMeshComponent* ACountyGasStationPump::AddStationPart(
+	const FVector& RelLoc, const FVector& Scale, const FLinearColor& Color, const bool bBlock)
+{
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this);
+	Comp->SetupAttachment(Root);
+	Comp->RegisterComponent();
+	if (Cube) Comp->SetStaticMesh(Cube);
+	Comp->SetRelativeLocation(RelLoc);
+	Comp->SetRelativeScale3D(Scale);
+	Comp->SetCollisionEnabled(bBlock ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+	Comp->SetMaterial(0, MakeBizColor(Comp, TEXT("GasStationMat"), Color));
+	Parts.Add(Comp);
+	return Comp;
+}
+
+void ACountyGasStationPump::BuildStationVisuals()
+{
+	if (Parts.Num() > 0) return;
+
+	// Concrete fuel island
+	AddStationPart(FVector(0.0f, 0.0f, 8.0f), FVector(5.2f, 1.3f, 0.16f), FLinearColor(0.32f, 0.34f, 0.36f, 1.0f), true);
+	// Canopy columns & roof
+	AddStationPart(FVector(-210.0f, 0.0f, 190.0f), FVector(0.28f, 0.28f, 3.60f), FLinearColor(0.86f, 0.88f, 0.90f, 1.0f), true);
+	AddStationPart(FVector( 210.0f, 0.0f, 190.0f), FVector(0.28f, 0.28f, 3.60f), FLinearColor(0.86f, 0.88f, 0.90f, 1.0f), true);
+	AddStationPart(FVector(0.0f, 0.0f, 360.0f), FVector(7.2f, 4.8f, 0.40f), FLinearColor(0.76f, 0.12f, 0.12f, 1.0f), false);
+	AddStationPart(FVector(0.0f, 0.0f, 342.0f), FVector(7.3f, 4.9f, 0.12f), FLinearColor(0.95f, 0.95f, 0.96f, 1.0f), false);
+
+	// Dual fuel dispensers
+	for (const float XOff : {-95.0f, 95.0f})
+	{
+		AddStationPart(FVector(XOff, 0.0f, 88.0f), FVector(0.82f, 0.56f, 1.50f), FLinearColor(0.82f, 0.16f, 0.14f, 1.0f), true);
+		AddStationPart(FVector(XOff, 0.0f, 128.0f), FVector(0.68f, 0.62f, 0.42f), FLinearColor(0.14f, 0.18f, 0.22f, 1.0f), false);
+		AddStationPart(FVector(XOff, 32.0f, 130.0f), FVector(0.45f, 0.05f, 0.22f), FLinearColor(0.22f, 0.92f, 0.48f, 1.0f), false);
+	}
+
+	// Station Attendant NPC figure standing on the island (Dale Kowalski)
+	const FVector AttPos(0.0f, -45.0f, 16.0f);
+	AddStationPart(AttPos + FVector(-11.0f, 0.0f, 44.0f), FVector(0.17f, 0.17f, 0.86f), FLinearColor(0.12f, 0.16f, 0.24f, 1.0f), false);
+	AddStationPart(AttPos + FVector( 11.0f, 0.0f, 44.0f), FVector(0.17f, 0.17f, 0.86f), FLinearColor(0.12f, 0.16f, 0.24f, 1.0f), false);
+	AddStationPart(AttPos + FVector(  0.0f, 0.0f, 114.0f), FVector(0.28f, 0.45f, 0.62f), FLinearColor(0.85f, 0.26f, 0.12f, 1.0f), false);
+	AddStationPart(AttPos + FVector(  0.0f, 0.0f, 158.0f), FVector(0.24f, 0.24f, 0.26f), FLinearColor(0.84f, 0.68f, 0.56f, 1.0f), false);
+}
+
+AActor* ACountyGasStationPump::FindNearestVehicle(const float MaxRadiusCm) const
+{
+	UWorld* World = GetWorld();
+	if (!World) return nullptr;
+	AActor* Best = nullptr;
+	float BestDistSq = FMath::Square(MaxRadiusCm);
+	for (TActorIterator<APawn> It(World); It; ++It)
+	{
+		if (!It->GetClass()->ImplementsInterface(UCountyVehicleInterface::StaticClass())) continue;
+		const float DistSq = FVector::DistSquared(It->GetActorLocation(), GetActorLocation());
+		if (DistSq < BestDistSq)
+		{
+			BestDistSq = DistSq;
+			Best = *It;
+		}
+	}
+	return Best;
+}
+
+bool ACountyGasStationPump::RefuelVehicleImmediate(AActor* VehicleActor, const float RequestedLiters)
+{
+	if (!IsValid(VehicleActor) || !VehicleActor->GetClass()->ImplementsInterface(UCountyVehicleInterface::StaticClass()))
+	{
+		return false;
+	}
+	const float Current = CountyGameplayContracts::Vehicle::GetFuelLiters(VehicleActor);
+	const float Cap = CountyGameplayContracts::Vehicle::GetFuelCapacityLiters(VehicleActor);
+	const float Needed = FMath::Clamp(Cap - Current, 0.0f, RequestedLiters);
+	if (Needed <= 0.1f)
+	{
+		if (PumpStatusText)
+		{
+			PumpStatusText->SetText(FText::FromString(TEXT("Tank is already FULL (100%)")));
+		}
+		return false;
+	}
+
+	const int64 CostCents = FMath::Max<int64>(160, FMath::RoundToInt64(Needed * 160.0f));
+	UCountyConstructionSubsystem* Sys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr;
+	const FCountyPlotState* Plot = Sys ? Sys->FindPlotById(LinkedPlotId) : nullptr;
+	const bool bPlayerOwnedStation = (Plot && Plot->bOwned && Plot->Business.BusinessType == ECountyBusinessType::GasStation);
+
+	float Added = 0.0f;
+	if (bPlayerOwnedStation && Sys)
+	{
+		const int32 WholeLiters = FMath::Max(1, FMath::CeilToInt(Needed));
+		if (Sys->DispenseFuelToVehicle(LinkedPlotId, WholeLiters, false))
+		{
+			Added = Needed;
+		}
+		else
+		{
+			if (PumpStatusText)
+			{
+				PumpStatusText->SetText(FText::FromString(TEXT("STATION OUT OF FUEL — ORDER TANKER!")));
+			}
+			return false;
+		}
+	}
+	else
+	{
+		if (Sys)
+		{
+			Sys->DebitPlayer(CostCents, FString::Printf(TEXT("Fuel Fill (%.1f L @ $1.60/L)"), Needed));
+		}
+		Added = CountyGameplayContracts::Vehicle::RefuelLiters(VehicleActor, Needed);
+	}
+
+	if (Added > 0.0f && PumpStatusText)
+	{
+		const float NewPct = CountyGameplayContracts::Vehicle::GetFuelFraction(VehicleActor) * 100.0f;
+		PumpStatusText->SetText(FText::FromString(FString::Printf(
+			TEXT("Filled +%.1f L ($%.2f) · Tank %.0f%%"), Added, CostCents / 100.0, NewPct)));
+	}
+	return Added > 0.0f;
+}
+
+void ACountyGasStationPump::Tick(const float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+	PumpCheckAccumulator += DeltaTime;
+	if (PumpCheckAccumulator < 0.25f) return;
+	const float StepDt = PumpCheckAccumulator;
+	PumpCheckAccumulator = 0.0f;
+
+	AActor* NearestVeh = FindNearestVehicle(620.0f);
+	if (!IsValid(NearestVeh)) return;
+
+	const float SpeedCmS = FMath::Abs(CountyGameplayContracts::Vehicle::GetForwardSpeedCmPerSecond(NearestVeh));
+	const float FuelFrac = CountyGameplayContracts::Vehicle::GetFuelFraction(NearestVeh);
+	if (SpeedCmS <= 85.0f && FuelFrac < 0.985f)
+	{
+		UCountyConstructionSubsystem* Sys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr;
+		const FCountyPlotState* Plot = Sys ? Sys->FindPlotById(LinkedPlotId) : nullptr;
+		const bool bPlayerOwnedStation = (Plot && Plot->bOwned && Plot->Business.BusinessType == ECountyBusinessType::GasStation);
+		if (bPlayerOwnedStation && Plot->Business.FuelTankStockMl < 1000)
+		{
+			if (PumpStatusText)
+			{
+				PumpStatusText->SetText(FText::FromString(TEXT("STATION OUT OF FUEL — ORDER TANKER!")));
+			}
+			return;
+		}
+
+		const float DispenseLiters = 8.0f * StepDt;
+		const float Added = CountyGameplayContracts::Vehicle::RefuelLiters(NearestVeh, DispenseLiters);
+		if (Added > 0.0f)
+		{
+			ActiveBillRemainderLiters += Added;
+			if (ActiveBillRemainderLiters >= 1.0f)
+			{
+				const int32 WholeLiters = FMath::FloorToInt(ActiveBillRemainderLiters);
+				ActiveBillRemainderLiters -= static_cast<float>(WholeLiters);
+				if (Sys)
+				{
+					if (bPlayerOwnedStation)
+					{
+						Sys->DispenseFuelToVehicle(LinkedPlotId, WholeLiters, false);
+					}
+					else
+					{
+						Sys->DebitPlayer(WholeLiters * 160LL, TEXT("Mile Marker Gas Pump"));
+					}
+				}
+			}
+			if (PumpStatusText)
+			{
+				const float Pct = CountyGameplayContracts::Vehicle::GetFuelFraction(NearestVeh) * 100.0f;
+				PumpStatusText->SetText(FText::FromString(FString::Printf(
+					TEXT("Attendant Pumping Fuel... %.0f%%"), Pct)));
+			}
+		}
+	}
+}
+
+FText ACountyGasStationPump::GetInteractionPrompt_Implementation(AActor* /*Interactor*/) const
+{
+	if (AActor* Nearest = FindNearestVehicle(950.0f))
+	{
+		const float Pct = CountyGameplayContracts::Vehicle::GetFuelFraction(Nearest) * 100.0f;
+		return FText::FromString(FString::Printf(TEXT("E  Fill Vehicle Tank (Currently %.0f%%) · $1.60/L"), Pct));
+	}
+	return FText::FromString(TEXT("County Fuel Pump (Park vehicle in bay to fill tank)"));
+}
+
+bool ACountyGasStationPump::Interact_Implementation(AActor* /*Interactor*/)
+{
+	AActor* Nearest = FindNearestVehicle(950.0f);
+	return RefuelVehicleImmediate(Nearest, 200.0f);
 }

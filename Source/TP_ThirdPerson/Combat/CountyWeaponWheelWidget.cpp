@@ -12,8 +12,11 @@
 #include "Components/Button.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
+#include "Components/HorizontalBox.h"
+#include "Components/ScrollBox.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
+#include "Construction/CountyPhoneActionHelper.h"
 #include "GameFramework/PlayerController.h"
 #include "Input/Events.h"
 #include "InputCoreTypes.h"
@@ -120,6 +123,53 @@ void UCountyWeaponWheelWidget::BuildWidgetTree()
 		Entry.CenterOffset = Offset;
 		SlotWidgets.Add(Entry);
 	}
+
+	// Right-side Arsenal & Attachment Workbench (20 guns across 4 families + live attachments)
+	UBorder* ArsenalPanel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("ArsenalPanel"));
+	ArsenalPanel->SetBrushColor(FLinearColor(0.04f, 0.06f, 0.10f, 0.92f));
+	ArsenalPanel->SetPadding(FMargin(14.0f));
+	if (UCanvasPanelSlot* APanelSlot = RootCanvas->AddChildToCanvas(ArsenalPanel))
+	{
+		APanelSlot->SetAnchors(FAnchors(1.0f, 0.5f));
+		APanelSlot->SetAlignment(FVector2D(1.0f, 0.5f));
+		APanelSlot->SetPosition(FVector2D(-24.0f, 0.0f));
+		APanelSlot->SetSize(FVector2D(420.0f, 600.0f));
+	}
+
+	UVerticalBox* PanelRoot = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("ArsenalPanelRoot"));
+	ArsenalPanel->SetContent(PanelRoot);
+
+	UTextBlock* ArmHeader = MakeText(TEXT("ArmoryHeader"), 15, WheelAccentText);
+	ArmHeader->SetJustification(ETextJustify::Left);
+	ArmHeader->SetText(FText::FromString(TEXT("COUNTY ARSENAL (20) & ATTACHMENTS")));
+	PanelRoot->AddChild(ArmHeader);
+
+	AttachmentSummaryText = MakeText(TEXT("AttachmentSummary"), 11, WheelPrimaryText);
+	AttachmentSummaryText->SetJustification(ETextJustify::Left);
+	AttachmentSummaryText->SetAutoWrapText(true);
+	PanelRoot->AddChild(AttachmentSummaryText);
+
+	UHorizontalBox* AttRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("AttRow"));
+	PanelRoot->AddChild(AttRow);
+	auto MakeAttBtn = [&](const TCHAR* Name, const TCHAR* Label) -> UButton*
+	{
+		UButton* B = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), Name);
+		B->SetBackgroundColor(FLinearColor(0.12f, 0.24f, 0.34f, 0.95f));
+		UTextBlock* T = MakeText(*FString::Printf(TEXT("%s_Lbl"), Name), 11, WheelPrimaryText);
+		T->SetText(FText::FromString(Label));
+		B->SetContent(T);
+		AttRow->AddChild(B);
+		return B;
+	};
+	MakeAttBtn(TEXT("BtnOptic"), TEXT("Optic"))->OnClicked.AddUniqueDynamic(this, &UCountyWeaponWheelWidget::HandleCycleOpticClicked);
+	MakeAttBtn(TEXT("BtnMuzzle"), TEXT("Muzzle"))->OnClicked.AddUniqueDynamic(this, &UCountyWeaponWheelWidget::HandleCycleMuzzleClicked);
+	MakeAttBtn(TEXT("BtnUnder"), TEXT("Grip/Laser"))->OnClicked.AddUniqueDynamic(this, &UCountyWeaponWheelWidget::HandleCycleUnderbarrelClicked);
+	MakeAttBtn(TEXT("BtnMag"), TEXT("Mag"))->OnClicked.AddUniqueDynamic(this, &UCountyWeaponWheelWidget::HandleCycleMagClicked);
+
+	UScrollBox* Scroll = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass(), TEXT("ArsenalScroll"));
+	ArsenalListBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("ArsenalListBox"));
+	Scroll->AddChild(ArsenalListBox);
+	PanelRoot->AddChild(Scroll);
 }
 
 void UCountyWeaponWheelWidget::RefreshFromEquipment(UCountyEquipmentComponent* Equipment)
@@ -149,14 +199,14 @@ void UCountyWeaponWheelWidget::RefreshFromEquipment(UCountyEquipmentComponent* E
 				TEXT("[%d] %s"), Index + 1, *Weapon->GetDefinition()->DisplayName.ToString())));
 			SlotUI.AmmoText->SetText(FText::FromString(FString::Printf(
 				TEXT("%d / %d  (%d res)"),
-				Weapon->GetMagazineAmmo(), Weapon->GetDefinition()->MagazineCapacity, Reserve)));
+				Weapon->GetMagazineAmmo(), Weapon->GetEffectiveMagazineCapacity(), Reserve)));
 			SlotUI.TitleText->SetColorAndOpacity(FSlateColor(WheelPrimaryText));
 			SlotUI.AmmoText->SetColorAndOpacity(FSlateColor(WheelAccentText));
 		}
 		else
 		{
 			SlotUI.TitleText->SetText(FText::FromString(FString::Printf(TEXT("[%d] Empty"), Index + 1)));
-			SlotUI.AmmoText->SetText(FText::FromString(TEXT("Pick up at range")));
+			SlotUI.AmmoText->SetText(FText::FromString(TEXT("Equip from Arsenal →")));
 			SlotUI.TitleText->SetColorAndOpacity(FSlateColor(WheelMutedText));
 			SlotUI.AmmoText->SetColorAndOpacity(FSlateColor(WheelMutedText));
 		}
@@ -164,6 +214,7 @@ void UCountyWeaponWheelWidget::RefreshFromEquipment(UCountyEquipmentComponent* E
 
 	HoveredSlotIndex = EquippedSlotIndex != INDEX_NONE ? EquippedSlotIndex : (ActiveWeaponCount > 0 ? 0 : INDEX_NONE);
 	UpdateSlotHighlights();
+	RefreshArsenalAndAttachments();
 }
 
 void UCountyWeaponWheelWidget::NativeTick(const FGeometry& MyGeometry, const float InDeltaTime)
@@ -295,3 +346,86 @@ void UCountyWeaponWheelWidget::HandleSlot2Clicked() { SelectSlotAndClose(2); }
 void UCountyWeaponWheelWidget::HandleSlot3Clicked() { SelectSlotAndClose(3); }
 void UCountyWeaponWheelWidget::HandleSlot4Clicked() { SelectSlotAndClose(4); }
 void UCountyWeaponWheelWidget::HandleSlot5Clicked() { SelectSlotAndClose(5); }
+
+void UCountyWeaponWheelWidget::HandleCycleOpticClicked()
+{
+	if (UCountyEquipmentComponent* Eq = BoundEquipment.Get()) { Eq->CycleCurrentWeaponOptic(); RefreshFromEquipment(Eq); }
+}
+
+void UCountyWeaponWheelWidget::HandleCycleMuzzleClicked()
+{
+	if (UCountyEquipmentComponent* Eq = BoundEquipment.Get()) { Eq->CycleCurrentWeaponMuzzle(); RefreshFromEquipment(Eq); }
+}
+
+void UCountyWeaponWheelWidget::HandleCycleUnderbarrelClicked()
+{
+	if (UCountyEquipmentComponent* Eq = BoundEquipment.Get()) { Eq->CycleCurrentWeaponUnderbarrel(); RefreshFromEquipment(Eq); }
+}
+
+void UCountyWeaponWheelWidget::HandleCycleMagClicked()
+{
+	if (UCountyEquipmentComponent* Eq = BoundEquipment.Get()) { Eq->CycleCurrentWeaponMagazine(); RefreshFromEquipment(Eq); }
+}
+
+void UCountyWeaponWheelWidget::HandleCatalogWeaponSelected(const FString WeaponIdStr)
+{
+	if (UCountyEquipmentComponent* Eq = BoundEquipment.Get())
+	{
+		Eq->EquipWeaponFromCatalog(FName(*WeaponIdStr), true);
+		RefreshFromEquipment(Eq);
+	}
+}
+
+void UCountyWeaponWheelWidget::RefreshArsenalAndAttachments()
+{
+	UCountyEquipmentComponent* Eq = BoundEquipment.Get();
+	if (AttachmentSummaryText)
+	{
+		ACountyFirearm* Cur = Eq ? Eq->GetCurrentWeapon() : nullptr;
+		AttachmentSummaryText->SetText(FText::FromString(Cur
+			? FString::Printf(TEXT("Active Attachments: %s"), *Cur->GetAttachments().GetSummaryText())
+			: TEXT("Equip a firearm to customize attachments.")));
+	}
+	if (!ArsenalListBox) return;
+	ArsenalListBox->ClearChildren();
+	ArsenalClickActions.Reset();
+
+	auto FamilyLabel = [](const ECountyWeaponFamily Fam)
+	{
+		switch (Fam)
+		{
+		case ECountyWeaponFamily::Handgun: return TEXT("HG");
+		case ECountyWeaponFamily::Shotgun: return TEXT("SG");
+		case ECountyWeaponFamily::SMGCarbine: return TEXT("SMG");
+		case ECountyWeaponFamily::RifleMarksman: return TEXT("RFL");
+		default: return TEXT("GUN");
+		}
+	};
+
+	for (const FCountyWeaponCatalogEntry& Entry : UCountyFirearmDefinition::GetCountyArsenalCatalog())
+	{
+		UButton* Btn = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
+		if (!Btn) continue;
+		Btn->SetBackgroundColor(FLinearColor(0.08f, 0.13f, 0.19f, 0.94f));
+		if (UCountyUiClickAction* ClickAct = NewObject<UCountyUiClickAction>(this))
+		{
+			const FName Id = Entry.WeaponId;
+			ClickAct->OnAction = [this, Id]() { HandleCatalogWeaponSelected(Id.ToString()); };
+			Btn->OnClicked.AddUniqueDynamic(ClickAct, &UCountyUiClickAction::Invoke);
+			ArsenalClickActions.Add(ClickAct);
+		}
+
+		UTextBlock* Lbl = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		if (Lbl)
+		{
+			Lbl->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 10));
+			Lbl->SetColorAndOpacity(FSlateColor(WheelPrimaryText));
+			const int32 TotalDmg = Entry.BaseDamage * Entry.ProjectilesPerShot;
+			Lbl->SetText(FText::FromString(FString::Printf(
+				TEXT("[%s] %s  |  DMG %d  MAG %d  %.0fms"),
+				FamilyLabel(Entry.Family), *Entry.DisplayName.ToString(), TotalDmg, Entry.MagazineCapacity, Entry.FireIntervalSeconds * 1000.0f)));
+			Btn->SetContent(Lbl);
+		}
+		ArsenalListBox->AddChild(Btn);
+	}
+}

@@ -16,10 +16,11 @@ WorldSnapshot capture_world(
     const ConstructionRegistry& construction,
     SimTime now,
     std::uint64_t last_sequence,
-    const BusinessOperations* businesses) {
+    const BusinessOperations* businesses,
+    const CountyDomains* domains) {
     (void)construction;  // modules snapshot via adapter in a later slice
     WorldSnapshot snapshot;
-    snapshot.schema_version = 2;
+    snapshot.schema_version = 3;
     snapshot.last_sequence = last_sequence;
     snapshot.sim_time = now;
     for (const auto& [id, wallet] : bank.wallets()) {
@@ -33,11 +34,12 @@ WorldSnapshot capture_world(
         }
     }
     if (businesses) snapshot.businesses = businesses->snapshot();
+    if (domains) snapshot.domains = domains->snapshot();
     return snapshot;
 }
 
 RestoredWorld restore_world(const WorldSnapshot& snapshot) {
-    if (snapshot.schema_version != 1 && snapshot.schema_version != 2) return {};
+    if (snapshot.schema_version != 1 && snapshot.schema_version != 2 && snapshot.schema_version != 3) return {};
     if (!snapshot.bank_receipts.empty() && snapshot.journal.size() != snapshot.bank_receipts.size()) return {};
     RestoredWorld restored;
     restored.bank = std::make_unique<Bank>();
@@ -77,6 +79,9 @@ RestoredWorld restore_world(const WorldSnapshot& snapshot) {
                 wallet->owner_id != id || employment.site.is_nil()) return {};
         }
         restored.businesses = std::make_unique<BusinessOperations>(*restored.bank, saved);
+    }
+    if (snapshot.domains) {
+        restored.domains = std::make_unique<CountyDomains>(*restored.bank, *snapshot.domains);
     }
     return restored;
 }

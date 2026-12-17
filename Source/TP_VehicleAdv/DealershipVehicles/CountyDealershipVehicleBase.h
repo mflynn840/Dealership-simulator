@@ -99,6 +99,11 @@ public:
 	virtual USceneComponent* GetVehicleCockpitFrame_Implementation() const override;
 	virtual USceneComponent* GetVehicleSteeringWheelFrame_Implementation() const override;
 	virtual void ApplyCockpitLayoutToVehicle() override;
+	virtual float RefuelVehicleLiters_Implementation(float AmountLiters) override;
+	virtual float GetVehicleFuelFraction_Implementation() const override;
+	virtual float GetVehicleFuelLiters_Implementation() const override;
+	virtual float GetVehicleFuelCapacityLiters_Implementation() const override;
+	virtual bool RepairVehicleCondition_Implementation(float AmountBps, const FString& ServiceDescription) override;
 	// End ICountyVehicleInterface overrides
 
 protected:

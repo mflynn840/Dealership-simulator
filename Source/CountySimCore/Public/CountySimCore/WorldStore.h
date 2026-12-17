@@ -8,6 +8,7 @@
 #include "CountySimCore/Bank.h"
 #include "CountySimCore/Construction.h"
 #include "CountySimCore/BusinessOperations.h"
+#include "CountySimCore/CountyDomains.h"
 
 #include <cstdint>
 #include <memory>
@@ -29,6 +30,7 @@ struct WorldSnapshot {
     std::vector<JournalTransaction> journal;
     std::vector<CommandReceipt> bank_receipts;
     std::optional<BusinessSnapshot> businesses;
+    std::optional<CountyDomainsSnapshot> domains;
 };
 
 // Storage contract. Implementations must guarantee that commit_world is
@@ -60,12 +62,13 @@ private:
 };
 
 // Captures the current authoritative state into a snapshot for commit_world.
-[[nodiscard]] WorldSnapshot capture_world(
+[[nodiscard]] COUNTYSIMCORE_API WorldSnapshot capture_world(
     const Bank& bank,
     const ConstructionRegistry& construction,
     SimTime now,
     std::uint64_t last_sequence,
-    const BusinessOperations* businesses = nullptr);
+    const BusinessOperations* businesses = nullptr,
+    const CountyDomains* domains = nullptr);
 
 // Restores a snapshot into fresh authoritative objects. Wallets, parcels and
 // modules are reconstructed with their persisted revisions.
@@ -73,8 +76,9 @@ struct RestoredWorld {
     std::unique_ptr<Bank> bank;
     std::unique_ptr<ConstructionRegistry> construction;
     std::unique_ptr<BusinessOperations> businesses;
+    std::unique_ptr<CountyDomains> domains;
 };
 
-[[nodiscard]] RestoredWorld restore_world(const WorldSnapshot& snapshot);
+[[nodiscard]] COUNTYSIMCORE_API RestoredWorld restore_world(const WorldSnapshot& snapshot);
 
 } // namespace county::sim

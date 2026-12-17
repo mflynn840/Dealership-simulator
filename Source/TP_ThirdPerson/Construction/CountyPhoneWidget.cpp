@@ -132,7 +132,7 @@ void UCountyPhoneWidget::RefreshUI()
 		const FCountyPlotState& Plot = Sys->GetPlots()[SelectedPlotIndex % Sys->GetPlots().Num()];
 		PlotSelectorText->SetText(FText::FromString(FString::Printf(
 			TEXT("Active Plot: %s [%s]"),
-			*Plot.DisplayName, Plot.bOwned ? TEXT("OWNED") : TEXT("FOR SALE $10,000"))));
+			*Plot.DisplayName, Plot.bOwned ? TEXT("OWNED") : *FString::Printf(TEXT("FOR SALE $%lld"), Plot.PriceCents / 100))));
 	}
 }
 
@@ -428,6 +428,34 @@ void UCountyPhoneWidget::RebuildTabContents()
 		ShowCategory(ECountyQuestJournalCategory::Business, TEXT("Business"));
 		ShowCategory(ECountyQuestJournalCategory::SideQuest, TEXT("Side quests · ? on the map"));
 		ShowCategory(ECountyQuestJournalCategory::Underworld, TEXT("Underworld"));
+
+		AddRowHeader(TEXT("WORLD PERSISTENCE"), Gold);
+		UHorizontalBox* SaveRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+		DynamicListBox->AddChildToVerticalBox(SaveRow);
+		SaveRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Save World State"), FLinearColor(0.18f, 0.56f, 0.34f, 1.0f),
+			[this, Sys]() { Sys->SaveCountyWorld(); RebuildTabContents(); }));
+		SaveRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Load World State"), FLinearColor(0.24f, 0.44f, 0.72f, 1.0f),
+			[this, Sys]() { Sys->LoadCountyWorld(); RebuildTabContents(); }));
+
+		AddRowHeader(TEXT("COUNTY CAMPAIGNS (27 INDUSTRIES & SERVICES)"), Gold);
+		for (const FCountyCampaignEntry& Camp : Quests->GetCampaignEntries())
+		{
+			AddDescription(FString::Printf(TEXT("%s [%d/%d] · %s (%s)\nObjective: %s"),
+				*Camp.CampaignTitle, Camp.ChapterIndex, Camp.TotalChapters,
+				*Camp.ChapterTitle, *Camp.ContactName, *Camp.Objective));
+			if (!Camp.bCompleted && Camp.bDomainReady)
+			{
+				const FName CId = Camp.CampaignId;
+				UHorizontalBox* ChoiceRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+				DynamicListBox->AddChildToVerticalBox(ChoiceRow);
+				ChoiceRow->AddChildToHorizontalBox(MakeDynamicButton(
+					FString::Printf(TEXT("A: %s"), *Camp.ChoiceA), FLinearColor(0.18f, 0.56f, 0.42f, 1.0f),
+					[this, Quests, CId]() { Quests->TryAdvanceCampaign(CId, 1); RebuildTabContents(); }));
+				ChoiceRow->AddChildToHorizontalBox(MakeDynamicButton(
+					FString::Printf(TEXT("B: %s"), *Camp.ChoiceB), FLinearColor(0.26f, 0.44f, 0.70f, 1.0f),
+					[this, Quests, CId]() { Quests->TryAdvanceCampaign(CId, 2); RebuildTabContents(); }));
+			}
+		}
 	}
 	else if (CurrentTab == EPhoneTab::BuildMart)
 	{
@@ -461,7 +489,7 @@ void UCountyPhoneWidget::RebuildTabContents()
 		}
 
 		AddRowHeader(TEXT("BUILDMART · MACHINES, UTILITIES & SPECIAL OPS EQUIPMENT"), FLinearColor(0.32f, 0.85f, 0.98f, 1.0f));
-		for (int32 m = 0; m <= static_cast<int32>(ECountyMachineKind::AirScrubber); ++m)
+		for (int32 m = 0; m <= static_cast<int32>(ECountyMachineKind::WarehouseRack); ++m)
 		{
 			const ECountyMachineKind MK = static_cast<ECountyMachineKind>(m);
 			const int64 Price = ACountyPlacedMachine::GetMachinePriceCents(MK) / 100;
@@ -588,7 +616,88 @@ void UCountyPhoneWidget::RebuildTabContents()
 				[this, Sys, PlotId]() { Sys->AdjustBusinessPriceMultiplier(PlotId, -0.10f); RebuildTabContents(); }));
 			PriceRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Price +10%"), FLinearColor(0.28f, 0.30f, 0.36f, 1.0f),
 				[this, Sys, PlotId]() { Sys->AdjustBusinessPriceMultiplier(PlotId, 0.10f); RebuildTabContents(); }));
+			PriceRow->AddChildToHorizontalBox(MakeDynamicButton(
+				FString::Printf(TEXT("Co. Wallet $%lld (+1k)"), ActivePlot.Business.CompanyWalletCents / 100),
+				FLinearColor(0.18f, 0.50f, 0.42f, 1.0f),
+				[this, Sys, PlotId]() { Sys->DepositToCompanyWallet(PlotId, 100000); RebuildTabContents(); }));
+			PriceRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Draw -$1k"), FLinearColor(0.45f, 0.34f, 0.22f, 1.0f),
+				[this, Sys, PlotId]() { Sys->WithdrawFromCompanyWallet(PlotId, 100000, true); RebuildTabContents(); }));
+
+			// Specialized industry actions
+			UHorizontalBox* SpecRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+			DynamicListBox->AddChildToVerticalBox(SpecRow);
+			switch (ActivePlot.Business.BusinessType)
+			{
+			case ECountyBusinessType::GasStation:
+				SpecRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Tanker +200L"), FLinearColor(0.84f, 0.36f, 0.12f, 1.0f),
+					[this, Sys, PlotId]() { Sys->DeliverFuelTanker(PlotId, 200); RebuildTabContents(); }));
+				SpecRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Pump 40L"), FLinearColor(0.20f, 0.56f, 0.36f, 1.0f),
+					[this, Sys, PlotId]() { Sys->DispenseFuelToVehicle(PlotId, 40, false); RebuildTabContents(); }));
+				break;
+			case ECountyBusinessType::CarDealership:
+				SpecRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Bay Repair / Warranty ($220)"), FLinearColor(0.20f, 0.48f, 0.72f, 1.0f),
+					[this, Sys, PlotId]() { Sys->CreateAndCompleteVehicleRepair(PlotId, TEXT("Brake & Safety Inspection"), true); RebuildTabContents(); }));
+				break;
+			case ECountyBusinessType::Landlord:
+				SpecRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Sign Lease"), FLinearColor(0.18f, 0.56f, 0.36f, 1.0f),
+					[this, Sys, PlotId]() { Sys->SignRentalLease(PlotId, TEXT("Cedar Household"), 52000, 52000); RebuildTabContents(); }));
+				SpecRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Collect Rent"), FLinearColor(0.22f, 0.48f, 0.72f, 1.0f),
+					[this, Sys, PlotId, Per = ActivePlot.Business.RentPeriodsCollected + 1]() { Sys->CollectScheduledRent(PlotId, Per); RebuildTabContents(); }));
+				break;
+			case ECountyBusinessType::RealEstateBrokerage:
+				SpecRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("List Property"), FLinearColor(0.18f, 0.56f, 0.36f, 1.0f),
+					[this, Sys, PlotId]() { Sys->ListPropertyOnBrokerage(PlotId, 2900000, 500); RebuildTabContents(); }));
+				SpecRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Close Escrow"), FLinearColor(0.22f, 0.48f, 0.72f, 1.0f),
+					[this, Sys, PlotId]() { Sys->ClosePropertyBrokerageSale(PlotId, TEXT("County Buyer")); RebuildTabContents(); }));
+				break;
+			case ECountyBusinessType::ContractorBuilder:
+				SpecRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Accept Bid"), FLinearColor(0.75f, 0.45f, 0.14f, 1.0f),
+					[this, Sys, PlotId]() { Sys->AcceptConstructionBid(PlotId, TEXT("TPL_RetailStore"), 120000); RebuildTabContents(); }));
+				SpecRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Pass Inspection"), FLinearColor(0.20f, 0.58f, 0.36f, 1.0f),
+					[this, Sys, PlotId]() { Sys->RunContractorCodeInspection(PlotId, true); RebuildTabContents(); }));
+				break;
+			case ECountyBusinessType::DoctorsOffice:
+				SpecRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Treat Patient (Consent +30 HP)"), FLinearColor(0.18f, 0.60f, 0.52f, 1.0f),
+					[this, Sys, PlotId]() { Sys->CompleteClinicVisit(PlotId, GetOwningPlayerPawn(), true, true); RebuildTabContents(); }));
+				break;
+			case ECountyBusinessType::Arcade:
+				SpecRow->AddChildToHorizontalBox(MakeDynamicButton(
+					FString::Printf(TEXT("Play Arcade Cabinet (Hi:%d)"), ActivePlot.Business.ArcadeHighScore),
+					FLinearColor(0.46f, 0.22f, 0.76f, 1.0f),
+					[this, Sys, PlotId]() { Sys->OpenArcadeCabinetGame(PlotId, GetOwningPlayer()); }));
+				break;
+			default:
+				break;
+			}
 		}
+
+		AddRowHeader(TEXT("COUNTY SUPPORT OPERATORS · BANK, WAREHOUSE, CIVIC & POLICY"), FLinearColor(0.86f, 0.72f, 1.0f, 1.0f));
+		UHorizontalBox* SupportRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+		DynamicListBox->AddChildToVerticalBox(SupportRow);
+		SupportRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Bank Loan $5k"), FLinearColor(0.18f, 0.50f, 0.32f, 1.0f),
+			[this, Sys]() { Sys->OriginateBusinessLoan(500000, 500); RebuildTabContents(); }));
+		SupportRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("WH Receive +10"), FLinearColor(0.24f, 0.44f, 0.68f, 1.0f),
+			[this, Sys]() { Sys->ReceiveWarehouseStock(TEXT("item.lumber"), 10); RebuildTabContents(); }));
+		SupportRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("WH Dispatch"), FLinearColor(0.75f, 0.42f, 0.14f, 1.0f),
+			[this, Sys, PlotId]() { Sys->DispatchWarehouseManifest(PlotId, TEXT("item.lumber"), 5); RebuildTabContents(); }));
+
+		UHorizontalBox* CivicRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+		DynamicListBox->AddChildToVerticalBox(CivicRow);
+		CivicRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Police Case"), FLinearColor(0.14f, 0.32f, 0.62f, 1.0f),
+			[this, Sys, PlotId]() { Sys->RunPublicServiceAction(TEXT("Police"), PlotId, true); RebuildTabContents(); }));
+		CivicRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("FBI Referral"), FLinearColor(0.18f, 0.24f, 0.52f, 1.0f),
+			[this, Sys, PlotId]() { Sys->RunPublicServiceAction(TEXT("FBI"), PlotId, true); RebuildTabContents(); }));
+		CivicRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("IRS Audit"), FLinearColor(0.32f, 0.34f, 0.48f, 1.0f),
+			[this, Sys, PlotId]() { Sys->RunPublicServiceAction(TEXT("IRS"), PlotId, true); RebuildTabContents(); }));
+		CivicRow->AddChildToHorizontalBox(MakeDynamicButton(
+			Sys->GetWorldPolicy().bAllowRestrictedLab ? TEXT("Lab Policy: ON") : TEXT("Lab Policy: LAWFUL"),
+			Sys->GetWorldPolicy().bAllowRestrictedLab ? FLinearColor(0.68f, 0.22f, 0.52f, 1.0f) : FLinearColor(0.28f, 0.32f, 0.36f, 1.0f),
+			[this, Sys]() {
+				FCountyWorldPolicyState P = Sys->GetWorldPolicy();
+				P.bAllowRestrictedLab = !P.bAllowRestrictedLab;
+				Sys->SetWorldPolicy(P);
+				RebuildTabContents();
+			}));
 
 		AddRowHeader(TEXT("TOWN ECONOMY · NPC-RUN FIRMS (ACTIVE WHEN UNOWNED)"), FLinearColor(0.42f, 0.92f, 0.65f, 1.0f));
 		for (const FCountyNpcTownFirm& Firm : Sys->GetNpcTownFirms())
@@ -719,6 +828,8 @@ void UCountyPhoneWidget::RebuildTabContents()
 				[this, Sys, EmpId]() { Sys->AdjustEmployeeWage(EmpId, 200); RebuildTabContents(); }));
 			Controls->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Fair Pay"), FLinearColor(0.28f, 0.44f, 0.56f, 1.0f),
 				[this, Sys, EmpId]() { Sys->MatchEmployeeFairWage(EmpId); RebuildTabContents(); }));
+			Controls->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Mgr"), FLinearColor(0.42f, 0.32f, 0.68f, 1.0f),
+				[this, Sys, EmpId]() { Sys->PromoteEmployeeToManager(EmpId); RebuildTabContents(); }));
 			Controls->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Fire"), FLinearColor(0.75f, 0.16f, 0.16f, 1.0f),
 				[this, Sys, EmpId]() { Sys->FireEmployee(EmpId); RebuildTabContents(); }));
 		}
@@ -836,7 +947,7 @@ void UCountyPhoneWidget::RebuildTabContents()
 				TEXT("%s (%s · %.0fx%.0fm)\nType: %s · %s · Stock:%d"),
 				*P.DisplayName, *P.ZoneType, P.SizeCm.X / 100.0f, P.SizeCm.Y / 100.0f,
 				*BizName,
-				P.bOwned ? (P.bDeliveryBayUpgraded ? TEXT("Covered Bay") : TEXT("Basic Pad")) : TEXT("FOR SALE ($10,000)"),
+				P.bOwned ? (P.bDeliveryBayUpgraded ? TEXT("Covered Bay") : TEXT("Basic Pad")) : *FString::Printf(TEXT("FOR SALE ($%lld)"), P.PriceCents / 100),
 				P.MaterialStock.TotalUnits())));
 			Info->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 10));
 			Info->SetColorAndOpacity(FSlateColor(FLinearColor::White));
@@ -855,7 +966,7 @@ void UCountyPhoneWidget::RebuildTabContents()
 					RebuildTabContents();
 				}));
 				Row->AddChildToHorizontalBox(MakeDynamicButton(
-					FString::Printf(TEXT("Buy $10k")), FLinearColor(0.16f, 0.62f, 0.30f, 1.0f), [this, Sys, PId, CurPending, i]() {
+					FString::Printf(TEXT("Buy $%lldk"), P.PriceCents / 100000), FLinearColor(0.16f, 0.62f, 0.30f, 1.0f), [this, Sys, PId, CurPending, i]() {
 					SelectedPlotIndex = i;
 					Sys->PurchasePlotAsBusiness(PId, CurPending);
 					RebuildTabContents();

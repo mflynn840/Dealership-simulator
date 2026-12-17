@@ -37,6 +37,8 @@
 #include "GameFramework/GameUserSettings.h"
 #include "InputAction.h"
 #include "CountySimUI/GraphicsSettingsWidget.h"
+#include "Construction/CountyBusinessActors.h"
+#include "CountyGameplayContracts/CountyVehicleInterfaces.h"
 
 namespace
 {
@@ -1655,6 +1657,50 @@ bool FEnterpriseCountyGraphicsFramePacingTest::RunTest(const FString& Parameters
 		UGraphicsSettingsWidget::SetFramePacingOptions(Settings, INDEX_NONE, true));
 	TestTrue(TEXT("Invalid options leave the previous cap unchanged"), FMath::IsNearlyZero(Settings->GetFrameRateLimit()));
 	TestFalse(TEXT("Invalid options leave the previous VSync value unchanged"), Settings->IsVSyncEnabled());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FCountyUniversalFuelAndGasStationTest,
+	"EnterpriseCounty.Vehicle.UniversalFuelAndGasStation",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCountyUniversalFuelAndGasStationTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	if (!TestNotNull(TEXT("Editor world available for fuel test"), World))
+	{
+		return false;
+	}
+	FActorSpawnParameters SP;
+	SP.ObjectFlags |= RF_Transient;
+	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	ACountyStarterCarPawn* Car = World->SpawnActor<ACountyStarterCarPawn>(
+		ACountyStarterCarPawn::StaticClass(), FVector(-8200.0f, 2400.0f, 700.0f), FRotator::ZeroRotator, SP);
+	if (!TestNotNull(TEXT("Starter car spawns"), Car))
+	{
+		return false;
+	}
+
+	TestTrue(TEXT("Starter car starts with fuel > 0"), CountyGameplayContracts::Vehicle::GetFuelLiters(Car) > 0.0f && Car->HasFuel());
+	const float Cap = CountyGameplayContracts::Vehicle::GetFuelCapacityLiters(Car);
+	Car->ConsumeFuelLiters(Cap + 10.0f);
+	TestTrue(TEXT("Draining tank hits 0 L and blocks HasFuel"), FMath::IsNearlyZero(CountyGameplayContracts::Vehicle::GetFuelLiters(Car)) && !Car->HasFuel());
+
+	ACountyGasStationPump* Pump = World->SpawnActor<ACountyGasStationPump>(
+		ACountyGasStationPump::StaticClass(), FVector(-8200.0f, 2400.0f, 584.0f), FRotator::ZeroRotator, SP);
+	TestNotNull(TEXT("Gas station pump spawns"), Pump);
+	if (Pump)
+	{
+		Pump->ConfigureStation(TEXT("Plot_RoadsideFuel"));
+		TestTrue(TEXT("Gas station fills empty starter car"), Pump->RefuelVehicleImmediate(Car, 100.0f));
+		TestTrue(TEXT("Starter car fuel restored to > 95% and HasFuel is true"),
+			CountyGameplayContracts::Vehicle::GetFuelFraction(Car) >= 0.95f && Car->HasFuel());
+		Pump->Destroy();
+	}
+	Car->Destroy();
 	return true;
 }
 

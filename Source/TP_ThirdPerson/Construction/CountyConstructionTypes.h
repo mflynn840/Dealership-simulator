@@ -59,7 +59,13 @@ enum class ECountyMachineKind : uint8
 	BotanicalPlanter,
 	SynthesisStation,
 	CuringRack,
-	AirScrubber
+	AirScrubber,
+	FuelPump,
+	RepairLift,
+	WasherDryer,
+	ArcadeCabinet,
+	ClinicExamBed,
+	WarehouseRack
 };
 
 UENUM(BlueprintType)
@@ -318,6 +324,9 @@ struct TP_THIRDPERSON_API FCountyEmployeeRecord
 	float LastPraisedWorldTime = -999.0f;
 
 	UPROPERTY(BlueprintReadOnly)
+	bool bIsManager = false;
+
+	UPROPERTY(BlueprintReadOnly)
 	FString MoodBanner = TEXT("Steady");
 
 	UPROPERTY(Transient)
@@ -376,6 +385,57 @@ struct TP_THIRDPERSON_API FCountyBusinessOperationState
 
 	UPROPERTY(BlueprintReadOnly)
 	float AutoWorkAccum = 0.0f;
+
+	UPROPERTY(BlueprintReadOnly)
+	int64 CompanyWalletCents = 0;
+
+	UPROPERTY(BlueprintReadOnly)
+	int64 FuelTankStockMl = 0;
+
+	UPROPERTY(BlueprintReadOnly)
+	int64 FuelTankCapacityMl = 2000000;
+
+	UPROPERTY(BlueprintReadOnly)
+	int64 FuelPricePerLiterCents = 150;
+
+	UPROPERTY(BlueprintReadOnly)
+	bool bFuelReserveEnabled = true;
+
+	UPROPERTY(BlueprintReadOnly)
+	bool bPropertyLeased = false;
+
+	UPROPERTY(BlueprintReadOnly)
+	FString ActiveTenantName;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 RentPeriodsCollected = 0;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 MaintenanceRequestsOpen = 0;
+
+	UPROPERTY(BlueprintReadOnly)
+	bool bListedForSale = false;
+
+	UPROPERTY(BlueprintReadOnly)
+	int64 ListingAskingCents = 0;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 ContractorMilestonesDone = 0;
+
+	UPROPERTY(BlueprintReadOnly)
+	bool bContractorInspectionPassed = false;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 ClinicSuppliesRemaining = 8;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 ClinicVisitsCompleted = 0;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 ArcadeHighScore = 0;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 RepairOrdersCompleted = 0;
 
 	UPROPERTY(Transient)
 	TWeakObjectPtr<ACountyBusinessCounter> CounterActor;
@@ -512,4 +572,79 @@ struct FCountyPlotState
 	TWeakObjectPtr<ACountyBuildPlot> PlotActor;
 	TArray<TWeakObjectPtr<ACountyBuildModuleActor>> BuiltModules;
 	TArray<TWeakObjectPtr<ACountyPlacedMachine>> PlacedMachines;
+};
+
+USTRUCT(BlueprintType)
+struct TP_THIRDPERSON_API FCountyWorldPolicyState
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadWrite)
+	bool bAllowRestrictedLab = false;
+
+	UPROPERTY(BlueprintReadWrite)
+	bool bBotanicalLicensed = true;
+
+	UPROPERTY(BlueprintReadWrite)
+	bool bAllowOptInScenarios = true;
+};
+
+USTRUCT(BlueprintType)
+struct TP_THIRDPERSON_API FCountyBankLoanView
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly)
+	FString LoanId;
+
+	UPROPERTY(BlueprintReadOnly)
+	int64 PrincipalCents = 0;
+
+	UPROPERTY(BlueprintReadOnly)
+	int64 RemainingCents = 0;
+
+	UPROPERTY(BlueprintReadOnly)
+	bool bActive = false;
+};
+
+USTRUCT(BlueprintType)
+struct TP_THIRDPERSON_API FCountyRepairTicketView
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly)
+	FString OrderId;
+
+	UPROPERTY(BlueprintReadOnly)
+	FString PlotId;
+
+	UPROPERTY(BlueprintReadOnly)
+	FString ServiceLabel;
+
+	UPROPERTY(BlueprintReadOnly)
+	int64 EstimatedCents = 0;
+
+	UPROPERTY(BlueprintReadOnly)
+	bool bWarrantyCovered = false;
+
+	UPROPERTY(BlueprintReadOnly)
+	bool bSettled = false;
+};
+
+USTRUCT(BlueprintType)
+struct TP_THIRDPERSON_API FCountyAgencyCaseView
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly)
+	FString CaseId;
+
+	UPROPERTY(BlueprintReadOnly)
+	FString AgencyName;
+
+	UPROPERTY(BlueprintReadOnly)
+	FString Summary;
+
+	UPROPERTY(BlueprintReadOnly)
+	FString StatusLabel;
 };

@@ -6,6 +6,7 @@
 #include "CountySimCore/Bank.h"
 #include "CountySimCore/BusinessOperations.h"
 #include "CountySimCore/Construction.h"
+#include "CountySimCore/CountyDomains.h"
 #include "CountySimCore/Dealership.h"
 #include "Construction/CountyConstructionTypes.h"
 #include "Subsystems/WorldSubsystem.h"
@@ -16,11 +17,13 @@ class ACountyBuildModuleActor;
 class ACountyBuildPlot;
 class ACountyBusinessCounter;
 class ACountyBusinessMentorNPC;
+class ACountyCustomerNPC;
 class ACountyDealershipShowroom;
 class ACountyDeliveryTruck;
 class ACountyPlacedMachine;
 class ACountyTrainingRange;
 class APlayerController;
+class UCountyArcadeMinigameWidget;
 
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FCountyVehiclePurchasedDelegate, const FCountyDealershipCarSpec& /*Spec*/, const FVector& /*SpawnLoc*/, const FRotator& /*SpawnRot*/);
 
@@ -78,6 +81,45 @@ public:
 	bool GetBusinessMachinePrompt(const FString& PlotId, ECountyMachineKind Kind, FText& OutPrompt) const;
 	bool SummonBusinessMentor(const FString& PlotId, bool bStartTour = true);
 	FString GetActiveMentorSubtitle() const;
+
+	// ---- Company Wallets, Permissions & Customer Simulation ---------------
+	bool DepositToCompanyWallet(const FString& PlotId, int64 AmountCents);
+	bool WithdrawFromCompanyWallet(const FString& PlotId, int64 AmountCents, bool bRequesterIsOwner = true);
+	bool PromoteEmployeeToManager(const FString& EmployeeId);
+	void NotifyCustomerAbandoned(const FString& PlotId);
+	int32 GetActiveCustomerCount() const;
+
+	// ---- Specialized Business Workflows (Gas, Repair, Landlord/RE, Contractor, Clinic, Arcade, Warehouse, Policy/Public) ----
+	bool DeliverFuelTanker(const FString& PlotId, int64 Liters);
+	bool DispenseFuelToVehicle(const FString& PlotId, int64 RequestedLiters, bool bStopEarlyHalfFill = false);
+	bool SignRentalLease(const FString& PlotId, const FString& TenantName, int64 RentCents, int64 DepositCents);
+	bool CollectScheduledRent(const FString& PlotId, int64 PeriodIndex);
+	bool CompleteRentalMaintenance(const FString& PlotId);
+	bool ListPropertyOnBrokerage(const FString& PlotId, int64 AskingPriceCents, int32 CommissionBps = 500);
+	bool ClosePropertyBrokerageSale(const FString& PlotId, const FString& BuyerName);
+	bool AcceptConstructionBid(const FString& PlotId, const FString& PlanId, int64 MilestonePayoutCents);
+	bool RunContractorCodeInspection(const FString& PlotId, bool bPassInspection);
+	bool CompleteContractorMilestone(const FString& PlotId);
+	bool CompleteClinicVisit(const FString& PlotId, AActor* PatientActor, bool bConsentGranted, bool bUsePublicCoverage);
+	bool OpenArcadeCabinetGame(const FString& PlotId, APlayerController* PC);
+	void RecordArcadeScore(const FString& PlotId, int32 Score);
+	bool CreateAndCompleteVehicleRepair(const FString& PlotId, const FString& ServiceName, bool bWarrantyCovered);
+	bool ReceiveWarehouseStock(const FString& ItemId, int32 Quantity);
+	bool DispatchWarehouseManifest(const FString& DestPlotId, const FString& ItemId, int32 Quantity);
+	bool OriginateBusinessLoan(int64 PrincipalCents, int32 RateBps = 500);
+	bool RepayBusinessLoan(const FString& LoanId, int64 AmountCents);
+	bool RunPublicServiceAction(const FString& AgencyKind, const FString& SubjectPlotId, bool bIndependentReview = true);
+	bool RunOptInScenarioAction(bool bIsCrisisResponse, bool bOptedIn);
+	void SetWorldPolicy(const FCountyWorldPolicyState& NewPolicy);
+	const FCountyWorldPolicyState& GetWorldPolicy() const { return WorldPolicy; }
+	const TArray<FCountyBankLoanView>& GetActiveLoans() const { return ActiveLoans; }
+	const TArray<FCountyRepairTicketView>& GetRepairTickets() const { return RepairTickets; }
+	const TArray<FCountyAgencyCaseView>& GetAgencyCases() const { return AgencyCases; }
+	const TMap<FString, int32>& GetWarehouseBins() const { return WarehouseBins; }
+
+	// ---- Durable World Save & Load ----------------------------------------
+	bool SaveCountyWorld(const FString& SlotName = TEXT("CountyWorldState"));
+	bool LoadCountyWorld(const FString& SlotName = TEXT("CountyWorldState"));
 
 	// ---- NPC-Run Town Businesses (Active Whenever Player Owns 0 Sites of That Type) ----
 	void SyncNpcTownFirmsWithPlayerOwnership();
@@ -216,14 +258,23 @@ private:
 	bool AdvanceDealerLot(FCountyPlotState& Plot, bool bManualPlayerAction);
 	bool AdvanceStockedBusiness(FCountyPlotState& Plot, county::sim::BusinessActivity Activity,
 		bool bManualPlayerAction, TOptional<ECountyMachineKind> AtMachine);
+	bool AdvanceSpecializedBusiness(FCountyPlotState& Plot, bool bManualPlayerAction,
+		TOptional<ECountyMachineKind> AtMachine);
+	void StepCustomerSimulation(float DeltaTime);
+	void EnsurePlotDomainInitialized(FCountyPlotState& Plot);
 
 	county::sim::Bank Bank;
 	std::unique_ptr<county::sim::BusinessOperations> BusinessOperations;
+	std::unique_ptr<county::sim::CountyDomains> CountyDomains;
 	std::unique_ptr<county::sim::Dealership> PurchasedVehicles;
 	std::unique_ptr<county::sim::ConstructionRegistry> Construction;
 	county::sim::EntityId PlayerOwnerId;
 	county::sim::EntityId PlayerWalletId;
 	county::sim::EntityId TreasuryWalletId;
+	county::sim::EntityId DomainEscrowWalletId;
+	county::sim::EntityId DomainPublicWalletId;
+	county::sim::EntityId DomainLenderWalletId;
+	county::sim::EntityId DomainWarrantyWalletId;
 	uint64 CommandCounter = 1;
 	uint64 EmployeeCounter = 1;
 
@@ -238,14 +289,27 @@ private:
 	TMap<FString, int32> PlayerCatalogStock;
 	TArray<FString> OwnedVehicleIds;
 	TArray<FString> TransactionLog;
+	FCountyWorldPolicyState WorldPolicy;
+	TArray<FCountyBankLoanView> ActiveLoans;
+	TArray<FCountyRepairTicketView> RepairTickets;
+	TArray<FCountyAgencyCaseView> AgencyCases;
+	TMap<FString, int32> WarehouseBins;
 
 	void InitDealershipAndProductCatalog();
 	void SpawnDealershipShowroom(UWorld& InWorld);
 
 	UPROPERTY(Transient)
 	TObjectPtr<ACountyDealershipShowroom> DealershipShowroomActor;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<ACountyCustomerNPC>> ActiveCustomers;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCountyArcadeMinigameWidget> ActiveArcadeWidget;
+
 	float EmployeePayrollAccum = 0.0f;
 	float NpcTownSimAccum = 0.0f;
+	float CustomerSpawnAccum = 0.0f;
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<ACountyDeliveryTruck>> ActiveTrucks;

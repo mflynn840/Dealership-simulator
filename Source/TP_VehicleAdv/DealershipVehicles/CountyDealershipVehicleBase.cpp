@@ -130,6 +130,9 @@ void ACountyDealershipVehicleBase::Tick(float DeltaSeconds)
 	UpdateWheelVisuals(DeltaSeconds);
 	UpdateSteeringWheelVisual(DeltaSeconds);
 	ApplyConditionEffects();
+
+	FuelTankCapacityLiters = FMath::Max(1.0f, VehicleSpec.Fuel.TankCapacity);
+	CurrentFuelLiters = FMath::Clamp(RuntimeState.FuelLevel, 0.0f, 1.0f) * FuelTankCapacityLiters;
 }
 
 void ACountyDealershipVehicleBase::InitializeFromSpec(const FCountyVehicleSpecData& InSpec)
@@ -787,6 +790,36 @@ void ACountyDealershipVehicleBase::ApplyConditionEffects()
 			TEXT("%s tire condition: %.1f%% (friction factor: %.2f)"),
 			*GetNameSafe(this), TireConditionFactor * 100.0f, TireConditionFactor);
 	}
+}
+
+float ACountyDealershipVehicleBase::RefuelVehicleLiters_Implementation(const float AmountLiters)
+{
+	const float Added = Refuel(AmountLiters);
+	FuelTankCapacityLiters = FMath::Max(1.0f, VehicleSpec.Fuel.TankCapacity);
+	CurrentFuelLiters = FMath::Clamp(RuntimeState.FuelLevel, 0.0f, 1.0f) * FuelTankCapacityLiters;
+	return Added;
+}
+
+float ACountyDealershipVehicleBase::GetVehicleFuelFraction_Implementation() const
+{
+	return FMath::Clamp(RuntimeState.FuelLevel, 0.0f, 1.0f);
+}
+
+float ACountyDealershipVehicleBase::GetVehicleFuelLiters_Implementation() const
+{
+	return GetFuelRemaining();
+}
+
+float ACountyDealershipVehicleBase::GetVehicleFuelCapacityLiters_Implementation() const
+{
+	return FMath::Max(1.0f, VehicleSpec.Fuel.TankCapacity);
+}
+
+bool ACountyDealershipVehicleBase::RepairVehicleCondition_Implementation(const float AmountBps, const FString& ServiceDescription)
+{
+	RepairCondition(AmountBps);
+	AddServiceRecord(ServiceDescription);
+	return true;
 }
 
 #undef LOCTEXT_NAMESPACE

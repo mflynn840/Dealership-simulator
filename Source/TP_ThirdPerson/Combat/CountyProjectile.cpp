@@ -57,20 +57,21 @@ ACountyProjectile::ACountyProjectile()
 	TracerMesh->SetupAttachment(Collision);
 	TracerMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	TracerMesh->SetCastShadow(false);
-	TracerMesh->SetRelativeLocation(FVector(-12.0f, 0.0f, 0.0f));
-	TracerMesh->SetRelativeScale3D(FVector(0.24f, 0.007f, 0.007f));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	TracerMesh->SetRelativeLocation(FVector(-18.0f, 0.0f, 0.0f));
+	TracerMesh->SetRelativeRotation(FRotator(-90.0f, 0.0f, 0.0f));
+	TracerMesh->SetRelativeScale3D(FVector(0.012f, 0.012f, 0.44f));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderTracerMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> EmissiveMaterial(TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial"));
-	if (SphereMesh.Succeeded())
+	if (CylinderTracerMesh.Succeeded())
 	{
-		TracerMesh->SetStaticMesh(SphereMesh.Object);
+		TracerMesh->SetStaticMesh(CylinderTracerMesh.Object);
 	}
 	if (EmissiveMaterial.Succeeded())
 	{
 		if (UMaterialInstanceDynamic* TracerMaterial = UMaterialInstanceDynamic::Create(EmissiveMaterial.Object, this))
 		{
 			TracerMaterial->SetVectorParameterValue(
-				TEXT("Color"), FLinearColor(TracerColor.R * 14.0f, TracerColor.G * 14.0f, TracerColor.B * 14.0f, 1.0f));
+				TEXT("Color"), FLinearColor(TracerColor.R * 18.0f, TracerColor.G * 14.0f, TracerColor.B * 6.0f, 1.0f));
 			TracerMesh->SetMaterial(0, TracerMaterial);
 		}
 	}
@@ -165,6 +166,11 @@ void ACountyProjectile::HandleProjectileHit(
 	const EPhysicalSurface ImpactSurface = Hit.PhysMaterial.IsValid()
 		? UPhysicalMaterial::DetermineSurfaceType(Hit.PhysMaterial.Get())
 		: SurfaceType_Default;
+	if (HitComponent && HitComponent->IsSimulatingPhysics())
+	{
+		const FVector ImpulseDir = ProjectileMovement->Velocity.GetSafeNormal();
+		HitComponent->AddImpulseAtLocation(ImpulseDir * FMath::Clamp(static_cast<float>(BaseDamage) * 28.0f, 250.0f, 4500.0f), Hit.ImpactPoint);
+	}
 	if (IsValid(OtherActor) && OtherActor != DamageInstigator.Get() && OtherActor != DamageCauser.Get())
 	{
 		if (UCountyHealthComponent* Health = OtherActor->FindComponentByClass<UCountyHealthComponent>())

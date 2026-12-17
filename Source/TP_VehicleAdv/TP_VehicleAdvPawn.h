@@ -178,8 +178,23 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Vehicle|Interior", meta=(ClampMin="30.0", ClampMax="360.0", Units="deg/s"))
 	float VisualSteeringWheelTurnRateDegreesPerSecond = 180.0f;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Vehicle|Fuel", meta=(ClampMin="10.0", ClampMax="250.0"))
+	float FuelTankCapacityLiters = 55.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Vehicle|Fuel", meta=(ClampMin="0.0"))
+	float CurrentFuelLiters = 46.75f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Vehicle|Fuel", meta=(ClampMin="1.0", ClampMax="60.0"))
+	float FuelConsumptionLitersPer100Km = 9.5f;
+
 	UFUNCTION(BlueprintPure, Category="Vehicle|Transmission")
 	float GetTargetTopSpeedMPH() const { return AutomaticTransmissionProfile.TargetTopSpeedMPH; }
+
+	UFUNCTION(BlueprintCallable, Category="Vehicle|Fuel")
+	void ConsumeFuelLiters(float AmountLiters);
+
+	UFUNCTION(BlueprintPure, Category="Vehicle|Fuel")
+	bool HasFuel() const { return CurrentFuelLiters > KINDA_SMALL_NUMBER; }
 
 	// Begin Pawn interface
 
@@ -294,6 +309,11 @@ public:
 	virtual void RequestSafeDriverExitStop_Implementation() override;
 	virtual void SecureVehicleAfterDriverExit_Implementation() override;
 	virtual void ToggleVehicleCamera_Implementation() override;
+	virtual float RefuelVehicleLiters_Implementation(float AmountLiters) override;
+	virtual float GetVehicleFuelFraction_Implementation() const override;
+	virtual float GetVehicleFuelLiters_Implementation() const override;
+	virtual float GetVehicleFuelCapacityLiters_Implementation() const override;
+	virtual bool RepairVehicleCondition_Implementation(float AmountBps, const FString& ServiceDescription) override;
 
 protected:
 

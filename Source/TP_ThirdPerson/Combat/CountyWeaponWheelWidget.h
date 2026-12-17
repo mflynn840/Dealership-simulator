@@ -11,7 +11,10 @@ class UBorder;
 class UButton;
 class UCanvasPanel;
 class UCountyEquipmentComponent;
+class UCountyUiClickAction;
+class UScrollBox;
 class UTextBlock;
+class UVerticalBox;
 
 DECLARE_MULTICAST_DELEGATE(FCountyWeaponWheelClosed);
 
@@ -54,6 +57,15 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> CenterSubtitleText;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UVerticalBox> ArsenalListBox;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> AttachmentSummaryText;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UCountyUiClickAction>> ArsenalClickActions;
+
 	TArray<FWheelSlotUI> SlotWidgets;
 	TWeakObjectPtr<UCountyEquipmentComponent> BoundEquipment;
 	int32 HoveredSlotIndex = INDEX_NONE;
@@ -77,4 +89,14 @@ private:
 	void HandleSlot4Clicked();
 	UFUNCTION()
 	void HandleSlot5Clicked();
+	UFUNCTION()
+	void HandleCycleOpticClicked();
+	UFUNCTION()
+	void HandleCycleMuzzleClicked();
+	UFUNCTION()
+	void HandleCycleUnderbarrelClicked();
+	UFUNCTION()
+	void HandleCycleMagClicked();
+	void HandleCatalogWeaponSelected(FString WeaponIdStr);
+	void RefreshArsenalAndAttachments();
 };

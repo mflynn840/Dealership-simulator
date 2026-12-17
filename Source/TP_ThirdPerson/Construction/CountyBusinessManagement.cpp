@@ -86,8 +86,32 @@ namespace
 			if (Step == 1) return ECountyMachineKind::WaterNode;
 			break;
 		case ECountyBusinessType::Laundromat:
-		case ECountyBusinessType::Arcade:
+			if (Step == 1 || Step == 2) return ECountyMachineKind::WasherDryer;
 			if (Step == 3) return ECountyMachineKind::PosTerminal;
+			break;
+		case ECountyBusinessType::Arcade:
+			if (Step == 1 || Step == 2) return ECountyMachineKind::ArcadeCabinet;
+			if (Step == 3) return ECountyMachineKind::PosTerminal;
+			break;
+		case ECountyBusinessType::GasStation:
+			if (Step == 1 || Step == 2) return ECountyMachineKind::FuelPump;
+			if (Step == 3) return ECountyMachineKind::PosTerminal;
+			break;
+		case ECountyBusinessType::DoctorsOffice:
+			if (Step == 1 || Step == 2) return ECountyMachineKind::ClinicExamBed;
+			if (Step == 3) return ECountyMachineKind::PosTerminal;
+			break;
+		case ECountyBusinessType::BotanicalCoop:
+			if (Step == 1) return ECountyMachineKind::BotanicalPlanter;
+			if (Step == 2) return ECountyMachineKind::CuringRack;
+			break;
+		case ECountyBusinessType::SynthesisLab:
+			if (Step == 1) return ECountyMachineKind::SynthesisStation;
+			if (Step == 2) return ECountyMachineKind::AirScrubber;
+			break;
+		case ECountyBusinessType::ContractorBuilder:
+			if (Step == 1) return ECountyMachineKind::LumberCutter;
+			if (Step == 2) return ECountyMachineKind::Workbench;
 			break;
 		default: break;
 		}
@@ -402,13 +426,13 @@ void UCountyConstructionSubsystem::InitExtendedBusinessTemplates()
 	};
 
 	AddTemplate(TEXT("TPL_CarDealership"), TEXT("Car Dealership Showroom"), TEXT("CarDealership"),
-		ECountyBuildFinishStyle::SageStorefront, 1, 1, {ECountyMachineKind::UtilityPanel, ECountyMachineKind::PosTerminal, ECountyMachineKind::Workbench});
+		ECountyBuildFinishStyle::SageStorefront, 1, 1, {ECountyMachineKind::UtilityPanel, ECountyMachineKind::PosTerminal, ECountyMachineKind::RepairLift});
 	AddTemplate(TEXT("TPL_RetailStore"), TEXT("Retail Corner Store"), TEXT("RetailStore"),
 		ECountyBuildFinishStyle::ClassicPlaster, 1, 1, {ECountyMachineKind::UtilityPanel, ECountyMachineKind::StorageRack, ECountyMachineKind::PosTerminal});
 	AddTemplate(TEXT("TPL_Restaurant"), TEXT("Enterprise Diner & Kitchen"), TEXT("Restaurant"),
 		ECountyBuildFinishStyle::RedBrick, 1, 1, {ECountyMachineKind::UtilityPanel, ECountyMachineKind::WaterNode, ECountyMachineKind::KitchenStation, ECountyMachineKind::PosTerminal});
 	AddTemplate(TEXT("TPL_GasStation"), TEXT("Roadside Gas Station"), TEXT("GasStation"),
-		ECountyBuildFinishStyle::IndustrialSteel, 1, 1, {ECountyMachineKind::UtilityPanel, ECountyMachineKind::PosTerminal, ECountyMachineKind::StorageRack});
+		ECountyBuildFinishStyle::IndustrialSteel, 1, 1, {ECountyMachineKind::UtilityPanel, ECountyMachineKind::FuelPump, ECountyMachineKind::PosTerminal, ECountyMachineKind::StorageRack});
 	AddTemplate(TEXT("TPL_Landlord"), TEXT("Turnkey Rental Duplex"), TEXT("Landlord"),
 		ECountyBuildFinishStyle::NaturalCedar, 1, 1, {ECountyMachineKind::UtilityPanel, ECountyMachineKind::WaterNode, ECountyMachineKind::StorageRack});
 	AddTemplate(TEXT("TPL_Contractor"), TEXT("Contractor Builder Yard"), TEXT("ContractorBuilder"),
@@ -422,13 +446,13 @@ void UCountyConstructionSubsystem::InitExtendedBusinessTemplates()
 	AddTemplate(TEXT("TPL_SynthesisLab"), TEXT("Vented Specialty Lab Shell"), TEXT("SynthesisLab"),
 		ECountyBuildFinishStyle::SlateConcrete, 1, 1, {ECountyMachineKind::UtilityPanel, ECountyMachineKind::WaterNode, ECountyMachineKind::SynthesisStation, ECountyMachineKind::AirScrubber});
 	AddTemplate(TEXT("TPL_Laundromat"), TEXT("Town Coin Laundromat"), TEXT("Laundromat"),
-		ECountyBuildFinishStyle::ClassicPlaster, 1, 1, {ECountyMachineKind::UtilityPanel, ECountyMachineKind::WaterNode, ECountyMachineKind::PosTerminal});
+		ECountyBuildFinishStyle::ClassicPlaster, 1, 1, {ECountyMachineKind::UtilityPanel, ECountyMachineKind::WaterNode, ECountyMachineKind::WasherDryer, ECountyMachineKind::PosTerminal});
 	AddTemplate(TEXT("TPL_Arcade"), TEXT("Neon Arcade Lounge"), TEXT("Arcade"),
-		ECountyBuildFinishStyle::RedBrick, 1, 1, {ECountyMachineKind::UtilityPanel, ECountyMachineKind::PosTerminal});
+		ECountyBuildFinishStyle::RedBrick, 1, 1, {ECountyMachineKind::UtilityPanel, ECountyMachineKind::ArcadeCabinet, ECountyMachineKind::PosTerminal});
 	AddTemplate(TEXT("TPL_RealEstate"), TEXT("County Realty Office"), TEXT("RealEstateBrokerage"),
 		ECountyBuildFinishStyle::SageStorefront, 1, 1, {ECountyMachineKind::UtilityPanel, ECountyMachineKind::PosTerminal, ECountyMachineKind::StorageRack});
 	AddTemplate(TEXT("TPL_DoctorsOffice"), TEXT("Community Medical Clinic"), TEXT("DoctorsOffice"),
-		ECountyBuildFinishStyle::ClassicPlaster, 1, 1, {ECountyMachineKind::UtilityPanel, ECountyMachineKind::WaterNode, ECountyMachineKind::PosTerminal, ECountyMachineKind::StorageRack});
+		ECountyBuildFinishStyle::ClassicPlaster, 1, 1, {ECountyMachineKind::UtilityPanel, ECountyMachineKind::WaterNode, ECountyMachineKind::ClinicExamBed, ECountyMachineKind::PosTerminal});
 }
 
 void UCountyConstructionSubsystem::SpawnBusinessEntitiesForPlot(FCountyPlotState& Plot)
@@ -679,7 +703,7 @@ bool UCountyConstructionSubsystem::AdvanceBusinessLoopStep(const FString& PlotId
 	const TOptional<ECountyMachineKind> AtMachine)
 {
 	FCountyPlotState* P = FindPlotMutable(PlotId);
-	if (!P || !P->bOwned || !GetWorld() || GetWorld()->GetNetMode() != NM_Standalone)
+	if (!P || !P->bOwned || !GetWorld() || GetWorld()->GetNetMode() == NM_Client)
 	{
 		return false;
 	}
@@ -691,81 +715,14 @@ bool UCountyConstructionSubsystem::AdvanceBusinessLoopStep(const FString& PlotId
 	{
 		return AdvanceStockedBusiness(*P, *Activity, bManualPlayerAction, AtMachine);
 	}
-	int64 StepCost = 0;
-	int64 StepReward = 0;
-	const FString StepText = GetBusinessLoopStepLabel(P->Business.BusinessType, P->Business.LoopStepIndex, StepCost, StepReward);
-
-	if (StepCost > 0)
-	{
-		if (!bManualPlayerAction && !P->Business.bAutoRestock)
-		{
-			return false;
-		}
-		if (!DebitPlayer(StepCost, FString::Printf(TEXT("%s · %s"), *GetBusinessDisplayName(P->Business.BusinessType), *StepText)))
-		{
-			PostBanner(TEXT("Not enough cash for business operating step!"));
-			return false;
-		}
-		P->Business.OperatingExpensesCents += StepCost;
-	}
-
-	if (StepReward > 0)
-	{
-		// Tier, Quality Rating, Machine Synergy, Marketing Campaign, Price Multiplier & Staff Skill all enrich payout!
-		int32 StaffCount = 0;
-		int32 AvgSkill = 30;
-		for (const FCountyEmployeeRecord& Emp : HiredEmployees)
-		{
-			if (Emp.AssignedPlotId == PlotId)
-			{
-				++StaffCount;
-				AvgSkill += Emp.Skill;
-			}
-		}
-		const float StaffFactor = 1.0f + FMath::Min(0.6f, StaffCount * 0.12f) + (StaffCount > 0 ? (AvgSkill / FMath::Max(1, StaffCount)) * 0.002f : 0.0f);
-		const float TierFactor = 1.0f + (P->Business.UpgradeTier - 1) * 0.25f;
-		const float QualityFactor = 0.85f + (P->Business.QualityRating / 250.0f);
-		const float SynergyFactor = 1.0f + (GetPlotMachineSynergyBonusPercent(PlotId) / 100.0f);
-		const float CampaignFactor = (P->Business.MarketingBoostTicks > 0) ? 1.25f : 1.0f;
-
-		const int64 FinalPayout = FMath::RoundToInt64(
-			static_cast<double>(StepReward) * P->Business.PriceMultiplier * StaffFactor * TierFactor * QualityFactor * SynergyFactor * CampaignFactor);
-		CreditPlayerRevenue(FinalPayout, FString::Printf(TEXT("%s Customer Sale"), *GetBusinessDisplayName(P->Business.BusinessType)));
-		P->Business.TotalRevenueCents += FinalPayout;
-		P->Business.LoopsCompleted += 1;
-		P->Business.CustomerQueueCount = FMath::Max(0, P->Business.CustomerQueueCount - 1) + (P->Business.MarketingBoostTicks > 0 ? 2 : 1);
-		if (P->Business.MarketingBoostTicks > 0)
-		{
-			P->Business.MarketingBoostTicks -= 1;
-		}
-		P->Business.Reputation = FMath::Clamp(P->Business.Reputation + 1, 0, 100);
-		P->Business.QualityRating = FMath::Clamp(P->Business.QualityRating + (StaffCount > 0 ? 1 : 0), 0, 100);
-
-		if (P->Business.BusinessType == ECountyBusinessType::SynthesisLab)
-		{
-			HandleIllicitMachineCycleCompleted(PlotId, P->CenterWorld);
-		}
-	}
-
-	P->Business.LoopStepIndex = (P->Business.LoopStepIndex + 1) % 4;
-	if (P->Business.CounterActor.IsValid())
-	{
-		int64 NextC = 0, NextR = 0;
-		P->Business.CounterActor->RefreshDisplay(
-			P->Business, GetBusinessLoopStepLabel(P->Business.BusinessType, P->Business.LoopStepIndex, NextC, NextR));
-	}
-	if (bManualPlayerAction)
-	{
-		PostBanner(FString::Printf(TEXT("%s: Completed [%s]"), *GetBusinessDisplayName(P->Business.BusinessType), *StepText));
-	}
-	return true;
+	return AdvanceSpecializedBusiness(*P, bManualPlayerAction, AtMachine);
 }
 
 bool UCountyConstructionSubsystem::AdvanceDealerLot(FCountyPlotState& Plot, const bool bManualPlayerAction)
 {
 	using namespace county::sim;
 	UWorld* World = GetWorld();
-	if (!World || World->GetNetMode() != NM_Standalone || !PurchasedVehicles || !BusinessOperations)
+	if (!World || World->GetNetMode() == NM_Client || !PurchasedVehicles || !BusinessOperations)
 	{
 		return false;
 	}
@@ -875,7 +832,7 @@ void UCountyConstructionSubsystem::TrackDealerTestDrive(const FGuid& InstanceId,
 	const float DeltaSeconds)
 {
 	if (!InstanceId.IsValid() || !DrivenPawn || !Cast<APlayerController>(DrivenPawn->GetController()) ||
-		!GetWorld() || GetWorld()->GetNetMode() != NM_Standalone || DeltaSeconds <= 0.0f)
+		!GetWorld() || GetWorld()->GetNetMode() == NM_Client || DeltaSeconds <= 0.0f)
 	{
 		return;
 	}
@@ -919,7 +876,7 @@ bool UCountyConstructionSubsystem::GetBusinessMachinePrompt(const FString& PlotI
 	FText& OutPrompt) const
 {
 	const FCountyPlotState* Plot = FindPlotById(PlotId);
-	if (!Plot || !Plot->bOwned || !StockedActivity(Plot->Business.BusinessType))
+	if (!Plot || !Plot->bOwned)
 	{
 		return false;
 	}
@@ -946,9 +903,9 @@ bool UCountyConstructionSubsystem::AdvanceStockedBusiness(FCountyPlotState& Plot
 {
 	using namespace county::sim;
 	UWorld* World = GetWorld();
-	if (!World || World->GetNetMode() != NM_Standalone || !BusinessOperations || !Plot.Business.bIsOpen)
+	if (!World || World->GetNetMode() == NM_Client || !BusinessOperations || !Plot.Business.bIsOpen)
 	{
-		if (bManualPlayerAction) PostBanner(TEXT("Open the business in a standalone session to run this order."));
+		if (bManualPlayerAction) PostBanner(TEXT("Open the business on server/standalone to run this order."));
 		return false;
 	}
 
@@ -1127,9 +1084,9 @@ void UCountyConstructionSubsystem::RefreshCandidatePool()
 bool UCountyConstructionSubsystem::HireEmployee(const FString& CandidateId, const FString& PlotId)
 {
 	const FCountyPlotState* Plot = FindPlotById(PlotId);
-	if (!Plot || !Plot->bOwned || !GetWorld() || GetWorld()->GetNetMode() != NM_Standalone)
+	if (!Plot || !Plot->bOwned || !GetWorld() || GetWorld()->GetNetMode() == NM_Client)
 	{
-		PostBanner(TEXT("Buy a business plot in standalone before hiring staff."));
+		PostBanner(TEXT("Buy a business plot on server/standalone before hiring staff."));
 		return false;
 	}
 	const int32 Idx = CandidatePool.IndexOfByPredicate([&](const FCountyEmployeeRecord& C) { return C.EmployeeId == CandidateId; });
@@ -1360,7 +1317,7 @@ bool UCountyConstructionSubsystem::MatchEmployeeFairWage(const FString& Employee
 
 void UCountyConstructionSubsystem::StepEmployeeMoraleAndPayroll(const float SimHours)
 {
-	if (!BusinessOperations || !GetWorld() || GetWorld()->GetNetMode() != NM_Standalone ||
+	if (!BusinessOperations || !GetWorld() || GetWorld()->GetNetMode() == NM_Client ||
 		!FMath::IsFinite(SimHours) || SimHours <= 0.0f || SimHours > 24.0f)
 	{
 		return;
@@ -1497,6 +1454,8 @@ void UCountyConstructionSubsystem::TickBusinessesAndEmployees(const float DeltaT
 		NpcTownSimAccum = 0.0f;
 		StepNpcTownFirms(5.0f);
 	}
+
+	StepCustomerSimulation(DeltaTime);
 }
 
 void UCountyConstructionSubsystem::InitNpcTownFirms()
@@ -1564,7 +1523,7 @@ void UCountyConstructionSubsystem::SyncNpcTownFirmsWithPlayerOwnership()
 void UCountyConstructionSubsystem::StepNpcTownFirms(const float SimSeconds)
 {
 	using namespace county::sim;
-	if (SimSeconds <= 0.0f || !GetWorld() || GetWorld()->GetNetMode() != NM_Standalone || !BusinessOperations)
+	if (SimSeconds <= 0.0f || !GetWorld() || GetWorld()->GetNetMode() == NM_Client || !BusinessOperations)
 	{
 		return;
 	}
@@ -1606,7 +1565,7 @@ bool UCountyConstructionSubsystem::FulfillNpcFirmSupplyContract(const FString& F
 {
 	using namespace county::sim;
 	FCountyNpcTownFirm* Firm = NpcTownFirms.FindByPredicate([&](const FCountyNpcTownFirm& F) { return F.FirmId == FirmId; });
-	if (!Firm || !Firm->bNpcActivelyRunning || !BusinessOperations || !GetWorld() || GetWorld()->GetNetMode() != NM_Standalone)
+	if (!Firm || !Firm->bNpcActivelyRunning || !BusinessOperations || !GetWorld() || GetWorld()->GetNetMode() == NM_Client)
 	{
 		return false;
 	}
@@ -1739,7 +1698,7 @@ const county::sim::DealerVehicle* UCountyConstructionSubsystem::FindPurchasedVeh
 bool UCountyConstructionSubsystem::ConfirmPurchasedVehicleDelivery(const FGuid& InstanceId, APawn* DeliveredPawn)
 {
 	const county::sim::DealerVehicle* Vehicle = FindPurchasedVehicle(InstanceId);
-	if (!Vehicle || !GetWorld() || GetWorld()->GetNetMode() != NM_Standalone)
+	if (!Vehicle || !GetWorld() || GetWorld()->GetNetMode() == NM_Client)
 	{
 		return false;
 	}
@@ -1761,7 +1720,7 @@ bool UCountyConstructionSubsystem::PurchaseDealershipVehicle(const FString& CarI
 {
 	using namespace county::sim;
 	UWorld* World = GetWorld();
-	if (!PurchasedVehicles || !World || World->GetNetMode() != NM_Standalone)
+	if (!PurchasedVehicles || !World || World->GetNetMode() == NM_Client)
 	{
 		return false;
 	}

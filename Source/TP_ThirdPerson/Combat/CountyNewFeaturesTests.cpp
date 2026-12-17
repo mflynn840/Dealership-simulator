@@ -19,9 +19,12 @@
 #include "Construction/CountyBuildActors.h"
 #include "Construction/CountyBuildingDoor.h"
 #include "Construction/CountyBusinessActors.h"
+#include "Construction/CountyArcadeMinigameWidget.h"
 #include "Construction/CountyConstructionSubsystem.h"
 #include "Construction/CountyLanMultiplayerWidget.h"
 #include "Construction/CountyMinimapWidget.h"
+#include "Construction/CountyWorldSaveGame.h"
+#include "Quests/CountyQuestSubsystem.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/AudioComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -655,6 +658,321 @@ bool FCountyNpcTownBusinessesAndMinimapTest::RunTest(const FString& Parameters)
 	{
 		AddError(TEXT("Failed to construct UCountyMinimapWidget"));
 	}
+
+	CleanupFeatureTestWorld(TestWorld);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FCountyAllBusinessesAndPersistenceTest,
+	"EnterpriseCounty.Business.AllIndustriesPersistenceAndCampaigns",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCountyAllBusinessesAndPersistenceTest::RunTest(const FString& Parameters)
+{
+	const FString TestSlot(TEXT("CountyAutoBizPersistenceTest"));
+	if (UGameplayStatics::DoesSaveGameExist(TestSlot, UCountyWorldSaveGame::DefaultUserIndex))
+	{
+		UGameplayStatics::DeleteGameInSlot(TestSlot, UCountyWorldSaveGame::DefaultUserIndex);
+	}
+
+	UWorld* TestWorld = CreatePhysicsFeatureTestWorld(TEXT("CountyAllBizTestWorld"));
+	if (!TestNotNull(TEXT("All-businesses test world created"), TestWorld))
+	{
+		return false;
+	}
+
+	UCountyConstructionSubsystem* ConSys = TestWorld->GetSubsystem<UCountyConstructionSubsystem>();
+	UCountyQuestSubsystem* Quests = TestWorld->GetSubsystem<UCountyQuestSubsystem>();
+	TestNotNull(TEXT("Construction subsystem active"), ConSys);
+	TestNotNull(TEXT("Quest subsystem active"), Quests);
+	if (!ConSys || !Quests)
+	{
+		CleanupFeatureTestWorld(TestWorld);
+		return false;
+	}
+
+	// 1. All 10 plots including Gas Station, Farm, Warehouse, and Lakefront Estate
+	TestEqual(TEXT("All 10 county plots seeded"), ConSys->GetPlots().Num(), 10);
+	TestNotNull(TEXT("Lakefront estate plot exists"), ConSys->FindPlotById(TEXT("Plot_LakefrontEstate")));
+
+	// 2. Gas Station loop: tanker delivery, pump dispense, partial half-fill refund
+	const FString GasPlot = TEXT("Plot_RoadsideFuel");
+	TestTrue(TEXT("Buy Gas Station"), ConSys->PurchasePlotAsBusiness(GasPlot, ECountyBusinessType::GasStation));
+	TestTrue(TEXT("Tanker delivery succeeds"), ConSys->DeliverFuelTanker(GasPlot, 200));
+	TestTrue(TEXT("Partial fuel dispense + unused escrow refund succeeds"), ConSys->DispenseFuelToVehicle(GasPlot, 40, true));
+	const FCountyPlotState* GasState = ConSys->FindPlotById(GasPlot);
+	TestEqual(TEXT("Tank stock accurately reflects 200L - 20L = 180L"), GasState ? GasState->Business.FuelTankStockMl : 0LL, 180000LL);
+
+	// 3. Landlord + Real Estate loop: lease, rent once per period, brokerage list & close
+	const FString RentalPlot = TEXT("Plot_MidtownHomes");
+	TestTrue(TEXT("Buy Landlord plot"), ConSys->PurchasePlotAsBusiness(RentalPlot, ECountyBusinessType::Landlord));
+	TestTrue(TEXT("Sign rental lease"), ConSys->SignRentalLease(RentalPlot, TEXT("Cedar Household"), 52000, 52000));
+	TestTrue(TEXT("Collect period 1 rent"), ConSys->CollectScheduledRent(RentalPlot, 1));
+	TestFalse(TEXT("Duplicate period 1 rent rejected"), ConSys->CollectScheduledRent(RentalPlot, 1));
+	TestTrue(TEXT("List property on brokerage"), ConSys->ListPropertyOnBrokerage(RentalPlot, 2500000, 500));
+	TestTrue(TEXT("Close brokerage sale preserving active lease"), ConSys->ClosePropertyBrokerageSale(RentalPlot, TEXT("Buyer LLC")));
+
+	// 4. Contractor loop: failed inspection blocks milestone payout, passed inspection settles
+	const FString ConPlot = TEXT("Plot_IndustrialNorth");
+	TestTrue(TEXT("Buy Contractor plot"), ConSys->PurchasePlotAsBusiness(ConPlot, ECountyBusinessType::ContractorBuilder));
+	TestTrue(TEXT("Accept contractor bid"), ConSys->AcceptConstructionBid(ConPlot, TEXT("TPL_RetailStore"), 120000));
+	TestFalse(TEXT("Cannot settle milestone before inspection"), ConSys->CompleteContractorMilestone(ConPlot));
+	TestTrue(TEXT("Advance contractor step 0 (bid)"), ConSys->AdvanceBusinessLoopStep(ConPlot, true));
+	TestTrue(TEXT("Advance contractor step 1 (materials + build)"), ConSys->AdvanceBusinessLoopStep(ConPlot, true));
+	TestTrue(TEXT("Fail inspection intentionally"), ConSys->RunContractorCodeInspection(ConPlot, false));
+	TestFalse(TEXT("Failed inspection blocks milestone payout"), ConSys->CompleteContractorMilestone(ConPlot));
+	TestTrue(TEXT("Pass code inspection"), ConSys->RunContractorCodeInspection(ConPlot, true));
+	TestTrue(TEXT("Passed inspection settles milestone"), ConSys->CompleteContractorMilestone(ConPlot));
+
+	// 5. Doctor's Office: consent + supply kit + healing
+	const FString ClinicPlot = TEXT("Plot_DowntownCorner");
+	TestTrue(TEXT("Buy Doctor's Office plot"), ConSys->PurchasePlotAsBusiness(ClinicPlot, ECountyBusinessType::DoctorsOffice));
+	TestFalse(TEXT("Clinic rejects treatment without patient consent"), ConSys->CompleteClinicVisit(ClinicPlot, nullptr, false, true));
+	TestTrue(TEXT("Clinic completes consented visit"), ConSys->CompleteClinicVisit(ClinicPlot, nullptr, true, true));
+
+	// 6. Repair Shop + Dealership Warranty, Warehouse, Loans, Public Service, Policy
+	const FString DealerPlot = TEXT("Plot_MainStreetShop");
+	TestTrue(TEXT("Buy Dealership plot"), ConSys->PurchasePlotAsBusiness(DealerPlot, ECountyBusinessType::CarDealership));
+	TestTrue(TEXT("Complete warranty brake repair"), ConSys->CreateAndCompleteVehicleRepair(DealerPlot, TEXT("Warranty Brake Service"), true));
+	TestTrue(TEXT("Warehouse receive stock"), ConSys->ReceiveWarehouseStock(TEXT("item.lumber"), 20));
+	TestTrue(TEXT("Warehouse dispatch manifest"), ConSys->DispatchWarehouseManifest(DealerPlot, TEXT("item.lumber"), 10));
+	TestTrue(TEXT("Originate business loan"), ConSys->OriginateBusinessLoan(500000, 500));
+	TestEqual(TEXT("Loan recorded"), ConSys->GetActiveLoans().Num(), 1);
+	TestTrue(TEXT("Repay loan installment"), ConSys->RepayBusinessLoan(ConSys->GetActiveLoans()[0].LoanId, 100000));
+	TestTrue(TEXT("Police duty case"), ConSys->RunPublicServiceAction(TEXT("Police"), DealerPlot, true));
+	TestTrue(TEXT("FBI referral case"), ConSys->RunPublicServiceAction(TEXT("FBI"), DealerPlot, true));
+	TestTrue(TEXT("IRS audit case"), ConSys->RunPublicServiceAction(TEXT("IRS"), DealerPlot, true));
+	TestTrue(TEXT("Opt-in crisis responder scenario"), ConSys->RunOptInScenarioAction(true, true));
+
+	// 7. Company wallet permissions: employee cannot withdraw, owner can
+	TestTrue(TEXT("Deposit to company wallet"), ConSys->DepositToCompanyWallet(DealerPlot, 100000));
+	TestFalse(TEXT("Employee cannot withdraw company funds"), ConSys->WithdrawFromCompanyWallet(DealerPlot, 50000, false));
+	TestTrue(TEXT("Owner can withdraw company funds"), ConSys->WithdrawFromCompanyWallet(DealerPlot, 50000, true));
+
+	// 8. Restricted Lab policy gate
+	const FString LabPlot = TEXT("Plot_IndustrialSouth");
+	TestTrue(TEXT("Buy Synthesis Lab plot"), ConSys->PurchasePlotAsBusiness(LabPlot, ECountyBusinessType::SynthesisLab));
+	TestFalse(TEXT("Lawful policy blocks Synthesis Lab"), ConSys->AdvanceBusinessLoopStep(LabPlot, true));
+	FCountyWorldPolicyState Policy = ConSys->GetWorldPolicy();
+	Policy.bAllowRestrictedLab = true;
+	ConSys->SetWorldPolicy(Policy);
+	TestTrue(TEXT("Enabled policy allows Synthesis Lab"), ConSys->AdvanceBusinessLoopStep(LabPlot, true));
+
+	// 9. Arcade minigame widget builds cleanly and records score without minting money
+	const int64 CashBeforeArcade = ConSys->GetPlayerBalanceCents();
+	if (UCountyArcadeMinigameWidget* ArcadeUI = CreateWidget<UCountyArcadeMinigameWidget>(TestWorld))
+	{
+		(void)ArcadeUI->TakeWidget();
+		ArcadeUI->StartSession(DealerPlot, 0);
+		ConSys->RecordArcadeScore(DealerPlot, 1400);
+		TestEqual(TEXT("Arcade score never mints cash"), ConSys->GetPlayerBalanceCents(), CashBeforeArcade);
+	}
+
+	// 10. All 27 campaigns exposed and domain-gated advancement works
+	const TArray<FCountyCampaignEntry> Campaigns = Quests->GetCampaignEntries();
+	TestEqual(TEXT("All 27 authored campaigns registered"), Campaigns.Num(), 27);
+	TestTrue(TEXT("Gas station campaign ready after fuel delivery"), Quests->TryAdvanceCampaign(TEXT("gas_station"), 1));
+	TestFalse(TEXT("Gas station ch 2 blocked until loop/dispense completes or idempotent check"), Quests->TryAdvanceCampaign(TEXT("farm"), 1));
+
+	// 11. Lakefront Estate endgame purchase + custom home blueprint
+	const FString LakePlot = TEXT("Plot_LakefrontEstate");
+	TestTrue(TEXT("Buy Lakefront Estate"), ConSys->PurchasePlotAsBusiness(LakePlot, ECountyBusinessType::Landlord));
+	FCountyMaterialCost LakeMats;
+	LakeMats.Concrete = 40;
+	LakeMats.Lumber = 50;
+	LakeMats.Fasteners = 25;
+	LakeMats.Glass = 12;
+	LakeMats.Cladding = 20;
+	TArray<ECountyMachineKind> LakeMachines = {ECountyMachineKind::UtilityPanel, ECountyMachineKind::WaterNode, ECountyMachineKind::KitchenStation};
+	TestTrue(TEXT("Order Lakefront Home materials"), ConSys->OrderMaterialsAndEquipment(LakePlot, LakeMats, LakeMachines));
+	ConSys->CompleteDeliveryOrder(ConSys->GetActiveAndRecentOrders()[0].OrderId);
+	FString BuildReason;
+	TestTrue(TEXT("Build Lakefront Home blueprint"), ConSys->ApplyBlueprintToPlot(LakePlot, TEXT("bp_lakefront_home"), BuildReason));
+
+	// 12. Durable Save & Load round-trip
+	TestTrue(TEXT("Save county world state"), ConSys->SaveCountyWorld(TestSlot));
+	const int64 SavedBalance = ConSys->GetPlayerBalanceCents();
+	CleanupFeatureTestWorld(TestWorld);
+
+	UWorld* ReloadWorld = CreatePhysicsFeatureTestWorld(TEXT("CountyAllBizReloadWorld"));
+	if (!TestNotNull(TEXT("Reload test world created"), ReloadWorld))
+	{
+		return false;
+	}
+	UCountyConstructionSubsystem* ReloadCon = ReloadWorld->GetSubsystem<UCountyConstructionSubsystem>();
+	UCountyQuestSubsystem* ReloadQuests = ReloadWorld->GetSubsystem<UCountyQuestSubsystem>();
+	TestTrue(TEXT("Load county world state"), ReloadCon && ReloadCon->LoadCountyWorld(TestSlot));
+	if (ReloadCon && ReloadQuests)
+	{
+		TestEqual(TEXT("Balance restored across reload"), ReloadCon->GetPlayerBalanceCents(), SavedBalance);
+		const FCountyPlotState* RestoredLake = ReloadCon->FindPlotById(LakePlot);
+		TestTrue(TEXT("Lakefront Estate ownership & built modules restored"), RestoredLake && RestoredLake->bOwned && RestoredLake->BuiltModules.Num() > 0);
+		const FCountyPlotState* RestoredGas = ReloadCon->FindPlotById(GasPlot);
+		TestEqual(TEXT("Gas tank stock restored"), RestoredGas ? RestoredGas->Business.FuelTankStockMl : 0LL, 180000LL);
+		const TArray<FCountyCampaignEntry> RestoredCamps = ReloadQuests->GetCampaignEntries();
+		const FCountyCampaignEntry* GasCamp = RestoredCamps.FindByPredicate([](const FCountyCampaignEntry& E) { return E.CampaignId == TEXT("gas_station"); });
+		TestTrue(TEXT("Campaign chapter progress restored"), GasCamp && GasCamp->ChapterIndex >= 1);
+	}
+
+	if (UGameplayStatics::DoesSaveGameExist(TestSlot, UCountyWorldSaveGame::DefaultUserIndex))
+	{
+		UGameplayStatics::DeleteGameInSlot(TestSlot, UCountyWorldSaveGame::DefaultUserIndex);
+	}
+	CleanupFeatureTestWorld(ReloadWorld);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FCountyWeaponsPoliceOverhaulTest,
+	"EnterpriseCounty.Overhaul.WeaponsImpactAndPolice",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCountyWeaponsPoliceOverhaulTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	// 1. 20-gun arsenal (5 per each of 4 families) + valid specs + animations + balanced spread/noise
+	const TArray<FCountyWeaponCatalogEntry>& Catalog = UCountyFirearmDefinition::GetCountyArsenalCatalog();
+	TestTrue(TEXT("Arsenal contains at least 20 guns"), Catalog.Num() >= 20);
+
+	TMap<ECountyWeaponFamily, int32> FamilyCounts;
+	for (const FCountyWeaponCatalogEntry& E : Catalog)
+	{
+		FamilyCounts.FindOrAdd(E.Family)++;
+		UCountyFirearmDefinition* Def = UCountyFirearmDefinition::CreateArsenalDefinition(GetTransientPackage(), E.WeaponId);
+		TestNotNull(FString::Printf(TEXT("Weapon %s instantiates"), *E.WeaponId.ToString()), Def);
+		if (Def)
+		{
+			TestTrue(FString::Printf(TEXT("Weapon %s valid & has presentation"), *E.WeaponId.ToString()),
+				Def->IsDefinitionValid() && Def->HasValidPresentation());
+			TestTrue(FString::Printf(TEXT("Weapon %s has Aim/Fire/Reload/Equip anims"), *E.WeaponId.ToString()),
+				Def->AimPose != nullptr && Def->FireAnimation != nullptr && Def->ReloadAnimation != nullptr && Def->EquipAnimation != nullptr);
+		}
+	}
+	TestEqual(TEXT("5 Handguns"), FamilyCounts.FindRef(ECountyWeaponFamily::Handgun), 5);
+	TestEqual(TEXT("5 Shotguns"), FamilyCounts.FindRef(ECountyWeaponFamily::Shotgun), 5);
+	TestEqual(TEXT("5 SMGs/Carbines"), FamilyCounts.FindRef(ECountyWeaponFamily::SMGCarbine), 5);
+	TestEqual(TEXT("5 Rifles/Marksmen"), FamilyCounts.FindRef(ECountyWeaponFamily::RifleMarksman), 5);
+
+	// 2. Attachments affect stats & firearm presentation cleanly
+	UCountyFirearmDefinition* PatrolRifle = UCountyFirearmDefinition::CreateArsenalDefinition(GetTransientPackage(), TEXT("carbine_m4_556"));
+	if (TestNotNull(TEXT("Patrol M4 loads"), PatrolRifle))
+	{
+		FCountyWeaponAttachmentLoadout BaseAtt;
+		FCountyWeaponAttachmentLoadout TacAtt;
+		TacAtt.Optic = ECountyOpticAttachment::TacticalScope2x;
+		TacAtt.Muzzle = ECountyMuzzleAttachment::Suppressor;
+		TacAtt.Underbarrel = ECountyUnderbarrelAttachment::VerticalGrip;
+		TacAtt.Magazine = ECountyMagazineAttachment::ExtendedMag;
+
+		TestTrue(TEXT("Extended Mag increases capacity"),
+			PatrolRifle->GetModifiedMagazineCapacity(TacAtt) > PatrolRifle->GetModifiedMagazineCapacity(BaseAtt));
+		TestTrue(TEXT("Suppressor significantly lowers gunshot noise range"),
+			PatrolRifle->GetModifiedNoiseRangeCm(TacAtt) < PatrolRifle->GetModifiedNoiseRangeCm(BaseAtt) * 0.5f);
+		TestTrue(TEXT("Vertical grip lowers recoil pitch"),
+			PatrolRifle->GetModifiedRecoilPitch(TacAtt) < PatrolRifle->GetModifiedRecoilPitch(BaseAtt));
+		TestTrue(TEXT("2x optic increases magnification"),
+			PatrolRifle->GetModifiedScopeMagnification(TacAtt) > 1.5f);
+	}
+
+	// 3. World setup for bullet impact tiny-spot check, NPC shooting/death -> police, and zone speed enforcement
+	UWorld* TestWorld = CreatePhysicsFeatureTestWorld(TEXT("CountyOverhaulWorld"));
+	if (!TestNotNull(TEXT("Overhaul test world created"), TestWorld))
+	{
+		return false;
+	}
+	UCountyCombatSubsystem* CombatSys = TestWorld->GetSubsystem<UCountyCombatSubsystem>();
+	UCountyPoliceDispatchSubsystem* PoliceSys = TestWorld->GetSubsystem<UCountyPoliceDispatchSubsystem>();
+	UCountyConstructionSubsystem* ConSys = TestWorld->GetSubsystem<UCountyConstructionSubsystem>();
+	if (!TestNotNull(TEXT("Combat subsystem"), CombatSys) || !TestNotNull(TEXT("Police subsystem"), PoliceSys) || !TestNotNull(TEXT("Construction subsystem"), ConSys))
+	{
+		CleanupFeatureTestWorld(TestWorld);
+		return false;
+	}
+
+	// 3a. Bullet impact scale verification on a non-uniformly scaled wall (10 x 1 x 5): must be tiny (~1.5-2.5cm), NEVER 1.0 puck!
+	FActorSpawnParameters SP;
+	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	AActor* Wall = TestWorld->SpawnActor<AActor>(AActor::StaticClass(), FVector(1000.0f, 0.0f, 200.0f), FRotator::ZeroRotator, SP);
+	UStaticMeshComponent* WallMesh = NewObject<UStaticMeshComponent>(Wall, TEXT("TestWall"));
+	Wall->SetRootComponent(WallMesh);
+	if (UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")))
+	{
+		WallMesh->SetStaticMesh(Cube);
+	}
+	WallMesh->SetWorldScale3D(FVector(10.0f, 1.0f, 5.0f));
+	WallMesh->RegisterComponent();
+
+	FHitResult FakeHit;
+	FakeHit.bBlockingHit = true;
+	FakeHit.HitObjectHandle = FActorInstanceHandle(Wall);
+	FakeHit.Component = WallMesh;
+	FakeHit.ImpactPoint = FVector(1000.0f, -50.0f, 200.0f);
+	FakeHit.ImpactNormal = FVector(0.0f, -1.0f, 0.0f);
+	CombatSys->SpawnImpactEffects(FakeHit, PatrolRifle);
+
+	UStaticMeshComponent* FoundBulletSpot = nullptr;
+	for (UActorComponent* Comp : Wall->GetComponents())
+	{
+		if (UStaticMeshComponent* SMC = Cast<UStaticMeshComponent>(Comp); SMC && SMC != WallMesh)
+		{
+			FoundBulletSpot = SMC;
+			break;
+		}
+	}
+	TestNotNull(TEXT("Bullet impact spot spawned attached to hit mesh"), FoundBulletSpot);
+	if (FoundBulletSpot)
+	{
+		const FVector WorldScale = FoundBulletSpot->GetComponentScale();
+		TestTrue(FString::Printf(TEXT("Bullet impact spot is tiny (<= 0.035), not massive puck; got (%.4f, %.4f, %.4f)"),
+			WorldScale.X, WorldScale.Y, WorldScale.Z),
+			WorldScale.X <= 0.035f && WorldScale.Y <= 0.035f && WorldScale.Z <= 0.006f);
+	}
+
+	// 3b. Shooting NPC kills them & dispatches police
+	ACountyCustomerNPC* Cust = TestWorld->SpawnActor<ACountyCustomerNPC>(ACountyCustomerNPC::StaticClass(), FVector(500.0f, 500.0f, 100.0f), FRotator::ZeroRotator, SP);
+	Cust->DispatchBeginPlay();
+	Cust->ConfigureCustomer(TEXT("Test Bystander"), TEXT("Plot_MainStreetShop"), FVector(0, 0, 100), FVector(500, 500, 100), 10000);
+	PoliceSys->ClearWantedState();
+	TestEqual(TEXT("Police wanted starts at 0"), PoliceSys->GetWantedLevel(), 0);
+	if (UCountyHealthComponent* NPCHealth = Cust->GetHealthComponent())
+	{
+		FCountyDamageEvent Lethal;
+		Lethal.DamageAmount = 250;
+		Lethal.Category = ECountyDamageCategory::Projectile;
+		Lethal.DamageInstigator = Wall;
+		TestTrue(TEXT("NPC takes lethal bullet damage"), NPCHealth->ApplyDamage(Lethal));
+	}
+	TestTrue(TEXT("Shot NPC becomes deceased"), Cust->IsDeceased());
+	TestTrue(TEXT("Killing NPC immediately raises WantedLevel >= 2 and dispatches cruisers"),
+		PoliceSys->GetWantedLevel() >= 2 && PoliceSys->GetActiveCruiserLocations().Num() >= 1);
+	PoliceSys->ClearWantedState();
+
+	// 3c. Zone Speed Limits & Pull-Over Citation
+	TestEqual(TEXT("Town Center speed limit is 25 MPH"), UCountyPoliceDispatchSubsystem::GetSpeedZoneAtLocation(FVector(-14000.0f, 2000.0f, 584.0f)).SpeedLimitMPH, 25.0f);
+	TestEqual(TEXT("Residential speed limit is 30 MPH"), UCountyPoliceDispatchSubsystem::GetSpeedZoneAtLocation(FVector(0.0f, 10000.0f, 584.0f)).SpeedLimitMPH, 30.0f);
+	TestEqual(TEXT("Industrial speed limit is 35 MPH"), UCountyPoliceDispatchSubsystem::GetSpeedZoneAtLocation(FVector(0.0f, -10000.0f, 584.0f)).SpeedLimitMPH, 35.0f);
+	TestEqual(TEXT("Highway speed limit is 55 MPH"), UCountyPoliceDispatchSubsystem::GetSpeedZoneAtLocation(FVector(25000.0f, 0.0f, 584.0f)).SpeedLimitMPH, 55.0f);
+
+	AActor* Speeder = TestWorld->SpawnActor<AActor>(AActor::StaticClass(), FVector(-14000.0f, 2000.0f, 584.0f), FRotator::ZeroRotator, SP);
+	USceneComponent* SpeederRoot = NewObject<USceneComponent>(Speeder, TEXT("SpeederRoot"));
+	Speeder->SetRootComponent(SpeederRoot);
+	SpeederRoot->RegisterComponent();
+	Speeder->SetActorLocation(FVector(-14000.0f, 2000.0f, 584.0f));
+	for (int32 i = 0; i < 8; ++i)
+	{
+		PoliceSys->EvaluateVehicleTrafficStep(Speeder, 52.0f, 0.25f);
+	}
+	TestEqual(TEXT("Speeding in 25 MPH Town Center triggers PullOverOrdered"),
+		PoliceSys->GetTrafficStopState(), ECountyTrafficStopState::PullOverOrdered);
+	const int64 BalBeforeTicket = ConSys->GetPlayerBalanceCents();
+	for (int32 i = 0; i < 8; ++i)
+	{
+		PoliceSys->EvaluateVehicleTrafficStep(Speeder, 0.0f, 0.25f);
+	}
+	TestEqual(TEXT("Stopping triggers CitationIssued"),
+		PoliceSys->GetTrafficStopState(), ECountyTrafficStopState::CitationIssued);
+	TestTrue(TEXT("Ticket fine debited from player wallet"), ConSys->GetPlayerBalanceCents() < BalBeforeTicket);
 
 	CleanupFeatureTestWorld(TestWorld);
 	return true;

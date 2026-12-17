@@ -21,6 +21,7 @@ namespace
 	using EGate = ECountyQuestBusinessGate;
 
 #include "CountyQuestStory.inl"
+#include "CountyCampaignStory.inl"
 
 	const FString StarterLotId(TEXT("Plot_MainStreetShop"));
 
@@ -120,7 +121,7 @@ void UCountyQuestSubsystem::OnWorldBeginPlay(UWorld& World)
 {
 	Super::OnWorldBeginPlay(World);
 	// Construction currently owns one shared local business portfolio.
-	if (World.GetNetMode() != NM_Standalone || !World.GetMapName().Contains(TEXT("Lvl_CountyDrivingSandbox")))
+	if (World.GetNetMode() == NM_Client || !World.GetMapName().Contains(TEXT("Lvl_CountyDrivingSandbox")))
 	{
 		return;
 	}
@@ -362,7 +363,7 @@ bool UCountyQuestSubsystem::Talk(ACountyQuestContact& Contact, AActor* Interacto
 {
 	APawn* Pawn = Cast<APawn>(Interactor);
 	const APlayerController* Player = Pawn ? Cast<APlayerController>(Pawn->GetController()) : nullptr;
-	if (!Catalog || GetWorld()->GetNetMode() != NM_Standalone || !Contact.HasAuthority() || !Player || !Player->HasAuthority()
+	if (!Catalog || GetWorld()->GetNetMode() == NM_Client || !Contact.HasAuthority() || !Player || !Player->HasAuthority()
 		|| FindContact(Contact.GetContactId()) != &Contact
 		|| FVector::DistSquared(Contact.GetActorLocation(), Pawn->GetActorLocation()) > FMath::Square(410.0))
 	{
@@ -487,7 +488,7 @@ bool UCountyQuestSubsystem::Talk(ACountyQuestContact& Contact, AActor* Interacto
 bool UCountyQuestSubsystem::CanSkipDialogue(const APlayerController* Player) const
 {
 	const APawn* Pawn = DialoguePawn.Get();
-	return Player && Player->HasAuthority() && GetWorld()->GetNetMode() == NM_Standalone
+	return Player && Player->HasAuthority() && GetWorld()->GetNetMode() != NM_Client
 		&& Pawn && Pawn->GetController() == Player
 		&& (GetWorld()->GetTimeSeconds() < SubtitleUntil || !PendingDialogue.IsEmpty());
 }
@@ -561,6 +562,216 @@ void UCountyQuestSubsystem::ContinueDialogue()
 		const float Delay = static_cast<float>(SubtitleUntil - GetWorld()->GetTimeSeconds());
 		GetWorld()->GetTimerManager().SetTimer(DialogueTimer, this, &UCountyQuestSubsystem::ContinueDialogue, Delay, false);
 	}
+}
+
+namespace
+{
+	bool IsCampaignChapterReady(const UCountyConstructionSubsystem* Biz, const FCountyCampaignChapterDef& Def)
+	{
+		if (!Biz) return false;
+		auto HasBusinessLoops = [&](const ECountyBusinessType Type, const int32 MinLoops)
+		{
+			for (const FCountyPlotState& P : Biz->GetPlots())
+			{
+				if (P.bOwned && P.Business.BusinessType == Type && P.Business.LoopsCompleted >= MinLoops)
+				{
+					return true;
+				}
+			}
+			return false;
+		};
+		auto OwnsAnyPlot = [&]()
+		{
+			return Biz->GetPlots().ContainsByPredicate([](const FCountyPlotState& P) { return P.bOwned; });
+		};
+
+		switch (Def.Domain)
+		{
+		case ECountyCampaignDomain::BusinessCycle:
+			return HasBusinessLoops(Def.BusinessType, Def.RequiredLoops);
+		case ECountyCampaignDomain::FuelStation:
+			for (const FCountyPlotState& P : Biz->GetPlots())
+			{
+				if (P.bOwned && P.Business.BusinessType == ECountyBusinessType::GasStation &&
+					(P.Business.FuelTankStockMl > 0 || P.Business.LoopsCompleted >= Def.RequiredLoops))
+				{
+					return true;
+				}
+			}
+			return false;
+		case ECountyCampaignDomain::Landlord:
+			for (const FCountyPlotState& P : Biz->GetPlots())
+			{
+				if (P.bOwned && P.Business.BusinessType == ECountyBusinessType::Landlord &&
+					(P.Business.bPropertyLeased || P.Business.RentPeriodsCollected >= 1 || P.Business.LoopsCompleted >= Def.RequiredLoops))
+				{
+					return true;
+				}
+			}
+			return false;
+		case ECountyCampaignDomain::RealEstate:
+			for (const FCountyPlotState& P : Biz->GetPlots())
+			{
+				if (P.bOwned && P.Business.BusinessType == ECountyBusinessType::RealEstateBrokerage &&
+					(P.Business.bListedForSale || P.Business.LoopsCompleted >= Def.RequiredLoops))
+				{
+					return true;
+				}
+			}
+			return false;
+		case ECountyCampaignDomain::Contractor:
+			for (const FCountyPlotState& P : Biz->GetPlots())
+			{
+				if (P.bOwned && P.Business.BusinessType == ECountyBusinessType::ContractorBuilder &&
+					(P.Business.bContractorInspectionPassed || P.Business.ContractorMilestonesDone >= 1 || P.Business.LoopsCompleted >= Def.RequiredLoops))
+				{
+					return true;
+				}
+			}
+			return false;
+		case ECountyCampaignDomain::Clinic:
+			for (const FCountyPlotState& P : Biz->GetPlots())
+			{
+				if (P.bOwned && P.Business.BusinessType == ECountyBusinessType::DoctorsOffice &&
+					P.Business.ClinicVisitsCompleted >= Def.RequiredLoops)
+				{
+					return true;
+				}
+			}
+			return false;
+		case ECountyCampaignDomain::RepairShop:
+			return Biz->GetRepairTickets().Num() >= 1;
+		case ECountyCampaignDomain::WarehouseFreight:
+			return Biz->GetWarehouseBins().Num() >= 1 || Biz->GetTransactionLog().ContainsByPredicate(
+				[](const FString& Line) { return Line.Contains(TEXT("Delivered supplies")); });
+		case ECountyCampaignDomain::BankLoan:
+			return Biz->GetActiveLoans().Num() >= 1;
+		case ECountyCampaignDomain::AgencyPolice:
+			return Biz->GetAgencyCases().ContainsByPredicate([](const FCountyAgencyCaseView& C) { return C.AgencyName == TEXT("Police"); });
+		case ECountyCampaignDomain::AgencyFBI:
+			return Biz->GetAgencyCases().ContainsByPredicate([](const FCountyAgencyCaseView& C) { return C.AgencyName == TEXT("FBI"); });
+		case ECountyCampaignDomain::AgencyIRS:
+			return Biz->GetAgencyCases().ContainsByPredicate([](const FCountyAgencyCaseView& C) { return C.AgencyName == TEXT("IRS"); });
+		case ECountyCampaignDomain::ScenarioCrisis:
+		case ECountyCampaignDomain::ScenarioTheft:
+			return Biz->GetWorldPolicy().bAllowOptInScenarios && OwnsAnyPlot();
+		case ECountyCampaignDomain::RestrictedBotanical:
+			return Biz->GetWorldPolicy().bBotanicalLicensed && HasBusinessLoops(ECountyBusinessType::BotanicalCoop, Def.RequiredLoops);
+		case ECountyCampaignDomain::RestrictedLab:
+			return Biz->GetWorldPolicy().bAllowRestrictedLab && HasBusinessLoops(ECountyBusinessType::SynthesisLab, Def.RequiredLoops);
+		case ECountyCampaignDomain::CivicPolicy:
+			return OwnsAnyPlot();
+		default:
+			return false;
+		}
+	}
+}
+
+TArray<FCountyCampaignEntry> UCountyQuestSubsystem::GetCampaignEntries() const
+{
+	const UCountyConstructionSubsystem* Biz = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr;
+	const TArray<FCountyCampaignChapterDef>& AllChapters = GetCountyCampaignChapters();
+
+	TArray<FName> CampaignOrder;
+	TMap<FName, TArray<const FCountyCampaignChapterDef*>> Grouped;
+	for (const FCountyCampaignChapterDef& Ch : AllChapters)
+	{
+		if (!Grouped.Contains(Ch.CampaignId))
+		{
+			CampaignOrder.Add(Ch.CampaignId);
+		}
+		Grouped.FindOrAdd(Ch.CampaignId).Add(&Ch);
+	}
+
+	TArray<FCountyCampaignEntry> Out;
+	for (const FName Cid : CampaignOrder)
+	{
+		const TArray<const FCountyCampaignChapterDef*>& List = Grouped[Cid];
+		const int32 Step = FMath::Clamp(CampaignProgress.FindRef(Cid), 0, List.Num());
+		const bool bDone = (Step >= List.Num());
+		const FCountyCampaignChapterDef* Active = List[FMath::Min(Step, List.Num() - 1)];
+
+		FCountyCampaignEntry Entry;
+		Entry.CampaignId = Cid;
+		Entry.ActiveChapterId = Active->ChapterId;
+		Entry.CampaignTitle = Active->CampaignTitle;
+		Entry.ChapterTitle = Active->ChapterTitle;
+		Entry.ContactName = Active->ContactName;
+		Entry.Location = Active->Location;
+		Entry.Objective = Active->Objective;
+		Entry.ChoiceA = Active->ChoiceA;
+		Entry.ChoiceB = Active->ChoiceB;
+		Entry.ConsequenceSummary = Active->ConsequenceSummary;
+		Entry.ChapterIndex = Step;
+		Entry.TotalChapters = List.Num();
+		Entry.SelectedChoice = CampaignChoices.FindRef(Active->ChapterId);
+		Entry.bCompleted = bDone;
+		Entry.bDomainReady = !bDone && IsCampaignChapterReady(Biz, *Active);
+		Out.Add(Entry);
+	}
+	return Out;
+}
+
+bool UCountyQuestSubsystem::TryAdvanceCampaign(const FName CampaignId, const int32 ChoiceIndex)
+{
+	if ((ChoiceIndex != 1 && ChoiceIndex != 2) || !GetWorld() || GetWorld()->GetNetMode() == NM_Client)
+	{
+		return false;
+	}
+	const TArray<FCountyCampaignChapterDef>& AllChapters = GetCountyCampaignChapters();
+	TArray<const FCountyCampaignChapterDef*> List;
+	for (const FCountyCampaignChapterDef& Ch : AllChapters)
+	{
+		if (Ch.CampaignId == CampaignId) List.Add(&Ch);
+	}
+	if (List.IsEmpty()) return false;
+
+	const int32 Step = CampaignProgress.FindRef(CampaignId);
+	if (Step >= List.Num()) return false;
+
+	const FCountyCampaignChapterDef* Active = List[Step];
+	const UCountyConstructionSubsystem* Biz = GetWorld()->GetSubsystem<UCountyConstructionSubsystem>();
+	if (!IsCampaignChapterReady(Biz, *Active))
+	{
+		return false;
+	}
+	if (CampaignChoices.Contains(Active->ChapterId))
+	{
+		return false; // Idempotent: already completed this chapter
+	}
+	CampaignChoices.Add(Active->ChapterId, ChoiceIndex);
+	CampaignProgress.Add(CampaignId, Step + 1);
+	ConversationLog.Add(FString::Printf(TEXT("%s (%s): Chose [%s] -> %s"),
+		*Active->ContactName, *Active->ChapterTitle,
+		ChoiceIndex == 1 ? *Active->ChoiceA : *Active->ChoiceB,
+		*Active->ConsequenceSummary));
+	++Revision;
+	return true;
+}
+
+void UCountyQuestSubsystem::ExportPersistenceState(int32& OutMainStep, int32& OutUnderworldStep, FName& OutTracked,
+	TMap<FName, int32>& OutSideProgress, TMap<FName, int32>& OutCampaignProgress,
+	TMap<FName, int32>& OutCampaignChoices) const
+{
+	OutMainStep = MainStep;
+	OutUnderworldStep = UnderworldStep;
+	OutTracked = Tracked;
+	OutSideProgress = SideProgress;
+	OutCampaignProgress = CampaignProgress;
+	OutCampaignChoices = CampaignChoices;
+}
+
+void UCountyQuestSubsystem::ImportPersistenceState(const int32 InMainStep, const int32 InUnderworldStep, const FName InTracked,
+	const TMap<FName, int32>& InSideProgress, const TMap<FName, int32>& InCampaignProgress,
+	const TMap<FName, int32>& InCampaignChoices)
+{
+	MainStep = InMainStep;
+	UnderworldStep = InUnderworldStep;
+	Tracked = InTracked;
+	SideProgress = InSideProgress;
+	CampaignProgress = InCampaignProgress;
+	CampaignChoices = InCampaignChoices;
+	++Revision;
 }
 
 #if WITH_DEV_AUTOMATION_TESTS

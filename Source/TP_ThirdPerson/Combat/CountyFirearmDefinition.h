@@ -25,6 +25,165 @@ enum class ECountyFirearmCategory : uint8
 };
 
 UENUM(BlueprintType)
+enum class ECountyWeaponFamily : uint8
+{
+	Handgun,
+	Shotgun,
+	SMGCarbine,
+	RifleMarksman
+};
+
+UENUM(BlueprintType)
+enum class ECountyOpticAttachment : uint8
+{
+	None,
+	RedDot,
+	HoloSight,
+	TacticalScope2x,
+	LongRangeScope4x
+};
+
+UENUM(BlueprintType)
+enum class ECountyMuzzleAttachment : uint8
+{
+	None,
+	Suppressor,
+	Compensator,
+	HeavyChoke
+};
+
+UENUM(BlueprintType)
+enum class ECountyUnderbarrelAttachment : uint8
+{
+	None,
+	VerticalGrip,
+	TacticalLaser
+};
+
+UENUM(BlueprintType)
+enum class ECountyMagazineAttachment : uint8
+{
+	Standard,
+	ExtendedMag,
+	QuickDrawMag
+};
+
+USTRUCT(BlueprintType)
+struct TP_THIRDPERSON_API FCountyWeaponAttachmentLoadout
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attachments")
+	ECountyOpticAttachment Optic = ECountyOpticAttachment::None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attachments")
+	ECountyMuzzleAttachment Muzzle = ECountyMuzzleAttachment::None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attachments")
+	ECountyUnderbarrelAttachment Underbarrel = ECountyUnderbarrelAttachment::None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attachments")
+	ECountyMagazineAttachment Magazine = ECountyMagazineAttachment::Standard;
+
+	bool operator==(const FCountyWeaponAttachmentLoadout& Other) const
+	{
+		return Optic == Other.Optic && Muzzle == Other.Muzzle
+			&& Underbarrel == Other.Underbarrel && Magazine == Other.Magazine;
+	}
+
+	bool operator!=(const FCountyWeaponAttachmentLoadout& Other) const
+	{
+		return !(*this == Other);
+	}
+
+	FString GetSummaryText() const;
+};
+
+USTRUCT(BlueprintType)
+struct TP_THIRDPERSON_API FCountyWeaponCatalogEntry
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category="Arsenal")
+	FName WeaponId;
+
+	UPROPERTY(BlueprintReadOnly, Category="Arsenal")
+	FText DisplayName;
+
+	UPROPERTY(BlueprintReadOnly, Category="Arsenal")
+	ECountyWeaponFamily Family = ECountyWeaponFamily::Handgun;
+
+	UPROPERTY(BlueprintReadOnly, Category="Arsenal")
+	ECountyFirearmCategory Category = ECountyFirearmCategory::Handgun;
+
+	UPROPERTY(BlueprintReadOnly, Category="Arsenal")
+	FString BaseAssetPath;
+
+	UPROPERTY(BlueprintReadOnly, Category="Arsenal")
+	FName AmmunitionType = TEXT("training.pistol");
+
+	UPROPERTY(BlueprintReadOnly, Category="Arsenal")
+	int32 BaseDamage = 24;
+
+	UPROPERTY(BlueprintReadOnly, Category="Arsenal")
+	int32 ProjectilesPerShot = 1;
+
+	UPROPERTY(BlueprintReadOnly, Category="Arsenal")
+	int32 MagazineCapacity = 15;
+
+	UPROPERTY(BlueprintReadOnly, Category="Arsenal")
+	int32 StartingReserveAmmo = 60;
+
+	UPROPERTY(BlueprintReadOnly, Category="Arsenal")
+	float FireIntervalSeconds = 0.22f;
+
+	UPROPERTY(BlueprintReadOnly, Category="Arsenal")
+	float ReloadDurationSeconds = 1.45f;
+
+	UPROPERTY(BlueprintReadOnly, Category="Arsenal")
+	float BaseSpreadDegrees = 1.4f;
+
+	UPROPERTY(BlueprintReadOnly, Category="Arsenal")
+	float MovingSpreadDegrees = 1.1f;
+
+	UPROPERTY(BlueprintReadOnly, Category="Arsenal")
+	float AimedSpreadScale = 0.35f;
+
+	UPROPERTY(BlueprintReadOnly, Category="Arsenal")
+	float SustainedFireSpreadPerShotDegrees = 0.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category="Arsenal")
+	float RecoilPitchDegrees = 1.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category="Arsenal")
+	float RecoilYawDegrees = 0.35f;
+
+	UPROPERTY(BlueprintReadOnly, Category="Arsenal")
+	float ProjectileSpeedCmPerSecond = 32000.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category="Arsenal")
+	float ProjectileGravityScale = 0.06f;
+
+	UPROPERTY(BlueprintReadOnly, Category="Arsenal")
+	float EffectiveRangeCm = 3200.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category="Arsenal")
+	bool bSupportsFullAuto = false;
+
+	UPROPERTY(BlueprintReadOnly, Category="Arsenal")
+	float ScopeMagnification = 1.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category="Arsenal")
+	float MeshScaleMultiplier = 1.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category="Arsenal")
+	int32 PriceCents = 45000;
+
+	UPROPERTY(BlueprintReadOnly, Category="Arsenal")
+	FCountyWeaponAttachmentLoadout DefaultAttachments;
+};
+
+UENUM(BlueprintType)
 enum class ECountyFireMode : uint8
 {
 	SemiAutomatic,
@@ -227,12 +386,42 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Effects")
 	TArray<FCountySurfaceImpactEffect> SurfaceImpactEffects;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Presentation|Attachments")
+	FCountyWeaponAttachmentLoadout DefaultAttachments;
+
 	/** Returns positive integer damage at all distances; EffectiveRange is not an invisible cutoff. */
 	UFUNCTION(BlueprintPure, Category="Ballistics")
 	int32 GetDamageAtDistance(float DistanceCm) const;
 
 	UFUNCTION(BlueprintPure, Category="Ballistics")
 	float GetSpreadDegrees(bool bAiming, bool bMoving, int32 ShotsFiredThisTrigger) const;
+
+	UFUNCTION(BlueprintPure, Category="Ballistics|Attachments")
+	float GetModifiedSpreadDegrees(bool bAiming, bool bMoving, int32 ShotsFiredThisTrigger, const FCountyWeaponAttachmentLoadout& Attachments) const;
+
+	UFUNCTION(BlueprintPure, Category="Ballistics|Attachments")
+	int32 GetModifiedMagazineCapacity(const FCountyWeaponAttachmentLoadout& Attachments) const;
+
+	UFUNCTION(BlueprintPure, Category="Ballistics|Attachments")
+	float GetModifiedReloadDuration(const FCountyWeaponAttachmentLoadout& Attachments) const;
+
+	UFUNCTION(BlueprintPure, Category="Ballistics|Attachments")
+	float GetModifiedRecoilPitch(const FCountyWeaponAttachmentLoadout& Attachments) const;
+
+	UFUNCTION(BlueprintPure, Category="Ballistics|Attachments")
+	float GetModifiedRecoilYaw(const FCountyWeaponAttachmentLoadout& Attachments) const;
+
+	UFUNCTION(BlueprintPure, Category="Ballistics|Attachments")
+	float GetModifiedNoiseRangeCm(const FCountyWeaponAttachmentLoadout& Attachments) const;
+
+	UFUNCTION(BlueprintPure, Category="Ballistics|Attachments")
+	float GetModifiedScopeMagnification(const FCountyWeaponAttachmentLoadout& Attachments) const;
+
+	UFUNCTION(BlueprintPure, Category="Ballistics|Attachments")
+	float GetModifiedAimedFieldOfView(const FCountyWeaponAttachmentLoadout& Attachments) const;
+
+	UFUNCTION(BlueprintPure, Category="Ballistics|Attachments")
+	float GetBulletHoleSizeCm() const;
 
 	const FCountySurfaceImpactEffect* FindImpactEffect(EPhysicalSurface Surface) const;
 
@@ -242,5 +431,12 @@ public:
 	/** True when the configured presentation mesh and all local contact points are usable. */
 	UFUNCTION(BlueprintPure, Category="Definition")
 	bool HasValidPresentation() const;
+
+	/** Full 20-gun Enterprise County arsenal (5 per family across 4 weapon families). */
+	UFUNCTION(BlueprintPure, Category="Arsenal")
+	static const TArray<FCountyWeaponCatalogEntry>& GetCountyArsenalCatalog();
+
+	UFUNCTION(BlueprintCallable, Category="Arsenal")
+	static UCountyFirearmDefinition* CreateArsenalDefinition(UObject* Outer, FName WeaponId);
 };
 

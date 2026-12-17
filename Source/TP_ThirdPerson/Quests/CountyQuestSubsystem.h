@@ -30,6 +30,25 @@ struct FCountyQuestMarker
 	bool bDiscovery = false;
 };
 
+struct FCountyCampaignEntry
+{
+	FName CampaignId;
+	FName ActiveChapterId;
+	FString CampaignTitle;
+	FString ChapterTitle;
+	FString ContactName;
+	FString Location;
+	FString Objective;
+	FString ChoiceA;
+	FString ChoiceB;
+	FString ConsequenceSummary;
+	int32 ChapterIndex = 0;
+	int32 TotalChapters = 3;
+	int32 SelectedChoice = 0; // 0 = undecided, 1 = A, 2 = B
+	bool bCompleted = false;
+	bool bDomainReady = false;
+};
+
 UCLASS()
 class TP_THIRDPERSON_API UCountyQuestSubsystem : public UWorldSubsystem
 {
@@ -53,6 +72,16 @@ public:
 	static TSet<FName> GetSandboxContactIds();
 	bool Talk(ACountyQuestContact& Contact, AActor* Interactor);
 
+	// ---- 27 Business/Service/Scenario Campaigns & Persistence -------------
+	TArray<FCountyCampaignEntry> GetCampaignEntries() const;
+	bool TryAdvanceCampaign(FName CampaignId, int32 ChoiceIndex);
+	void ExportPersistenceState(int32& OutMainStep, int32& OutUnderworldStep, FName& OutTracked,
+		TMap<FName, int32>& OutSideProgress, TMap<FName, int32>& OutCampaignProgress,
+		TMap<FName, int32>& OutCampaignChoices) const;
+	void ImportPersistenceState(int32 InMainStep, int32 InUnderworldStep, FName InTracked,
+		const TMap<FName, int32>& InSideProgress, const TMap<FName, int32>& InCampaignProgress,
+		const TMap<FName, int32>& InCampaignChoices);
+
 private:
 	void PlayDialogueLine(const FCountyQuestLine& Line, AActor* Source, bool bRecord);
 	void ContinueDialogue();
@@ -67,6 +96,8 @@ private:
 	ACountyQuestContact* FindContact(FName Id) const;
 	TArray<TWeakObjectPtr<ACountyQuestContact>> Contacts;
 	TMap<FName, int32> SideProgress;
+	TMap<FName, int32> CampaignProgress;
+	TMap<FName, int32> CampaignChoices;
 	FString Subtitle;
 	TArray<FString> ConversationLog;
 	FName Tracked;

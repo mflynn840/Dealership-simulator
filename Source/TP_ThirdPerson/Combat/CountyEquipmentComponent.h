@@ -94,6 +94,21 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Equipment")
 	void HolsterCurrentWeapon();
 
+	UFUNCTION(BlueprintCallable, Category="Equipment|Arsenal")
+	bool EquipWeaponFromCatalog(FName WeaponId, bool bReplaceCurrentIfFull = true);
+
+	UFUNCTION(BlueprintCallable, Category="Equipment|Attachments")
+	void CycleCurrentWeaponOptic();
+
+	UFUNCTION(BlueprintCallable, Category="Equipment|Attachments")
+	void CycleCurrentWeaponMuzzle();
+
+	UFUNCTION(BlueprintCallable, Category="Equipment|Attachments")
+	void CycleCurrentWeaponUnderbarrel();
+
+	UFUNCTION(BlueprintCallable, Category="Equipment|Attachments")
+	void CycleCurrentWeaponMagazine();
+
 	UFUNCTION(BlueprintCallable, Category="Equipment|Debug")
 	void ReplenishAllAmmunition(int32 RoundsPerWeapon = 60);
 

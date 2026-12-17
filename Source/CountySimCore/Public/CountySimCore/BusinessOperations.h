@@ -8,6 +8,7 @@ namespace county::sim {
 
 enum class BusinessActivity : std::uint8_t { Retail, Restaurant, Factory, Farm, Laundry, Arcade, Count };
 enum class BusinessAction : std::uint8_t { Receive, Start, Finish, Settle };
+enum class CompanyRole : std::uint8_t { None, Employee, Manager, Owner };
 enum class BusinessError : std::uint8_t {
     None, Invalid, Denied, Stale, WrongAction, Busy, StockExhausted, PaymentRejected, Conflict
 };
@@ -68,7 +69,16 @@ struct BusinessEmployment {
     EntityId pay_from;
     EntityId wallet;
     EntityId site;
+    CompanyRole role = CompanyRole::Employee;
     bool active = true;
+};
+
+struct StationLease {
+    EntityId station_id;
+    EntityId site_id;
+    EntityId holder_id;
+    std::uint64_t epoch = 1;
+    SimTime expires_at;
 };
 
 struct BusinessSnapshot {
@@ -78,6 +88,7 @@ struct BusinessSnapshot {
     std::map<EntityId, BusinessSite> sites;
     std::map<EntityId, BusinessReceipt> receipts;
     std::map<EntityId, BusinessEmployment> roster;
+    std::map<EntityId, StationLease> station_leases;
 };
 
 // The authority is a single writer. It supplies the authenticated actor and authoritative time.
@@ -92,7 +103,16 @@ public:
     [[nodiscard]] BusinessResult execute(const BusinessCommand& command, SimTime now);
     [[nodiscard]] bool supply_inputs(EntityId command, EntityId seller, EntityId seller_wallet,
                                      EntityId buyer_site, std::string_view item_id, std::int64_t units, SimTime now);
-    [[nodiscard]] bool hire(EntityId worker, EntityId employer, EntityId pay_from, EntityId site);
+    [[nodiscard]] bool hire(EntityId worker, EntityId employer, EntityId pay_from, EntityId site,
+                            CompanyRole role = CompanyRole::Employee);
+    [[nodiscard]] bool set_worker_role(EntityId worker, EntityId employer, CompanyRole role);
+    [[nodiscard]] CompanyRole actor_role_for_site(EntityId actor, EntityId site_id) const;
+    [[nodiscard]] TransferResult owner_withdraw(EntityId command, EntityId actor, EntityId site_id,
+                                                EntityId destination_wallet, std::int64_t amount, SimTime now);
+    [[nodiscard]] bool claim_station(EntityId station_id, EntityId site_id, EntityId actor,
+                                     SimTime now, std::int64_t lease_seconds);
+    [[nodiscard]] bool release_station(EntityId station_id, EntityId actor);
+    [[nodiscard]] const StationLease* station_lease(EntityId station_id) const;
     [[nodiscard]] bool terminate(EntityId worker, EntityId employer);
     [[nodiscard]] TransferResult pay_worker(EntityId command, EntityId employer, EntityId worker,
                                             std::int64_t amount, SimTime now);

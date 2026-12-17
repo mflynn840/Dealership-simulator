@@ -356,6 +356,21 @@ public:
 
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category="Vehicle")
 	void ToggleVehicleCamera();
+
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category="Vehicle")
+	float RefuelVehicleLiters(float AmountLiters);
+
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category="Vehicle")
+	float GetVehicleFuelFraction() const;
+
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category="Vehicle")
+	float GetVehicleFuelLiters() const;
+
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category="Vehicle")
+	float GetVehicleFuelCapacityLiters() const;
+
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category="Vehicle")
+	bool RepairVehicleCondition(float AmountBps, const FString& ServiceDescription);
 };
 
 namespace CountyGameplayContracts
@@ -455,6 +470,36 @@ namespace CountyGameplayContracts
 			DispatchInterfaceEvent<ICountyVehicleInterface>(Object, TEXT("ToggleVehicleCamera"),
 				[](ICountyVehicleInterface& I) { I.ToggleVehicleCamera_Implementation(); },
 				[](UObject* O) { ICountyVehicleInterface::Execute_ToggleVehicleCamera(O); });
+		}
+		inline float RefuelLiters(UObject* Object, const float AmountLiters)
+		{
+			return DispatchInterfaceEvent<ICountyVehicleInterface>(Object, TEXT("RefuelVehicleLiters"),
+				[AmountLiters](ICountyVehicleInterface& I) { return I.RefuelVehicleLiters_Implementation(AmountLiters); },
+				[AmountLiters](UObject* O) { return ICountyVehicleInterface::Execute_RefuelVehicleLiters(O, AmountLiters); });
+		}
+		inline float GetFuelFraction(UObject* Object)
+		{
+			return DispatchInterfaceEvent<ICountyVehicleInterface>(Object, TEXT("GetVehicleFuelFraction"),
+				[](ICountyVehicleInterface& I) { return I.GetVehicleFuelFraction_Implementation(); },
+				[](UObject* O) { return ICountyVehicleInterface::Execute_GetVehicleFuelFraction(O); });
+		}
+		inline float GetFuelLiters(UObject* Object)
+		{
+			return DispatchInterfaceEvent<ICountyVehicleInterface>(Object, TEXT("GetVehicleFuelLiters"),
+				[](ICountyVehicleInterface& I) { return I.GetVehicleFuelLiters_Implementation(); },
+				[](UObject* O) { return ICountyVehicleInterface::Execute_GetVehicleFuelLiters(O); });
+		}
+		inline float GetFuelCapacityLiters(UObject* Object)
+		{
+			return DispatchInterfaceEvent<ICountyVehicleInterface>(Object, TEXT("GetVehicleFuelCapacityLiters"),
+				[](ICountyVehicleInterface& I) { return I.GetVehicleFuelCapacityLiters_Implementation(); },
+				[](UObject* O) { return ICountyVehicleInterface::Execute_GetVehicleFuelCapacityLiters(O); });
+		}
+		inline bool RepairCondition(UObject* Object, const float AmountBps, const FString& ServiceDescription)
+		{
+			return DispatchInterfaceEvent<ICountyVehicleInterface>(Object, TEXT("RepairVehicleCondition"),
+				[AmountBps, &ServiceDescription](ICountyVehicleInterface& I) { return I.RepairVehicleCondition_Implementation(AmountBps, ServiceDescription); },
+				[AmountBps, &ServiceDescription](UObject* O) { return ICountyVehicleInterface::Execute_RepairVehicleCondition(O, AmountBps, ServiceDescription); });
 		}
 	}
 

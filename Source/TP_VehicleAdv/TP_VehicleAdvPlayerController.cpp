@@ -1561,6 +1561,10 @@ void ATP_VehicleAdvPlayerController::Tick(float Delta)
 			VehicleUI->UpdateSpeed(Movement->GetForwardSpeed());
 			VehicleUI->UpdateGear(Movement->GetCurrentGear());
 		}
+		VehicleUI->UpdateFuel(
+			CountyGameplayContracts::Vehicle::GetFuelFraction(VehiclePawn),
+			CountyGameplayContracts::Vehicle::GetFuelLiters(VehiclePawn),
+			CountyGameplayContracts::Vehicle::GetFuelCapacityLiters(VehiclePawn));
 	}
 }
 

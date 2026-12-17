@@ -207,6 +207,21 @@ ACountyFirearm::ACountyFirearm()
 	MuzzleFlashLight->SetLightColor(FLinearColor(1.0f, 0.48f, 0.16f));
 	MuzzleFlashLight->SetCastShadows(false);
 	MuzzleFlashLight->SetVisibility(false, true);
+
+	auto MakeAttachComp = [&](const TCHAR* Name, UStaticMesh* Mesh)
+	{
+		UStaticMeshComponent* Comp = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+		Comp->SetupAttachment(MainMesh);
+		Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Comp->SetCastShadow(false);
+		Comp->SetVisibility(false, true);
+		if (Mesh) Comp->SetStaticMesh(Mesh);
+		return Comp;
+	};
+	AttachmentOpticMesh = MakeAttachComp(TEXT("AttachmentOptic"), CubeMesh.Object);
+	AttachmentMuzzleMesh = MakeAttachComp(TEXT("AttachmentMuzzle"), CylinderMesh.Object);
+	AttachmentUnderbarrelMesh = MakeAttachComp(TEXT("AttachmentUnderbarrel"), CubeMesh.Object);
+	AttachmentMagazineMesh = MakeAttachComp(TEXT("AttachmentMagazine"), CubeMesh.Object);
 }
 
 void ACountyFirearm::BeginPlay()
@@ -247,10 +262,57 @@ void ACountyFirearm::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(ACountyFirearm, Definition);
+	DOREPLIFETIME(ACountyFirearm, Attachments);
 	DOREPLIFETIME(ACountyFirearm, CurrentMagazineAmmo);
 	DOREPLIFETIME(ACountyFirearm, FirearmState);
 	DOREPLIFETIME(ACountyFirearm, CurrentFireModeIndex);
 	DOREPLIFETIME(ACountyFirearm, bEquipped);
+}
+
+int32 ACountyFirearm::GetEffectiveMagazineCapacity() const
+{
+	return Definition ? Definition->GetModifiedMagazineCapacity(Attachments) : 1;
+}
+
+float ACountyFirearm::GetEffectiveReloadDuration() const
+{
+	return Definition ? Definition->GetModifiedReloadDuration(Attachments) : 1.5f;
+}
+
+float ACountyFirearm::GetEffectiveScopeMagnification() const
+{
+	return Definition ? Definition->GetModifiedScopeMagnification(Attachments) : 1.0f;
+}
+
+float ACountyFirearm::GetEffectiveAimedFieldOfView() const
+{
+	return Definition ? Definition->GetModifiedAimedFieldOfView(Attachments) : 65.0f;
+}
+
+float ACountyFirearm::GetEffectiveRecoilPitch() const
+{
+	return Definition ? Definition->GetModifiedRecoilPitch(Attachments) : 1.0f;
+}
+
+float ACountyFirearm::GetEffectiveRecoilYaw() const
+{
+	return Definition ? Definition->GetModifiedRecoilYaw(Attachments) : 0.4f;
+}
+
+void ACountyFirearm::SetAttachments(const FCountyWeaponAttachmentLoadout& NewAttachments)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+	Attachments = NewAttachments;
+	const int32 MaxMag = GetEffectiveMagazineCapacity();
+	if (CurrentMagazineAmmo > MaxMag)
+	{
+		CurrentMagazineAmmo = MaxMag;
+	}
+	ApplyDefinitionPresentation();
+	OnAmmoChanged.Broadcast(CurrentMagazineAmmo, MaxMag);
 }
 
 ECountyFireMode ACountyFirearm::GetCurrentFireMode() const
@@ -269,12 +331,17 @@ void ACountyFirearm::SetDefinition(UCountyFirearmDefinition* NewDefinition)
 		return;
 	}
 	Definition = NewDefinition;
+	if (Definition)
+	{
+		Attachments = Definition->DefaultAttachments;
+	}
 	ApplyDefinitionPresentation();
+	const int32 EffectiveMag = GetEffectiveMagazineCapacity();
 	if (!bMagazineInitialized && Definition)
 	{
-		CurrentMagazineAmmo = FMath::Max(0, Definition->MagazineCapacity);
+		CurrentMagazineAmmo = FMath::Max(0, EffectiveMag);
 		bMagazineInitialized = true;
-		OnAmmoChanged.Broadcast(CurrentMagazineAmmo, Definition->MagazineCapacity);
+		OnAmmoChanged.Broadcast(CurrentMagazineAmmo, EffectiveMag);
 	}
 	CurrentFireModeIndex = 0;
 	if (Definition && Definition->AvailableFireModes.IsValidIndex(Definition->InitialFireModeIndex))
@@ -340,7 +407,7 @@ bool ACountyFirearm::TryFireByController(
 	TraceIntendedAim(FiringController, TargetPoint, bOutMuzzleObstructed);
 	const FVector MuzzleLocation = GetMuzzleLocation();
 	const FVector AimDirection = (TargetPoint - MuzzleLocation).GetSafeNormal();
-	const float SpreadDegrees = Definition->GetSpreadDegrees(bAiming, bMoving, ShotsFiredThisTrigger);
+	const float SpreadDegrees = Definition->GetModifiedSpreadDegrees(bAiming, bMoving, ShotsFiredThisTrigger, Attachments);
 	const int32 ProjectileCount = FMath::Clamp(Definition->ProjectilesPerShot, 1, 32);
 	UClass* ProjectileType = Definition->ProjectileClass
 		? Definition->ProjectileClass.Get()
@@ -385,7 +452,7 @@ bool ACountyFirearm::TryFireByController(
 	}
 
 	--CurrentMagazineAmmo;
-	OnAmmoChanged.Broadcast(CurrentMagazineAmmo, Definition->MagazineCapacity);
+	OnAmmoChanged.Broadcast(CurrentMagazineAmmo, GetEffectiveMagazineCapacity());
 	SetFirearmState(CurrentMagazineAmmo == 0 ? ECountyFirearmState::Empty : ECountyFirearmState::Firing);
 	const FVector TracerStart = MuzzleTransform.GetLocation();
 	FVector TracerEnd = TargetPoint;
@@ -396,14 +463,17 @@ bool ACountyFirearm::TryFireByController(
 	MulticastPlayFiringPresentation(ShotsFiredThisTrigger == 0, TracerStart, TracerEnd);
 	if (UCountyCombatSubsystem* CombatSubsystem = GetWorld()->GetSubsystem<UCountyCombatSubsystem>())
 	{
-		CombatSubsystem->ReportNoise(FiringController->GetPawn(), MuzzleLocation, 1.0f, 12000.0f, TEXT("firearm"));
+		const float NoiseRange = Definition->GetModifiedNoiseRangeCm(Attachments);
+		const float Loudness = Attachments.Muzzle == ECountyMuzzleAttachment::Suppressor ? 0.35f : 1.0f;
+		CombatSubsystem->ReportNoise(FiringController->GetPawn(), MuzzleLocation, Loudness, NoiseRange, TEXT("firearm"));
 	}
 	return true;
 }
 
 void ACountyFirearm::BeginReload()
 {
-	if (HasAuthority() && bEquipped && Definition && CurrentMagazineAmmo < Definition->MagazineCapacity)
+	const int32 EffectiveMag = GetEffectiveMagazineCapacity();
+	if (HasAuthority() && bEquipped && Definition && CurrentMagazineAmmo < EffectiveMag)
 	{
 		SetFirearmState(ECountyFirearmState::Reloading);
 		MulticastPlayReloadPresentation();
@@ -417,10 +487,11 @@ int32 ACountyFirearm::CompleteReload(const int32 AvailableReserveAmmo)
 		CancelReload();
 		return 0;
 	}
-	const int32 Required = FMath::Max(0, Definition->MagazineCapacity - CurrentMagazineAmmo);
+	const int32 EffectiveMag = GetEffectiveMagazineCapacity();
+	const int32 Required = FMath::Max(0, EffectiveMag - CurrentMagazineAmmo);
 	const int32 Transfer = FMath::Min(Required, AvailableReserveAmmo);
 	CurrentMagazineAmmo += Transfer;
-	OnAmmoChanged.Broadcast(CurrentMagazineAmmo, Definition->MagazineCapacity);
+	OnAmmoChanged.Broadcast(CurrentMagazineAmmo, EffectiveMag);
 	SetFirearmState(CurrentMagazineAmmo > 0 ? ECountyFirearmState::Ready : ECountyFirearmState::Empty);
 	return Transfer;
 }
@@ -613,10 +684,23 @@ void ACountyFirearm::UpdateAimingPresentation(
 	const bool bFirstPerson,
 	const float DeltaSeconds)
 {
+	if (DeltaSeconds > 0.0f)
+	{
+		RecoilKickBackCm = FMath::FInterpTo(RecoilKickBackCm, 0.0f, DeltaSeconds, 18.0f);
+		RecoilKickPitchDeg = FMath::FInterpTo(RecoilKickPitchDeg, 0.0f, DeltaSeconds, 16.0f);
+	}
+	else
+	{
+		RecoilKickBackCm = 0.0f;
+		RecoilKickPitchDeg = 0.0f;
+	}
+
 	if (!IsValid(OwnerPawn) || !bEquipped)
 	{
 		bAimPoseRequested = false;
 		FirstPersonAimAlpha = 0.0f;
+		RecoilKickBackCm = 0.0f;
+		RecoilKickPitchDeg = 0.0f;
 		StopAimPose();
 		ClearFirstPersonViewmodel();
 		if (IsValid(OwnerPawn))
@@ -661,19 +745,20 @@ void ACountyFirearm::UpdateAimingPresentation(
 		}
 
 		// Align the mesh-authored grip point to the live hand socket while the weapon
-		// follows the controller's aim direction. This works for imported meshes with
-		// different pivots instead of relying on the blockout GripMesh component.
+		// follows the controller's aim direction (including recoil pitch/kickback).
 		USceneComponent* HandParent = GetRootComponent() ? GetRootComponent()->GetAttachParent() : nullptr;
 		AController* AimController = OwnerPawn->GetController();
 		if (HandParent && AimController)
 		{
 			const FTransform HandTransform = HandParent->GetSocketTransform(
 				GetRootComponent()->GetAttachSocketName(), RTS_World);
-			const FRotator AimRotation = AimController->GetControlRotation();
+			FRotator AimRotation = AimController->GetControlRotation();
+			AimRotation.Pitch += RecoilKickPitchDeg;
 			const FVector GripLocalLocation = Definition->RightHandGripTransform.GetLocation()
 				* Definition->WorldMeshScale * GetActorScale3D();
+			const FVector KickOffset = AimRotation.RotateVector(FVector(-RecoilKickBackCm * 0.4f, 0.0f, 0.0f));
 			const FVector WeaponLocation = HandTransform.GetLocation()
-				- AimRotation.RotateVector(GripLocalLocation);
+				- AimRotation.RotateVector(GripLocalLocation) + KickOffset;
 			SetActorLocationAndRotation(WeaponLocation, AimRotation, false, nullptr, ETeleportType::TeleportPhysics);
 		}
 		UpdateWeaponPoseTargets(OwnerPawn, true, bAiming);
@@ -810,17 +895,22 @@ void ACountyFirearm::UpdateFirstPersonViewmodel(
 		}
 	}
 	FirstPersonAimAlpha = (DeltaSeconds > 0.0f)
-		? FMath::FInterpTo(FirstPersonAimAlpha, bAiming ? 1.0f : 0.0f, DeltaSeconds, 16.0f)
+		? FMath::FInterpTo(FirstPersonAimAlpha, bAiming ? 1.0f : 0.0f, DeltaSeconds, 18.0f)
 		: (bAiming ? 1.0f : 0.0f);
-	const FVector AimRelativeLocation = SightTarget - Definition->SightAlignmentTransform.GetLocation() * PresentationScale;
+	const float OpticRaiseCm = (Attachments.Optic != ECountyOpticAttachment::None) ? 2.2f : 0.0f;
+	const FVector AimRelativeLocation = SightTarget
+		- (Definition->SightAlignmentTransform.GetLocation() + FVector(0.0f, 0.0f, OpticRaiseCm)) * PresentationScale;
 	const FVector HipRelativeLocation = GripTarget - Definition->RightHandGripTransform.GetLocation() * PresentationScale;
-	FirstPersonViewmodel->SetRelativeRotation(FRotator::ZeroRotator);
+	const FVector RecoilOffset(-RecoilKickBackCm, 0.0f, RecoilKickBackCm * 0.14f);
+	FirstPersonViewmodel->SetRelativeRotation(FRotator(RecoilKickPitchDeg, 0.0f, 0.0f));
 	FirstPersonViewmodel->SetRelativeScale3D(FVector(PresentationScale));
-	FirstPersonViewmodel->SetRelativeLocation(FMath::Lerp(HipRelativeLocation, AimRelativeLocation, FirstPersonAimAlpha));
+	FirstPersonViewmodel->SetRelativeLocation(FMath::Lerp(HipRelativeLocation, AimRelativeLocation, FirstPersonAimAlpha) + RecoilOffset);
+	UpdateAttachmentMeshes(FirstPersonViewmodel, true);
 }
 
 void ACountyFirearm::ClearFirstPersonViewmodel()
 {
+	ClearFirstPersonAttachments();
 	if (FirstPersonViewmodel)
 	{
 		FirstPersonViewmodel->DestroyComponent();
@@ -966,10 +1056,15 @@ void ACountyFirearm::MulticastPlayFiringPresentation_Implementation(
 	const FVector TracerStart,
 	const FVector TracerEnd)
 {
+	(void)TracerStart;
+	(void)TracerEnd;
 	if (!Definition)
 	{
 		return;
 	}
+	RecoilKickBackCm = FMath::Clamp(RecoilKickBackCm + FMath::Clamp(GetEffectiveRecoilPitch() * 1.8f, 1.2f, 4.5f), 0.0f, 6.5f);
+	RecoilKickPitchDeg = FMath::Clamp(RecoilKickPitchDeg + FMath::Clamp(GetEffectiveRecoilPitch() * 1.5f, 1.0f, 5.5f), 0.0f, 8.0f);
+
 	APawn* PresentationPawn = Cast<APawn>(GetAttachParentActor());
 	if (!PresentationPawn)
 	{
@@ -980,15 +1075,16 @@ void ACountyFirearm::MulticastPlayFiringPresentation_Implementation(
 		PlayCharacterAnimation(PresentationPawn, Definition->FireAnimation);
 		if (Definition->FireAnimation)
 		{
-			ScheduleAimPoseResume(Definition->FireAnimation->GetPlayLength());
+			ScheduleAimPoseResume(FMath::Min(0.22f, Definition->FireAnimation->GetPlayLength()));
 		}
 	}
 	if (UCountyCombatSubsystem* CombatSubsystem = GetWorld()->GetSubsystem<UCountyCombatSubsystem>())
 	{
-		CombatSubsystem->SpawnBulletTracerTrail(TracerStart, TracerEnd, Definition->TracerColor, 0.16f);
 		if (Definition->FireSound)
 		{
-			CombatSubsystem->PlaySpatialSound(Definition->FireSound, GetMuzzleLocation());
+			const float Pitch = Attachments.Muzzle == ECountyMuzzleAttachment::Suppressor ? 1.32f : 1.0f;
+			const float Vol = Attachments.Muzzle == ECountyMuzzleAttachment::Suppressor ? 0.45f : 1.0f;
+			CombatSubsystem->PlaySpatialSound(Definition->FireSound, GetMuzzleLocation(), Vol, Pitch);
 		}
 	}
 	if (Definition->MuzzleEffect)
@@ -996,7 +1092,7 @@ void ACountyFirearm::MulticastPlayFiringPresentation_Implementation(
 		UNiagaraFunctionLibrary::SpawnSystemAtLocation(
 			GetWorld(), Definition->MuzzleEffect, GetMuzzleLocation(), GetActorRotation());
 	}
-	else
+	else if (Attachments.Muzzle != ECountyMuzzleAttachment::Suppressor)
 	{
 		if (FirstPersonViewmodel && FirstPersonViewmodel->IsVisible())
 		{
@@ -1006,7 +1102,7 @@ void ACountyFirearm::MulticastPlayFiringPresentation_Implementation(
 		}
 		MuzzleFlashMesh->SetVisibility(true, true);
 		MuzzleFlashLight->SetVisibility(true, true);
-		GetWorld()->GetTimerManager().SetTimer(MuzzleFlashTimer, this, &ACountyFirearm::HideMuzzleFlash, 0.055f, false);
+		GetWorld()->GetTimerManager().SetTimer(MuzzleFlashTimer, this, &ACountyFirearm::HideMuzzleFlash, 0.045f, false);
 	}
 }
 
@@ -1076,12 +1172,22 @@ void ACountyFirearm::OnRep_WeaponRuntimeState()
 	OnStateChanged.Broadcast(FirearmState);
 	if (Definition)
 	{
-		OnAmmoChanged.Broadcast(CurrentMagazineAmmo, Definition->MagazineCapacity);
+		OnAmmoChanged.Broadcast(CurrentMagazineAmmo, GetEffectiveMagazineCapacity());
 	}
 	SetActorHiddenInGame(!bEquipped && GetOwner() != nullptr);
 	if (!bEquipped)
 	{
 		ClearFirstPersonViewmodel();
+	}
+	UpdateAttachmentMeshes(MainMesh, false);
+}
+
+void ACountyFirearm::OnRep_Attachments()
+{
+	ApplyDefinitionPresentation();
+	if (Definition)
+	{
+		OnAmmoChanged.Broadcast(CurrentMagazineAmmo, GetEffectiveMagazineCapacity());
 	}
 }
 
@@ -1132,8 +1238,11 @@ void ACountyFirearm::ApplyDefinitionPresentation()
 		GripMesh->SetVisibility(false, true);
 		StockMesh->SetVisibility(false, true);
 		SightMesh->SetVisibility(false, true);
+		UpdateAttachmentMeshes(MainMesh, false);
 		return;
 	}
+
+	UpdateAttachmentMeshes(MainMesh, false);
 
 	MainMesh->SetVisibility(true, true);
 	MainMesh->SetRelativeScale3D(FVector::OneVector);
@@ -1329,5 +1438,175 @@ bool ACountyFirearm::IsMuzzleObstructed(APlayerController* PlayerController) con
 	bool bObstructed = false;
 	TraceIntendedAim(PlayerController, AimTarget, bObstructed);
 	return bObstructed;
+}
+
+void ACountyFirearm::ClearFirstPersonAttachments()
+{
+	for (UStaticMeshComponent* Comp : FirstPersonAttachmentMeshes)
+	{
+		if (Comp)
+		{
+			Comp->DestroyComponent();
+		}
+	}
+	FirstPersonAttachmentMeshes.Reset();
+}
+
+void ACountyFirearm::UpdateAttachmentMeshes(USceneComponent* ParentMesh, const bool bUseFirstPersonSet)
+{
+	if (!ParentMesh || !Definition)
+	{
+		return;
+	}
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	UMaterialInterface* BasicMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	UMaterialInterface* EmissiveMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial"));
+
+	auto ApplyMat = [&](UStaticMeshComponent* Comp, const FLinearColor& Color, const bool bGlow = false)
+	{
+		if (!Comp) return;
+		UMaterialInterface* Base = (bGlow && EmissiveMat) ? EmissiveMat : BasicMat;
+		if (Base)
+		{
+			if (UMaterialInstanceDynamic* Mat = UMaterialInstanceDynamic::Create(Base, Comp))
+			{
+				Mat->SetVectorParameterValue(TEXT("Color"), Color);
+				Comp->SetMaterial(0, Mat);
+			}
+		}
+	};
+
+	const FVector MuzzleLoc = Definition->MuzzleTransform.GetLocation();
+	const FVector SightLoc = Definition->SightAlignmentTransform.GetLocation();
+	const FVector LeftGripLoc = Definition->LeftHandGripTransform.GetLocation();
+	const FVector RightGripLoc = Definition->RightHandGripTransform.GetLocation();
+
+	auto ConfigureSlotMeshes = [&](UStaticMeshComponent* OpticComp, UStaticMeshComponent* MuzzleComp,
+		UStaticMeshComponent* UnderComp, UStaticMeshComponent* MagComp)
+	{
+		if (OpticComp)
+		{
+			const bool bShow = (Attachments.Optic != ECountyOpticAttachment::None);
+			OpticComp->SetVisibility(bShow, true);
+			if (bShow && Cube && Cyl)
+			{
+				if (Attachments.Optic == ECountyOpticAttachment::TacticalScope2x || Attachments.Optic == ECountyOpticAttachment::LongRangeScope4x)
+				{
+					const float ScopeLen = Attachments.Optic == ECountyOpticAttachment::LongRangeScope4x ? 0.22f : 0.16f;
+					OpticComp->SetStaticMesh(Cyl);
+					OpticComp->SetRelativeLocation(SightLoc + FVector(-2.0f, 0.0f, 2.0f));
+					OpticComp->SetRelativeRotation(FRotator(90.0f, 0.0f, 0.0f));
+					OpticComp->SetRelativeScale3D(FVector(0.032f, 0.032f, ScopeLen));
+					ApplyMat(OpticComp, FLinearColor(0.06f, 0.07f, 0.08f, 1.0f));
+				}
+				else
+				{
+					OpticComp->SetStaticMesh(Cube);
+					OpticComp->SetRelativeLocation(SightLoc + FVector(-1.5f, 0.0f, 1.2f));
+					OpticComp->SetRelativeRotation(FRotator::ZeroRotator);
+					OpticComp->SetRelativeScale3D(Attachments.Optic == ECountyOpticAttachment::HoloSight
+						? FVector(0.065f, 0.032f, 0.035f)
+						: FVector(0.055f, 0.025f, 0.028f));
+					ApplyMat(OpticComp, FLinearColor(0.09f, 0.10f, 0.12f, 1.0f));
+				}
+			}
+		}
+		if (MuzzleComp)
+		{
+			const bool bShow = (Attachments.Muzzle != ECountyMuzzleAttachment::None);
+			MuzzleComp->SetVisibility(bShow, true);
+			if (bShow && Cyl)
+			{
+				MuzzleComp->SetStaticMesh(Cyl);
+				const bool bSuppressor = (Attachments.Muzzle == ECountyMuzzleAttachment::Suppressor);
+				const float LenScale = bSuppressor ? 0.14f : 0.055f;
+				const float RadScale = bSuppressor ? 0.026f : (Attachments.Muzzle == ECountyMuzzleAttachment::HeavyChoke ? 0.032f : 0.024f);
+				MuzzleComp->SetRelativeLocation(MuzzleLoc + FVector(LenScale * 48.0f, 0.0f, 0.0f));
+				MuzzleComp->SetRelativeRotation(FRotator(90.0f, 0.0f, 0.0f));
+				MuzzleComp->SetRelativeScale3D(FVector(RadScale, RadScale, LenScale));
+				ApplyMat(MuzzleComp, FLinearColor(0.05f, 0.05f, 0.06f, 1.0f));
+			}
+		}
+		if (UnderComp)
+		{
+			const bool bShow = (Attachments.Underbarrel != ECountyUnderbarrelAttachment::None);
+			UnderComp->SetVisibility(bShow, true);
+			if (bShow && Cube)
+			{
+				UnderComp->SetStaticMesh(Cube);
+				const bool bLaser = (Attachments.Underbarrel == ECountyUnderbarrelAttachment::TacticalLaser);
+				UnderComp->SetRelativeLocation(LeftGripLoc + FVector(4.0f, 0.0f, bLaser ? -1.5f : -4.2f));
+				UnderComp->SetRelativeRotation(FRotator::ZeroRotator);
+				UnderComp->SetRelativeScale3D(bLaser
+					? FVector(0.075f, 0.020f, 0.020f)
+					: FVector(0.028f, 0.024f, 0.085f));
+				ApplyMat(UnderComp, bLaser ? FLinearColor(0.2f, 4.5f, 0.4f, 1.0f) : FLinearColor(0.11f, 0.12f, 0.13f, 1.0f), bLaser);
+			}
+		}
+		if (MagComp)
+		{
+			const bool bShow = (Attachments.Magazine != ECountyMagazineAttachment::Standard);
+			MagComp->SetVisibility(bShow, true);
+			if (bShow && Cube)
+			{
+				MagComp->SetStaticMesh(Cube);
+				const bool bExt = (Attachments.Magazine == ECountyMagazineAttachment::ExtendedMag);
+				MagComp->SetRelativeLocation(RightGripLoc + FVector(9.0f, 0.0f, bExt ? -9.0f : -5.0f));
+				MagComp->SetRelativeRotation(FRotator(0.0f, 0.0f, -8.0f));
+				MagComp->SetRelativeScale3D(FVector(0.042f, 0.024f, bExt ? 0.14f : 0.085f));
+				ApplyMat(MagComp, bExt ? FLinearColor(0.16f, 0.17f, 0.19f, 1.0f) : FLinearColor(0.24f, 0.36f, 0.48f, 1.0f));
+			}
+		}
+	};
+
+	if (!bUseFirstPersonSet)
+	{
+		if (AttachmentOpticMesh && AttachmentOpticMesh->GetAttachParent() != ParentMesh)
+			AttachmentOpticMesh->AttachToComponent(ParentMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+		if (AttachmentMuzzleMesh && AttachmentMuzzleMesh->GetAttachParent() != ParentMesh)
+			AttachmentMuzzleMesh->AttachToComponent(ParentMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+		if (AttachmentUnderbarrelMesh && AttachmentUnderbarrelMesh->GetAttachParent() != ParentMesh)
+			AttachmentUnderbarrelMesh->AttachToComponent(ParentMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+		if (AttachmentMagazineMesh && AttachmentMagazineMesh->GetAttachParent() != ParentMesh)
+			AttachmentMagazineMesh->AttachToComponent(ParentMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+
+		ConfigureSlotMeshes(AttachmentOpticMesh, AttachmentMuzzleMesh, AttachmentUnderbarrelMesh, AttachmentMagazineMesh);
+		return;
+	}
+
+	if (FirstPersonAttachmentMeshes.Num() < 4)
+	{
+		ClearFirstPersonAttachments();
+		for (int32 i = 0; i < 4; ++i)
+		{
+			UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this, *FString::Printf(TEXT("FPAttach_%d"), i), RF_Transient);
+			if (Comp)
+			{
+				Comp->SetMobility(EComponentMobility::Movable);
+				Comp->SetupAttachment(ParentMesh);
+				Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Comp->SetGenerateOverlapEvents(false);
+				Comp->SetCastShadow(false);
+				Comp->SetIsReplicated(false);
+				Comp->RegisterComponent();
+				FirstPersonAttachmentMeshes.Add(Comp);
+			}
+		}
+	}
+	else
+	{
+		for (UStaticMeshComponent* Comp : FirstPersonAttachmentMeshes)
+		{
+			if (Comp && Comp->GetAttachParent() != ParentMesh)
+			{
+				Comp->AttachToComponent(ParentMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+			}
+		}
+	}
+	if (FirstPersonAttachmentMeshes.Num() == 4)
+	{
+		ConfigureSlotMeshes(FirstPersonAttachmentMeshes[0], FirstPersonAttachmentMeshes[1], FirstPersonAttachmentMeshes[2], FirstPersonAttachmentMeshes[3]);
+	}
 }
 

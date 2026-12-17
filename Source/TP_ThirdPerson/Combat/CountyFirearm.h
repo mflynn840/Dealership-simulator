@@ -58,6 +58,31 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category="Weapon")
 	void SetDefinition(UCountyFirearmDefinition* NewDefinition);
+
+	UFUNCTION(BlueprintPure, Category="Weapon|Attachments")
+	const FCountyWeaponAttachmentLoadout& GetAttachments() const { return Attachments; }
+
+	UFUNCTION(BlueprintCallable, Category="Weapon|Attachments")
+	void SetAttachments(const FCountyWeaponAttachmentLoadout& NewAttachments);
+
+	UFUNCTION(BlueprintPure, Category="Weapon|Attachments")
+	int32 GetEffectiveMagazineCapacity() const;
+
+	UFUNCTION(BlueprintPure, Category="Weapon|Attachments")
+	float GetEffectiveReloadDuration() const;
+
+	UFUNCTION(BlueprintPure, Category="Weapon|Attachments")
+	float GetEffectiveScopeMagnification() const;
+
+	UFUNCTION(BlueprintPure, Category="Weapon|Attachments")
+	float GetEffectiveAimedFieldOfView() const;
+
+	UFUNCTION(BlueprintPure, Category="Weapon|Attachments")
+	float GetEffectiveRecoilPitch() const;
+
+	UFUNCTION(BlueprintPure, Category="Weapon|Attachments")
+	float GetEffectiveRecoilYaw() const;
+
 	int32 ClaimStartingReserveAmmo();
 	void StopFiring(bool bAiming);
 
@@ -106,9 +131,27 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
 	TObjectPtr<UPointLightComponent> MuzzleFlashLight;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components|Attachments")
+	TObjectPtr<UStaticMeshComponent> AttachmentOpticMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components|Attachments")
+	TObjectPtr<UStaticMeshComponent> AttachmentMuzzleMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components|Attachments")
+	TObjectPtr<UStaticMeshComponent> AttachmentUnderbarrelMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components|Attachments")
+	TObjectPtr<UStaticMeshComponent> AttachmentMagazineMesh;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> FirstPersonAttachmentMeshes;
+
 private:
-	UPROPERTY(EditInstanceOnly, Replicated, BlueprintReadOnly, Category="Weapon", meta=(AllowPrivateAccess="true"))
+	UPROPERTY(EditInstanceOnly, ReplicatedUsing=OnRep_WeaponRuntimeState, BlueprintReadOnly, Category="Weapon", meta=(AllowPrivateAccess="true"))
 	TObjectPtr<UCountyFirearmDefinition> Definition;
+
+	UPROPERTY(EditInstanceOnly, ReplicatedUsing=OnRep_Attachments, BlueprintReadOnly, Category="Weapon|Attachments", meta=(AllowPrivateAccess="true"))
+	FCountyWeaponAttachmentLoadout Attachments;
 
 	UPROPERTY(VisibleInstanceOnly, ReplicatedUsing=OnRep_WeaponRuntimeState, BlueprintReadOnly, Category="Weapon", meta=(AllowPrivateAccess="true"))
 	int32 CurrentMagazineAmmo = 0;
@@ -134,12 +177,19 @@ private:
 	TWeakObjectPtr<USkeletalMeshComponent> AimPoseMesh;
 	bool bAimPoseRequested = false;
 	float FirstPersonAimAlpha = 0.0f;
+	float RecoilKickBackCm = 0.0f;
+	float RecoilKickPitchDeg = 0.0f;
 
 	UFUNCTION()
 	void OnRep_WeaponRuntimeState();
 
+	UFUNCTION()
+	void OnRep_Attachments();
+
 	void SetFirearmState(ECountyFirearmState NewState);
 	void ApplyDefinitionPresentation();
+	void UpdateAttachmentMeshes(USceneComponent* ParentMesh, bool bUseFirstPersonSet);
+	void ClearFirstPersonAttachments();
 	void UpdateFirstPersonViewmodel(UCameraComponent* Camera, USkeletalMeshComponent* PresentationMesh, bool bAiming, float DeltaSeconds = 0.0f);
 	void ClearFirstPersonViewmodel();
 	void UpdateWeaponPoseTargets(APawn* OwnerPawn, bool bUseTargets, bool bUseAimAnimationHandRotations = false);

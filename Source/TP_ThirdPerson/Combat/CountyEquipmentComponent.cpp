@@ -24,7 +24,7 @@ void UCountyEquipmentComponent::BeginPlay()
 	if (APlayerController* PlayerController = Cast<APlayerController>(GetOwner()))
 	{
 		PlayerController->GetWorldTimerManager().SetTimer(
-			AimRefreshTimer, this, &UCountyEquipmentComponent::UpdateAimPresentation, 0.08f, true);
+			AimRefreshTimer, this, &UCountyEquipmentComponent::UpdateAimPresentation, 0.016f, true);
 	}
 }
 
@@ -333,7 +333,7 @@ void UCountyEquipmentComponent::ServerReloadCurrentWeapon_Implementation()
 	}
 	ServerStopFire_Implementation();
 	const FName AmmoType = CurrentWeapon->GetDefinition()->AmmunitionType;
-	if (CurrentWeapon->GetMagazineAmmo() >= CurrentWeapon->GetDefinition()->MagazineCapacity || GetReserveAmmo(AmmoType) <= 0)
+	if (CurrentWeapon->GetMagazineAmmo() >= CurrentWeapon->GetEffectiveMagazineCapacity() || GetReserveAmmo(AmmoType) <= 0)
 	{
 		return;
 	}
@@ -343,7 +343,7 @@ void UCountyEquipmentComponent::ServerReloadCurrentWeapon_Implementation()
 		ReloadTimer,
 		this,
 		&UCountyEquipmentComponent::CompleteReload,
-		FMath::Max(0.1f, CurrentWeapon->GetDefinition()->ReloadDurationSeconds),
+		FMath::Max(0.1f, CurrentWeapon->GetEffectiveReloadDuration()),
 		false);
 }
 
@@ -458,7 +458,8 @@ void UCountyEquipmentComponent::FireNextShot()
 		return;
 	}
 	++ShotsFiredThisTrigger;
-	ClientApplyRecoil(Definition->RecoilPitchDegrees, FMath::FRandRange(-Definition->RecoilYawDegrees, Definition->RecoilYawDegrees));
+	ClientApplyRecoil(CurrentWeapon->GetEffectiveRecoilPitch(),
+		FMath::FRandRange(-CurrentWeapon->GetEffectiveRecoilYaw(), CurrentWeapon->GetEffectiveRecoilYaw()));
 	if (CurrentWeapon->GetMagazineAmmo() == 0)
 	{
 		ServerStopFire_Implementation();
@@ -498,26 +499,31 @@ void UCountyEquipmentComponent::UpdateAimPresentation()
 	UpdateAimCharacterRotation(Character, bCanAim);
 	if (bCanAim && bFirstPerson)
 	{
-		const float Magnification = FMath::Max(1.0f, Definition->ScopeMagnification);
-		Character->GetFirstPersonCamera()->SetFieldOfView(FMath::Clamp(Definition->AimedFieldOfView / Magnification, 25.0f, DefaultFirstPersonFov));
+		const float Magnification = FMath::Max(1.0f, CurrentWeapon->GetEffectiveScopeMagnification());
+		const float TargetFov = FMath::Clamp(CurrentWeapon->GetEffectiveAimedFieldOfView() / Magnification, 18.0f, DefaultFirstPersonFov);
+		const float CurrentFov = Character->GetFirstPersonCamera()->FieldOfView;
+		Character->GetFirstPersonCamera()->SetFieldOfView(FMath::FInterpTo(CurrentFov, TargetFov, 0.016f, 16.0f));
 	}
 	else
 	{
-		Character->GetFirstPersonCamera()->SetFieldOfView(DefaultFirstPersonFov);
+		const float CurrentFov = Character->GetFirstPersonCamera()->FieldOfView;
+		Character->GetFirstPersonCamera()->SetFieldOfView(FMath::FInterpTo(CurrentFov, DefaultFirstPersonFov, 0.016f, 16.0f));
 	}
 
 	if (bCanAim && !bFirstPerson)
 	{
-		Character->GetFollowCamera()->SetFieldOfView(FMath::Clamp(Definition->AimedFieldOfView, 35.0f, DefaultFollowFov));
-		Character->GetCameraBoom()->TargetArmLength = 210.0f;
-		Character->GetCameraBoom()->SocketOffset = FVector(0.0f, 58.0f, 38.0f);
+		const float Magnification = FMath::Max(1.0f, CurrentWeapon->GetEffectiveScopeMagnification());
+		const float TargetFov = FMath::Clamp(CurrentWeapon->GetEffectiveAimedFieldOfView() / FMath::Sqrt(Magnification), 32.0f, DefaultFollowFov);
+		Character->GetFollowCamera()->SetFieldOfView(FMath::FInterpTo(Character->GetFollowCamera()->FieldOfView, TargetFov, 0.016f, 14.0f));
+		Character->GetCameraBoom()->TargetArmLength = FMath::FInterpTo(Character->GetCameraBoom()->TargetArmLength, 200.0f, 0.016f, 14.0f);
+		Character->GetCameraBoom()->SocketOffset = FMath::VInterpTo(Character->GetCameraBoom()->SocketOffset, FVector(0.0f, 56.0f, 38.0f), 0.016f, 14.0f);
 		Character->GetCameraBoom()->bDoCollisionTest = true;
 	}
 	else
 	{
-		Character->GetFollowCamera()->SetFieldOfView(DefaultFollowFov);
-		Character->GetCameraBoom()->TargetArmLength = DefaultBoomLength;
-		Character->GetCameraBoom()->SocketOffset = DefaultBoomSocketOffset;
+		Character->GetFollowCamera()->SetFieldOfView(FMath::FInterpTo(Character->GetFollowCamera()->FieldOfView, DefaultFollowFov, 0.016f, 14.0f));
+		Character->GetCameraBoom()->TargetArmLength = FMath::FInterpTo(Character->GetCameraBoom()->TargetArmLength, DefaultBoomLength, 0.016f, 14.0f);
+		Character->GetCameraBoom()->SocketOffset = FMath::VInterpTo(Character->GetCameraBoom()->SocketOffset, DefaultBoomSocketOffset, 0.016f, 14.0f);
 	}
 
 	if (CurrentWeapon)
@@ -658,5 +664,83 @@ bool UCountyEquipmentComponent::IsControlledCharacterAlive() const
 	const APlayerController* PC = Cast<APlayerController>(GetOwner());
 	const ATP_ThirdPersonCharacter* Character = PC ? Cast<ATP_ThirdPersonCharacter>(PC->GetPawn()) : nullptr;
 	return Character && Character->GetHealthComponent() && !Character->GetHealthComponent()->IsDead();
+}
+
+bool UCountyEquipmentComponent::EquipWeaponFromCatalog(const FName WeaponId, const bool bReplaceCurrentIfFull)
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority() || !IsControlledCharacterAlive() || WeaponId.IsNone())
+	{
+		return false;
+	}
+	UCountyFirearmDefinition* NewDef = UCountyFirearmDefinition::CreateArsenalDefinition(this, WeaponId);
+	if (!NewDef || !NewDef->IsDefinitionValid())
+	{
+		return false;
+	}
+
+	UWorld* World = GetWorld();
+	APawn* Pawn = Cast<APlayerController>(GetOwner()) ? Cast<APlayerController>(GetOwner())->GetPawn() : nullptr;
+	if (!World || !Pawn)
+	{
+		return false;
+	}
+
+	if (OwnedWeapons.Num() >= MaximumWeaponCount && bReplaceCurrentIfFull)
+	{
+		ServerDropCurrentWeapon_Implementation();
+	}
+	FActorSpawnParameters SP;
+	SP.Owner = GetOwner();
+	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	ACountyFirearm* NewWeapon = World->SpawnActor<ACountyFirearm>(
+		ACountyFirearm::StaticClass(), Pawn->GetActorLocation() + FVector(0.0f, 0.0f, 80.0f), FRotator::ZeroRotator, SP);
+	if (!NewWeapon)
+	{
+		return false;
+	}
+	NewWeapon->SetDefinition(NewDef);
+	if (!PickupWeapon(NewWeapon))
+	{
+		NewWeapon->Destroy();
+		return false;
+	}
+	EquipWeapon(NewWeapon);
+	return true;
+}
+
+void UCountyEquipmentComponent::CycleCurrentWeaponOptic()
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority() || !CurrentWeapon) return;
+	FCountyWeaponAttachmentLoadout Att = CurrentWeapon->GetAttachments();
+	Att.Optic = static_cast<ECountyOpticAttachment>((static_cast<uint8>(Att.Optic) + 1) % 5);
+	CurrentWeapon->SetAttachments(Att);
+	BroadcastEquipmentChanged();
+}
+
+void UCountyEquipmentComponent::CycleCurrentWeaponMuzzle()
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority() || !CurrentWeapon) return;
+	FCountyWeaponAttachmentLoadout Att = CurrentWeapon->GetAttachments();
+	Att.Muzzle = static_cast<ECountyMuzzleAttachment>((static_cast<uint8>(Att.Muzzle) + 1) % 4);
+	CurrentWeapon->SetAttachments(Att);
+	BroadcastEquipmentChanged();
+}
+
+void UCountyEquipmentComponent::CycleCurrentWeaponUnderbarrel()
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority() || !CurrentWeapon) return;
+	FCountyWeaponAttachmentLoadout Att = CurrentWeapon->GetAttachments();
+	Att.Underbarrel = static_cast<ECountyUnderbarrelAttachment>((static_cast<uint8>(Att.Underbarrel) + 1) % 3);
+	CurrentWeapon->SetAttachments(Att);
+	BroadcastEquipmentChanged();
+}
+
+void UCountyEquipmentComponent::CycleCurrentWeaponMagazine()
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority() || !CurrentWeapon) return;
+	FCountyWeaponAttachmentLoadout Att = CurrentWeapon->GetAttachments();
+	Att.Magazine = static_cast<ECountyMagazineAttachment>((static_cast<uint8>(Att.Magazine) + 1) % 3);
+	CurrentWeapon->SetAttachments(Att);
+	BroadcastEquipmentChanged();
 }
 

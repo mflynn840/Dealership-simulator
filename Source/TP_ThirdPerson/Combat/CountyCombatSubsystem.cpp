@@ -3,17 +3,30 @@
 #include "Combat/CountyCombatSubsystem.h"
 
 #include "Combat/CountyCombatTarget.h"
+#include "Combat/CountyEquipmentComponent.h"
+#include "Combat/CountyFirearm.h"
+#include "Combat/CountyProjectile.h"
 #include "Combat/CountyTrainingRange.h"
+#include "Construction/CountyBusinessActors.h"
+#include "Construction/CountyConstructionSubsystem.h"
+#include "CountyGameplayContracts/CountyVehicleInterfaces.h"
 
 #include "Perception/AISense_Hearing.h"
 #include "Components/DecalComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Engine/Attenuation.h"
+#include "Camera/CameraActor.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/PlayerController.h"
 #include "GameFramework/WorldSettings.h"
+#include "HAL/IConsoleManager.h"
+#include "TimerManager.h"
+#include "UnrealClient.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -120,22 +133,37 @@ void UCountyCombatSubsystem::SpawnImpactEffectsForSurface(
 		UStaticMeshComponent* MeshMark = NewObject<UStaticMeshComponent>(Hit.GetActor());
 		if (MeshMark && MarkMesh)
 		{
+			const float HoleCm = Definition ? Definition->GetBulletHoleSizeCm() : 1.6f;
+			const float DiameterScale = FMath::Clamp(HoleCm / 100.0f, 0.011f, 0.028f);
+			const float DepthScale = 0.0018f;
+			const FVector WorldScale(DiameterScale, DiameterScale, DepthScale);
+			const FRotator MarkRot = FRotationMatrix::MakeFromZ(Hit.ImpactNormal).Rotator();
+			const FVector MarkLoc = Hit.ImpactPoint + Hit.ImpactNormal * 0.14f;
+
 			MeshMark->SetMobility(EComponentMobility::Movable);
 			MeshMark->SetStaticMesh(MarkMesh);
 			MeshMark->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			MeshMark->SetCastShadow(false);
 			MeshMark->SetReceivesDecals(false);
-			MeshMark->SetRelativeScale3D(FVector(0.018f, 0.018f, 0.005f));
+			MeshMark->SetCanEverAffectNavigation(false);
 			MeshMark->SetupAttachment(Hit.GetComponent(), Hit.BoneName);
 			MeshMark->RegisterComponent();
-			const FTransform MarkTransform(
-				FRotationMatrix::MakeFromZ(Hit.ImpactNormal).Rotator(), Hit.ImpactPoint + Hit.ImpactNormal * 0.4f);
-			MeshMark->SetWorldTransform(MarkTransform);
+			// Explicitly pass WorldScale so SetWorldTransform does not reset scale to (1,1,1) (massive 1m puck bug).
+			MeshMark->SetWorldTransform(FTransform(MarkRot, MarkLoc, WorldScale));
 			if (MarkBaseMaterial)
 			{
 				if (UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(MarkBaseMaterial, MeshMark))
 				{
-					Material->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.01f, 0.01f, 0.01f, 1.0f));
+					FLinearColor SpotColor(0.012f, 0.012f, 0.014f, 1.0f);
+					if (Surface == SurfaceType8)
+					{
+						SpotColor = FLinearColor(0.28f, 0.02f, 0.02f, 1.0f);
+					}
+					else if (Surface == SurfaceType1)
+					{
+						SpotColor = FLinearColor(0.06f, 0.07f, 0.08f, 1.0f);
+					}
+					Material->SetVectorParameterValue(TEXT("Color"), SpotColor);
 					MeshMark->SetMaterial(0, Material);
 				}
 			}
@@ -163,14 +191,16 @@ void UCountyCombatSubsystem::SpawnImpactEffectsForSurface(
 				SparkComponent->SetCastShadow(false);
 				SparkComponent->SetReceivesDecals(false);
 				SparkComponent->RegisterComponent();
-				SparkComponent->SetWorldLocation(Hit.ImpactPoint + Hit.ImpactNormal * 1.2f);
-				SparkComponent->SetWorldScale3D(FVector(0.025f));
+				SparkComponent->SetWorldTransform(FTransform(
+					FRotator::ZeroRotator,
+					Hit.ImpactPoint + Hit.ImpactNormal * 0.8f,
+					FVector(0.018f)));
 				if (UMaterialInstanceDynamic* SparkMaterial = UMaterialInstanceDynamic::Create(SparkBaseMaterial, SparkComponent))
 				{
 					SparkMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor(12.0f, 8.0f, 2.5f, 1.0f));
 					SparkComponent->SetMaterial(0, SparkMaterial);
 				}
-				RegisterTransientVisual(SparkComponent, 0.05f);
+				RegisterTransientVisual(SparkComponent, 0.045f);
 			}
 		}
 	}
@@ -372,4 +402,143 @@ void UCountyCombatSubsystem::ExpireImpactMark(TWeakObjectPtr<USceneComponent> Co
 		return !Entry.Component.IsValid() || Entry.Component == Component;
 	});
 }
+
+#if !UE_BUILD_SHIPPING
+namespace
+{
+	static FAutoConsoleCommandWithWorld GCountyPreviewBulletImpactCmd(
+		TEXT("County.PreviewBulletImpact"),
+		TEXT("Spawns a clean test wall in front of the active camera, fires real projectiles, and captures a rendered HighResShot."),
+		FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+		{
+			if (!World) return;
+			FTimerHandle DelayH;
+			World->GetTimerManager().SetTimer(DelayH, [World]()
+			{
+				APlayerController* PC = UGameplayStatics::GetPlayerController(World, 0);
+				if (!PC) return;
+
+				const FVector CamLoc(-24200.0f, -2200.0f, 1050.0f);
+				const FRotator CamRot(0.0f, 0.0f, 0.0f);
+				FActorSpawnParameters SP;
+				SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+				if (ACameraActor* Cam = World->SpawnActor<ACameraActor>(ACameraActor::StaticClass(), CamLoc, CamRot, SP))
+				{
+					PC->SetViewTarget(Cam);
+				}
+
+				const FVector WallLoc = CamLoc + FVector(165.0f, 0.0f, 0.0f);
+				if (AActor* TargetWall = World->SpawnActor<AActor>(AActor::StaticClass(), WallLoc, FRotator::ZeroRotator, SP))
+				{
+					UStaticMeshComponent* WallMesh = NewObject<UStaticMeshComponent>(TargetWall, TEXT("PreviewWallMesh"));
+					TargetWall->SetRootComponent(WallMesh);
+					if (UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")))
+					{
+						WallMesh->SetStaticMesh(Cube);
+					}
+					if (UMaterialInterface* BaseMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
+					{
+						if (UMaterialInstanceDynamic* Mat = UMaterialInstanceDynamic::Create(BaseMat, WallMesh))
+						{
+							Mat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.82f, 0.80f, 0.76f, 1.0f));
+							WallMesh->SetMaterial(0, Mat);
+						}
+					}
+					WallMesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+					WallMesh->SetCollisionResponseToAllChannels(ECR_Block);
+					WallMesh->RegisterComponent();
+					TargetWall->SetActorLocationAndRotation(WallLoc, FRotator::ZeroRotator);
+					WallMesh->SetWorldScale3D(FVector(0.25f, 3.0f, 2.0f));
+				}
+
+				if (UCountyFirearmDefinition* RifleDef = UCountyFirearmDefinition::CreateArsenalDefinition(GetTransientPackage(), TEXT("carbine_m4_556")))
+				{
+					for (int32 i = -2; i <= 2; ++i)
+					{
+						const FVector ShotOrigin = CamLoc + FVector(28.0f, i * 16.0f, (i % 2) * 10.0f);
+						if (ACountyProjectile* Proj = World->SpawnActor<ACountyProjectile>(ACountyProjectile::StaticClass(), ShotOrigin, CamRot, SP))
+						{
+							Proj->InitializeProjectile(PC->GetPawn(), nullptr, RifleDef, 27, 8800.0f, 0.35f, 0.0f, 3.0f, 30000.0f, FVector::ForwardVector);
+						}
+					}
+				}
+
+				FTimerHandle ShotH;
+				World->GetTimerManager().SetTimer(ShotH, [World]()
+				{
+					FScreenshotRequest::RequestScreenshot(
+						TEXT("C:/EnterpriseCountyBuild/Saved/BusinessVerification/BulletImpactPreview.png"), false, false);
+					FTimerHandle QuitH;
+					World->GetTimerManager().SetTimer(QuitH, [World]()
+					{
+						if (GEngine)
+						{
+							GEngine->Exec(World, TEXT("Quit"));
+						}
+					}, 1.0f, false);
+				}, 0.8f, false);
+			}, 4.5f, false);
+		}));
+
+	static FAutoConsoleCommandWithWorld GCountyPreviewGasStationCmd(
+		TEXT("County.PreviewGasStation"),
+		TEXT("Teleports the player car to the Mile Marker Gas Station and captures a rendered HighResShot with HUD."),
+		FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+		{
+			if (!World) return;
+			FTimerHandle DelayH;
+			World->GetTimerManager().SetTimer(DelayH, [World]()
+			{
+				APlayerController* PC = UGameplayStatics::GetPlayerController(World, 0);
+				APawn* Pawn = PC ? PC->GetPawn() : nullptr;
+				APawn* VehiclePawn = (Pawn && Pawn->GetClass()->ImplementsInterface(UCountyVehicleInterface::StaticClass()))
+					? Pawn
+					: nullptr;
+				if (!VehiclePawn)
+				{
+					for (TActorIterator<APawn> It(World); It; ++It)
+					{
+						if (It->GetClass()->ImplementsInterface(UCountyVehicleInterface::StaticClass()))
+						{
+							VehiclePawn = *It;
+							break;
+						}
+					}
+					if (VehiclePawn && PC)
+					{
+						if (ACharacter* Char = Cast<ACharacter>(Pawn))
+						{
+							CountyGameplayContracts::Vehicle::TryEnter(VehiclePawn, Char);
+						}
+						PC->Possess(VehiclePawn);
+					}
+				}
+				if (VehiclePawn)
+				{
+					CountyGameplayContracts::Vehicle::RequestSafeDriverExitStop(VehiclePawn);
+					VehiclePawn->SetActorLocationAndRotation(FVector(-7720.0f, 2260.0f, 640.0f), FRotator(0.0f, 162.0f, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+					if (PC)
+					{
+						PC->SetControlRotation(FRotator(-4.0f, 162.0f, 0.0f));
+					}
+				}
+				FTimerHandle ShotH;
+				World->GetTimerManager().SetTimer(ShotH, [World]()
+				{
+					FScreenshotRequest::RequestScreenshot(
+						TEXT("C:/EnterpriseCountyBuild/Saved/BusinessVerification/GasStationHudPreview.png"), true, false);
+					FTimerHandle QuitH;
+					World->GetTimerManager().SetTimer(QuitH, [World]()
+					{
+						if (GEngine)
+						{
+							GEngine->Exec(World, TEXT("Quit"));
+						}
+					}, 1.0f, false);
+				}, 1.0f, false);
+			}, 5.5f, false);
+		}));
+}
+#endif
 

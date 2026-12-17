@@ -77,19 +77,85 @@ bool BusinessOperations::supply_inputs(EntityId command, EntityId seller, Entity
     return true;
 }
 
-bool BusinessOperations::hire(EntityId worker, EntityId employer, EntityId pay_from, EntityId site) {
+bool BusinessOperations::hire(EntityId worker, EntityId employer, EntityId pay_from, EntityId site, CompanyRole role) {
     const auto payer = bank_.wallet(pay_from);
     const auto* workplace = this->site(site);
     if (worker.is_nil() || worker == employer || site.is_nil() || !payer || payer->owner_id != employer ||
+        role == CompanyRole::None || role == CompanyRole::Owner ||
         (workplace && (workplace->owner != employer || workplace->wallet != pay_from))) return false;
     if (const auto prior = state_.roster.find(worker); prior != state_.roster.end()) {
         if (prior->second.active || prior->second.employer != employer) return false;
-        prior->second = {employer, pay_from, worker, site};
+        prior->second = {employer, pay_from, worker, site, role, true};
         return true;
     }
-    if (!bank_.open_wallet(worker, worker, "employee")) return false;
-    state_.roster.emplace(worker, BusinessEmployment{employer, pay_from, worker, site});
+    if (!bank_.has_wallet(worker) && !bank_.open_wallet(worker, worker, "employee")) return false;
+    state_.roster.emplace(worker, BusinessEmployment{employer, pay_from, worker, site, role, true});
     return true;
+}
+
+bool BusinessOperations::set_worker_role(EntityId worker, EntityId employer, CompanyRole role) {
+    const auto found = state_.roster.find(worker);
+    if (found == state_.roster.end() || !found->second.active || found->second.employer != employer) return false;
+    if (role != CompanyRole::Employee && role != CompanyRole::Manager) return false;
+    found->second.role = role;
+    return true;
+}
+
+CompanyRole BusinessOperations::actor_role_for_site(EntityId actor, EntityId site_id) const {
+    if (actor.is_nil() || site_id.is_nil()) return CompanyRole::None;
+    const auto found_site = state_.sites.find(site_id);
+    if (found_site == state_.sites.end()) return CompanyRole::None;
+    if (found_site->second.owner == actor) return CompanyRole::Owner;
+    const auto found_worker = state_.roster.find(actor);
+    if (found_worker != state_.roster.end() && found_worker->second.active && found_worker->second.site == site_id) {
+        return found_worker->second.role;
+    }
+    return CompanyRole::None;
+}
+
+TransferResult BusinessOperations::owner_withdraw(EntityId command, EntityId actor, EntityId site_id,
+                                                EntityId destination_wallet, std::int64_t amount, SimTime now) {
+    const auto found_site = state_.sites.find(site_id);
+    if (found_site == state_.sites.end() || found_site->second.owner != actor) {
+        return TransferResult{BankError::InvalidWallet, {}, 0, 0, 0};
+    }
+    const auto dest = bank_.wallet(destination_wallet);
+    if (!dest || dest->owner_id != actor) {
+        return TransferResult{BankError::InvalidWallet, {}, 0, 0, 0};
+    }
+    return bank_.transfer(command, actor, found_site->second.wallet, destination_wallet, amount,
+                          "Company owner draw", now);
+}
+
+bool BusinessOperations::claim_station(EntityId station_id, EntityId site_id, EntityId actor,
+                                       SimTime now, std::int64_t lease_seconds) {
+    if (station_id.is_nil() || site_id.is_nil() || actor.is_nil() || lease_seconds <= 0) return false;
+    const auto expires = now.checked_advance(lease_seconds);
+    if (!expires) return false;
+    const auto found = state_.station_leases.find(station_id);
+    if (found != state_.station_leases.end()) {
+        if (found->second.holder_id != actor && now < found->second.expires_at) {
+            return false;
+        }
+        const auto next_epoch = found->second.epoch + 1;
+        found->second = StationLease{station_id, site_id, actor, next_epoch, *expires};
+        return true;
+    }
+    state_.station_leases.emplace(station_id, StationLease{station_id, site_id, actor, 1, *expires});
+    return true;
+}
+
+bool BusinessOperations::release_station(EntityId station_id, EntityId actor) {
+    const auto found = state_.station_leases.find(station_id);
+    if (found == state_.station_leases.end()) return false;
+    if (found->second.holder_id != actor) return false;
+    state_.station_leases.erase(found);
+    return true;
+}
+
+const StationLease* BusinessOperations::station_lease(EntityId station_id) const {
+    const auto found = state_.station_leases.find(station_id);
+    return found == state_.station_leases.end() ? nullptr : &found->second;
 }
 
 bool BusinessOperations::terminate(EntityId worker, EntityId employer) {
@@ -118,7 +184,10 @@ BusinessResult BusinessOperations::execute(const BusinessCommand& command, SimTi
     }
 
     auto found = state_.sites.find(command.site);
-    if (found == state_.sites.end() || found->second.owner != command.actor) return {BusinessError::Denied};
+    const CompanyRole role = actor_role_for_site(command.actor, command.site);
+    if (found == state_.sites.end() || (role != CompanyRole::Owner && role != CompanyRole::Manager)) {
+        return {BusinessError::Denied};
+    }
     auto& current = found->second;
     if (current.revision != command.expected_revision) return {BusinessError::Stale, current.revision};
     if (current.next_action != command.action) return {BusinessError::WrongAction, current.revision};

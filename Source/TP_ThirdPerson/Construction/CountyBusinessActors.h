@@ -4,12 +4,14 @@
 
 #include "CoreMinimal.h"
 #include "Combat/CountyInteractable.h"
+#include "Combat/CountyDamageTypes.h"
 #include "Construction/CountyConstructionTypes.h"
 #include "GameFramework/Actor.h"
 #include "CountyBusinessActors.generated.h"
 
 class UAudioComponent;
 class UBoxComponent;
+class UCountyHealthComponent;
 class USceneComponent;
 class UStaticMeshComponent;
 class UTextRenderComponent;
@@ -61,8 +63,12 @@ class TP_THIRDPERSON_API ACountyEmployeeCharacter : public AActor, public ICount
 
 public:
 	ACountyEmployeeCharacter();
+	virtual void BeginPlay() override;
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void Tick(float DeltaTime) override;
+
+	UCountyHealthComponent* GetHealthComponent() const { return HealthComponent; }
+	bool IsDeceased() const { return bDeceased; }
 
 	void ConfigureEmployee(const FCountyEmployeeRecord& Record, const FVector& PlotCenterWorld, const FVector& CounterWorld);
 	void UpdateFromRecord(const FCountyEmployeeRecord& Record);
@@ -85,6 +91,18 @@ private:
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UTextRenderComponent> OverheadLabel;
+
+	UPROPERTY(VisibleAnywhere, Category="Health")
+	TObjectPtr<UCountyHealthComponent> HealthComponent;
+
+	UFUNCTION()
+	void HandleShotDamage(const FCountyDamageEvent& DamageEvent);
+
+	UFUNCTION()
+	void HandleDeath(const FCountyDamageEvent& FatalDamageEvent);
+
+	bool bDeceased = false;
+	float CleanupTimer = 0.0f;
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> Parts;
@@ -206,4 +224,116 @@ private:
 
 	TArray<FCountyDealershipCarSpec> CachedCars;
 	int32 SelectedIndex = 0;
+};
+
+/** Physical Customer NPC visiting open businesses, queuing at counters, and reacting to service/stock. */
+UCLASS()
+class TP_THIRDPERSON_API ACountyCustomerNPC : public AActor, public ICountyInteractable
+{
+	GENERATED_BODY()
+
+public:
+	ACountyCustomerNPC();
+	virtual void BeginPlay() override;
+	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual void Tick(float DeltaTime) override;
+
+	UCountyHealthComponent* GetHealthComponent() const { return HealthComponent; }
+	bool IsDeceased() const { return bDeceased; }
+
+	void ConfigureCustomer(const FString& InCustomerName, const FString& InPlotId,
+		const FVector& InEntryPoint, const FVector& InQueuePoint, int32 InBudgetCents);
+	void MarkServed(const FString& FeedbackLine);
+	void MarkFrustrated(const FString& ReasonLine);
+
+	virtual FText GetInteractionPrompt_Implementation(AActor* Interactor) const override;
+	virtual bool Interact_Implementation(AActor* Interactor) override;
+
+	FString GetTargetPlotId() const { return TargetPlotId; }
+	bool IsLeaving() const { return bLeaving; }
+	bool HasReachedQueue() const { return bAtQueue; }
+
+private:
+	void BuildMesh();
+	UStaticMeshComponent* AddPart(const FVector& RelLoc, const FVector& Scale, const FLinearColor& Color);
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<USceneComponent> Root;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UBoxComponent> InteractBox;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UTextRenderComponent> StatusLabel;
+
+	UPROPERTY(VisibleAnywhere, Category="Health")
+	TObjectPtr<UCountyHealthComponent> HealthComponent;
+
+	UFUNCTION()
+	void HandleShotDamage(const FCountyDamageEvent& DamageEvent);
+
+	UFUNCTION()
+	void HandleDeath(const FCountyDamageEvent& FatalDamageEvent);
+
+	bool bDeceased = false;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> Parts;
+
+	FString CustomerName = TEXT("County Customer");
+	FString TargetPlotId;
+	FVector EntryPoint = FVector::ZeroVector;
+	FVector QueuePoint = FVector::ZeroVector;
+	int32 BudgetCents = 25000;
+	float PatienceRemaining = 32.0f;
+	float WalkPhase = 0.0f;
+	bool bAtQueue = false;
+	bool bServed = false;
+	bool bLeaving = false;
+	float LeaveDestroyTimer = 0.0f;
+};
+
+/**
+ * Physical Mile Marker Gas Station canopy, dual fuel pumps, and NPC station attendant.
+ * Services both drive-in vehicles automatically when stopped at the bay and on-foot [E] pump interaction.
+ */
+UCLASS()
+class TP_THIRDPERSON_API ACountyGasStationPump : public AActor, public ICountyInteractable
+{
+	GENERATED_BODY()
+
+public:
+	ACountyGasStationPump();
+	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual void Tick(float DeltaTime) override;
+
+	void ConfigureStation(const FString& InPlotId);
+	bool RefuelVehicleImmediate(AActor* VehicleActor, float RequestedLiters = 100.0f);
+
+	virtual FText GetInteractionPrompt_Implementation(AActor* Interactor) const override;
+	virtual bool Interact_Implementation(AActor* Interactor) override;
+
+private:
+	void BuildStationVisuals();
+	UStaticMeshComponent* AddStationPart(const FVector& RelLoc, const FVector& Scale, const FLinearColor& Color, bool bBlock = true);
+	AActor* FindNearestVehicle(float MaxRadiusCm) const;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<USceneComponent> Root;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UBoxComponent> InteractBox;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UTextRenderComponent> StationSignText;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UTextRenderComponent> PumpStatusText;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> Parts;
+
+	FString LinkedPlotId = TEXT("Plot_RoadsideFuel");
+	float PumpCheckAccumulator = 0.0f;
+	float ActiveBillRemainderLiters = 0.0f;
 };

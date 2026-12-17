@@ -9,6 +9,8 @@
 #include "Combat/CountyFirearmDefinition.h"
 #include "Combat/CountyHealthComponent.h"
 #include "Combat/CountyPoliceController.h"
+#include "Construction/CountyConstructionSubsystem.h"
+#include "CountyGameplayContracts/CountyVehicleInterfaces.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
@@ -137,6 +139,11 @@ void UCountyPoliceDispatchSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	{
 		CombatSubsystem->OnIncidentReported.AddUniqueDynamic(this, &UCountyPoliceDispatchSubsystem::HandleIncidentReported);
 	}
+	if (!InWorld.GetTimerManager().IsTimerActive(TrafficMonitorTimer) && InWorld.GetNetMode() != NM_Client)
+	{
+		InWorld.GetTimerManager().SetTimer(
+			TrafficMonitorTimer, this, &UCountyPoliceDispatchSubsystem::TickTrafficMonitor, 0.25f, true);
+	}
 }
 
 void UCountyPoliceDispatchSubsystem::Deinitialize()
@@ -144,8 +151,42 @@ void UCountyPoliceDispatchSubsystem::Deinitialize()
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(DispatchMonitorTimer);
+		World->GetTimerManager().ClearTimer(TrafficMonitorTimer);
 	}
 	Super::Deinitialize();
+}
+
+FCountySpeedZoneInfo UCountyPoliceDispatchSubsystem::GetSpeedZoneAtLocation(const FVector& WorldLocation)
+{
+	FCountySpeedZoneInfo Info;
+	const float X = WorldLocation.X;
+	const float Y = WorldLocation.Y;
+	if (X < -28000.0f || X > 16000.0f)
+	{
+		Info.ZoneName = TEXT("COUNTY HIGHWAY");
+		Info.SpeedLimitMPH = 55.0f;
+	}
+	else if (X <= -11000.0f && Y >= -5500.0f && Y <= 5500.0f)
+	{
+		Info.ZoneName = TEXT("TOWN CENTER");
+		Info.SpeedLimitMPH = 25.0f;
+	}
+	else if (Y > 5500.0f)
+	{
+		Info.ZoneName = TEXT("RESIDENTIAL");
+		Info.SpeedLimitMPH = 30.0f;
+	}
+	else if (Y < -5500.0f)
+	{
+		Info.ZoneName = TEXT("INDUSTRIAL YARD");
+		Info.SpeedLimitMPH = 35.0f;
+	}
+	else
+	{
+		Info.ZoneName = TEXT("COMMERCIAL CORRIDOR");
+		Info.SpeedLimitMPH = 45.0f;
+	}
+	return Info;
 }
 
 void UCountyPoliceDispatchSubsystem::TriggerDispatchAlert(const FVector& IncidentLocation, AActor* Suspect)
@@ -198,14 +239,11 @@ void UCountyPoliceDispatchSubsystem::HandleIncidentReported(const FCountyInciden
 	{
 		Suspect = UGameplayStatics::GetPlayerPawn(World, 0);
 	}
-	if (!IsValid(Suspect))
-	{
-		return;
-	}
 
 	CurrentSuspect = Suspect;
 	EvasionSeconds = 0.0f;
-	WantedLevel = FMath::Clamp(WantedLevel + 1, 1, 3);
+	const bool bFatal = IncidentEvent.IncidentKey.Contains(TEXT("homicide")) || IncidentEvent.IncidentKey.Contains(TEXT("death"));
+	WantedLevel = FMath::Clamp(WantedLevel + (bFatal ? 2 : 1), 1, 3);
 	BroadcastWantedState();
 
 	int32 LivingOfficers = 0;
@@ -380,11 +418,166 @@ void UCountyPoliceDispatchSubsystem::TickDispatchMonitor()
 	}
 }
 
+void UCountyPoliceDispatchSubsystem::ClearTrafficStopOnly()
+{
+	if (TrafficStopCruiser.IsValid())
+	{
+		TrafficStopCruiser->Destroy();
+	}
+	TrafficStopCruiser.Reset();
+	TrafficStopState = ECountyTrafficStopState::None;
+	TrafficStopStatusText = FText::GetEmpty();
+	OverSpeedLimitSeconds = 0.0f;
+	StoppedForStopSeconds = 0.0f;
+	TrafficStopElapsedSeconds = 0.0f;
+}
+
+void UCountyPoliceDispatchSubsystem::TickTrafficMonitor()
+{
+	UWorld* World = GetWorld();
+	if (!World || World->GetNetMode() == NM_Client || GIsAutomationTesting)
+	{
+		return;
+	}
+	APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(World, 0);
+	if (!IsValid(PlayerPawn) || !PlayerPawn->GetClass()->ImplementsInterface(UCountyVehicleInterface::StaticClass()))
+	{
+		if (TrafficStopState == ECountyTrafficStopState::CitationIssued)
+		{
+			EvaluateVehicleTrafficStep(nullptr, 0.0f, 0.25f);
+		}
+		else if (TrafficStopState == ECountyTrafficStopState::PullOverOrdered)
+		{
+			// Stepping out during a pull-over leaves the officer nearby; if wanted level=0, keep short timer
+			EvaluateVehicleTrafficStep(PlayerPawn, 0.0f, 0.25f);
+		}
+		return;
+	}
+	const float SpeedMPH = FMath::Abs(CountyGameplayContracts::Vehicle::GetForwardSpeedCmPerSecond(PlayerPawn)) * 0.0223694f;
+	EvaluateVehicleTrafficStep(PlayerPawn, SpeedMPH, 0.25f);
+}
+
+void UCountyPoliceDispatchSubsystem::EvaluateVehicleTrafficStep(AActor* VehicleActor, const float SpeedMPH, const float DeltaSeconds)
+{
+	UWorld* World = GetWorld();
+	if (!World || DeltaSeconds <= 0.0f)
+	{
+		return;
+	}
+
+	if (TrafficStopState == ECountyTrafficStopState::CitationIssued)
+	{
+		CitationDisplayRemainingSeconds -= DeltaSeconds;
+		if (CitationDisplayRemainingSeconds <= 0.0f)
+		{
+			ClearTrafficStopOnly();
+		}
+		return;
+	}
+
+	if (!IsValid(VehicleActor))
+	{
+		return;
+	}
+	const FCountySpeedZoneInfo Zone = GetSpeedZoneAtLocation(VehicleActor->GetActorLocation());
+
+	if (TrafficStopState == ECountyTrafficStopState::None)
+	{
+		const float Excess = SpeedMPH - Zone.SpeedLimitMPH;
+		if (Excess > 8.0f)
+		{
+			OverSpeedLimitSeconds += (Excess > 22.0f) ? DeltaSeconds * 2.5f : DeltaSeconds;
+			RecordedViolationMPH = FMath::Max(RecordedViolationMPH, SpeedMPH);
+		}
+		else
+		{
+			OverSpeedLimitSeconds = FMath::Max(0.0f, OverSpeedLimitSeconds - DeltaSeconds * 1.5f);
+			if (OverSpeedLimitSeconds <= 0.0f) RecordedViolationMPH = 0.0f;
+		}
+
+		if (OverSpeedLimitSeconds >= 1.75f)
+		{
+			TrafficStopState = ECountyTrafficStopState::PullOverOrdered;
+			TrafficStopLimitMPH = Zone.SpeedLimitMPH;
+			TrafficStopElapsedSeconds = 0.0f;
+			StoppedForStopSeconds = 0.0f;
+			OverSpeedLimitSeconds = 0.0f;
+
+			const FVector BackDir = -VehicleActor->GetActorForwardVector().GetSafeNormal2D();
+			const FVector CruiserLoc = ResolveGroundLocation(VehicleActor->GetActorLocation() + BackDir * 1250.0f);
+			const FRotator CruiserYaw(0.0f, (VehicleActor->GetActorLocation() - CruiserLoc).Rotation().Yaw + 90.0f, 0.0f);
+			if (!TrafficStopCruiser.IsValid())
+			{
+				TrafficStopCruiser = SpawnCruiserProp(World, CruiserLoc, CruiserYaw, RedLights, BlueLights);
+			}
+			TrafficStopStatusText = FText::FromString(FString::Printf(
+				TEXT("SHERIFF TRAFFIC STOP: SPEEDING (%.0f / %.0f MPH · %s) — PULL OVER & STOP!"),
+				RecordedViolationMPH, TrafficStopLimitMPH, *Zone.ZoneName));
+		}
+		return;
+	}
+
+	if (TrafficStopState == ECountyTrafficStopState::PullOverOrdered)
+	{
+		TrafficStopElapsedSeconds += DeltaSeconds;
+		bBeaconPhaseRed = !bBeaconPhaseRed;
+		for (const TWeakObjectPtr<UPointLightComponent>& Light : RedLights)
+		{
+			if (Light.IsValid()) Light->SetIntensity(bBeaconPhaseRed ? 18000.0f : 0.0f);
+		}
+		for (const TWeakObjectPtr<UPointLightComponent>& Light : BlueLights)
+		{
+			if (Light.IsValid()) Light->SetIntensity(bBeaconPhaseRed ? 0.0f : 18000.0f);
+		}
+
+		if (TrafficStopCruiser.IsValid())
+		{
+			const FVector DesiredPos = ResolveGroundLocation(
+				VehicleActor->GetActorLocation() - VehicleActor->GetActorForwardVector().GetSafeNormal2D() * 950.0f);
+			const FVector NextPos = FMath::VInterpTo(TrafficStopCruiser->GetActorLocation(), DesiredPos, DeltaSeconds, 2.2f);
+			const FRotator YawRot(0.0f, (VehicleActor->GetActorLocation() - NextPos).Rotation().Yaw + 90.0f, 0.0f);
+			TrafficStopCruiser->SetActorLocationAndRotation(NextPos, YawRot);
+		}
+
+		if (SpeedMPH <= 4.5f)
+		{
+			StoppedForStopSeconds += DeltaSeconds;
+			TrafficStopStatusText = FText::FromString(TEXT("HOLD VEHICLE STOPPED — SHERIFF APPROACHING..."));
+			if (StoppedForStopSeconds >= 1.5f)
+			{
+				const int32 OverMph = FMath::Max(1, FMath::RoundToInt(RecordedViolationMPH - TrafficStopLimitMPH));
+				LastTicketCents = FMath::Clamp(15000 + OverMph * 1000, 15000, 50000);
+				if (UCountyConstructionSubsystem* ConSys = World->GetSubsystem<UCountyConstructionSubsystem>())
+				{
+					ConSys->DebitPlayer(LastTicketCents, FString::Printf(TEXT("Speeding Citation (%d/%d MPH)"), FMath::RoundToInt(RecordedViolationMPH), FMath::RoundToInt(TrafficStopLimitMPH)));
+				}
+				TrafficStopState = ECountyTrafficStopState::CitationIssued;
+				CitationDisplayRemainingSeconds = 3.5f;
+				TrafficStopStatusText = FText::FromString(FString::Printf(
+					TEXT("SPEEDING TICKET PAID ($%d) — DRIVE SAFELY"), LastTicketCents / 100));
+				RecordedViolationMPH = 0.0f;
+			}
+		}
+		else
+		{
+			StoppedForStopSeconds = 0.0f;
+			const bool bHighSpeedFlee = (SpeedMPH > Zone.SpeedLimitMPH + 28.0f && TrafficStopElapsedSeconds >= 2.5f);
+			if (TrafficStopElapsedSeconds >= 12.0f || bHighSpeedFlee)
+			{
+				TrafficStopState = ECountyTrafficStopState::Evading;
+				TrafficStopStatusText = FText::FromString(TEXT("EVADING TRAFFIC STOP — SHERIFF PURSUIT INITIATED!"));
+				TriggerDispatchAlert(VehicleActor->GetActorLocation(), VehicleActor);
+			}
+		}
+	}
+}
+
 void UCountyPoliceDispatchSubsystem::ClearWantedState()
 {
 	WantedLevel = 0;
 	EvasionSeconds = 0.0f;
 	CurrentSuspect.Reset();
+	ClearTrafficStopOnly();
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(DispatchMonitorTimer);
