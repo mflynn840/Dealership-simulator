@@ -8,8 +8,8 @@ tags: []
 
 ## Download & Play (Standalone Release)
 
-- **Windows Standalone Build (GitHub Releases):** Download [`EnterpriseCounty-Win64.zip`](https://github.com/mflynn840/Dealership-simulator/releases/latest) -> extract anywhere -> run **`installer.exe`** (or launch `Windows\EnterpriseCounty.exe` directly).
-- **Repo Root Web / Local Installer (`installer.exe`):** [`installer.exe`](./installer.exe) in the repository root installs from the local packaged payload (`Installers/payload/Windows`) when present, or automatically downloads & installs the latest playable release build from GitHub Releases.
+- **Windows Standalone Installer (GitHub Releases):** Download [`installer.exe`](https://github.com/mflynn840/Dealership-simulator/releases/latest/download/installer.exe) directly from [GitHub Releases](https://github.com/mflynn840/Dealership-simulator/releases/latest) and run it — single-file self-extracting installer containing the complete playable game.
+- **Repo Root Installer (`installer.exe`):** [`installer.exe`](./installer.exe) in the repository root installs from local files when `Installers/payload/Windows` is present, or automatically downloads `installer.exe` from GitHub Releases.
 - **Ubuntu Linux Installer:** `./Installers/ubuntu/install_enterprise_county.sh`
 - **Controls Highlight:** `[Up Arrow / P]` Smartphone (Plots, BuildMart, Businesses, HR, Dealership, Catalog) · `[B]` Build Mode · `[M]` Full County Map · `[Tab]` Weapon Wheel · `[F4]` LAN Co-op
 
