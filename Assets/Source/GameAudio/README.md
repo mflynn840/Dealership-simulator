@@ -14,6 +14,7 @@ This is the single checked-in source folder for generated dialogue and sound-eff
 - `SFX/` contains all 29 SFX currently referenced by gameplay and 23 planned effects for future systems. `Scripts/generate_game_sfx.py` produces all 52 with local Stable Audio 3 Medium.
 - `Voice/recording_manifest.json` records model identity, source lines, voice coverage, prompt hashes and human-review status.
 - `SFX/sfx_manifest.json` records prompts, fixed seeds, model/code revisions, hashes and human-review status.
+- `python3 Scripts/generate_game_audio.py` regenerates voice and SFX sources sequentially; the separate generators remain available for focused reruns.
 
 The speech is generated locally by `Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign` using fictional speaker profiles. The model card identifies Apache-2.0 and the official code documents English VoiceDesign generation. No real-person voice or third-party sample is used. SFX are generated locally by `stabilityai/stable-audio-3-medium` from text and stable seeds. Combat prompts request stylized videogame effects, not real firearm recordings.
 

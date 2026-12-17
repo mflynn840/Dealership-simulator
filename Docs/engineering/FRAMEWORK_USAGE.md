@@ -36,6 +36,8 @@ Before creating a new system, find its owner below and extend that system. An en
 | County/open world | Existing World Partition and Landscape; editor-generated terrain tiles; native InstancedFoliageActor/HISM for decorative vegetation | County layout and deterministic terrain/road/set-dressing generators exist; the current Windows UE 5.9 map pass is isolated and remains unsaved pending visual/gameplay review | Keep roads and terrain project-owned. Reuse Landscape and native instancing; PCG, Data Layers, new streaming behavior and Water remain unconfigured until a measured need and platform gate. |
 | Tests, captures and performance | Unreal Automation/Functional Testing; CTest; Gauntlet when scaling; Insights/Visual Logger; loopback MCP | UE 5.9 editor checks use `UnrealEd` under `Target.bBuildEditor`; no Game or Server target links it. Existing CTest/Python and PIE capture workflows remain separate. | A build, logic test, gameplay scenario, package run, audible check and rendered visual gate are separate evidence. Current captures do not verify full weapon handling or combat animation quality. |
 
+Town Hall uses World Partition external actors for its authored geometry and fixtures. Its registration desk reuses the existing `ACountyTownHall` and radio subsystem. The mayor uses the existing quest contact anchor convention.
+
 ## Framework decisions
 
 - **Chaos Vehicles stays authoritative for ground vehicle movement.** The shared vehicle platform can own input orchestration and profile application, but must configure and call Chaos rather than create an independent vehicle simulation.

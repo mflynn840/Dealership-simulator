@@ -69,3 +69,13 @@ tags: []
 - **Rollback:** Restore the three `[/Script/EngineSettings.GameMapsSettings]` keys to any previously owned map/GameMode; the ownership comments may be kept or removed. No data migration is involved because no asset content changed.
 - **Validation gates:** NOT RUN — Windows Editor map-load verification (cold launch opens the shipping map with populated viewport, correct GameMode, World Partition state) requires the configured Windows Editor path per `AGENTS.md`; recorded in the A013 handoff report with the concrete blocker. Config-only changes here are verified by reading back the edited file and confirming the automation test still targets the same map path.
 - **Dependencies:** No plugin, module, or third-party dependency introduced. Related packages: A001 (Editor startup repair), A014 (evidence reconciliation).
+
+## ADR-0009 | Route staffed business cycles through shared stock and settlement
+
+**Status:** Accepted for the initial workflows.
+
+`UCountyConstructionSubsystem` currently advances the business counter, phone and delegated staff through scripted steps. Those consumers keep their entry points and existing plot IDs. The new pure C++ owner validates stock, timed work and settlement through the existing `Bank`. The construction subsystem supplies the world clock, market seed and authenticated standalone operator. Counter and phone read the same committed progress. The pre-existing fixed sandbox player identity limits mutations to standalone for these workflows.
+
+Migrate retail, restaurant, factory, farm, laundromat and arcade cycles first. Preserve non-migrated types, existing assets, and dealership sale/quest entry points. Carry business state and receipts in the shared world snapshot with a versioned shape. Existing snapshots without business data load with empty business state. The runtime world's durable save adapter remains a separate integration gate. To roll back this checkpoint, roll back the adapter and core together on a disposable verification world. Before enabling a durable runtime migration, verify data round-trip and preserve the source save.
+
+Test insufficient funds and stock, price and revision races, out-of-order requests, timed jobs, duplicate commands before and after snapshot restore, and successful existing counter/phone calls. Verify real world scenes and multiplayer separately.

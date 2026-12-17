@@ -106,6 +106,12 @@ Physics queries occur on server game thread before submission; use short-lived c
 
 Each new verb must define input fields, preconditions, transaction write set, emitted events, permissions and tests in its owning domain. Internal NPC or scheduler actor IDs use service-scoped capabilities, same execution path.
 
+### Business workflow ownership
+
+`CountySimCore` provides the shared owners for ledger and settlement, stock and custody, employees and task leases, company/site ownership and access policy, and the world persistence contract. Industry-specific rules compute and validate the proposed workflow change against those owners. One authoritative commit applies the changes to the workflow state, affected shared aggregates, domain events and idempotency receipt. For example, a restaurant can complete a prepared-meal order only when the recipe and work lease are valid and the shared inventory operation can consume the reserved ingredients and produce the finished order.
+
+Unreal interactions, NPCs and quest adapters submit commands or consume committed events. Content definitions describe equipment, recipes, roles and prices. Actor streaming and simulation detail changes use the same entity IDs, reservations, leases and scheduled commands. Reconstruct presentation from persisted state when a site streams in or a world reloads.
+
 ## 5. Scheduling and concurrency
 Default game clock 10x; server game frame independent of sim steps. Sim pump each real second enqueues due jobs; process bounded batch (start max 200 commands or 4 ms simulation CPU per pump, tune). If backlog grows, mark degraded; never skip financial events to catch up. World clock advancement limited by completed durable time step; physics remains responsive. Recurring tasks persist nextDue. Machine progress uses actual accrued eligible sim seconds, not number of frames. Work tasks lease `{taskId, holderId, epoch, expiresAt}`; expiry permits reassignment only after reconciliation; late completion with old epoch rejects. Physical/aggregate simulation share same lease and reserved assets. NPC planning runs outside writer on immutable snapshots; execution revalidates revisions. Use separate deterministic RNG stream per domain/entity, persist seed and counter, never use wall time for economy random choices.
 

@@ -77,6 +77,7 @@ These source packs are installed in separate `Content` folders and licensed CC B
 | [Realistic Bush Flower — Verdant Worlds Vol.08](https://www.fab.com/listings/d28716d3-202b-4192-a82a-e18f95914295) by Toro Studio | `Content/Foliage_Vol01/` | Instanced shrubs and civic garden dressing; Linux support is not listed by Fab. |
 | [Modular Urban Houses](https://www.fab.com/listings/c6a42d9c-f2c5-4155-8ced-b1d6d1592f41) by Replex | `Content/Buildings04/` | Modular civic exterior shells; add and validate project-owned floors, access, signage and room dressing. |
 | [Old Furniture Pack](https://www.fab.com/listings/2e77512a-87a4-4992-8d80-02f0e8d07b7f) by BB Arts | `Content/OldFurniturePack_01/` | Civic interior furniture; Fab lists Windows support, while Linux support is unverified. |
+| [Bath Hygiene](https://sketchfab.com/3d-models/bath-hygiene-208f434fab0f4d918afd4dc1e27ed9ac) by Elbolillo | `Content/County/Environment/TownHall/Fixtures/` | CC BY 4.0 toilet and washbasin derivatives for the playable Town Hall. [Source manifest](../../Assets/Source/TownHall/ASSET_ATTRIBUTION.md) |
 
 No plugin or runtime module was added for these imports. UE-native Landscape, editor scripting and instanced foliage are the selected owners; source imports remain intact, and map integration is not accepted until the current editor pass is reviewed and saved.
 

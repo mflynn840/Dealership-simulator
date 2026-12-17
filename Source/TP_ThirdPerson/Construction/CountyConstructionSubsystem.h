@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "CountySimCore/Bank.h"
+#include "CountySimCore/BusinessOperations.h"
 #include "CountySimCore/Construction.h"
 #include "CountySimCore/Dealership.h"
 #include "Construction/CountyConstructionTypes.h"
@@ -73,7 +74,9 @@ public:
 	bool RunBusinessMarketingCampaign(const FString& PlotId);
 	bool ToggleBusinessAutoRestock(const FString& PlotId);
 	int32 GetPlotMachineSynergyBonusPercent(const FString& PlotId) const;
-	bool AdvanceBusinessLoopStep(const FString& PlotId, bool bManualPlayerAction);
+	bool AdvanceBusinessLoopStep(const FString& PlotId, bool bManualPlayerAction,
+		TOptional<ECountyMachineKind> AtMachine = {});
+	bool GetBusinessMachinePrompt(const FString& PlotId, ECountyMachineKind Kind, FText& OutPrompt) const;
 	bool SummonBusinessMentor(const FString& PlotId, bool bStartTour = true);
 	FString GetActiveMentorSubtitle() const;
 
@@ -208,7 +211,11 @@ private:
 	bool ValidateModuleOverlap(const FCountyPlotState& Plot, ECountyBuildPieceKind Kind, int32 GX, int32 GY, int32 FloorLevel) const;
 	FCountyPlotState* FindPlotMutable(const FString& PlotId);
 
+	bool AdvanceStockedBusiness(FCountyPlotState& Plot, county::sim::BusinessActivity Activity,
+		bool bManualPlayerAction, TOptional<ECountyMachineKind> AtMachine);
+
 	county::sim::Bank Bank;
+	std::unique_ptr<county::sim::BusinessOperations> BusinessOperations;
 	std::unique_ptr<county::sim::Dealership> PurchasedVehicles;
 	std::unique_ptr<county::sim::ConstructionRegistry> Construction;
 	county::sim::EntityId PlayerOwnerId;

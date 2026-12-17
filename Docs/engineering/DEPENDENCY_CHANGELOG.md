@@ -6,6 +6,10 @@ tags: []
 
 # Dependency changelog
 
+## 2026-12-17 — Town Hall restroom assets
+
+- Added two CC BY 4.0 mesh derivatives from the already available Retro3D source bundle. Unreal Interchange and native static meshes own the import and placement. The packaged environment credits include Elbolillo and describe the edits. No plugin, library, or module was enabled.
+
 ## 2026-12-16 — Add local Qwen3-TTS dialogue and Stable Audio 3 SFX authoring
 
 - Added an authoring-only Python 3.12 environment using `qwen-tts==0.1.1` and the official `Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign` model for fictional English dialogue. The model card identifies Apache-2.0; the recorder uses local CUDA and does not add an API, game/runtime package, Unreal module or plugin.

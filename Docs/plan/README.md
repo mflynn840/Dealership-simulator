@@ -24,11 +24,13 @@ Status: implementation design pack v0.3. The v0.2 master remains the intent sour
 | [NPC_SIMULATION.md](NPC_SIMULATION.md) | Households, labor, customer behavior, role handovers | Core, economy |
 | [ITEM_CATALOG.md](ITEM_CATALOG.md) | Content definitions, initial items, asset IDs | Core |
 | [BUSINESS_CATALOG.md](BUSINESS_CATALOG.md) | All 19 roles, equipment, loops, parity | Economy, NPC, items |
+| [Business implementation tracker](../businesses/BUSINESS_MASTER_IMPLEMENTATION_TRACKER.md) | Shared business services, individual workflows and acceptance gates | Business catalog, core, economy |
 | [PRODUCTION_LOGISTICS.md](PRODUCTION_LOGISTICS.md) | Inventory, machines, orders, automation | Core, items |
 | [CONSTRUCTION_DESIGN.md](CONSTRUCTION_DESIGN.md) | Parcels, building, templates, utilities | Core, items |
 | [WORLD_DESIGN.md](WORLD_DESIGN.md) | Town generation, time, streaming, expansion | Core, economy, NPC |
 | [world_and_map.md](world_and_map.md) | Campus-centered county map layout and verified sandbox anchor | World design, framework ownership |
 | [world_implementation_checklist.md](world_implementation_checklist.md) | Phased map work, implementation evidence and remaining gates | World map |
+| [World overhaul tracker](../world/WORLD_OVERHAUL_TRACKER.md) | County overhaul work queue, Town Hall status and acceptance checks | World map, quests, testing |
 | [VEHICLE_DESIGN.md](VEHICLE_DESIGN.md) | Driving, cargo, fueling, damage | Core, production |
 | [VEHICLE_PLATFORM_GOAL.md](VEHICLE_PLATFORM_GOAL.md) | Current production vehicle objective, priority and completion gates | Vehicle design, architecture, testing |
 | [CHARACTER_CUSTOMIZATION_DESIGN.md](CHARACTER_CUSTOMIZATION_DESIGN.md) | Reusable character creation, appearance, body metrics, persistence, animation and compatibility requirements; current slice includes 2 body shapes, 10 faces, 10 hairstyles and 5 choices per wardrobe category | Player life, vehicles, combat, UI, persistence, testing |

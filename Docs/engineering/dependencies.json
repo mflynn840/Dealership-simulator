@@ -1534,6 +1534,19 @@
   ],
   "asset_sources": [
     {
+      "name": "Bath Hygiene — Town Hall restroom fixtures",
+      "paths": [
+        "Assets/Source/TownHall/",
+        "Content/County/Environment/TownHall/Fixtures/"
+      ],
+      "source_url": "https://sketchfab.com/3d-models/bath-hygiene-208f434fab0f4d918afd4dc1e27ed9ac",
+      "creator": "Elbolillo",
+      "version": "Bath Hygiene; embedded Sketchfab GLB record",
+      "adoption_status": "Configured",
+      "license_status": "CC BY 4.0 per embedded GLB source metadata. Packaged environment credits record the creator, source, license link and modifications.",
+      "provenance_action": "Extract and normalize the toilet and washbasin. Preserve original model and derivative hashes in Assets/Source/TownHall/ASSET_ATTRIBUTION.md."
+    },
+    {
       "name": "Unreal Third Person and Vehicle Template content",
       "paths": [
         "Content/ThirdPerson",

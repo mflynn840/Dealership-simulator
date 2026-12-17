@@ -39,7 +39,7 @@ TransferResult Bank::transfer(
     SimTime at) {
     TransferResult result;
 
-    if (command_id.is_nil()) {
+    if (command_id.is_nil() || actor_id.is_nil()) {
         result.error = BankError::InvalidCommandId;
         return result;
     }
@@ -161,7 +161,7 @@ TransferResult Bank::opening_balance(
     SimTime at) {
     TransferResult result;
 
-    if (command_id.is_nil()) {
+    if (command_id.is_nil() || actor_id.is_nil()) {
         result.error = BankError::InvalidCommandId;
         return result;
     }
@@ -256,51 +256,38 @@ TransferResult Bank::opening_balance(
     return result;
 }
 
-bool Bank::apply_replay_entry(const JournalTransaction& transaction) {
-    if (transaction.lines.empty() || transaction.command_id.is_nil()) return false;
+bool Bank::apply_replay_entry(const JournalTransaction& transaction, const CommandReceipt* receipt) {
+    if (transaction.command_id.is_nil() || receipts_.find(transaction.command_id)) return false;
+    const auto& lines = transaction.lines;
+    if (lines.empty() || lines.size() > 2) return false;
+    if (lines.size() == 1 && lines.front().signed_amount <= 0) return false;
+    if (lines.size() == 2 && (lines[0].wallet_id == lines[1].wallet_id ||
+        lines[0].signed_amount >= 0 || lines[1].signed_amount <= 0 ||
+        lines[0].signed_amount + lines[1].signed_amount != 0)) return false;
 
-    for (const auto& line : transaction.lines) {
+    if (receipt && (receipt->command_id != transaction.command_id ||
+                    receipt->committed_sequence != next_sequence_)) return false;
+
+    for (const auto& line : lines) {
         const auto wallet_found = wallets_.find(line.wallet_id);
         if (wallet_found == wallets_.end()) return false;
-    }
-
-    for (const auto& line : transaction.lines) {
-        auto wallet_found = wallets_.find(line.wallet_id);
         const auto updated = Money::checked_add(
             Money::from_minor_units(wallet_found->second.balance_minor_units),
             Money::from_minor_units(line.signed_amount));
         if (!updated || updated->minor_units() < 0) return false;
     }
-    // All lines validated: commit balances and record a receipt keyed to the
-    // journal command id with a canonical replay actor (the command id itself,
-    // matching how restore_world attributes journal entries). A live
-    // resubmission of the same command replays instead of re-committing.
-    for (const auto& line : transaction.lines) {
-        auto wallet_found = wallets_.find(line.wallet_id);
-        wallet_found->second.balance_minor_units += line.signed_amount;
-        wallet_found->second.revision += 1;
+    // Older snapshots omitted fingerprints. Still reserve the command ID so
+    // an old acknowledged debit cannot be charged again after loading.
+    const auto restored_receipt = receipt ? *receipt : CommandReceipt{
+        transaction.command_id, transaction.command_id, {}, next_sequence_};
+    if (!receipts_.record(restored_receipt)) return false;
+    for (const auto& line : lines) {
+        auto& wallet = wallets_.at(line.wallet_id);
+        wallet.balance_minor_units += line.signed_amount;
+        ++wallet.revision;
     }
     journal_.push_back(transaction);
-
-    PayloadFingerprint receipt_fingerprint{};
-    if (transaction.lines.size() == 1) {
-        // Opening-balance layout: amount[0..7], wallet[8..23], actor[24..39].
-        const auto& line = transaction.lines.front();
-        const auto signed_amount = static_cast<std::uint64_t>(line.signed_amount);
-        for (std::size_t index = 0; index < 8; ++index) {
-            receipt_fingerprint[index] = static_cast<std::uint8_t>((signed_amount >> (index * 8)) & 0xffu);
-        }
-        const auto& wallet_bytes = line.wallet_id.bytes();
-        const auto& actor_bytes = transaction.command_id.bytes();
-        for (std::size_t index = 0; index < 16; ++index) {
-            receipt_fingerprint[8 + index] = wallet_bytes[index];
-        }
-        for (std::size_t index = 0; index < 8; ++index) {
-            receipt_fingerprint[24 + index] = actor_bytes[index];
-        }
-        (void)receipts_.record({transaction.command_id, transaction.command_id,
-            receipt_fingerprint, next_sequence_ - 1});
-    }
+    ++next_sequence_;
     return true;
 }
 

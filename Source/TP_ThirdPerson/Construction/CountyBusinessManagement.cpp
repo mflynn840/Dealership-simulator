@@ -6,7 +6,67 @@
 #include "Construction/CountyBusinessActors.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/SecureHash.h"
 #include "Sound/SoundWave.h"
+
+namespace
+{
+	using county::sim::BusinessActivity;
+
+	TOptional<BusinessActivity> StockedActivity(const ECountyBusinessType Type)
+	{
+		switch (Type)
+		{
+		case ECountyBusinessType::RetailStore: return BusinessActivity::Retail;
+		case ECountyBusinessType::Restaurant: return BusinessActivity::Restaurant;
+		case ECountyBusinessType::Factory: return BusinessActivity::Factory;
+		case ECountyBusinessType::Farm: return BusinessActivity::Farm;
+		case ECountyBusinessType::Laundromat: return BusinessActivity::Laundry;
+		case ECountyBusinessType::Arcade: return BusinessActivity::Arcade;
+		default: return {};
+		}
+	}
+
+	county::sim::EntityId BusinessIdForPlot(const FString& PlotId)
+	{
+		FGuid Guid;
+		const FString Key = TEXT("business.site.") + PlotId;
+		if (!FGuid::ParseExact(FMD5::HashAnsiString(*Key), EGuidFormats::Digits, Guid))
+		{
+			return {};
+		}
+		return county::sim::EntityId::parse(TCHAR_TO_UTF8(*Guid.ToString(EGuidFormats::DigitsWithHyphensLower)))
+			.value_or(county::sim::EntityId{});
+	}
+
+	TOptional<ECountyMachineKind> MachineForStep(const ECountyBusinessType Type, const int32 Step)
+	{
+		switch (Type)
+		{
+		case ECountyBusinessType::RetailStore:
+			if (Step == 1) return ECountyMachineKind::StorageRack;
+			if (Step >= 2) return ECountyMachineKind::PosTerminal;
+			break;
+		case ECountyBusinessType::Restaurant:
+			if (Step == 1 || Step == 2) return ECountyMachineKind::KitchenStation;
+			if (Step == 3) return ECountyMachineKind::PosTerminal;
+			break;
+		case ECountyBusinessType::Factory:
+			if (Step == 1) return ECountyMachineKind::LumberCutter;
+			if (Step == 2) return ECountyMachineKind::GoodsPacker;
+			break;
+		case ECountyBusinessType::Farm:
+			if (Step == 1) return ECountyMachineKind::WaterNode;
+			break;
+		case ECountyBusinessType::Laundromat:
+		case ECountyBusinessType::Arcade:
+			if (Step == 3) return ECountyMachineKind::PosTerminal;
+			break;
+		default: break;
+		}
+		return {};
+	}
+}
 
 void UCountyConstructionSubsystem::PlayCountySFX(
 	UWorld* World, const TCHAR* AssetPath, const FVector& WorldLoc, const float Volume)
@@ -391,6 +451,16 @@ bool UCountyConstructionSubsystem::SetPlotBusinessType(const FString& PlotId, co
 	{
 		return false;
 	}
+	if (const auto* Site = BusinessOperations ? BusinessOperations->site(BusinessIdForPlot(PlotId)) : nullptr;
+		Site && Site->next_action != county::sim::BusinessAction::Receive && Type != P->Business.BusinessType)
+	{
+		PostBanner(TEXT("Complete the current customer order before changing the business type."));
+		return false;
+	}
+	if (P->bOwned && Type == P->Business.BusinessType)
+	{
+		return true;
+	}
 	P->PendingBusinessType = Type;
 	if (!P->bOwned)
 	{
@@ -569,12 +639,17 @@ bool UCountyConstructionSubsystem::ToggleBusinessAutoRestock(const FString& Plot
 	return true;
 }
 
-bool UCountyConstructionSubsystem::AdvanceBusinessLoopStep(const FString& PlotId, const bool bManualPlayerAction)
+bool UCountyConstructionSubsystem::AdvanceBusinessLoopStep(const FString& PlotId, const bool bManualPlayerAction,
+	const TOptional<ECountyMachineKind> AtMachine)
 {
 	FCountyPlotState* P = FindPlotMutable(PlotId);
 	if (!P || !P->bOwned)
 	{
 		return false;
+	}
+	if (const auto Activity = StockedActivity(P->Business.BusinessType))
+	{
+		return AdvanceStockedBusiness(*P, *Activity, bManualPlayerAction, AtMachine);
 	}
 	int64 StepCost = 0;
 	int64 StepReward = 0;
@@ -642,6 +717,148 @@ bool UCountyConstructionSubsystem::AdvanceBusinessLoopStep(const FString& PlotId
 	if (bManualPlayerAction)
 	{
 		PostBanner(FString::Printf(TEXT("%s: Completed [%s]"), *GetBusinessDisplayName(P->Business.BusinessType), *StepText));
+	}
+	return true;
+}
+
+bool UCountyConstructionSubsystem::GetBusinessMachinePrompt(const FString& PlotId, const ECountyMachineKind Kind,
+	FText& OutPrompt) const
+{
+	const FCountyPlotState* Plot = FindPlotById(PlotId);
+	if (!Plot || !Plot->bOwned || !StockedActivity(Plot->Business.BusinessType))
+	{
+		return false;
+	}
+	bool bBusinessMachine = false;
+	for (int32 Step = 1; Step < 4; ++Step)
+	{
+		bBusinessMachine |= MachineForStep(Plot->Business.BusinessType, Step) == Kind;
+	}
+	if (!bBusinessMachine)
+	{
+		return false;
+	}
+	int64 Cost = 0, Revenue = 0;
+	const int32 CurrentStep = Plot->Business.LoopStepIndex;
+	const FString Task = GetBusinessLoopStepLabel(Plot->Business.BusinessType, CurrentStep, Cost, Revenue);
+	OutPrompt = FText::FromString(Plot->Business.bIsOpen && MachineForStep(Plot->Business.BusinessType, CurrentStep) == Kind
+		? FString::Printf(TEXT("E  %s"), *Task)
+		: FString::Printf(TEXT("Upcoming work: %s"), *Task));
+	return true;
+}
+
+bool UCountyConstructionSubsystem::AdvanceStockedBusiness(FCountyPlotState& Plot, const BusinessActivity Activity,
+	const bool bManualPlayerAction, const TOptional<ECountyMachineKind> AtMachine)
+{
+	using namespace county::sim;
+	UWorld* World = GetWorld();
+	if (!World || World->GetNetMode() != NM_Standalone || !BusinessOperations || !Plot.Business.bIsOpen)
+	{
+		if (bManualPlayerAction) PostBanner(TEXT("Open the business in a standalone session to run this order."));
+		return false;
+	}
+
+	const EntityId SiteId = BusinessIdForPlot(Plot.PlotId);
+	const BusinessSite* Site = BusinessOperations->site(SiteId);
+	if (!Site)
+	{
+		if (!BusinessOperations->register_site(SiteId, PlayerOwnerId, PlayerWalletId, Activity))
+		{
+			return false;
+		}
+		Site = BusinessOperations->site(SiteId);
+	}
+	else if (Site->activity != Activity && !BusinessOperations->change_activity(SiteId, PlayerOwnerId, Activity))
+	{
+		return false;
+	}
+
+	if (!Site || (!bManualPlayerAction && !Plot.Business.bAutoRestock && Site->next_action == BusinessAction::Receive))
+	{
+		return false;
+	}
+
+	const int32 Step = static_cast<int32>(Site->next_action);
+	const TOptional<ECountyMachineKind> RequiredMachine = MachineForStep(Plot.Business.BusinessType, Step);
+	if (AtMachine.IsSet() && AtMachine != RequiredMachine)
+	{
+		PostBanner(TEXT("The current order is at a different workstation."));
+		return false;
+	}
+	if (RequiredMachine && Plot.PlacedMachines.ContainsByPredicate([RequiredMachine](const auto& Machine)
+		{ return Machine.IsValid() && Machine->GetMachineKind() == *RequiredMachine; }))
+	{
+		if (bManualPlayerAction && !AtMachine)
+		{
+			PostBanner(TEXT("Use the installed workstation to complete this step."));
+			return false;
+		}
+		if (!CheckPlotHasUtilitiesForMachine(Plot.PlotId, *RequiredMachine))
+		{
+			if (bManualPlayerAction) PostBanner(TEXT("The workstation needs its utilities connected."));
+			return false;
+		}
+	}
+
+	const FString CommandText = FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphensLower);
+	const auto CommandId = EntityId::parse(TCHAR_TO_UTF8(*CommandText));
+	const auto Now = SimTime::make(FMath::TruncToInt64(World->GetTimeSeconds()));
+	if (!CommandId || !Now) return false;
+	const BusinessAction Action = Site->next_action;
+	const int64 FrozenPrice = Site->quoted_price;
+	const int64 Price = FMath::RoundToInt64(Plot.Business.PriceMultiplier * 10000.0);
+	const auto Result = BusinessOperations->execute({*CommandId, PlayerOwnerId, SiteId, Site->revision, Action, Price}, *Now);
+	if (Result.error != BusinessError::None)
+	{
+		if (bManualPlayerAction)
+		{
+			switch (Result.error)
+			{
+			case BusinessError::Busy: PostBanner(TEXT("Work is still in progress. Check this workstation again shortly.")); break;
+			case BusinessError::StockExhausted: PostBanner(TEXT("The supplier is out of stock.")); break;
+			case BusinessError::PaymentRejected: PostBanner(TEXT("Settlement failed. Check available funds.")); break;
+			default: PostBanner(TEXT("This order cannot advance.")); break;
+			}
+		}
+		return false;
+	}
+
+	// Existing HUD and quest code reads this view of committed progress.
+	Plot.Business.LoopStepIndex = static_cast<int32>(Site->next_action);
+	Plot.Business.LoopsCompleted = static_cast<int32>(FMath::Min<int64>(Site->cycles, MAX_int32));
+	Plot.Business.CustomerQueueCount = Site->next_action == BusinessAction::Settle ? 1 : 0;
+	if (Action == BusinessAction::Receive || Action == BusinessAction::Settle)
+	{
+		const BusinessProfile* Profile = business_profile(Activity);
+		const int64 Amount = Action == BusinessAction::Receive ? -Profile->input_price
+			: FrozenPrice;
+		int64 Cost = 0, Revenue = 0;
+		const FString Label = GetBusinessLoopStepLabel(Plot.Business.BusinessType, Step, Cost, Revenue);
+		if (Action == BusinessAction::Receive)
+		{
+			Plot.Business.OperatingExpensesCents = Site->expenses;
+		}
+		else
+		{
+			Plot.Business.TotalRevenueCents = Site->revenue;
+			Plot.Business.Reputation = FMath::Min(100, Plot.Business.Reputation + 1);
+		}
+		TransactionLog.Insert(FString::Printf(TEXT("%s  %s"),
+			*FText::AsNumber(Amount / 100.0).ToString(), *Label), 0);
+		if (TransactionLog.Num() > 24) TransactionLog.SetNum(24);
+	}
+
+	if (Plot.Business.CounterActor.IsValid())
+	{
+		int64 Cost = 0, Revenue = 0;
+		const FString Label = GetBusinessLoopStepLabel(Plot.Business.BusinessType, Plot.Business.LoopStepIndex, Cost, Revenue);
+		Plot.Business.CounterActor->RefreshDisplay(Plot.Business, Label);
+	}
+	if (bManualPlayerAction)
+	{
+		const auto Profile = business_profile(Activity);
+		PostBanner(FString::Printf(TEXT("%s · %s: %lld · %s: %lld"), *Plot.Business.CompanyName,
+			UTF8_TO_TCHAR(Profile->input.data()), Site->inputs, UTF8_TO_TCHAR(Profile->output.data()), Site->outputs));
 	}
 	return true;
 }

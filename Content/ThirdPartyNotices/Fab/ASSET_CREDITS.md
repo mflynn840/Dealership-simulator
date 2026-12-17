@@ -1,6 +1,6 @@
-# Fab asset credits
+# Environment asset credits
 
-These Fab assets are included in Enterprise County's playable world. Credits and license notices are shipped in the game package under CC BY 4.0.
+These third-party assets are included in Enterprise County's playable world. Credits and license notices are shipped in the game package under CC BY 4.0.
 
 - **Modular Urban Houses** by Replex — <https://www.fab.com/listings/c6a42d9c-f2c5-4155-8ced-b1d6d1592f41> — CC BY 4.0, <https://creativecommons.org/licenses/by/4.0/>. No source-asset changes. County scene placement and labels are project-authored. The creator credits AmbientCG textures `Bricks082A` and `Rocks022`.
 - **Desktop Trees Pack 60 (PC/Console)** by Tree Master — <https://www.fab.com/listings/43b47da3-b552-4b6f-9deb-d638c26d3021> — CC BY 4.0, <https://creativecommons.org/licenses/by/4.0/>. Source assets are unmodified.
@@ -12,5 +12,7 @@ These Fab assets are included in Enterprise County's playable world. Credits and
 - **Car Dealer** by MeikWModels — <https://www.fab.com/listings/06ac3ca0-175f-4331-b232-62ad1011b24e> — CC BY 4.0, <https://creativecommons.org/licenses/by/4.0/>. The selected 42 static meshes are copied to the County map folder with County scene placement and project-owned material assignments; unrelated demo-map content is omitted.
 - **Optimal Gas Station** by MeikWModels — <https://www.fab.com/listings/b4e88a64-2388-4c46-bf0a-b48be046f722> — CC BY 4.0, <https://creativecommons.org/licenses/by/4.0/>. The selected 30 static meshes are copied to the County map folder with County scene placement and project-owned material assignments; unrelated demo-map content is omitted.
 - **Factory Pack Vol.1** by MeikWModels — <https://www.fab.com/listings/0c3f584b-98e6-416d-83bf-79a36de579db> — CC BY 4.0, <https://creativecommons.org/licenses/by/4.0/>. The selected 11 static meshes are copied to the County map folder with County scene placement and project-owned material assignments; unrelated demo-map content is omitted.
+
+- **Bath Hygiene** by Elbolillo — <https://sketchfab.com/3d-models/bath-hygiene-208f434fab0f4d918afd4dc1e27ed9ac> — CC BY 4.0, <https://creativecommons.org/licenses/by/4.0/>. Enterprise County extracted and resized the toilet and washbasin, centered their floor pivots, and imported only those assemblies.
 
 Source package details, hashes, import records and full terms notes are kept in each source folder's `ASSET_ATTRIBUTION.md` and `ASSET_HASHES.sha256`.

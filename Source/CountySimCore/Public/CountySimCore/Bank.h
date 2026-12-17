@@ -98,7 +98,10 @@ public:
     // transaction to balances without receipt enforcement. Adapters replay
     // captured entries verbatim; receipts are rebuilt from the journal by the
     // adapter when live commands resume. Returns false on mismatch.
-    [[nodiscard]] bool apply_replay_entry(const JournalTransaction& transaction);
+    [[nodiscard]] bool apply_replay_entry(const JournalTransaction& transaction, const CommandReceipt* receipt = nullptr);
+
+    [[nodiscard]] const std::map<EntityId, WalletState>& wallets() const noexcept { return wallets_; }
+    [[nodiscard]] std::optional<CommandReceipt> receipt(EntityId command_id) const { return receipts_.find(command_id); }
 
     // Journal access for persistence/replay adapters.
     [[nodiscard]] const std::vector<JournalTransaction>& journal() const noexcept { return journal_; }

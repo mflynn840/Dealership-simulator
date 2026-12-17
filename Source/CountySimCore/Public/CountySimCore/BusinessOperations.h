@@ -1,0 +1,89 @@
+#pragma once
+
+#include "CountySimCore/Bank.h"
+
+#include <array>
+
+namespace county::sim {
+
+enum class BusinessActivity : std::uint8_t { Retail, Restaurant, Factory, Farm, Laundry, Arcade, Count };
+enum class BusinessAction : std::uint8_t { Receive, Start, Finish, Settle };
+enum class BusinessError : std::uint8_t {
+    None, Invalid, Denied, Stale, WrongAction, Busy, StockExhausted, PaymentRejected, Conflict
+};
+
+struct BusinessProfile {
+    std::string_view input;
+    std::string_view output;
+    std::int64_t input_units;
+    std::int64_t output_units;
+    std::int64_t input_price;
+    std::int64_t sale_price;
+    std::int64_t duration_seconds;
+};
+
+[[nodiscard]] COUNTYSIMCORE_API const BusinessProfile* business_profile(BusinessActivity activity);
+
+struct BusinessSite {
+    EntityId owner;
+    EntityId wallet;
+    BusinessActivity activity;
+    Revision revision = 1;
+    BusinessAction next_action = BusinessAction::Receive;
+    std::int64_t inputs = 0;
+    std::int64_t outputs = 0;
+    std::int64_t quoted_price = 0;
+    std::int64_t cycles = 0;
+    std::int64_t expenses = 0;
+    std::int64_t revenue = 0;
+    SimTime ready_at;
+};
+
+struct BusinessCommand {
+    EntityId id;
+    EntityId actor;
+    EntityId site;
+    Revision expected_revision;
+    BusinessAction action;
+    // Price is frozen at receipt. The authority adapter supplies checked site pricing.
+    std::int64_t price_basis_points = 10000;
+
+    bool operator==(const BusinessCommand&) const = default;
+};
+
+struct BusinessResult {
+    BusinessError error = BusinessError::None;
+    Revision revision = 0;
+};
+
+struct BusinessReceipt {
+    BusinessCommand command;
+    BusinessResult result;
+};
+
+struct BusinessSnapshot {
+    EntityId supplier_wallet;
+    EntityId buyer_wallet;
+    std::array<std::int64_t, static_cast<std::size_t>(BusinessActivity::Count)> supplier_stock{};
+    std::map<EntityId, BusinessSite> sites;
+    std::map<EntityId, BusinessReceipt> receipts;
+};
+
+// The authority is a single writer. It supplies the authenticated actor and authoritative time.
+// Each accepted action changes one working order and at most one balanced ledger transfer.
+class COUNTYSIMCORE_API BusinessOperations {
+public:
+    BusinessOperations(Bank& bank, BusinessSnapshot initial);
+
+    [[nodiscard]] const BusinessSite* site(EntityId id) const;
+    [[nodiscard]] bool register_site(EntityId id, EntityId owner, EntityId wallet, BusinessActivity activity);
+    [[nodiscard]] bool change_activity(EntityId id, EntityId owner, BusinessActivity activity);
+    [[nodiscard]] BusinessResult execute(const BusinessCommand& command, SimTime now);
+    [[nodiscard]] const BusinessSnapshot& snapshot() const noexcept { return state_; }
+
+private:
+    Bank& bank_;
+    BusinessSnapshot state_;
+};
+
+} // namespace county::sim

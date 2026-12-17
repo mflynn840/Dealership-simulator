@@ -47,6 +47,17 @@ void UCountyConstructionSubsystem::Initialize(FSubsystemCollectionBase& Collecti
 		StartingPlayerBalanceCents, "Opening Resident Capital ($1,000,000)",
 		county::sim::SimTime::make(0).value_or(county::sim::SimTime{}));
 
+	county::sim::BusinessSnapshot businessMarket;
+	businessMarket.supplier_wallet = MakeDeterministicId(1041);
+	businessMarket.buyer_wallet = MakeDeterministicId(1042);
+	businessMarket.supplier_stock.fill(2400);
+	const auto MarketOwner = MakeDeterministicId(1040);
+	(void)Bank.open_wallet(businessMarket.supplier_wallet, MarketOwner, "regional_supplier");
+	(void)Bank.open_wallet(businessMarket.buyer_wallet, MarketOwner, "customer_market");
+	(void)Bank.opening_balance(MakeDeterministicId(1043), MarketOwner, businessMarket.buyer_wallet,
+		50000000, "Initial funded county customer demand", county::sim::SimTime{});
+	BusinessOperations = std::make_unique<county::sim::BusinessOperations>(Bank, std::move(businessMarket));
+
 	TransactionLog.Add(TEXT("+$1,000,000  Enterprise County Resident Capital"));
 	InitStarterPlots();
 	InitStarterBlueprints();
@@ -60,6 +71,7 @@ void UCountyConstructionSubsystem::Initialize(FSubsystemCollectionBase& Collecti
 void UCountyConstructionSubsystem::Deinitialize()
 {
 	DestroyGhostActors();
+	BusinessOperations.reset();
 	PurchasedVehicles.reset();
 	Construction.reset();
 	Super::Deinitialize();

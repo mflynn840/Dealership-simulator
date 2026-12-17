@@ -755,6 +755,12 @@ void ACountyPlacedMachine::UpdateStatusDisplay()
 
 FText ACountyPlacedMachine::GetInteractionPrompt_Implementation(AActor* /*Interactor*/) const
 {
+	FText BusinessPrompt;
+	const UCountyConstructionSubsystem* BusinessSystem = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr;
+	if (BusinessSystem && BusinessSystem->GetBusinessMachinePrompt(PlotId, MachineKind, BusinessPrompt))
+	{
+		return BusinessPrompt;
+	}
 	const FString Name = GetMachineDisplayName(MachineKind);
 	if (ReadyBatches > 0)
 	{
@@ -780,6 +786,11 @@ bool ACountyPlacedMachine::Interact_Implementation(AActor* /*Interactor*/)
 		return false;
 	}
 	UCountyConstructionSubsystem* Sys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr;
+	FText BusinessPrompt;
+	if (Sys && Sys->GetBusinessMachinePrompt(PlotId, MachineKind, BusinessPrompt))
+	{
+		return HasAuthority() && Sys->AdvanceBusinessLoopStep(PlotId, true, MachineKind);
+	}
 	if (ReadyBatches > 0)
 	{
 		const int64 TotalPay = GetBatchPayoutCents(MachineKind) * ReadyBatches;

@@ -225,7 +225,8 @@ def loaded_revision() -> str | None:
 
         for repo in scan_cache_dir().repos:
             if repo.repo_id == MODEL_ID and repo.refs.get("main"):
-                return repo.refs["main"]
+                revision = repo.refs["main"]
+                return getattr(revision, "commit_hash", str(revision))
     except Exception:
         pass
     return None
@@ -296,16 +297,27 @@ def main() -> int:
         except (json.JSONDecodeError, OSError):
             pass
     existing_ids = {entry.get("id") for entry in manifest["recordings"]}
+    prior_by_id = {entry.get("id"): entry for entry in manifest["recordings"]}
 
     for index, line in enumerate(lines, start=1):
         destination = args.output_dir / line.output
-        if destination.exists() and not args.overwrite:
-            skipped += 1
-            print(f"[{index}/{len(lines)}] exists, skip {destination}", flush=True)
-            continue
         profile = profiles.get(line.speaker, profiles["default"])
         instruction = f"{profile} Delivery for this line: {line.direction}. Use natural conversational English with smooth phrasing, clear consonants, and no added words."
         seed = int(hashlib.sha256(line.line_id.encode("utf-8")).hexdigest()[:8], 16)
+        prompt_hash = hashlib.sha256(instruction.encode("utf-8")).hexdigest()
+        text_hash = hashlib.sha256(line.text.encode("utf-8")).hexdigest()
+        prior = prior_by_id.get(line.line_id)
+        if destination.exists() and not args.overwrite and prior:
+            same_source = (
+                prior.get("text_sha256") == text_hash
+                and prior.get("voice_instruction_sha256") == prompt_hash
+                and prior.get("file") == destination.relative_to(ROOT).as_posix()
+            )
+            same_file = not prior.get("sha256") or hashlib.sha256(destination.read_bytes()).hexdigest() == prior.get("sha256")
+            if same_source and same_file:
+                skipped += 1
+                print(f"[{index}/{len(lines)}] exists, skip {destination}", flush=True)
+                continue
         torch.manual_seed(seed)
         torch.cuda.manual_seed_all(seed)
         wavs, sample_rate = model.generate_voice_design(
@@ -318,8 +330,6 @@ def main() -> int:
             repetition_penalty=1.05,
         )
         write_wav(destination, wavs[0], sample_rate)
-        prompt_hash = hashlib.sha256(instruction.encode("utf-8")).hexdigest()
-        text_hash = hashlib.sha256(line.text.encode("utf-8")).hexdigest()
         entry = {
             "id": line.line_id,
             "speaker": line.speaker,
@@ -330,6 +340,7 @@ def main() -> int:
             "voice_instruction_sha256": prompt_hash,
             "seed": seed,
             "file": destination.relative_to(ROOT).as_posix(),
+            "sha256": hashlib.sha256(destination.read_bytes()).hexdigest(),
             "sample_rate_hz": sample_rate,
             "channels": 1,
             "encoding": "PCM_16",
@@ -340,6 +351,7 @@ def main() -> int:
         manifest["recordings"].append(entry)
         manifest["voice_coverage"][line.speaker] = manifest["voice_coverage"].get(line.speaker, 0) + 1
         existing_ids.add(line.line_id)
+        prior_by_id[line.line_id] = entry
         manifest_path.parent.mkdir(parents=True, exist_ok=True)
         manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         rendered += 1
