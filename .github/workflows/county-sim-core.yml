@@ -55,18 +55,18 @@ jobs:
           lfs: true
 
       - name: Build and stage Windows game package
-        shell: powershell
+        shell: powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File {0}
         run: ./Scripts/package_windows.ps1 -Configuration Shipping
 
       - name: Build self-extracting installer
-        shell: powershell
+        shell: powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File {0}
         run: |
           $archiveRoot = Join-Path $env:LOCALAPPDATA 'EnterpriseCounty\Builds\Windows\Shipping'
           $installer = Join-Path $env:RUNNER_TEMP 'installer.exe'
           ./Scripts/Build-WindowsReleaseInstaller.ps1 -PackageDirectory $archiveRoot -OutputPath $installer
 
       - name: Publish installer as latest successful push
-        shell: powershell
+        shell: powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File {0}
         env:
           GH_TOKEN: ${{ github.token }}
           COMMIT_SHA: ${{ github.sha }}
