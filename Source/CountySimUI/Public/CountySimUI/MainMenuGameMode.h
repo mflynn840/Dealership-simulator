@@ -26,7 +26,7 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	/** Main menu widget class to spawn */
-	UPROPERTY(EditDefaultsOnly, Category = "Main Menu", meta = (AllowedClasses = "MainMenuWidget"))
+	UPROPERTY(EditDefaultsOnly, Category = "Main Menu", meta = (AllowedClasses = "/Script/CountySimUI.MainMenuWidget"))
 	TSubclassOf<UUserWidget> MainMenuWidgetClass;
 
 	/** Cinematic camera actor for the county background view */

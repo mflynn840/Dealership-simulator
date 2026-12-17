@@ -277,6 +277,7 @@ class ACountyBuildPlot;
 class ACountyEmployeeCharacter;
 class ACountyBusinessMentorNPC;
 class ACountyBusinessCounter;
+class APawn;
 
 USTRUCT(BlueprintType)
 struct TP_THIRDPERSON_API FCountyEmployeeRecord
@@ -435,6 +436,8 @@ struct TP_THIRDPERSON_API FCountyDealershipCarSpec
 	UPROPERTY(BlueprintReadOnly)
 	FGuid VehicleInstanceId;
 
+	bool bLotInventory = false;
+
 	UPROPERTY(BlueprintReadOnly)
 	FString DisplayName;
 
@@ -500,6 +503,10 @@ struct FCountyPlotState
 	bool bDeliveryBayUpgraded = false;
 	ECountyBusinessType PendingBusinessType = ECountyBusinessType::CarDealership;
 	FCountyBusinessOperationState Business;
+	FGuid DealerLotUnit;
+	TWeakObjectPtr<APawn> DealerDisplayPawn;
+	float TestDriveDistanceCm = 0.0f;
+	TOptional<FVector> LastTestDrivePosition;
 	FCountyMaterialCost MaterialStock;
 	TMap<ECountyMachineKind, int32> MachineStock;
 	TWeakObjectPtr<ACountyBuildPlot> PlotActor;

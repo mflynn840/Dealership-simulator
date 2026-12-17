@@ -384,21 +384,6 @@ void UCountyConstructionSubsystem::CreditPlayerRevenue(const int64 AmountCents, 
 	}
 }
 
-void UCountyConstructionSubsystem::CreditMunicipalTreasury(const int64 AmountCents, const FString& Reason)
-{
-	if (AmountCents <= 0)
-	{
-		return;
-	}
-	(void)Bank.opening_balance(
-		MakeDeterministicId(90000 + CommandCounter++),
-		MakeDeterministicId(900),
-		TreasuryWalletId,
-		AmountCents,
-		std::string(TCHAR_TO_UTF8(*Reason)),
-		county::sim::SimTime::make(3).value_or(county::sim::SimTime{}));
-}
-
 FCountyPlotState* UCountyConstructionSubsystem::FindPlotMutable(const FString& PlotId)
 {
 	for (FCountyPlotState& P : Plots)

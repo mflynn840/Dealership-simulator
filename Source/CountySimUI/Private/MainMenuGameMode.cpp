@@ -29,7 +29,7 @@ void AMainMenuGameMode::BeginPlay()
 		APlayerController* PC = UGameplayStatics::GetPlayerController(GetWorld(), 0);
 		if (PC)
 		{
-			MainMenuWidget = CreateWidget<UMainMenuWidget>(PC, MainMenuWidgetClass);
+			MainMenuWidget = Cast<UMainMenuWidget>(CreateWidget(PC, MainMenuWidgetClass));
 			if (MainMenuWidget)
 			{
 				MainMenuWidget->AddToViewport(0);

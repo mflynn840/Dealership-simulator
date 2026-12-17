@@ -29,6 +29,8 @@
 #include "Engine/World.h"
 #include "Engine/WorldInitializationValues.h"
 #include "GameFramework/WorldSettings.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/AutomationTest.h"
 #include "PhysicsEngine/PhysicsAsset.h"
@@ -481,6 +483,55 @@ bool FCountyDealershipCatalogLanTest::RunTest(const FString& Parameters)
 			TestFalse(TEXT("Duplicate delivery rejected"), ConSys->ConfirmPurchasedVehicleDelivery(PurchasedIds[0]));
 		}
 
+		const FString PlotId = ConSys->GetPlots()[0].PlotId;
+		TestTrue(TEXT("Buy business lot for wholesale stock"), ConSys->PurchasePlotAsBusiness(PlotId, ECountyBusinessType::CarDealership));
+		FGuid LotUnit;
+		ACharacter* DisplayUnit = nullptr;
+		const FDelegateHandle LotListener = ConSys->OnVehiclePurchaseSpawnRequested.AddLambda(
+			[&](const FCountyDealershipCarSpec& Spec, const FVector& Location, const FRotator& Rotation)
+			{
+				if (!Spec.bLotInventory) return;
+				LotUnit = Spec.VehicleInstanceId;
+				FActorSpawnParameters Params;
+				Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+				DisplayUnit = TestWorld->SpawnActor<ACharacter>(Location, Rotation, Params);
+				if (DisplayUnit)
+				{
+					TestTrue(TEXT("Lot receipt acknowledges the exact spawned unit"),
+						ConSys->ConfirmPurchasedVehicleDelivery(LotUnit, DisplayUnit));
+				}
+			});
+		TestTrue(TEXT("Wholesale places a funded unit order"), ConSys->AdvanceBusinessLoopStep(PlotId, true));
+		ConSys->OnVehiclePurchaseSpawnRequested.Remove(LotListener);
+		if (TestNotNull(TEXT("Lot inventory handover"), DisplayUnit))
+		{
+			TestTrue(TEXT("Received unit can be listed"), ConSys->AdvanceBusinessLoopStep(PlotId, true));
+			TestFalse(TEXT("Pressing the counter cannot fake a test drive"), ConSys->AdvanceBusinessLoopStep(PlotId, true));
+			APlayerController* Driver = TestWorld->SpawnActor<APlayerController>();
+			if (TestNotNull(TEXT("Test driver spawned"), Driver))
+			{
+				Driver->Possess(DisplayUnit);
+				const FVector StartingPad = DisplayUnit->GetActorLocation();
+				for (int32 Sample = 0; Sample <= 4; ++Sample)
+				{
+					const int32 DistanceCm = Sample <= 2 ? Sample * 800 : (4 - Sample) * 800;
+					DisplayUnit->SetActorLocation(StartingPad + FVector(DistanceCm, 0, 0));
+					ConSys->TrackDealerTestDrive(LotUnit, DisplayUnit, 0.25f);
+				}
+				TestFalse(TEXT("A player still in the demo cannot close the test drive"), ConSys->AdvanceBusinessLoopStep(PlotId, true));
+				Driver->UnPossess();
+				DisplayUnit->GetCharacterMovement()->StopMovementImmediately();
+				TestTrue(TEXT("Parked returned demo clears the test drive"), ConSys->AdvanceBusinessLoopStep(PlotId, true));
+				const int64 BeforeSale = ConSys->GetPlayerBalanceCents();
+				TestTrue(TEXT("A funded buyer settles the title"), ConSys->AdvanceBusinessLoopStep(PlotId, true));
+				TestEqual(TEXT("Settlement credits the agreed sale price"), ConSys->GetPlayerBalanceCents(), BeforeSale + 540000);
+				const auto* Sold = ConSys->FindPurchasedVehicle(LotUnit);
+				TestTrue(TEXT("A physical lot unit can sell only once"),
+					Sold && Sold->status == county::sim::DealerStockStatus::Sold);
+				Driver->Destroy();
+			}
+		}
+
 		TestTrue(TEXT("Buy Catalog item.raw_food x10"), ConSys->PurchaseCatalogItem(TEXT("item.raw_food"), 10));
 		const int32* StockPtr = ConSys->GetOwnedCatalogInventory().Find(TEXT("item.raw_food"));
 		TestTrue(TEXT("Catalog inventory stocked x10"), StockPtr && *StockPtr == 10);
@@ -551,11 +602,20 @@ bool FCountyNpcTownBusinessesAndMinimapTest::RunTest(const FString& Parameters)
 			TestTrue(*FString::Printf(TEXT("Unowned NPC firm %s active"), *Firm.FirmId), Firm.bNpcActivelyRunning);
 		}
 
-		// Tick NPC firms and verify customer service + revenue growth
-		ConSys->StepNpcTownFirms(5.0f);
-		TestTrue(TEXT("NPC firms serve customers when unowned"), ConSys->GetNpcTownFirms()[0].DailyCustomersServed > 0);
-		TestTrue(TEXT("NPC firms earn revenue when unowned"), ConSys->GetNpcTownFirms()[0].DailyRevenueCents > 0);
-		TestTrue(TEXT("B2B contract with unowned NPC firm succeeds"), ConSys->FulfillNpcFirmSupplyContract(TEXT("NPC-FIRM-03")));
+		// A diner receives inputs, prepares the order, serves and settles against funded demand.
+		const int64 OpeningCash = ConSys->GetPlayerBalanceCents();
+		TestFalse(TEXT("B2B requires actual inventory"), ConSys->FulfillNpcFirmSupplyContract(TEXT("NPC-FIRM-03")));
+		TestEqual(TEXT("Rejected delivery leaves cash unchanged"), ConSys->GetPlayerBalanceCents(), OpeningCash);
+		TestTrue(TEXT("Order four crates of produce"), ConSys->PurchaseCatalogItem(TEXT("item.raw_food"), 4));
+		TestTrue(TEXT("Funded diner purchases the produce"), ConSys->FulfillNpcFirmSupplyContract(TEXT("NPC-FIRM-03")));
+		TestFalse(TEXT("The same supplies cannot be delivered twice"), ConSys->FulfillNpcFirmSupplyContract(TEXT("NPC-FIRM-03")));
+		const FCountyNpcTownFirm& Restaurant = ConSys->GetNpcTownFirms()[2];
+		for (int32 Step = 0; Step < 4; ++Step)
+		{
+			ConSys->StepNpcTownFirms(5.0f);
+		}
+		TestEqual(TEXT("NPC diner serves one customer order"), Restaurant.DailyCustomersServed, 1);
+		TestEqual(TEXT("NPC diner revenue matches the funded meal payment"), Restaurant.DailyRevenueCents, int64(22000));
 
 		// 2. When player purchases a Car Dealership plot, that NPC firm hands off while all other 13 keep running
 		const FString PlotId = ConSys->GetPlots()[0].PlotId;

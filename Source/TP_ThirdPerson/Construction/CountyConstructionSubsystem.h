@@ -46,7 +46,6 @@ public:
 	FString GetFormattedBalance() const;
 	bool DebitPlayer(int64 AmountCents, const FString& Reason);
 	void CreditPlayerRevenue(int64 AmountCents, const FString& Reason);
-	void CreditMunicipalTreasury(int64 AmountCents, const FString& Reason);
 	const TArray<FString>& GetTransactionLog() const { return TransactionLog; }
 	FString GetLastStatusBanner() const { return LastStatusBanner; }
 
@@ -84,6 +83,8 @@ public:
 	void SyncNpcTownFirmsWithPlayerOwnership();
 	void StepNpcTownFirms(float SimSeconds = 5.0f);
 	bool FulfillNpcFirmSupplyContract(const FString& FirmId);
+	FString GetNpcFirmSupplyPrompt(const FCountyNpcTownFirm& Firm) const;
+	FString GetBusinessOrderSummary(const FString& PlotId) const;
 	const TArray<FCountyNpcTownFirm>& GetNpcTownFirms() const { return NpcTownFirms; }
 
 	// ---- Employee Roles & HR Phone App (All 24 Roles) ---------------------
@@ -115,7 +116,8 @@ public:
 	const TArray<FString>& GetOwnedVehicleIds() const { return OwnedVehicleIds; }
 
 	bool PurchaseDealershipVehicle(const FString& CarId);
-	bool ConfirmPurchasedVehicleDelivery(const FGuid& InstanceId);
+	bool ConfirmPurchasedVehicleDelivery(const FGuid& InstanceId, APawn* DeliveredPawn = nullptr);
+	void TrackDealerTestDrive(const FGuid& InstanceId, const APawn* DrivenPawn, float DeltaSeconds);
 	const county::sim::DealerVehicle* FindPurchasedVehicle(const FGuid& InstanceId) const;
 	bool PurchaseCatalogItem(const FString& ItemId, int32 Quantity, const FString& OptionalPlotId = FString());
 	FVector GetDealershipDeliveryPadLocation() const;
@@ -211,6 +213,7 @@ private:
 	bool ValidateModuleOverlap(const FCountyPlotState& Plot, ECountyBuildPieceKind Kind, int32 GX, int32 GY, int32 FloorLevel) const;
 	FCountyPlotState* FindPlotMutable(const FString& PlotId);
 
+	bool AdvanceDealerLot(FCountyPlotState& Plot, bool bManualPlayerAction);
 	bool AdvanceStockedBusiness(FCountyPlotState& Plot, county::sim::BusinessActivity Activity,
 		bool bManualPlayerAction, TOptional<ECountyMachineKind> AtMachine);
 

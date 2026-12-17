@@ -90,7 +90,7 @@ struct FCountyVehiclePowertrainSpec
 {
 	GENERATED_BODY()
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Powertrain", meta=(ClampMin="50", Units="HP"))
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Powertrain", meta=(ClampMin="50"))
 	int32 PeakHorsepower = 220;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Powertrain", meta=(ClampMin="50", Units="Nm"))
@@ -139,16 +139,16 @@ struct FCountyVehicleChassisSpec
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Chassis", meta=(ClampMin="30", Units="%"))
 	float FrontWeightDistributionPercent = 55;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Chassis", meta=(ClampMin="5000", Units="N/m"))
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Chassis", meta=(ClampMin="5000"))
 	float FrontSpringRate = 25000;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Chassis", meta=(ClampMin="5000", Units="N/m"))
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Chassis", meta=(ClampMin="5000"))
 	float RearSpringRate = 28000;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Chassis", meta=(ClampMin="100", Units="N/m/s"))
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Chassis", meta=(ClampMin="100"))
 	float FrontDamperRate = 2500;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Chassis", meta=(ClampMin="100", Units="N/m/s"))
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Chassis", meta=(ClampMin="100"))
 	float RearDamperRate = 2800;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Chassis", meta=(ClampMin="5.0", Units="cm"))
@@ -166,10 +166,10 @@ struct FCountyVehicleChassisSpec
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Chassis", meta=(ClampMin="1.0"))
 	float SteeringRatio = 16.0f;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Chassis", meta=(ClampMin="500", Units="Nm/deg"))
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Chassis", meta=(ClampMin="500"))
 	float FrontAntiRollBarStiffness = 2500;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Chassis", meta=(ClampMin="500", Units="Nm/deg"))
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Chassis", meta=(ClampMin="500"))
 	float RearAntiRollBarStiffness = 2000;
 };
 
@@ -210,19 +210,19 @@ struct FCountyVehicleFuelSpec
 {
 	GENERATED_BODY()
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Fuel", meta=(ClampMin="10", Units="L or kWh"))
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Fuel", meta=(ClampMin="10"))
 	float TankCapacity = 50.0f;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Fuel", meta=(ClampMin="1.0", Units="L/100km or kWh/100km"))
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Fuel", meta=(ClampMin="1.0"))
 	float CityConsumption = 9.5f;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Fuel", meta=(ClampMin="1.0", Units="L/100km or kWh/100km"))
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Fuel", meta=(ClampMin="1.0"))
 	float HighwayConsumption = 6.5f;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Fuel", meta=(ClampMin="1.0", Units="L/100km or kWh/100km"))
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Fuel", meta=(ClampMin="1.0"))
 	float CombinedConsumption = 7.8f;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Fuel", meta=(ClampMin="0.1", Units="L/h or kWh/h"))
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Fuel", meta=(ClampMin="0.1"))
 	float IdleConsumptionPerHour = 0.8f;
 };
 
@@ -251,13 +251,13 @@ struct FCountyVehicleEconomySpec
 {
 	GENERATED_BODY()
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Economy", meta=(ClampMin="5000", Units="cents"))
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Economy", meta=(ClampMin="5000"))
 	int64 BasePriceCents = 2500000;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Economy", meta=(ClampMin="1000", Units="cents/year"))
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Economy", meta=(ClampMin="1000"))
 	int64 AnnualMaintenanceCostCents = 80000;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Economy", meta=(ClampMin="1000", Units="cents/year"))
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Economy", meta=(ClampMin="1000"))
 	int64 AnnualInsuranceCostCents = 120000;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Economy", meta=(ClampMin="0.0", ClampMax="1.0"))
@@ -266,7 +266,7 @@ struct FCountyVehicleEconomySpec
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Economy", meta=(ClampMin="1"))
 	int32 PassengerCapacity = 5;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Economy", meta=(ClampMin="50", Units="L"))
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Economy", meta=(ClampMin="50"))
 	int32 CargoCapacityLiters = 350;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Economy", meta=(ClampMin="0", Units="kg"))
@@ -278,7 +278,7 @@ struct FCountyVehicleEconomySpec
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Economy")
 	float CustomerDemandMultiplier = 1.0f;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Economy", meta=(ClampMin="5000", Units="cents"))
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Economy", meta=(ClampMin="5000"))
 	int64 WarrantyBaseCostCents = 150000;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Vehicle|Economy", meta=(ClampMin="0"))
@@ -535,16 +535,16 @@ struct FCountyDealershipVehicleRecord
 	FString DisplayName;
 
 	UPROPERTY(BlueprintReadWrite, SaveGame, Category="Dealership|Vehicle")
-	int64 AcquisitionCostCents;
+	int64 AcquisitionCostCents = 0;
 
 	UPROPERTY(BlueprintReadWrite, SaveGame, Category="Dealership|Vehicle")
-	int64 AskingPriceCents;
+	int64 AskingPriceCents = 0;
 
 	UPROPERTY(BlueprintReadWrite, SaveGame, Category="Dealership|Vehicle")
-	FLinearColor PaintColor;
+	FLinearColor PaintColor = FLinearColor::White;
 
 	UPROPERTY(BlueprintReadWrite, SaveGame, Category="Dealership|Vehicle")
-	int32 VariantIndex;
+	int32 VariantIndex = 0;
 
 	UPROPERTY(BlueprintReadWrite, SaveGame, Category="Dealership|Vehicle")
 	FString ChassisHint;
@@ -559,10 +559,10 @@ struct FCountyDealershipVehicleRecord
 	bool bIsOnDisplay = false;
 
 	UPROPERTY(BlueprintReadWrite, SaveGame, Category="Dealership|Vehicle")
-	FVector DisplayLocation;
+	FVector DisplayLocation = FVector::ZeroVector;
 
 	UPROPERTY(BlueprintReadWrite, SaveGame, Category="Dealership|Vehicle")
-	FRotator DisplayRotation;
+	FRotator DisplayRotation = FRotator::ZeroRotator;
 
 	UPROPERTY(BlueprintReadWrite, SaveGame, Category="Dealership|Vehicle")
 	FString SaleStatus; // "Available", "Reserved", "Sold", "Trade-In"

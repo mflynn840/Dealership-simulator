@@ -140,6 +140,148 @@ void test_tutorial_route_evidence_is_idempotent() {
     EXPECT(tour.complete_stop(TutorialStopId::Controls, id("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"), 1));
 }
 
+void test_business_stock_settlement_payroll_and_restore() {
+    auto make_id = [](std::uint8_t marker) {
+        EntityId::Bytes bytes{};
+        bytes[15] = marker;
+        return EntityId(bytes);
+    };
+    Bank bank;
+    const auto owner = make_id(1);
+    const auto site_id = make_id(2);
+    const auto wallet = make_id(3);
+    const auto buyer = make_id(4);
+    const auto supplier = make_id(5);
+    const auto worker = make_id(6);
+    const auto now = *SimTime::make(0);
+    EXPECT(bank.open_wallet(wallet, owner, "company"));
+    EXPECT(bank.open_wallet(buyer, make_id(15), "market"));
+    EXPECT(bank.open_wallet(supplier, make_id(16), "supplier"));
+    EXPECT(bank.opening_balance(make_id(7), owner, wallet, 50000, "working capital", now).error == BankError::None);
+    EXPECT(bank.opening_balance(make_id(8), owner, buyer, 10000, "customer funds", now).error == BankError::None);
+
+    BusinessSnapshot market;
+    market.supplier_wallet = supplier;
+    market.buyer_wallet = buyer;
+    market.supplier_stock.fill(100);
+    BusinessOperations operations(bank, market);
+    EXPECT(operations.register_site(site_id, owner, wallet, BusinessActivity::Factory));
+    EXPECT(!operations.register_site(make_id(17), make_id(18), wallet, BusinessActivity::Retail));
+    EXPECT(operations.hire(worker, owner, wallet, site_id));
+    EXPECT(!operations.hire(worker, owner, wallet, site_id));
+    EXPECT(operations.pay_worker(make_id(9), make_id(15), worker, 1250, now).error == BankError::InvalidWallet);
+    EXPECT(operations.pay_worker(make_id(9), owner, worker, 1250, now).error == BankError::None);
+    EXPECT(bank.wallet(worker)->balance_minor_units == 1250);
+
+    const BusinessCommand receive{make_id(10), owner, site_id, 1, BusinessAction::Receive};
+    EXPECT(operations.execute(receive, now).error == BusinessError::None);
+    EXPECT(operations.execute(receive, now).revision == 2);
+    auto conflict = receive;
+    conflict.price_basis_points = 11000;
+    EXPECT(operations.execute(conflict, now).error == BusinessError::Conflict);
+    EXPECT(bank.wallet(supplier)->balance_minor_units == 18000);
+    EXPECT(operations.site(site_id)->inputs == 8);
+    EXPECT(!operations.change_activity(site_id, owner, BusinessActivity::Farm));
+    EXPECT(operations.execute({make_id(11), worker, site_id, 2, BusinessAction::Start}, now).error == BusinessError::Denied);
+    EXPECT(operations.execute({make_id(11), owner, site_id, 1, BusinessAction::Start}, now).error == BusinessError::Stale);
+    EXPECT(operations.execute({make_id(11), owner, site_id, 2, BusinessAction::Start}, now).error == BusinessError::None);
+    const BusinessCommand finish{make_id(12), owner, site_id, 3, BusinessAction::Finish};
+    EXPECT(operations.execute(finish, *now.checked_advance(7)).error == BusinessError::Busy);
+
+    ConstructionRegistry construction(bank);
+    MemoryWorldStore store;
+    EXPECT(store.commit_world(capture_world(bank, construction, now, 4, &operations)));
+    auto restored = restore_world(*store.load());
+    EXPECT(restored.businesses != nullptr);
+    if (!restored.businesses) return;
+    EXPECT(restored.bank->wallet(wallet)->owner_id == owner);
+    EXPECT(restored.businesses->execute(receive, now).revision == 2);
+    EXPECT(restored.businesses->site(site_id)->inputs == 0);
+    EXPECT(restored.businesses->execute(finish, *now.checked_advance(8)).error == BusinessError::None);
+    EXPECT(restored.businesses->site(site_id)->outputs == 2);
+
+    const BusinessCommand settle{make_id(13), owner, site_id, 4, BusinessAction::Settle};
+    const auto ready = *now.checked_advance(8);
+    EXPECT(restored.businesses->execute(settle, ready).error == BusinessError::PaymentRejected);
+    EXPECT(restored.businesses->site(site_id)->outputs == 2);
+    EXPECT(restored.businesses->site(site_id)->revision == 4);
+    EXPECT(restored.bank->opening_balance(make_id(14), owner, buyer, 50000, "fund buyers", now).error == BankError::None);
+    EXPECT(restored.businesses->execute(settle, ready).error == BusinessError::None);
+    EXPECT(restored.businesses->execute(settle, ready).revision == 5);
+    EXPECT(restored.businesses->site(site_id)->cycles == 1);
+    EXPECT(restored.businesses->site(site_id)->outputs == 0);
+    EXPECT(restored.bank->wallet(wallet)->balance_minor_units == 78750);
+    EXPECT(restored.bank->journal_balances_wallets());
+    EXPECT(restored.businesses->terminate(worker, owner));
+    EXPECT(restored.businesses->pay_worker(make_id(9), owner, worker, 1250, now).error == BankError::None);
+    EXPECT(restored.bank->wallet(worker)->balance_minor_units == 1250);
+    EXPECT(restored.businesses->pay_worker(make_id(19), owner, worker, 1250, now).error == BankError::InvalidWallet);
+
+    const auto supplier_stock_before = restored.businesses->snapshot().supplier_stock;
+    EXPECT(!restored.businesses->supply_inputs(make_id(20), make_id(16), supplier,
+        site_id, "item.raw_food", 8, ready));
+    EXPECT(restored.businesses->supply_inputs(make_id(20), make_id(16), supplier,
+        site_id, "item.lumber", 8, ready));
+    EXPECT(!restored.businesses->supply_inputs(make_id(20), make_id(16), supplier,
+        site_id, "item.lumber", 8, ready));
+    const BusinessCommand receive_local{make_id(21), owner, site_id, 6, BusinessAction::Receive};
+    EXPECT(restored.businesses->execute(receive_local, ready).error == BusinessError::None);
+    EXPECT(restored.businesses->snapshot().supplier_stock == supplier_stock_before);
+    EXPECT(restored.businesses->site(site_id)->prepaid_inputs == 0);
+    EXPECT(restored.businesses->site(site_id)->inputs == 8);
+    EXPECT(restored.bank->wallet(supplier)->balance_minor_units == 36000);
+}
+
+void test_each_business_activity_respects_finite_supplier_capacity() {
+    Bank bank;
+    const auto owner = id("11111111-1111-4111-8111-111111111111");
+    const auto wallet = id("22222222-2222-4222-8222-222222222222");
+    const auto supplier = id("33333333-3333-4333-8333-333333333333");
+    const auto buyer = id("44444444-4444-4444-8444-444444444444");
+    const auto now = *SimTime::make(10);
+    EXPECT(bank.open_wallet(wallet, owner, "company"));
+    EXPECT(bank.open_wallet(supplier, supplier, "supplier"));
+    EXPECT(bank.open_wallet(buyer, buyer, "market"));
+    EXPECT(bank.opening_balance(owner, owner, wallet, 1000000, "company capital", now).error == BankError::None);
+    EXPECT(bank.opening_balance(buyer, buyer, buyer, 1000000, "customer funds", now).error == BankError::None);
+    BusinessSnapshot market;
+    market.supplier_wallet = supplier;
+    market.buyer_wallet = buyer;
+    for (std::size_t index = 0; index < market.supplier_stock.size(); ++index) {
+        const auto* profile = business_profile(static_cast<BusinessActivity>(index));
+        EXPECT(profile && profile->input_units > 0 && profile->output_units > 0);
+        market.supplier_stock[index] = profile->input_units;
+    }
+    BusinessOperations operations(bank, market);
+    std::uint8_t marker = 1;
+    auto next_id = [&marker]() {
+        EntityId::Bytes bytes{};
+        bytes[15] = marker++;
+        return EntityId(bytes);
+    };
+    for (std::size_t index = 0; index < market.supplier_stock.size(); ++index) {
+        const auto activity = static_cast<BusinessActivity>(index);
+        const auto* profile = business_profile(activity);
+        const auto site = next_id();
+        EXPECT(operations.register_site(site, owner, wallet, activity));
+        EXPECT(operations.execute({next_id(), owner, site, 1, BusinessAction::Settle}, now).error == BusinessError::WrongAction);
+        EXPECT(operations.execute({next_id(), owner, site, 1, BusinessAction::Receive}, now).error == BusinessError::None);
+        EXPECT(operations.execute({next_id(), owner, site, 2, BusinessAction::Start}, now).error == BusinessError::None);
+        EXPECT(operations.execute({next_id(), owner, site, 3, BusinessAction::Finish},
+                                  *now.checked_advance(profile->duration_seconds)).error == BusinessError::None);
+        EXPECT(operations.site(site)->outputs == profile->output_units);
+        const auto ready = *now.checked_advance(profile->duration_seconds);
+        if (activity == BusinessActivity::Laundry) {
+            EXPECT(operations.execute({next_id(), owner, site, 4, BusinessAction::Settle}, ready).error == BusinessError::Busy);
+        }
+        const auto settlement_time = *ready.checked_advance(activity == BusinessActivity::Laundry ? 8 : 0);
+        EXPECT(operations.execute({next_id(), owner, site, 4, BusinessAction::Settle}, settlement_time).error == BusinessError::None);
+        EXPECT(operations.site(site)->revenue == profile->sale_price);
+        EXPECT(operations.execute({next_id(), owner, site, 5, BusinessAction::Receive}, now).error == BusinessError::StockExhausted);
+    }
+    EXPECT(bank.journal_balances_wallets());
+}
+
 void test_memory_world_store_round_trip() {
     MemoryWorldStore store;
     EXPECT(!store.load().has_value());
@@ -160,6 +302,8 @@ int main() {
     test_dealership_settles_each_vehicle_once();
     test_tutorial_route_evidence_is_idempotent();
     test_memory_world_store_round_trip();
+    test_business_stock_settlement_payroll_and_restore();
+    test_each_business_activity_respects_finite_supplier_capacity();
     if (failures) {
         std::cerr << failures << " assertion(s) failed\n";
         return 1;

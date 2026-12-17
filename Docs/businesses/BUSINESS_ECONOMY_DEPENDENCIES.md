@@ -20,3 +20,8 @@ These dependencies follow the [economy design](../plan/ECONOMY_DESIGN.md), [prod
 | Banks, regional suppliers and public counterparties → county firms | Use funded accounts, finite stock or capacity, explicit import/export events and scoped permissions. | Arrange financing where supported, cover local shortages, procure public services and complete freight. |
 
 A single order or job keeps its identity from reservation through delivery and settlement across physical and aggregate simulation. Retrying a command returns its original receipt. An exception such as rejected goods, a partial delivery or a canceled job runs through the shared release, refund or reconciliation rules.
+
+
+## Implemented supply exchange
+
+The six migrated NPC firms publish a one-batch offer for their catalog input. The firm pays from its existing company wallet when the player delivers the named quantity, and the player's catalog inventory is reduced once. That batch is held for the firm's next receive step. A local delivery replaces the regional purchase for that cycle. Regional supply and household purchasing power are seeded as finite reserves in the sandbox.

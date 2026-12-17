@@ -28,6 +28,74 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FPhoneClosed);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FPhoneAppOpened, FName, AppId);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FPhoneNotificationAdded, FName, NotificationId);
 
+UENUM(BlueprintType)
+enum class EPhoneState : uint8
+{
+	Closed,
+	Opening,
+	Open,
+	Closing
+};
+
+UENUM(BlueprintType)
+enum class EAppScreen : uint8
+{
+	Home,
+	Contacts,
+	Messages,
+	Banking,
+	Maps,
+	Quests,
+	Business,
+	Settings,
+	AppContent // For dynamic app content
+};
+
+USTRUCT(BlueprintType)
+struct FPhoneAppInfo
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadWrite)
+	FName AppId;
+
+	UPROPERTY(BlueprintReadWrite)
+	FText DisplayName;
+
+	UPROPERTY(BlueprintReadWrite)
+	FSlateBrush Icon;
+
+	UPROPERTY(BlueprintReadWrite)
+	EAppScreen Screen = EAppScreen::Home;
+
+	UPROPERTY(BlueprintReadWrite)
+	bool bIsSystemApp = true;
+};
+
+USTRUCT(BlueprintType)
+struct FPhoneNotification
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadWrite)
+	FName NotificationId;
+
+	UPROPERTY(BlueprintReadWrite)
+	FText Title;
+
+	UPROPERTY(BlueprintReadWrite)
+	FText Body;
+
+	UPROPERTY(BlueprintReadWrite)
+	FSlateBrush Icon;
+
+	UPROPERTY(BlueprintReadWrite)
+	FDateTime TimeReceived;
+
+	UPROPERTY(BlueprintReadWrite)
+	bool bRead = false;
+};
+
 /**
  * Modern smartphone UI inspired by GTA V's phone.
  * Features: Home screen with app grid, smooth transitions, notifications,
@@ -42,7 +110,7 @@ public:
 	virtual void NativeConstruct() override;
 	virtual void NativeOnInitialized() override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
-	virtual bool NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
+	virtual FReply NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
 
 	/** Called when phone is closed */
 	UPROPERTY(BlueprintAssignable, Category = "Phone")
@@ -94,27 +162,8 @@ public:
 
 protected:
 	/** Phone state */
-	enum class EPhoneState : uint8
-	{
-		Closed,
-		Opening,
-		Open,
-		Closing
-	};
 
 	/** App screen IDs */
-	enum class EAppScreen : uint8
-	{
-		Home,
-		Contacts,
-		Messages,
-		Banking,
-		Maps,
-		Quests,
-		Business,
-		Settings,
-		AppContent // For dynamic app content
-	};
 
 	/** Current phone state */
 	UPROPERTY(Transient)
@@ -233,51 +282,8 @@ protected:
 	TObjectPtr<UVerticalBox> NotificationPanel;
 
 	/** App data structure */
-	USTRUCT(BlueprintType)
-	struct FPhoneAppInfo
-	{
-		GENERATED_BODY()
-
-		UPROPERTY(BlueprintReadWrite)
-		FName AppId;
-
-		UPROPERTY(BlueprintReadWrite)
-		FText DisplayName;
-
-		UPROPERTY(BlueprintReadWrite)
-		FSlateBrush Icon;
-
-		UPROPERTY(BlueprintReadWrite)
-		EAppScreen Screen;
-
-		UPROPERTY(BlueprintReadWrite)
-		bool bIsSystemApp = true;
-	};
 
 	/** Notification data structure */
-	USTRUCT(BlueprintType)
-	struct FPhoneNotification
-	{
-		GENERATED_BODY()
-
-		UPROPERTY(BlueprintReadWrite)
-		FName NotificationId;
-
-		UPROPERTY(BlueprintReadWrite)
-		FText Title;
-
-		UPROPERTY(BlueprintReadWrite)
-		FText Body;
-
-		UPROPERTY(BlueprintReadWrite)
-		FSlateBrush Icon;
-
-		UPROPERTY(BlueprintReadWrite)
-		FDateTime TimeReceived;
-
-		UPROPERTY(BlueprintReadWrite)
-		bool bRead = false;
-	};
 
 	/** Available apps */
 	UPROPERTY(Transient)
@@ -299,7 +305,7 @@ private:
 	void BuildHomeScreen();
 
 	/** Create app button widget */
-	TObjectPtr<UUserWidget> CreateAppButton(const FPhoneAppInfo& AppInfo);
+	UWidget* CreateAppButton(const FPhoneAppInfo& AppInfo);
 
 	/** Switch to app screen with animation */
 	void SwitchToAppScreen(EAppScreen NewScreen);

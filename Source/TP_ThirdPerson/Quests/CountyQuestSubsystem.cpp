@@ -222,6 +222,24 @@ ACountyQuestContact* UCountyQuestSubsystem::FindContact(FName Id) const
 	return nullptr;
 }
 
+namespace
+{
+	const FString& ActiveChapterObjective(const FCountyQuestChapter& Chapter)
+	{
+		// A saved quest catalog can still contain the original counter-only objective.
+		if (Chapter.Gate == ECountyQuestBusinessGate::TestDrive)
+		{
+			const int32 Drive = DefaultDealership.IndexOfByPredicate([](const FCountyQuestChapter& Entry)
+				{ return Entry.Gate == ECountyQuestBusinessGate::TestDrive; });
+			if (DefaultDealership.IsValidIndex(Drive))
+			{
+				return DefaultDealership[Drive].Objective;
+			}
+		}
+		return Chapter.Objective;
+	}
+}
+
 TArray<FCountyQuestEntry> UCountyQuestSubsystem::GetJournal() const
 {
 	TArray<FCountyQuestEntry> Entries;
@@ -232,7 +250,7 @@ TArray<FCountyQuestEntry> UCountyQuestSubsystem::GetJournal() const
 
 	auto AddChapter = [&Entries](const FCountyQuestChapter& Beat, ECountyQuestJournalCategory Category, bool bComplete)
 	{
-		Entries.Add({Beat.Id, Beat.Title, Beat.Objective, Category, bComplete, true});
+		Entries.Add({Beat.Id, Beat.Title, ActiveChapterObjective(Beat), Category, bComplete, true});
 	};
 	for (int32 Index = 0; Index < Catalog->Dealership.Num() && Index <= MainStep; ++Index)
 	{
@@ -263,7 +281,7 @@ FString UCountyQuestSubsystem::GetTrackedObjective() const
 	}
 	if (MainStep < Catalog->Dealership.Num() && Tracked == Catalog->Dealership[MainStep].Id)
 	{
-		return FString::Printf(TEXT("%s\n%s"), *Catalog->Dealership[MainStep].Title, *Catalog->Dealership[MainStep].Objective);
+		return FString::Printf(TEXT("%s\n%s"), *Catalog->Dealership[MainStep].Title, *ActiveChapterObjective(Catalog->Dealership[MainStep]));
 	}
 	if (UnderworldStep < Catalog->Underworld.Num() && Tracked == Catalog->Underworld[UnderworldStep].Id)
 	{
@@ -469,7 +487,8 @@ bool UCountyQuestSubsystem::Talk(ACountyQuestContact& Contact, AActor* Interacto
 bool UCountyQuestSubsystem::CanSkipDialogue(const APlayerController* Player) const
 {
 	const APawn* Pawn = DialoguePawn.Get();
-	return Player && Player->IsLocalController() && Pawn && Pawn->GetController() == Player
+	return Player && Player->HasAuthority() && GetWorld()->GetNetMode() == NM_Standalone
+		&& Pawn && Pawn->GetController() == Player
 		&& (GetWorld()->GetTimeSeconds() < SubtitleUntil || !PendingDialogue.IsEmpty());
 }
 

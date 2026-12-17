@@ -5,6 +5,8 @@
 
 #include "Animation/AnimInstance.h"
 #include "ChaosWheeledVehicleMovementComponent.h"
+#include "Components/AudioComponent.h"
+#include "ChaosVehicleWheel.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SceneComponent.h"
@@ -71,16 +73,16 @@ void ACountyDealershipVehicleBase::BeginPlay()
 	{
 		if (USoundWave* EngineWave = LoadObject<USoundWave>(nullptr, TEXT("/Game/County/Audio/SFX/SFX_CarEngine_Loop.SFX_CarEngine_Loop")))
 		{
-			EngineAudioComp->SetSound(EngineWave);
-			EngineAudioComp->SetVolumeMultiplier(0.18f);
-			EngineAudioComp->SetPitchMultiplier(0.80f);
-			EngineAudioComp->Play();
+			GetEngineAudioComponent()->SetSound(EngineWave);
+			GetEngineAudioComponent()->SetVolumeMultiplier(0.18f);
+			GetEngineAudioComponent()->SetPitchMultiplier(0.80f);
+			GetEngineAudioComponent()->Play();
 		}
 		if (USoundWave* TireWave = LoadObject<USoundWave>(nullptr, TEXT("/Game/County/Audio/SFX/SFX_TireRoad_Loop.SFX_TireRoad_Loop")))
 		{
-			TireAudioComp->SetSound(TireWave);
-			TireAudioComp->SetVolumeMultiplier(0.0f);
-			TireAudioComp->Play();
+			GetTireAudioComponent()->SetSound(TireWave);
+			GetTireAudioComponent()->SetVolumeMultiplier(0.0f);
+			GetTireAudioComponent()->Play();
 		}
 	}
 
@@ -96,10 +98,10 @@ void ACountyDealershipVehicleBase::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
-	if (!RuntimeState.bIsParked && RuntimeState.bEngineRunning && ChaosVehicleMovement)
+	if (!RuntimeState.bIsParked && RuntimeState.bEngineRunning && GetChaosVehicleMovement())
 	{
-		const float SpeedKmh = FMath::Abs(ChaosVehicleMovement->GetForwardSpeed()) * 0.036f;
-		const float Throttle = ChaosVehicleMovement->GetThrottleInput();
+		const float SpeedKmh = FMath::Abs(GetChaosVehicleMovement()->GetForwardSpeed()) * 0.036f;
+		const float Throttle = GetChaosVehicleMovement()->GetThrottleInput();
 		const bool bIsCityDriving = SpeedKmh < 60.0f;
 
 		// Estimate fuel consumption per tick
@@ -120,8 +122,8 @@ void ACountyDealershipVehicleBase::Tick(float DeltaSeconds)
 		if (RuntimeState.FuelLevel <= 0.0f)
 		{
 			RuntimeState.bEngineRunning = false;
-			ChaosVehicleMovement->SetThrottleInput(0.0f);
-			ChaosVehicleMovement->SetBrakeInput(1.0f);
+			GetChaosVehicleMovement()->SetThrottleInput(0.0f);
+			GetChaosVehicleMovement()->SetBrakeInput(1.0f);
 		}
 	}
 
@@ -310,19 +312,19 @@ USceneComponent* ACountyDealershipVehicleBase::GetVehicleCockpitFrame_Implementa
 
 USceneComponent* ACountyDealershipVehicleBase::GetVehicleSteeringWheelFrame_Implementation() const
 {
-	return SteeringWheelPivot.IsValid() ? SteeringWheelPivot.Get() : GetDriverSteeringWheelComponent();
+	return IsValid(SteeringWheelPivot) ? SteeringWheelPivot.Get() : GetDriverSteeringWheelComponent();
 }
 
 void ACountyDealershipVehicleBase::ApplyCockpitLayoutToVehicle()
 {
 	Super::ApplyCockpitLayoutToVehicle();
 
-	if (SteeringWheelPivot.IsValid() && GetDriverSeat())
+	if (IsValid(SteeringWheelPivot) && GetDriverSeat())
 	{
 		SteeringWheelPivot->SetRelativeTransform(GetDriverSeat()->CockpitLayout.SteeringWheelTransform);
 	}
 
-	if (SteeringWheelMesh.IsValid() && GetDriverSeat())
+	if (IsValid(SteeringWheelMesh) && GetDriverSeat())
 	{
 		UStaticMesh* WheelMesh = SteeringWheelMesh->GetStaticMesh();
 		const float SourceDiameter = WheelMesh ? WheelMesh->GetBoundingBox().GetSize().GetMax() : 0.0f;
@@ -490,7 +492,7 @@ void ACountyDealershipVehicleBase::SetupWheels()
 
 void ACountyDealershipVehicleBase::SetupPhysicsFromSpec()
 {
-	if (!ChaosVehicleMovement)
+	if (!GetChaosVehicleMovement())
 	{
 		return;
 	}
@@ -502,24 +504,32 @@ void ACountyDealershipVehicleBase::SetupPhysicsFromSpec()
 	const float WeightDistFront = VehicleSpec.Chassis.FrontWeightDistributionPercent / 100.0f;
 	const float Wheelbase = VehicleSpec.Dimensions.WheelbaseCm;
 	const float COM_X = (WeightDistFront - 0.5f) * Wheelbase;
-	ChaosVehicleMovement->CenterOfMassOverride = FVector(COM_X, 0.0f, VehicleSpec.Chassis.FrontRideHeightCm + VehicleSpec.Chassis.RearRideHeightCm * 0.5f);
-	ChaosVehicleMovement->bEnableCenterOfMassOverride = true;
+	GetChaosVehicleMovement()->CenterOfMassOverride = FVector(COM_X, 0.0f, VehicleSpec.Chassis.FrontRideHeightCm + VehicleSpec.Chassis.RearRideHeightCm * 0.5f);
+	GetChaosVehicleMovement()->bEnableCenterOfMassOverride = true;
 
 	// Chassis height
-	ChaosVehicleMovement->ChassisHeight = (VehicleSpec.Chassis.FrontRideHeightCm + VehicleSpec.Chassis.RearRideHeightCm) * 0.5f;
+	GetChaosVehicleMovement()->ChassisHeight = (VehicleSpec.Chassis.FrontRideHeightCm + VehicleSpec.Chassis.RearRideHeightCm) * 0.5f;
 
 	// Steering
-	ChaosVehicleMovement->SteeringSetup.MaxSteeringAngle = FMath::DegreesToRadians(VehicleSpec.Chassis.MaxSteeringAngleDeg);
+	for (int32 WheelIndex = 0; WheelIndex < GetChaosVehicleMovement()->WheelSetups.Num(); ++WheelIndex)
+	{
+		const auto WheelClass = GetChaosVehicleMovement()->WheelSetups[WheelIndex].WheelClass;
+		const auto* Defaults = WheelClass ? WheelClass->GetDefaultObject<UChaosVehicleWheel>() : nullptr;
+		if (Defaults && Defaults->bAffectedBySteering && GetChaosVehicleMovement()->Wheels.IsValidIndex(WheelIndex))
+		{
+			GetChaosVehicleMovement()->SetWheelMaxSteerAngle(WheelIndex, VehicleSpec.Chassis.MaxSteeringAngleDeg);
+		}
+	}
 }
 
 void ACountyDealershipVehicleBase::SetupEngineAndTransmissionFromSpec()
 {
-	if (!ChaosVehicleMovement)
+	if (!GetChaosVehicleMovement())
 	{
 		return;
 	}
 
-	FVehicleEngineConfig& Engine = ChaosVehicleMovement->EngineSetup;
+	FVehicleEngineConfig& Engine = GetChaosVehicleMovement()->EngineSetup;
 	Engine.MaxTorque = VehicleSpec.Powertrain.PeakTorqueNm;
 	Engine.MaxRPM = VehicleSpec.Powertrain.RedlineRPM;
 
@@ -528,7 +538,7 @@ void ACountyDealershipVehicleBase::SetupEngineAndTransmissionFromSpec()
 		Engine.TorqueCurve.ExternalCurve = VehicleSpec.TorqueCurve;
 	}
 
-	FVehicleTransmissionConfig& Transmission = ChaosVehicleMovement->TransmissionSetup;
+	FVehicleTransmissionConfig& Transmission = GetChaosVehicleMovement()->TransmissionSetup;
 	Transmission.bUseAutomaticGears = true;
 	Transmission.bUseAutoReverse = true;
 	Transmission.FinalRatio = VehicleSpec.Powertrain.FinalDriveRatio;
@@ -569,12 +579,12 @@ void ACountyDealershipVehicleBase::SetupEngineAndTransmissionFromSpec()
 	Transmission.ChangeDownRPM = FMath::Clamp(Engine.MaxRPM * VehicleSpec.Powertrain.DownshiftRPMFraction,
 		IdleRPM + 100.0f, Transmission.ChangeUpRPM - 500.0f);
 
-	ChaosVehicleMovement->SetUseAutomaticGears(true);
+	GetChaosVehicleMovement()->SetUseAutomaticGears(true);
 }
 
 void ACountyDealershipVehicleBase::SetupSuspensionFromSpec()
 {
-	if (!ChaosVehicleMovement)
+	if (!GetChaosVehicleMovement())
 	{
 		return;
 	}
@@ -592,7 +602,7 @@ void ACountyDealershipVehicleBase::SetupSuspensionFromSpec()
 
 void ACountyDealershipVehicleBase::SetupTiresFromSpec()
 {
-	if (!ChaosVehicleMovement)
+	if (!GetChaosVehicleMovement())
 	{
 		return;
 	}
@@ -709,9 +719,9 @@ void ACountyDealershipVehicleBase::UpdateSteeringWheelVisual(float DeltaTime)
 {
 	// Steering wheel visual rotation is handled by the base class Tick
 	// which rotates the procedural wheel or the imported mesh based on steering input
-	if (SteeringWheelPivot.IsValid() && SteeringWheelMesh.IsValid())
+	if (IsValid(SteeringWheelPivot) && IsValid(SteeringWheelMesh))
 	{
-		const float CurrentSteeringInput = ChaosVehicleMovement ? ChaosVehicleMovement->GetSteeringInput() : 0.0f;
+		const float CurrentSteeringInput = GetChaosVehicleMovement() ? GetChaosVehicleMovement()->GetSteeringInput() : 0.0f;
 		const float MaxSteeringDeg = VehicleSpec.Chassis.MaxSteeringAngleDeg;
 		const float TargetAngle = CurrentSteeringInput * MaxSteeringDeg;
 
@@ -739,7 +749,7 @@ void ACountyDealershipVehicleBase::UpdateFuelConsumption(float DeltaTime)
 
 void ACountyDealershipVehicleBase::ApplyConditionEffects()
 {
-	if (!ChaosVehicleMovement)
+	if (!GetChaosVehicleMovement())
 	{
 		return;
 	}
@@ -751,18 +761,18 @@ void ACountyDealershipVehicleBase::ApplyConditionEffects()
 	{
 		// Significant degradation: reduce max torque and increase fuel consumption
 		const float DegradationFactor = FMath::Lerp(1.0f, 0.6f, 1.0f - ConditionFraction * 2.0f);
-		ChaosVehicleMovement->EngineSetup.MaxTorque = VehicleSpec.Powertrain.PeakTorqueNm * DegradationFactor;
+		GetChaosVehicleMovement()->EngineSetup.MaxTorque = VehicleSpec.Powertrain.PeakTorqueNm * DegradationFactor;
 	}
 	else if (ConditionFraction < 0.8f)
 	{
 		// Mild degradation
 		const float DegradationFactor = FMath::Lerp(1.0f, 0.9f, (0.8f - ConditionFraction) * 5.0f);
-		ChaosVehicleMovement->EngineSetup.MaxTorque = VehicleSpec.Powertrain.PeakTorqueNm * DegradationFactor;
+		GetChaosVehicleMovement()->EngineSetup.MaxTorque = VehicleSpec.Powertrain.PeakTorqueNm * DegradationFactor;
 	}
 	else
 	{
 		// Good condition - use full specs
-		ChaosVehicleMovement->EngineSetup.MaxTorque = VehicleSpec.Powertrain.PeakTorqueNm;
+		GetChaosVehicleMovement()->EngineSetup.MaxTorque = VehicleSpec.Powertrain.PeakTorqueNm;
 	}
 
 	// Tire wear affects friction

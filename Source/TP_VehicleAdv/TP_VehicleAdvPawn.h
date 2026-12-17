@@ -324,6 +324,8 @@ public:
 	virtual FVector GetDriverSteeringWheelRotationAxisLocal() const { return FVector::ForwardVector; }
 	/** Returns the cast Chaos Vehicle Movement subobject */
 	FORCEINLINE const TObjectPtr<UChaosWheeledVehicleMovementComponent>& GetChaosVehicleMovement() const { return ChaosVehicleMovement; }
+	FORCEINLINE UAudioComponent* GetEngineAudioComponent() const { return EngineAudioComp.Get(); }
+	FORCEINLINE UAudioComponent* GetTireAudioComponent() const { return TireAudioComp.Get(); }
 	FORCEINLINE const UInputAction* GetSteeringAction() const { return SteeringAction; }
 	FORCEINLINE const UInputAction* GetThrottleAction() const { return ThrottleAction; }
 	FORCEINLINE const UInputAction* GetBrakeAction() const { return BrakeAction; }

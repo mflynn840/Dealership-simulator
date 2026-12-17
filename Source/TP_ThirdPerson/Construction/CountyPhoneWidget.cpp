@@ -543,6 +543,10 @@ void UCountyPhoneWidget::RebuildTabContents()
 				ActivePlot.Business.PriceMultiplier,
 				*UCountyConstructionSubsystem::GetBusinessSignatureDetails(ActivePlot.Business.BusinessType),
 				*StepStr)));
+			if (const FString Order = Sys->GetBusinessOrderSummary(PlotId); !Order.IsEmpty())
+			{
+				Stats->SetText(FText::FromString(Stats->GetText().ToString() + TEXT("\n") + Order));
+			}
 			Stats->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 10));
 			Stats->SetColorAndOpacity(FSlateColor(FLinearColor(0.88f, 0.96f, 1.0f)));
 			DynamicListBox->AddChildToVerticalBox(Stats);
@@ -614,10 +618,11 @@ void UCountyPhoneWidget::RebuildTabContents()
 				TS->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 				TS->SetVerticalAlignment(VAlign_Center);
 			}
-			if (Firm.bNpcActivelyRunning)
+			const FString SupplyPrompt = Sys->GetNpcFirmSupplyPrompt(Firm);
+			if (!SupplyPrompt.IsEmpty())
 			{
 				FRow->AddChildToHorizontalBox(MakeDynamicButton(
-					FString::Printf(TEXT("B2B Supply (+$%lld)"), (Firm.WholesaleContractPayoutCents - Firm.WholesaleContractPayoutCents / 3) / 100),
+					SupplyPrompt,
 					FLinearColor(0.18f, 0.54f, 0.42f, 1.0f),
 					[this, Sys, FirmId]() { Sys->FulfillNpcFirmSupplyContract(FirmId); RebuildTabContents(); }));
 			}

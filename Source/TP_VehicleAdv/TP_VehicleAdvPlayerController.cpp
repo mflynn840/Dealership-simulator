@@ -585,7 +585,9 @@ void ATP_VehicleAdvPlayerController::HandleDealershipVehiclePurchase(
 	}
 
 	FActorSpawnParameters SP;
-	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	SP.SpawnCollisionHandlingOverride = Spec.bLotInventory
+		? ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding
+		: ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 	UClass* VehicleClass = ACountyDealershipVehiclePawn::StaticClass();
 	if (Spec.ChassisHint == TEXT("OffroadBuggy"))
 	{
@@ -606,7 +608,7 @@ void ATP_VehicleAdvPlayerController::HandleDealershipVehiclePurchase(
 		{
 			DealerPawn->ConfigureModelVariant(Spec.DisplayName, Spec.ChassisHint, Spec.PaintColor, Spec.Horsepower);
 		}
-		if (!Construction->ConfirmPurchasedVehicleDelivery(Spec.VehicleInstanceId))
+		if (!Construction->ConfirmPurchasedVehicleDelivery(Spec.VehicleInstanceId, PurchasedPawn))
 		{
 			PurchasedPawn->Destroy();
 		}
@@ -1442,6 +1444,14 @@ void ATP_VehicleAdvPlayerController::EndPlay(const EEndPlayReason::Type EndPlayR
 void ATP_VehicleAdvPlayerController::Tick(float Delta)
 {
 	Super::Tick(Delta);
+	if (const ATP_VehicleAdvPawn* Driven = Cast<ATP_VehicleAdvPawn>(GetPawn());
+		HasAuthority() && Driven && Driven->VehicleInstanceId.IsValid())
+	{
+		if (UCountyConstructionSubsystem* Construction = GetWorld()->GetSubsystem<UCountyConstructionSubsystem>())
+		{
+			Construction->TrackDealerTestDrive(Driven->VehicleInstanceId, Driven, Delta);
+		}
+	}
 	if (BirdsAmbienceAudio)
 	{
 		bool bDuckForIntro = false;

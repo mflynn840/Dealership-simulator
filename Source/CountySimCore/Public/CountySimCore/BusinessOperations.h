@@ -13,6 +13,7 @@ enum class BusinessError : std::uint8_t {
 };
 
 struct BusinessProfile {
+    std::string_view input_id;
     std::string_view input;
     std::string_view output;
     std::int64_t input_units;
@@ -31,6 +32,7 @@ struct BusinessSite {
     Revision revision = 1;
     BusinessAction next_action = BusinessAction::Receive;
     std::int64_t inputs = 0;
+    std::int64_t prepaid_inputs = 0;
     std::int64_t outputs = 0;
     std::int64_t quoted_price = 0;
     std::int64_t cycles = 0;
@@ -61,12 +63,21 @@ struct BusinessReceipt {
     BusinessResult result;
 };
 
+struct BusinessEmployment {
+    EntityId employer;
+    EntityId pay_from;
+    EntityId wallet;
+    EntityId site;
+    bool active = true;
+};
+
 struct BusinessSnapshot {
     EntityId supplier_wallet;
     EntityId buyer_wallet;
     std::array<std::int64_t, static_cast<std::size_t>(BusinessActivity::Count)> supplier_stock{};
     std::map<EntityId, BusinessSite> sites;
     std::map<EntityId, BusinessReceipt> receipts;
+    std::map<EntityId, BusinessEmployment> roster;
 };
 
 // The authority is a single writer. It supplies the authenticated actor and authoritative time.
@@ -79,6 +90,12 @@ public:
     [[nodiscard]] bool register_site(EntityId id, EntityId owner, EntityId wallet, BusinessActivity activity);
     [[nodiscard]] bool change_activity(EntityId id, EntityId owner, BusinessActivity activity);
     [[nodiscard]] BusinessResult execute(const BusinessCommand& command, SimTime now);
+    [[nodiscard]] bool supply_inputs(EntityId command, EntityId seller, EntityId seller_wallet,
+                                     EntityId buyer_site, std::string_view item_id, std::int64_t units, SimTime now);
+    [[nodiscard]] bool hire(EntityId worker, EntityId employer, EntityId pay_from, EntityId site);
+    [[nodiscard]] bool terminate(EntityId worker, EntityId employer);
+    [[nodiscard]] TransferResult pay_worker(EntityId command, EntityId employer, EntityId worker,
+                                            std::int64_t amount, SimTime now);
     [[nodiscard]] const BusinessSnapshot& snapshot() const noexcept { return state_; }
 
 private:

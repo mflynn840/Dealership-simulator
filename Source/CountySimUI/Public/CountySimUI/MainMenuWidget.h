@@ -30,6 +30,47 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FMainMenuOpenSettings);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FMainMenuCloseSettings);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FMainMenuBackToMain);
 
+UENUM(BlueprintType)
+enum class EMenuScreen : uint8
+{
+	Main,
+	LoadGame,
+	Multiplayer,
+	Settings,
+	SettingsGraphics,
+	SettingsAudio,
+	SettingsControls,
+	SettingsGameplay,
+	ConfirmQuit
+};
+
+USTRUCT(BlueprintType)
+struct FSaveSlotInfo
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadWrite)
+	FString SlotName;
+
+	UPROPERTY(BlueprintReadWrite)
+	FDateTime SaveTime;
+
+	UPROPERTY(BlueprintReadWrite)
+	FString PlayTime;
+
+	UPROPERTY(BlueprintReadWrite)
+	FString Location;
+
+	UPROPERTY(BlueprintReadWrite)
+	FString CharacterName;
+
+	UPROPERTY(BlueprintReadWrite)
+	int32 Level = 1;
+
+	UPROPERTY(BlueprintReadWrite)
+	bool bIsValid = false;
+};
+
 /**
  * Polished main menu with cinematic county background.
  * Supports Continue, New Game, Load Game, Multiplayer, Settings, Quit.
@@ -43,7 +84,7 @@ class COUNTYSIMUI_API UMainMenuWidget : public UUserWidget
 public:
 	virtual void NativeConstruct() override;
 	virtual void NativeOnInitialized() override;
-	virtual bool NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
+	virtual FReply NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
 
 	/** Called when player wants to start a new game */
 	UPROPERTY(BlueprintAssignable, Category = "Main Menu")
@@ -104,18 +145,6 @@ public:
 
 protected:
 	/** Main menu screen states */
-	enum class EMenuScreen : uint8
-	{
-		Main,
-		LoadGame,
-		Multiplayer,
-		Settings,
-		SettingsGraphics,
-		SettingsAudio,
-		SettingsControls,
-		SettingsGameplay,
-		ConfirmQuit
-	};
 
 	/** Current active screen */
 	UPROPERTY(Transient)
@@ -130,32 +159,6 @@ protected:
 	int32 SelectedSaveSlotIndex = 0;
 
 	/** Save slot data structure */
-	USTRUCT(BlueprintType)
-	struct FSaveSlotInfo
-	{
-		GENERATED_BODY()
-
-		UPROPERTY(BlueprintReadWrite)
-		FString SlotName;
-
-		UPROPERTY(BlueprintReadWrite)
-		FDateTime SaveTime;
-
-		UPROPERTY(BlueprintReadWrite)
-		FString PlayTime;
-
-		UPROPERTY(BlueprintReadWrite)
-		FString Location;
-
-		UPROPERTY(BlueprintReadWrite)
-		FString CharacterName;
-
-		UPROPERTY(BlueprintReadWrite)
-		int32 Level = 1;
-
-		UPROPERTY(BlueprintReadWrite)
-		bool bIsValid = false;
-	};
 
 	/** Main menu buttons */
 	UPROPERTY(Transient, meta = (BindWidget))

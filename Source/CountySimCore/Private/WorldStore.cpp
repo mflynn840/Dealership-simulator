@@ -70,6 +70,12 @@ RestoredWorld restore_world(const WorldSnapshot& snapshot) {
             const auto wallet = restored.bank->wallet(site.wallet);
             if (id.is_nil() || !wallet || wallet->owner_id != site.owner || !business_profile(site.activity)) return {};
         }
+        for (const auto& [id, employment] : saved.roster) {
+            const auto payer = restored.bank->wallet(employment.pay_from);
+            const auto wallet = restored.bank->wallet(employment.wallet);
+            if (id.is_nil() || !payer || !wallet || payer->owner_id != employment.employer ||
+                wallet->owner_id != id || employment.site.is_nil()) return {};
+        }
         restored.businesses = std::make_unique<BusinessOperations>(*restored.bank, saved);
     }
     return restored;

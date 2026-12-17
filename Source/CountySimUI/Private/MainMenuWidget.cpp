@@ -2,6 +2,7 @@
 // Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 #include "CountySimUI/MainMenuWidget.h"
+#include "CountyActionButton.h"
 #include "Components/Button.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
@@ -13,7 +14,7 @@
 #include "Components/EditableTextBox.h"
 #include "Components/CanvasPanel.h"
 #include "Components/Image.h"
-#include "Components/UserWidget.h"
+#include "Blueprint/UserWidget.h"
 #include "Components/SizeBox.h"
 #include "Components/Overlay.h"
 #include "Components/Border.h"
@@ -190,39 +191,39 @@ void UMainMenuWidget::NativeConstruct()
 	SetFocusToCurrent();
 }
 
-bool UMainMenuWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
+FReply UMainMenuWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
 	const FKey Key = InKeyEvent.GetKey();
 
 	if (Key == EKeys::Up || Key == EKeys::Gamepad_DPad_Up || Key == EKeys::Gamepad_LeftStick_Up)
 	{
 		NavigateUp();
-		return true;
+		return FReply::Handled();
 	}
 	else if (Key == EKeys::Down || Key == EKeys::Gamepad_DPad_Down || Key == EKeys::Gamepad_LeftStick_Down)
 	{
 		NavigateDown();
-		return true;
+		return FReply::Handled();
 	}
 	else if (Key == EKeys::Left || Key == EKeys::Gamepad_DPad_Left || Key == EKeys::Gamepad_LeftStick_Left)
 	{
 		NavigateLeft();
-		return true;
+		return FReply::Handled();
 	}
 	else if (Key == EKeys::Right || Key == EKeys::Gamepad_DPad_Right || Key == EKeys::Gamepad_LeftStick_Right)
 	{
 		NavigateRight();
-		return true;
+		return FReply::Handled();
 	}
 	else if (Key == EKeys::Enter || Key == EKeys::Gamepad_FaceButton_Bottom || Key == EKeys::Virtual_Accept)
 	{
 		NavigateSelect();
-		return true;
+		return FReply::Handled();
 	}
 	else if (Key == EKeys::Escape || Key == EKeys::Gamepad_FaceButton_Right || Key == EKeys::Virtual_Back)
 	{
 		NavigateBack();
-		return true;
+		return FReply::Handled();
 	}
 
 	return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
@@ -441,7 +442,8 @@ void UMainMenuWidget::NavigateSelect()
 		}
 		else if (UComboBoxString* Combo = Cast<UComboBoxString>(Widget))
 		{
-			Combo->SetIsOpen(true);
+			const int32 Count = Combo->GetOptionCount();
+			if (Count > 0) Combo->SetSelectedIndex((Combo->GetSelectedIndex()+1) % Count);
 		}
 		else if (UEditableTextBox* TextBox = Cast<UEditableTextBox>(Widget))
 		{
@@ -644,10 +646,6 @@ void UMainMenuWidget::OnMasterVolumeChanged(float Value)
 	{
 		MasterVolumeValueText->SetText(FText::FromString(FString::Printf(TEXT("%.0f%%"), Value * 100.0f)));
 	}
-	if (GEngine)
-	{
-		GEngine->SetGlobalTimeDilation(Value); // Placeholder - actual audio volume set on Apply
-	}
 }
 
 void UMainMenuWidget::OnMusicVolumeChanged(float Value)
@@ -764,7 +762,7 @@ void UMainMenuWidget::PopulateSaveSlotList()
 		SlotInfo.bIsValid = (i < 3); // First 3 slots have valid saves
 
 		// Create a simple button for each slot
-		UButton* SlotButton = NewObject<UButton>(this);
+		UCountyActionButton* SlotButton = NewObject<UCountyActionButton>(this);
 		if (SlotButton)
 		{
 			SlotButton->SetVisibility(ESlateVisibility::Visible);
@@ -781,8 +779,7 @@ void UMainMenuWidget::PopulateSaveSlotList()
 				SlotButton->AddChild(SlotText);
 			}
 
-			int32 CapturedIndex = i;
-			SlotButton->OnClicked.AddDynamic(this, &UMainMenuWidget::OnLoadGameSlotSelected);
+			SlotButton->SetAction([this, i]() { OnLoadGameSlotSelected(i); });
 			
 			LoadGameSlotList->AddChild(SlotButton);
 			
@@ -821,7 +818,7 @@ void UMainMenuWidget::ApplyGraphicsSettingsToControls()
 	// Quality
 	if (GraphicsQualityCombo)
 	{
-		int32 QualityIndex = UserSettings->GetGraphicsQuality();
+		int32 QualityIndex = UserSettings->GetOverallScalabilityLevel();
 		GraphicsQualityCombo->SetSelectedIndex(QualityIndex);
 	}
 
@@ -852,8 +849,8 @@ void UMainMenuWidget::ApplyGraphicsSettingsToControls()
 	// Render scale
 	if (RenderScaleSlider)
 	{
-		float RenderScale = UserSettings->GetScreenResolution().GetWidth() > 0 
-			? UserSettings->GetScreenResolution().GetWidth() / 1920.0f * 100.0f 
+		float RenderScale = UserSettings->GetScreenResolution().X > 0
+			? UserSettings->GetScreenResolution().X / 1920.0f * 100.0f
 			: 100.0f;
 		RenderScale = FMath::Clamp(RenderScale, 50.0f, 100.0f);
 		RenderScaleSlider->SetValue(RenderScale);
@@ -891,7 +888,7 @@ void UMainMenuWidget::SaveSettings()
 	// Graphics
 	if (GraphicsQualityCombo)
 	{
-		UserSettings->SetGraphicsQuality(GraphicsQualityCombo->GetSelectedIndex());
+		UserSettings->SetOverallScalabilityLevel(GraphicsQualityCombo->GetSelectedIndex());
 	}
 	if (FrameRateLimitCombo && FrameRateLimitCombo->GetSelectedIndex() < SupportedFrameRateLimits.Num())
 	{
@@ -918,7 +915,7 @@ void UMainMenuWidget::ResetSettingsToDefaults()
 	UGameUserSettings* UserSettings = GEngine ? GEngine->GetGameUserSettings() : nullptr;
 	if (!UserSettings) return;
 
-	UserSettings->SetGraphicsQuality(3); // High
+	UserSettings->SetOverallScalabilityLevel(3); // High
 	UserSettings->SetFrameRateLimit(0.0f); // Unlimited
 	UserSettings->SetVSyncEnabled(false);
 	UserSettings->ApplySettings(true);

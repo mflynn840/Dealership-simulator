@@ -2,6 +2,7 @@
 // Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 #include "CountySimUI/PhoneWidget.h"
+#include "CountyActionButton.h"
 #include "Components/Button.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
@@ -9,7 +10,7 @@
 #include "Components/WidgetSwitcher.h"
 #include "Components/CanvasPanel.h"
 #include "Components/Image.h"
-#include "Components/UserWidget.h"
+#include "Blueprint/UserWidget.h"
 #include "Components/WrapBox.h"
 #include "Components/ProgressBar.h"
 #include "Components/ScrollBox.h"
@@ -68,39 +69,39 @@ void UPhoneWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 	}
 }
 
-bool UPhoneWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
+FReply UPhoneWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
 	const FKey Key = InKeyEvent.GetKey();
 
 	if (Key == EKeys::Up || Key == EKeys::Gamepad_DPad_Up || Key == EKeys::Gamepad_LeftStick_Up)
 	{
 		NavigateUp();
-		return true;
+		return FReply::Handled();
 	}
 	else if (Key == EKeys::Down || Key == EKeys::Gamepad_DPad_Down || Key == EKeys::Gamepad_LeftStick_Down)
 	{
 		NavigateDown();
-		return true;
+		return FReply::Handled();
 	}
 	else if (Key == EKeys::Left || Key == EKeys::Gamepad_DPad_Left || Key == EKeys::Gamepad_LeftStick_Left)
 	{
 		NavigateLeft();
-		return true;
+		return FReply::Handled();
 	}
 	else if (Key == EKeys::Right || Key == EKeys::Gamepad_DPad_Right || Key == EKeys::Gamepad_LeftStick_Right)
 	{
 		NavigateRight();
-		return true;
+		return FReply::Handled();
 	}
 	else if (Key == EKeys::Enter || Key == EKeys::Gamepad_FaceButton_Bottom || Key == EKeys::Virtual_Accept)
 	{
 		NavigateSelect();
-		return true;
+		return FReply::Handled();
 	}
 	else if (Key == EKeys::Escape || Key == EKeys::Gamepad_FaceButton_Right || Key == EKeys::Virtual_Back)
 	{
 		NavigateBack();
-		return true;
+		return FReply::Handled();
 	}
 
 	return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
@@ -268,7 +269,7 @@ void UPhoneWidget::BuildHomeScreen()
 
 	for (const FPhoneAppInfo& App : AvailableApps)
 	{
-		TObjectPtr<UUserWidget> AppButton = CreateAppButton(App);
+		UWidget* AppButton = CreateAppButton(App);
 		if (AppButton)
 		{
 			HomeAppGrid->AddChild(AppButton);
@@ -276,9 +277,9 @@ void UPhoneWidget::BuildHomeScreen()
 	}
 }
 
-TObjectPtr<UUserWidget> UPhoneWidget::CreateAppButton(const FPhoneAppInfo& AppInfo)
+UWidget* UPhoneWidget::CreateAppButton(const FPhoneAppInfo& AppInfo)
 {
-	UButton* Button = NewObject<UButton>(this);
+	UCountyActionButton* Button = NewObject<UCountyActionButton>(this);
 	if (!Button) return nullptr;
 
 	Button->SetVisibility(ESlateVisibility::Visible);
@@ -310,7 +311,7 @@ TObjectPtr<UUserWidget> UPhoneWidget::CreateAppButton(const FPhoneAppInfo& AppIn
 
 	// Bind click event with app ID
 	FName CapturedAppId = AppInfo.AppId;
-	Button->OnClicked.AddLambda([this, CapturedAppId]()
+	Button->SetAction([this, CapturedAppId]()
 	{
 		OnAppButtonClicked(CapturedAppId);
 	});

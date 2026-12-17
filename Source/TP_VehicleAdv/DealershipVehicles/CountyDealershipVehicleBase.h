@@ -20,6 +20,8 @@ class UCountyCharacterAppearanceComponent;
  * Base class for all dealership vehicles. Data-driven from FCountyVehicleSpecData.
  * Each specific vehicle model is a Blueprint child of this class with its spec configured.
  */
+class UPointLightComponent;
+
 UCLASS(Blueprintable, BlueprintType, Abstract)
 class TP_VEHICLEADV_API ACountyDealershipVehicleBase : public ATP_VehicleAdvPawn
 {

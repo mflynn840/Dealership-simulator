@@ -7,7 +7,7 @@
 #include "Components/TimelineComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/StaticMesh.h"
-#include "Engine/Material.h"
+#include "Materials/Material.h"
 #include "Net/UnrealNetwork.h"
 
 ATrafficLightActor::ATrafficLightActor()
@@ -133,8 +133,8 @@ void ATrafficLightActor::InitializeComponents()
 	// Setup transition timeline
 	if (TransitionCurve && TransitionTimeline)
 	{
-		FOnTimelineFloat TimelineProgress;
-		TimelineProgress.BindUObject(this, &ATrafficLightActor::OnPhaseTransition);
+		FOnTimelineFloatStatic TimelineProgress;
+		TimelineProgress.BindWeakLambda(this, [this](float) { OnPhaseTransition(); });
 		TransitionTimeline->AddInterpFloat(TransitionCurve, TimelineProgress);
 		TransitionTimeline->SetTimelineLength(TransitionDuration);
 		TransitionTimeline->SetLooping(false);

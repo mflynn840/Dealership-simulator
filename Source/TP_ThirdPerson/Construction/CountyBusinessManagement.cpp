@@ -5,6 +5,8 @@
 #include "Construction/CountyBuildActors.h"
 #include "Construction/CountyBusinessActors.h"
 #include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/SecureHash.h"
 #include "Sound/SoundWave.h"
@@ -37,6 +39,31 @@ namespace
 		}
 		return county::sim::EntityId::parse(TCHAR_TO_UTF8(*Guid.ToString(EGuidFormats::DigitsWithHyphensLower)))
 			.value_or(county::sim::EntityId{});
+	}
+
+	county::sim::EntityId WorkerBusinessId(const FString& EmployeeId)
+	{
+		FGuid Guid;
+		const FString Key = TEXT("business.worker.") + EmployeeId;
+		if (!FGuid::ParseExact(FMD5::HashAnsiString(*Key), EGuidFormats::Digits, Guid))
+		{
+			return {};
+		}
+		return county::sim::EntityId::parse(TCHAR_TO_UTF8(*Guid.ToString(EGuidFormats::DigitsWithHyphensLower)))
+			.value_or(county::sim::EntityId{});
+	}
+
+	county::sim::EntityId VehicleBusinessId(const FGuid& Guid)
+	{
+		return county::sim::EntityId::parse(TCHAR_TO_UTF8(*Guid.ToString(EGuidFormats::DigitsWithHyphensLower)))
+			.value_or(county::sim::EntityId{});
+	}
+
+	county::sim::EntityId NamedBusinessId(const FString& Key)
+	{
+		FGuid Guid;
+		if (!FGuid::ParseExact(FMD5::HashAnsiString(*Key), EGuidFormats::Digits, Guid)) return {};
+		return VehicleBusinessId(Guid);
 	}
 
 	TOptional<ECountyMachineKind> MachineForStep(const ECountyBusinessType Type, const int32 Step)
@@ -181,7 +208,7 @@ FString UCountyConstructionSubsystem::GetBusinessLoopStepLabel(
 	case ECountyBusinessType::CarDealership:
 		if (S == 0) { OutCostCents = 350000; return TEXT("1/4 Order Wholesale Vehicle (-$3,500)"); }
 		if (S == 1) { return TEXT("2/4 Inspect & Stage on Showroom Pad"); }
-		if (S == 2) { return TEXT("3/4 Host Customer Test Drive"); }
+		if (S == 2) { return TEXT("3/4 Drive the display car, return it to the delivery pad and park"); }
 		OutRewardCents = 540000; return TEXT("4/4 Close Title Sale (+$5,400)");
 	case ECountyBusinessType::RetailStore:
 		if (S == 0) { OutCostCents = 12000; return TEXT("1/4 Receive Merchandise Crate (-$120)"); }
@@ -457,6 +484,11 @@ bool UCountyConstructionSubsystem::SetPlotBusinessType(const FString& PlotId, co
 		PostBanner(TEXT("Complete the current customer order before changing the business type."));
 		return false;
 	}
+	if (P->DealerLotUnit.IsValid() && Type != P->Business.BusinessType)
+	{
+		PostBanner(TEXT("Complete the held vehicle sale before changing business type."));
+		return false;
+	}
 	if (P->bOwned && Type == P->Business.BusinessType)
 	{
 		return true;
@@ -469,6 +501,10 @@ bool UCountyConstructionSubsystem::SetPlotBusinessType(const FString& PlotId, co
 	P->Business.BusinessType = Type;
 	P->Business.CompanyName = FString::Printf(TEXT("%s (%s)"), *P->DisplayName, *GetBusinessDisplayName(Type));
 	P->Business.LoopStepIndex = 0;
+	P->Business.LoopsCompleted = 0;
+	P->Business.TotalRevenueCents = 0;
+	P->Business.OperatingExpensesCents = 0;
+	P->Business.TotalPayrollCents = 0;
 	SyncNpcTownFirmsWithPlayerOwnership();
 
 	if (P->Business.CounterActor.IsValid())
@@ -643,9 +679,13 @@ bool UCountyConstructionSubsystem::AdvanceBusinessLoopStep(const FString& PlotId
 	const TOptional<ECountyMachineKind> AtMachine)
 {
 	FCountyPlotState* P = FindPlotMutable(PlotId);
-	if (!P || !P->bOwned)
+	if (!P || !P->bOwned || !GetWorld() || GetWorld()->GetNetMode() != NM_Standalone)
 	{
 		return false;
+	}
+	if (P->Business.BusinessType == ECountyBusinessType::CarDealership)
+	{
+		return AdvanceDealerLot(*P, bManualPlayerAction);
 	}
 	if (const auto Activity = StockedActivity(P->Business.BusinessType))
 	{
@@ -721,6 +761,160 @@ bool UCountyConstructionSubsystem::AdvanceBusinessLoopStep(const FString& PlotId
 	return true;
 }
 
+bool UCountyConstructionSubsystem::AdvanceDealerLot(FCountyPlotState& Plot, const bool bManualPlayerAction)
+{
+	using namespace county::sim;
+	UWorld* World = GetWorld();
+	if (!World || World->GetNetMode() != NM_Standalone || !PurchasedVehicles || !BusinessOperations)
+	{
+		return false;
+	}
+	const int32 Step = Plot.Business.LoopStepIndex;
+	if (!bManualPlayerAction && (!Plot.Business.bIsOpen || Step == 2 ||
+		(Step == 0 && !Plot.Business.bAutoRestock)))
+	{
+		return false;
+	}
+
+	const auto Now = SimTime::make(FMath::TruncToInt64(World->GetTimeSeconds())).value_or(SimTime{});
+	const auto CommandId = VehicleBusinessId(FGuid::NewGuid());
+	const FVector Pad = Plot.DeliveryZoneWorld + FVector(0, 0, 45);
+	auto RequestDelivery = [this, &Pad, &Plot]() {
+		const auto* Spec = DealershipCars.FindByPredicate([](const FCountyDealershipCarSpec& Entry)
+			{ return Entry.CarId == TEXT("car_civic_sedan"); });
+		if (Spec)
+		{
+			auto Delivery = *Spec;
+			Delivery.VehicleInstanceId = Plot.DealerLotUnit;
+			Delivery.bLotInventory = true;
+			OnVehiclePurchaseSpawnRequested.Broadcast(Delivery, Pad, FRotator(0, -90, 0));
+		}
+	};
+
+	if (Step == 0)
+	{
+		const auto Model = DefinitionId::parse("vehicle.car_civic_sedan");
+		const FGuid Guid = FGuid::NewGuid();
+		const auto VehicleId = VehicleBusinessId(Guid);
+		const auto BulkCost = Money::from_minor_units(350000);
+		const auto Asking = Money::from_minor_units(FMath::RoundToInt64(540000.0 * Plot.Business.PriceMultiplier));
+		if (!Model || PurchasedVehicles->order({CommandId, PlayerOwnerId, VehicleId, *Model,
+				BusinessOperations->snapshot().supplier_wallet, BulkCost, Asking, 0, 100}, Now) != DealerError::None)
+		{
+			if (bManualPlayerAction) PostBanner(TEXT("The wholesale order could not be funded."));
+			return false;
+		}
+		Plot.DealerLotUnit = Guid;
+		Plot.Business.OperatingExpensesCents += BulkCost.minor_units();
+		Plot.TestDriveDistanceCm = 0.0f;
+		Plot.LastTestDrivePosition.Reset();
+		RequestDelivery();
+	}
+	else
+	{
+		const auto* Unit = FindPurchasedVehicle(Plot.DealerLotUnit);
+		if (!Unit) return false;
+		if (Step == 1)
+		{
+			if (Unit->status == DealerStockStatus::Ordered)
+			{
+				RequestDelivery();
+			}
+			if (Unit->status != DealerStockStatus::Delivered || !Plot.DealerDisplayPawn.IsValid() ||
+				PurchasedVehicles->list(PlayerOwnerId, Unit->id, Unit->revision, Unit->asking_price) != DealerError::None)
+			{
+				if (bManualPlayerAction) PostBanner(TEXT("Clear the dealership delivery pad and retry receiving the same unit."));
+				return false;
+			}
+		}
+		else
+		{
+			APawn* DisplayPawn = Plot.DealerDisplayPawn.Get();
+			if (!DisplayPawn || DisplayPawn->IsPawnControlled() || DisplayPawn->GetVelocity().SizeSquared() > FMath::Square(30.0f) ||
+				FVector::DistSquared2D(DisplayPawn->GetActorLocation(), Pad) > FMath::Square(700.0f) ||
+				Plot.TestDriveDistanceCm < 3000.0f)
+			{
+				if (bManualPlayerAction) PostBanner(TEXT("Drive this inventory unit at least 30 m, then park and exit at its delivery pad."));
+				return false;
+			}
+			if (Step == 3)
+			{
+				const auto BuyerWallet = BusinessOperations->snapshot().buyer_wallet;
+				const auto Buyer = Bank.wallet(BuyerWallet);
+				if (!Buyer) return false;
+				const DealerCustomer Customer{Buyer->owner_id, BuyerWallet, Unit->asking_price, Unit->asking_price, 0};
+				const EntityId QuoteId = VehicleBusinessId(FGuid::NewGuid());
+				if (PurchasedVehicles->accept_offer(PlayerOwnerId, QuoteId, Unit->id, Unit->revision, Customer,
+						Unit->asking_price, 0, Now) != DealerError::None ||
+					PurchasedVehicles->sell({CommandId, PlayerOwnerId, QuoteId}, Now) != DealerError::None)
+				{
+					if (bManualPlayerAction) PostBanner(TEXT("No funded buyer is available for this quote."));
+					return false;
+				}
+				Plot.Business.TotalRevenueCents += Unit->asking_price.minor_units();
+				Plot.Business.LoopsCompleted++;
+				Plot.Business.Reputation = FMath::Min(100, Plot.Business.Reputation + 1);
+				Plot.DealerLotUnit.Invalidate();
+				Plot.DealerDisplayPawn.Reset();
+				DisplayPawn->Destroy();
+			}
+		}
+	}
+
+	Plot.Business.LoopStepIndex = (Step + 1) % 4;
+	if (Plot.Business.CounterActor.IsValid())
+	{
+		int64 Cost = 0, Revenue = 0;
+		const FString Prompt = GetBusinessLoopStepLabel(Plot.Business.BusinessType, Plot.Business.LoopStepIndex, Cost, Revenue);
+		Plot.Business.CounterActor->RefreshDisplay(Plot.Business, Prompt);
+	}
+	return true;
+}
+
+void UCountyConstructionSubsystem::TrackDealerTestDrive(const FGuid& InstanceId, const APawn* DrivenPawn,
+	const float DeltaSeconds)
+{
+	if (!InstanceId.IsValid() || !DrivenPawn || !Cast<APlayerController>(DrivenPawn->GetController()) ||
+		!GetWorld() || GetWorld()->GetNetMode() != NM_Standalone || DeltaSeconds <= 0.0f)
+	{
+		return;
+	}
+	for (FCountyPlotState& Plot : Plots)
+	{
+		if (Plot.DealerLotUnit == InstanceId && Plot.DealerDisplayPawn.Get() == DrivenPawn &&
+			Plot.Business.LoopStepIndex == 2)
+		{
+			const FVector CurrentPosition = DrivenPawn->GetActorLocation();
+			if (Plot.LastTestDrivePosition.IsSet())
+			{
+				const float Distance = FVector::Dist2D(CurrentPosition, Plot.LastTestDrivePosition.GetValue());
+				if (Distance <= 15000.0f * FMath::Min(DeltaSeconds, 0.25f))
+				{
+					Plot.TestDriveDistanceCm = FMath::Min(3100.0f, Plot.TestDriveDistanceCm + Distance);
+				}
+			}
+			Plot.LastTestDrivePosition = CurrentPosition;
+			break;
+		}
+	}
+}
+
+FString UCountyConstructionSubsystem::GetBusinessOrderSummary(const FString& PlotId) const
+{
+	using namespace county::sim;
+	if (!BusinessOperations) return {};
+	const auto* Site = BusinessOperations->site(BusinessIdForPlot(PlotId));
+	const auto* Profile = Site ? business_profile(Site->activity) : nullptr;
+	if (!Profile) return {};
+	const bool bHasQuote = Site->quoted_price > 0;
+	const FString Quote = bHasQuote
+		? FString::Printf(TEXT(" · Order value $%.2f"), Site->quoted_price / 100.0)
+		: FString();
+	return FString::Printf(TEXT("%s on site: %lld · %s ready: %lld%s"),
+		UTF8_TO_TCHAR(Profile->input.data()), Site->inputs,
+		UTF8_TO_TCHAR(Profile->output.data()), Site->outputs, *Quote);
+}
+
 bool UCountyConstructionSubsystem::GetBusinessMachinePrompt(const FString& PlotId, const ECountyMachineKind Kind,
 	FText& OutPrompt) const
 {
@@ -732,7 +926,7 @@ bool UCountyConstructionSubsystem::GetBusinessMachinePrompt(const FString& PlotI
 	bool bBusinessMachine = false;
 	for (int32 Step = 1; Step < 4; ++Step)
 	{
-		bBusinessMachine |= MachineForStep(Plot->Business.BusinessType, Step) == Kind;
+		bBusinessMachine |= MachineForStep(Plot->Business.BusinessType, Step) == TOptional<ECountyMachineKind>(Kind);
 	}
 	if (!bBusinessMachine)
 	{
@@ -741,7 +935,7 @@ bool UCountyConstructionSubsystem::GetBusinessMachinePrompt(const FString& PlotI
 	int64 Cost = 0, Revenue = 0;
 	const int32 CurrentStep = Plot->Business.LoopStepIndex;
 	const FString Task = GetBusinessLoopStepLabel(Plot->Business.BusinessType, CurrentStep, Cost, Revenue);
-	OutPrompt = FText::FromString(Plot->Business.bIsOpen && MachineForStep(Plot->Business.BusinessType, CurrentStep) == Kind
+	OutPrompt = FText::FromString(Plot->Business.bIsOpen && MachineForStep(Plot->Business.BusinessType, CurrentStep) == TOptional<ECountyMachineKind>(Kind)
 		? FString::Printf(TEXT("E  %s"), *Task)
 		: FString::Printf(TEXT("Upcoming work: %s"), *Task));
 	return true;
@@ -825,7 +1019,10 @@ bool UCountyConstructionSubsystem::AdvanceStockedBusiness(FCountyPlotState& Plot
 
 	// Existing HUD and quest code reads this view of committed progress.
 	Plot.Business.LoopStepIndex = static_cast<int32>(Site->next_action);
-	Plot.Business.LoopsCompleted = static_cast<int32>(FMath::Min<int64>(Site->cycles, MAX_int32));
+	if (Action == BusinessAction::Settle && Plot.Business.LoopsCompleted < MAX_int32)
+	{
+		++Plot.Business.LoopsCompleted;
+	}
 	Plot.Business.CustomerQueueCount = Site->next_action == BusinessAction::Settle ? 1 : 0;
 	if (Action == BusinessAction::Receive || Action == BusinessAction::Settle)
 	{
@@ -836,11 +1033,11 @@ bool UCountyConstructionSubsystem::AdvanceStockedBusiness(FCountyPlotState& Plot
 		const FString Label = GetBusinessLoopStepLabel(Plot.Business.BusinessType, Step, Cost, Revenue);
 		if (Action == BusinessAction::Receive)
 		{
-			Plot.Business.OperatingExpensesCents = Site->expenses;
+			Plot.Business.OperatingExpensesCents += Profile->input_price;
 		}
 		else
 		{
-			Plot.Business.TotalRevenueCents = Site->revenue;
+			Plot.Business.TotalRevenueCents += FrozenPrice;
 			Plot.Business.Reputation = FMath::Min(100, Plot.Business.Reputation + 1);
 		}
 		TransactionLog.Insert(FString::Printf(TEXT("%s  %s"),
@@ -930,9 +1127,9 @@ void UCountyConstructionSubsystem::RefreshCandidatePool()
 bool UCountyConstructionSubsystem::HireEmployee(const FString& CandidateId, const FString& PlotId)
 {
 	const FCountyPlotState* Plot = FindPlotById(PlotId);
-	if (!Plot || !Plot->bOwned)
+	if (!Plot || !Plot->bOwned || !GetWorld() || GetWorld()->GetNetMode() != NM_Standalone)
 	{
-		PostBanner(TEXT("Buy a Business Plot before hiring staff!"));
+		PostBanner(TEXT("Buy a business plot in standalone before hiring staff."));
 		return false;
 	}
 	const int32 Idx = CandidatePool.IndexOfByPredicate([&](const FCountyEmployeeRecord& C) { return C.EmployeeId == CandidateId; });
@@ -942,6 +1139,11 @@ bool UCountyConstructionSubsystem::HireEmployee(const FString& CandidateId, cons
 	}
 
 	FCountyEmployeeRecord Rec = CandidatePool[Idx];
+	if (!BusinessOperations || !BusinessOperations->hire(
+		WorkerBusinessId(Rec.EmployeeId), PlayerOwnerId, PlayerWalletId, BusinessIdForPlot(PlotId)))
+	{
+		return false;
+	}
 	CandidatePool.RemoveAt(Idx);
 	Rec.AssignedPlotId = PlotId;
 	Rec.Happiness = 82;
@@ -1003,6 +1205,10 @@ bool UCountyConstructionSubsystem::FireEmployee(const FString& EmployeeId)
 	const int32 Idx = HiredEmployees.IndexOfByPredicate([&](const FCountyEmployeeRecord& E) { return E.EmployeeId == EmployeeId; });
 	if (Idx == INDEX_NONE) return false;
 
+	if (!BusinessOperations || !BusinessOperations->terminate(WorkerBusinessId(EmployeeId), PlayerOwnerId))
+	{
+		return false;
+	}
 	const FString EmpName = HiredEmployees[Idx].FullName;
 	if (HiredEmployees[Idx].WorldActor.IsValid())
 	{
@@ -1154,12 +1360,26 @@ bool UCountyConstructionSubsystem::MatchEmployeeFairWage(const FString& Employee
 
 void UCountyConstructionSubsystem::StepEmployeeMoraleAndPayroll(const float SimHours)
 {
+	if (!BusinessOperations || !GetWorld() || GetWorld()->GetNetMode() != NM_Standalone ||
+		!FMath::IsFinite(SimHours) || SimHours <= 0.0f || SimHours > 24.0f)
+	{
+		return;
+	}
+	const auto Now = county::sim::SimTime::make(FMath::TruncToInt64(GetWorld()->GetTimeSeconds()))
+		.value_or(county::sim::SimTime{});
 	TArray<int32> QuittingIndices;
 	for (int32 i = 0; i < HiredEmployees.Num(); ++i)
 	{
 		FCountyEmployeeRecord& E = HiredEmployees[i];
 		const int64 PayAmount = FMath::RoundToInt64(static_cast<double>(E.HourlyWageCents) * SimHours);
-		const bool bPaid = DebitPlayer(PayAmount, FString::Printf(TEXT("Payroll: %s"), *E.FullName));
+		const auto Payment = BusinessOperations->pay_worker(
+			VehicleBusinessId(FGuid::NewGuid()), PlayerOwnerId, WorkerBusinessId(E.EmployeeId), PayAmount, Now);
+		const bool bPaid = Payment.error == county::sim::BankError::None;
+		if (bPaid)
+		{
+			TransactionLog.Insert(FString::Printf(TEXT("-$%lld  Payroll: %s"), PayAmount / 100, *E.FullName), 0);
+			if (TransactionLog.Num() > 24) TransactionLog.SetNum(24);
+		}
 		if (FCountyPlotState* Plot = FindPlotMutable(E.AssignedPlotId))
 		{
 			if (bPaid) Plot->Business.TotalPayrollCents += PayAmount;
@@ -1222,6 +1442,7 @@ void UCountyConstructionSubsystem::StepEmployeeMoraleAndPayroll(const float SimH
 		const int32 Idx = QuittingIndices[q];
 		const FString Name = HiredEmployees[Idx].FullName;
 		const FString RoleName = GetEmployeeRoleDisplayName(HiredEmployees[Idx].Role);
+		(void)BusinessOperations->terminate(WorkerBusinessId(HiredEmployees[Idx].EmployeeId), PlayerOwnerId);
 		if (HiredEmployees[Idx].WorldActor.IsValid())
 		{
 			HiredEmployees[Idx].WorldActor->Destroy();
@@ -1294,6 +1515,15 @@ void UCountyConstructionSubsystem::InitNpcTownFirms()
 		F.Reputation = 64 + (NpcTownFirms.Num() % 18);
 		F.WholesaleContractPayoutCents = ContractPayCents;
 		F.SpecialtySummary = Summary;
+		if (const auto Activity = StockedActivity(Type); Activity && BusinessOperations)
+		{
+			const auto FirmOwner = NamedBusinessId(F.FirmId + TEXT(".owner"));
+			const auto FirmWallet = NamedBusinessId(F.FirmId + TEXT(".wallet"));
+			(void)Bank.open_wallet(FirmWallet, FirmOwner, "company");
+			(void)Bank.opening_balance(NamedBusinessId(F.FirmId + TEXT(".capital")), FirmOwner,
+				FirmWallet, 1000000, "Initial NPC business capital", county::sim::SimTime{});
+			(void)BusinessOperations->register_site(BusinessIdForPlot(F.FirmId), FirmOwner, FirmWallet, *Activity);
+		}
 		NpcTownFirms.Add(F);
 	};
 
@@ -1333,53 +1563,76 @@ void UCountyConstructionSubsystem::SyncNpcTownFirmsWithPlayerOwnership()
 
 void UCountyConstructionSubsystem::StepNpcTownFirms(const float SimSeconds)
 {
-	SyncNpcTownFirmsWithPlayerOwnership();
-	if (SimSeconds <= 0.0f)
+	using namespace county::sim;
+	if (SimSeconds <= 0.0f || !GetWorld() || GetWorld()->GetNetMode() != NM_Standalone || !BusinessOperations)
 	{
 		return;
 	}
+	SyncNpcTownFirmsWithPlayerOwnership();
+	const auto Now = SimTime::make(FMath::TruncToInt64(GetWorld()->GetTimeSeconds())).value_or(SimTime{});
 	for (FCountyNpcTownFirm& Firm : NpcTownFirms)
 	{
-		if (!Firm.bNpcActivelyRunning)
+		const auto Id = BusinessIdForPlot(Firm.FirmId);
+		const auto* Site = Firm.bNpcActivelyRunning ? BusinessOperations->site(Id) : nullptr;
+		if (!Site) continue;
+		const auto Before = Site->cycles;
+		const auto Result = BusinessOperations->execute(
+			{VehicleBusinessId(FGuid::NewGuid()), Site->owner, Id, Site->revision, Site->next_action}, Now);
+		if (Result.error == BusinessError::None && Site->cycles != Before)
 		{
-			continue;
-		}
-		int64 IgnCost = 0, BaseReward = 0;
-		GetBusinessLoopStepLabel(Firm.BusinessType, 3, IgnCost, BaseReward);
-		const int32 ServedNow = FMath::Max(1, Firm.NpcStaffCount / 2);
-		const int64 TickRev = FMath::Max<int64>(12000, (BaseReward * ServedNow) / 2);
-		Firm.DailyCustomersServed += ServedNow;
-		Firm.DailyRevenueCents += TickRev;
-
-		// Remit 4% county tax cleanly into the municipal treasury ledger
-		const int64 TaxCents = (TickRev * 4) / 100;
-		if (TaxCents > 0)
-		{
-			CreditMunicipalTreasury(TaxCents, FString::Printf(TEXT("NPC Firm Municipal Tax (%s)"), *Firm.FirmName));
+			Firm.DailyCustomersServed = static_cast<int32>(FMath::Min<int64>(Site->cycles, MAX_int32));
+			Firm.DailyRevenueCents = Site->revenue;
 		}
 	}
 }
 
+FString UCountyConstructionSubsystem::GetNpcFirmSupplyPrompt(const FCountyNpcTownFirm& Firm) const
+{
+	const auto Activity = StockedActivity(Firm.BusinessType);
+	if (!Activity || !Firm.bNpcActivelyRunning || !BusinessOperations)
+	{
+		return {};
+	}
+	const auto* Site = BusinessOperations->site(BusinessIdForPlot(Firm.FirmId));
+	if (!Site || Site->prepaid_inputs != 0) return {};
+	const auto* Profile = county::sim::business_profile(*Activity);
+	const FCountyCatalogItemSpec* Item = ProductCatalog.FindByPredicate([Profile](const FCountyCatalogItemSpec& Entry)
+		{ return Entry.ItemId == UTF8_TO_TCHAR(Profile->input_id.data()); });
+	return Item ? FString::Printf(TEXT("Deliver %lld × %s (+$%lld)"), Profile->input_units,
+		*Item->DisplayName, Profile->input_price / 100) : FString();
+}
+
 bool UCountyConstructionSubsystem::FulfillNpcFirmSupplyContract(const FString& FirmId)
 {
+	using namespace county::sim;
 	FCountyNpcTownFirm* Firm = NpcTownFirms.FindByPredicate([&](const FCountyNpcTownFirm& F) { return F.FirmId == FirmId; });
-	if (!Firm || !Firm->bNpcActivelyRunning)
+	if (!Firm || !Firm->bNpcActivelyRunning || !BusinessOperations || !GetWorld() || GetWorld()->GetNetMode() != NM_Standalone)
 	{
-		PostBanner(TEXT("Player owns this sector — manage your own plot directly!"));
 		return false;
 	}
-	const int64 GrossFee = Firm->WholesaleContractPayoutCents / 3;
-	if (!DebitPlayer(GrossFee, FString::Printf(TEXT("Wholesale Lot Procurement for %s"), *Firm->FirmName)))
+	const auto Activity = StockedActivity(Firm->BusinessType);
+	if (!Activity) return false;
+	const auto* Profile = business_profile(*Activity);
+	int32* Owned = PlayerCatalogStock.Find(UTF8_TO_TCHAR(Profile->input_id.data()));
+	if (!Owned || *Owned < Profile->input_units)
 	{
-		PostBanner(TEXT("Insufficient funds to broker B2B supply contract!"));
+		PostBanner(FString::Printf(TEXT("Bring %lld × %s from the catalog inventory."),
+			Profile->input_units, UTF8_TO_TCHAR(Profile->input.data())));
 		return false;
 	}
-	const int64 Payout = Firm->WholesaleContractPayoutCents;
-	CreditPlayerRevenue(Payout, FString::Printf(TEXT("B2B Contract Settled: %s"), *Firm->FirmName));
-	Firm->DailyCustomersServed += 2;
-	Firm->DailyRevenueCents += Payout;
-	PlayCountySFX(GetWorld(), TEXT("/Game/County/Audio/SFX/SFX_CashRegister.SFX_CashRegister"), FVector::ZeroVector, 0.65f);
-	PostBanner(FString::Printf(TEXT("Supplied %s (+$%lld net B2B profit)!"), *Firm->FirmName, (Payout - GrossFee) / 100));
+
+	const SimTime Now = SimTime::make(FMath::TruncToInt64(GetWorld()->GetTimeSeconds())).value_or(SimTime{});
+	if (!BusinessOperations->supply_inputs(VehicleBusinessId(FGuid::NewGuid()), PlayerOwnerId, PlayerWalletId,
+		BusinessIdForPlot(FirmId), Profile->input_id, Profile->input_units, Now))
+	{
+		PostBanner(TEXT("The firm has a delivery waiting or cannot fund this contract."));
+		return false;
+	}
+	*Owned -= static_cast<int32>(Profile->input_units);
+	TransactionLog.Insert(FString::Printf(TEXT("+$%lld  Delivered supplies to %s"),
+		Profile->input_price / 100, *Firm->FirmName), 0);
+	if (TransactionLog.Num() > 24) TransactionLog.SetNum(24);
+	PostBanner(FString::Printf(TEXT("Delivered supplies to %s."), *Firm->FirmName));
 	return true;
 }
 
@@ -1483,14 +1736,25 @@ const county::sim::DealerVehicle* UCountyConstructionSubsystem::FindPurchasedVeh
 	return PurchasedVehicles && Id ? PurchasedVehicles->vehicle(*Id) : nullptr;
 }
 
-bool UCountyConstructionSubsystem::ConfirmPurchasedVehicleDelivery(const FGuid& InstanceId)
+bool UCountyConstructionSubsystem::ConfirmPurchasedVehicleDelivery(const FGuid& InstanceId, APawn* DeliveredPawn)
 {
 	const county::sim::DealerVehicle* Vehicle = FindPurchasedVehicle(InstanceId);
 	if (!Vehicle || !GetWorld() || GetWorld()->GetNetMode() != NM_Standalone)
 	{
 		return false;
 	}
-	return PurchasedVehicles->receive(PlayerOwnerId, Vehicle->id, Vehicle->revision) == county::sim::DealerError::None;
+	FCountyPlotState* StockPlot = Plots.FindByPredicate([&InstanceId](const FCountyPlotState& Plot)
+		{ return Plot.DealerLotUnit == InstanceId; });
+	if ((StockPlot && !IsValid(DeliveredPawn)) ||
+		PurchasedVehicles->receive(PlayerOwnerId, Vehicle->id, Vehicle->revision) != county::sim::DealerError::None)
+	{
+		return false;
+	}
+	if (StockPlot)
+	{
+		StockPlot->DealerDisplayPawn = DeliveredPawn;
+	}
+	return true;
 }
 
 bool UCountyConstructionSubsystem::PurchaseDealershipVehicle(const FString& CarId)
