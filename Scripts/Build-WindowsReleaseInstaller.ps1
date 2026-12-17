@@ -25,8 +25,11 @@ if (-not $packageRoot) {
     throw "Could not find the staged package root containing Engine and EnterpriseCounty above $($GameExe.FullName)"
 }
 $pakDirectory = Join-Path $packageRoot.FullName 'EnterpriseCounty\Content\Paks'
-if (-not (Test-Path -LiteralPath (Join-Path $packageRoot.FullName 'Engine\Binaries\Win64') -PathType Container)) {
-    throw "Staged package is missing Engine/Binaries/Win64: $($packageRoot.FullName)"
+if (-not (Test-Path -LiteralPath (Join-Path $packageRoot.FullName 'Engine\Config\StagedBuild_EnterpriseCounty.ini') -PathType Leaf)) {
+    throw "Staged package is missing Engine/Config/StagedBuild_EnterpriseCounty.ini: $($packageRoot.FullName)"
+}
+if (-not (Test-Path -LiteralPath (Join-Path $packageRoot.FullName 'EnterpriseCounty\Binaries\Win64\EnterpriseCounty-Win64-Shipping.exe') -PathType Leaf)) {
+    throw "Staged package is missing the Win64 Shipping target binary: $($packageRoot.FullName)"
 }
 foreach ($extension in @('*.pak', '*.ucas', '*.utoc')) {
     if (-not (Get-ChildItem -LiteralPath $pakDirectory -Filter $extension -File -ErrorAction SilentlyContinue | Select-Object -First 1)) {
