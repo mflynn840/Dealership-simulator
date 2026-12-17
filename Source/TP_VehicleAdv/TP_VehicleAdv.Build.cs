@@ -2,7 +2,6 @@
 // Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 using UnrealBuildTool;
-using System.IO;
 
 public class TP_VehicleAdv : ModuleRules
 {
@@ -25,7 +24,8 @@ public class TP_VehicleAdv : ModuleRules
 			"ChaosVehiclesCore",
 			"PhysicsCore",
 			"TP_ThirdPerson",
-			"UMG"
+			"UMG",
+			"Slate"
 		});
 
 		PublicIncludePaths.AddRange(new string[] {
@@ -37,9 +37,6 @@ public class TP_VehicleAdv : ModuleRules
 			"TP_VehicleAdv/Variant_TimeTrial",
 			"TP_VehicleAdv/Variant_TimeTrial/UI"
 		});
-		
-		// Add ChaosVehicles plugin public include path
-		PublicIncludePaths.Add("C:/Program Files/Epic Games/UE_5.9/Engine/Plugins/Experimental/ChaosVehiclesPlugin/Source/ChaosVehicles/Public");
 
 		PrivateDependencyModuleNames.AddRange(new string[] { });
 

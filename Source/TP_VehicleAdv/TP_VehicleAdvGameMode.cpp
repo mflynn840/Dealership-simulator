@@ -4,8 +4,6 @@
 #include "TP_VehicleAdvGameMode.h"
 #include "TP_VehicleAdvPlayerController.h"
 #include "County/CountyCargoVanPawn.h"
-#include "CountyGameplayContracts/CountyCommandContext.h"
-#include "GameFramework/PlayerState.h"
 #include "Tutorial/TutorialGuide.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
@@ -14,11 +12,6 @@
 ATP_VehicleAdvGameMode::ATP_VehicleAdvGameMode()
 {
 	PlayerControllerClass = ATP_VehicleAdvPlayerController::StaticClass();
-	// Server-assigned economy identity carrier (A004/A005): every login gets
-	// a UCountyAuthenticatedPlayerState so the economy subsystem can resolve
-	// caller identity from the authenticated connection, never from client
-	// strings.
-	PlayerStateClass = ACountyAuthenticatedPlayerState::StaticClass();
 	AdditionalVehiclePawnClass = ACountyCargoVanPawn::StaticClass();
 	TutorialGuideClass = ATutorialGuideCharacter::StaticClass();
 }
@@ -42,29 +35,6 @@ APawn* ATP_VehicleAdvGameMode::SpawnDefaultPawnFor_Implementation(AController* N
 		}
 	}
 	return Super::SpawnDefaultPawnFor_Implementation(NewPlayer, StartSpot);
-}
-
-void ATP_VehicleAdvGameMode::HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer)
-{
-	Super::HandleStartingNewPlayer_Implementation(NewPlayer);
-
-	// Server-assigned economy identity (A004/A005): the authenticated
-	// PlayerState receives a server-side account and session id at login so
-	// the economy subsystem can resolve caller identity from the connection
-	// instead of client-supplied strings. Idempotent per controller.
-	if (NewPlayer && NewPlayer->HasAuthority() && NewPlayer->PlayerState)
-	{
-		// PlayerState is an Actor; resolve the county identity subclass.
-		if (auto* CountyState = Cast<ACountyAuthenticatedPlayerState>(NewPlayer->PlayerState))
-		{
-			if (!CountyState->HasAuthenticatedIdentity())
-			{
-				const FString AccountId = FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphens);
-				const FString SessionId = FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphens);
-				CountyState->SetAuthenticatedIdentity(AccountId, SessionId);
-			}
-		}
-	}
 }
 
 void ATP_VehicleAdvGameMode::PostLogin(APlayerController* NewPlayer)

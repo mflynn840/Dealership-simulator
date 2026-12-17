@@ -39,7 +39,7 @@ struct ExpectedRevision {
     const std::map<EntityId, Revision>& current,
     const std::vector<ExpectedRevision>& expected) noexcept;
 
-using PayloadFingerprint = std::array<std::uint8_t, 40>;
+using PayloadFingerprint = std::array<std::uint8_t, 32>;
 
 struct CommandReceipt {
     EntityId command_id;

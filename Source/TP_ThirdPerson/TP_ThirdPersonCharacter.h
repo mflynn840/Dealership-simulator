@@ -68,6 +68,8 @@ class TP_THIRDPERSON_API ATP_ThirdPersonCharacter : public ACharacter, public IC
 	bool bDefaultControllerRotationYaw = false;
 	bool bDefaultOrientRotationToMovement = true;
 	bool bDefaultUseControllerDesiredRotation = false;
+	float FootstepStrideAccum = 0.0f;
+	void PlayFootstepSFX(bool bIsLanding = false);
 	
 protected:
 
@@ -93,6 +95,7 @@ public:
 	ATP_ThirdPersonCharacter();	
 
 	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaTime) override;
 
 	/** Authoritative landing damage from the movement component's velocity. */
 	virtual void Landed(const FHitResult& Hit) override;

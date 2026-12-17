@@ -29,6 +29,8 @@ xcuserdata/
 *.ucap
 *.tmp
 *.temp
+*.pdb
+Installers/payload/
 
 # Local machine/editor state
 *.user

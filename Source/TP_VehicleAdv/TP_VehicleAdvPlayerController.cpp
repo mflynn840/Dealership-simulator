@@ -13,6 +13,8 @@
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "ChaosWheeledVehicleMovementComponent.h"
+#include "Components/AudioComponent.h"
+#include "Sound/SoundWave.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -34,6 +36,12 @@
 #include "Combat/CountyWeaponWheelWidget.h"
 #include "Combat/CountyRadioBroadcastSubsystem.h"
 #include "Combat/CountyTrainingRange.h"
+#include "Construction/CountyBuildModeWidget.h"
+#include "Construction/CountyConstructionSubsystem.h"
+#include "Construction/CountyLanMultiplayerWidget.h"
+#include "Construction/CountyPhoneWidget.h"
+#include "County/CountyCargoVanPawn.h"
+#include "County/CountyDealershipVehiclePawn.h"
 #include "Tutorial/TutorialGuide.h"
 #include "EngineUtils.h"
 #include "UObject/ConstructorHelpers.h"
@@ -127,6 +135,21 @@ void ATP_VehicleAdvPlayerController::BeginPlay()
 	
 	// ensure we're attached to the vehicle pawn so that World Partition streaming works correctly
 	bAttachToPawn = true;
+
+	if (IsLocalPlayerController() && !GIsAutomationTesting && !IsRunningDedicatedServer() && GetWorld())
+	{
+		if (USoundWave* BirdsWave = LoadObject<USoundWave>(nullptr, TEXT("/Game/County/Audio/SFX/SFX_AmbientCountyBirds.SFX_AmbientCountyBirds")))
+		{
+			BirdsAmbienceAudio = UGameplayStatics::SpawnSound2D(GetWorld(), BirdsWave, 0.22f, 1.0f, 0.0f, nullptr, false, false);
+		}
+	}
+	if (IsLocalPlayerController() && GetWorld())
+	{
+		if (UCountyConstructionSubsystem* ConSys = GetWorld()->GetSubsystem<UCountyConstructionSubsystem>())
+		{
+			ConSys->OnVehiclePurchaseSpawnRequested.AddUObject(this, &ATP_VehicleAdvPlayerController::HandleDealershipVehiclePurchase);
+		}
+	}
 }
 
 void ATP_VehicleAdvPlayerController::SetupInputComponent()
@@ -135,11 +158,76 @@ void ATP_VehicleAdvPlayerController::SetupInputComponent()
 	InputComponent->BindKey(EKeys::F1, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleGraphicsSettings);
 	InputComponent->BindKey(EKeys::F2, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleControlsMenu);
 	InputComponent->BindKey(EKeys::F3, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleCharacterCustomization);
+	InputComponent->BindKey(EKeys::F4, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleLanMenu);
 	InputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleWeaponWheel);
 	InputComponent->BindKey(EKeys::T, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleTutorialTourPause);
 	InputComponent->BindKey(EKeys::K, IE_Pressed, this, &ATP_VehicleAdvPlayerController::SkipIntroBroadcast);
 	InputComponent->BindKey(EKeys::G, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleIntroAutoCruise);
 	InputComponent->BindKey(EKeys::C, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleVehicleCamera);
+	InputComponent->BindKey(EKeys::P, IE_Pressed, this, &ATP_VehicleAdvPlayerController::TogglePhone);
+	InputComponent->BindKey(EKeys::Up, IE_Pressed, this, &ATP_VehicleAdvPlayerController::TogglePhone);
+	InputComponent->BindKey(EKeys::B, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleBuildMode);
+	InputComponent->BindKey(EKeys::M, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleFullMap);
+	{
+		FInputKeyBinding Lmb(EKeys::LeftMouseButton, IE_Pressed);
+		Lmb.bConsumeInput = false;
+		Lmb.KeyDelegate.BindDelegate(this, &ATP_VehicleAdvPlayerController::BuildPlacePressed);
+		InputComponent->KeyBindings.Add(MoveTemp(Lmb));
+	}
+	{
+		FInputKeyBinding Rot(EKeys::R, IE_Pressed);
+		Rot.bConsumeInput = false;
+		Rot.KeyDelegate.BindDelegate(this, &ATP_VehicleAdvPlayerController::BuildRotatePressed);
+		InputComponent->KeyBindings.Add(MoveTemp(Rot));
+	}
+	{
+		FInputKeyBinding FlUp(EKeys::Q, IE_Pressed);
+		FlUp.bConsumeInput = false;
+		FlUp.KeyDelegate.BindDelegate(this, &ATP_VehicleAdvPlayerController::BuildFloorUpPressed);
+		InputComponent->KeyBindings.Add(MoveTemp(FlUp));
+	}
+	{
+		FInputKeyBinding FlDn(EKeys::Z, IE_Pressed);
+		FlDn.bConsumeInput = false;
+		FlDn.KeyDelegate.BindDelegate(this, &ATP_VehicleAdvPlayerController::BuildFloorDownPressed);
+		InputComponent->KeyBindings.Add(MoveTemp(FlDn));
+	}
+	{
+		FInputKeyBinding Upg(EKeys::F, IE_Pressed);
+		Upg.bConsumeInput = false;
+		Upg.KeyDelegate.BindDelegate(this, &ATP_VehicleAdvPlayerController::BuildUpgradeFinishPressed);
+		InputComponent->KeyBindings.Add(MoveTemp(Upg));
+	}
+	{
+		FInputKeyBinding Sty(EKeys::Y, IE_Pressed);
+		Sty.bConsumeInput = false;
+		Sty.KeyDelegate.BindDelegate(this, &ATP_VehicleAdvPlayerController::BuildCycleStylePressed);
+		InputComponent->KeyBindings.Add(MoveTemp(Sty));
+	}
+	{
+		FInputKeyBinding Dem(EKeys::X, IE_Pressed);
+		Dem.bConsumeInput = false;
+		Dem.KeyDelegate.BindDelegate(this, &ATP_VehicleAdvPlayerController::BuildDemolishPressed);
+		InputComponent->KeyBindings.Add(MoveTemp(Dem));
+	}
+	{
+		FInputKeyBinding Cur(EKeys::H, IE_Pressed);
+		Cur.bConsumeInput = false;
+		Cur.KeyDelegate.BindDelegate(this, &ATP_VehicleAdvPlayerController::ToggleBuildCursorPressed);
+		InputComponent->KeyBindings.Add(MoveTemp(Cur));
+	}
+	{
+		FInputKeyBinding PrevIt(EKeys::LeftBracket, IE_Pressed);
+		PrevIt.bConsumeInput = false;
+		PrevIt.KeyDelegate.BindDelegate(this, &ATP_VehicleAdvPlayerController::BuildPrevItemPressed);
+		InputComponent->KeyBindings.Add(MoveTemp(PrevIt));
+	}
+	{
+		FInputKeyBinding NextIt(EKeys::RightBracket, IE_Pressed);
+		NextIt.bConsumeInput = false;
+		NextIt.KeyDelegate.BindDelegate(this, &ATP_VehicleAdvPlayerController::BuildNextItemPressed);
+		InputComponent->KeyBindings.Add(MoveTemp(NextIt));
+	}
 	InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ATP_VehicleAdvPlayerController::CloseGraphicsSettings);
 	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(InputComponent))
 	{
@@ -328,7 +416,10 @@ void ATP_VehicleAdvPlayerController::SkipIntroBroadcast()
 	}
 	if (UCountyRadioBroadcastSubsystem* Radio = GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>())
 	{
-		Radio->SkipIntroBroadcast();
+		if (GIsAutomationTesting)
+		{
+			Radio->SkipIntroBroadcast();
+		}
 	}
 }
 
@@ -340,6 +431,10 @@ void ATP_VehicleAdvPlayerController::ToggleIntroAutoCruise()
 	}
 	if (UCountyRadioBroadcastSubsystem* Radio = GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>())
 	{
+		if (!GIsAutomationTesting && Radio->IsCinematicIntroActive())
+		{
+			return;
+		}
 		Radio->ToggleAutoCruise();
 	}
 }
@@ -349,6 +444,16 @@ void ATP_VehicleAdvPlayerController::ToggleWeaponWheel()
 	if (!IsLocalPlayerController())
 	{
 		return;
+	}
+	if (!GIsAutomationTesting && GetWorld())
+	{
+		if (const UCountyRadioBroadcastSubsystem* Radio = GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>())
+		{
+			if (Radio->IsCinematicIntroActive())
+			{
+				return;
+			}
+		}
 	}
 	if (WeaponWheelWidget && WeaponWheelWidget->IsInViewport())
 	{
@@ -382,6 +487,320 @@ void ATP_VehicleAdvPlayerController::ToggleWeaponWheel()
 void ATP_VehicleAdvPlayerController::CloseWeaponWheel()
 {
 	CloseMenus();
+}
+
+void ATP_VehicleAdvPlayerController::TogglePhone()
+{
+	if (!IsLocalPlayerController() || !GetWorld()) return;
+	if (!GIsAutomationTesting)
+	{
+		if (const UCountyRadioBroadcastSubsystem* Radio = GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>())
+		{
+			if (Radio->IsCinematicIntroActive()) return;
+		}
+	}
+	if (PhoneWidget && PhoneWidget->IsInViewport())
+	{
+		CloseMenus();
+		return;
+	}
+	if (!PhoneWidget)
+	{
+		PhoneWidget = CreateWidget<UCountyPhoneWidget>(this, UCountyPhoneWidget::StaticClass());
+		if (PhoneWidget)
+		{
+			PhoneWidget->OnClosed.AddUObject(this, &ATP_VehicleAdvPlayerController::ClosePhone);
+			PhoneWidget->OnLanRequested.AddUObject(this, &ATP_VehicleAdvPlayerController::ToggleLanMenu);
+		}
+	}
+	if (!PhoneWidget) return;
+
+	CloseMenus();
+	PhoneWidget->RefreshUI();
+	PhoneWidget->AddToViewport(55);
+	SetShowMouseCursor(true);
+	SetIgnoreMoveInput(true);
+	SetIgnoreLookInput(true);
+	FInputModeGameAndUI InputMode;
+	InputMode.SetWidgetToFocus(PhoneWidget->TakeWidget());
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	SetInputMode(InputMode);
+}
+
+void ATP_VehicleAdvPlayerController::ClosePhone()
+{
+	CloseMenus();
+}
+
+void ATP_VehicleAdvPlayerController::ToggleLanMenu()
+{
+	if (!IsLocalPlayerController() || !GetWorld()) return;
+	if (LanWidget && LanWidget->IsInViewport())
+	{
+		CloseMenus();
+		return;
+	}
+	if (!LanWidget)
+	{
+		LanWidget = CreateWidget<UCountyLanMultiplayerWidget>(this, UCountyLanMultiplayerWidget::StaticClass());
+		if (LanWidget)
+		{
+			LanWidget->OnClosed.AddUObject(this, &ATP_VehicleAdvPlayerController::CloseLanMenu);
+		}
+	}
+	if (!LanWidget) return;
+
+	CloseMenus();
+	LanWidget->RefreshNetworkInfo();
+	LanWidget->AddToViewport(65);
+	SetShowMouseCursor(true);
+	SetIgnoreMoveInput(true);
+	SetIgnoreLookInput(true);
+	FInputModeGameAndUI InputMode;
+	InputMode.SetWidgetToFocus(LanWidget->TakeWidget());
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	SetInputMode(InputMode);
+}
+
+void ATP_VehicleAdvPlayerController::CloseLanMenu()
+{
+	CloseMenus();
+}
+
+void ATP_VehicleAdvPlayerController::HandleDealershipVehiclePurchase(
+	const FCountyDealershipCarSpec& Spec, const FVector& SpawnLoc, const FRotator& SpawnRot)
+{
+	UWorld* World = GetWorld();
+	if (!World || !World->GetPhysicsScene()) return;
+
+	FActorSpawnParameters SP;
+	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+
+	if (Spec.ChassisHint == TEXT("OffroadBuggy"))
+	{
+		if (UClass* StarterCls = LoadClass<ATP_VehicleAdvPawn>(nullptr, TEXT("/Game/County/Vehicles/BP_CountyStarterCar.BP_CountyStarterCar_C")))
+		{
+			World->SpawnActor<ATP_VehicleAdvPawn>(StarterCls, SpawnLoc, SpawnRot, SP);
+			return;
+		}
+	}
+	if (Spec.CarId == TEXT("car_cargo_van"))
+	{
+		World->SpawnActor<ACountyCargoVanPawn>(ACountyCargoVanPawn::StaticClass(), SpawnLoc, SpawnRot, SP);
+		return;
+	}
+	if (ACountyDealershipVehiclePawn* DealerPawn = World->SpawnActor<ACountyDealershipVehiclePawn>(
+		ACountyDealershipVehiclePawn::StaticClass(), SpawnLoc, SpawnRot, SP))
+	{
+		DealerPawn->ConfigureModelVariant(Spec.DisplayName, Spec.ChassisHint, Spec.PaintColor, Spec.Horsepower);
+	}
+}
+
+void ATP_VehicleAdvPlayerController::ToggleBuildMode()
+{
+	if (!IsLocalPlayerController() || !GetWorld()) return;
+	if (!GIsAutomationTesting)
+	{
+		if (const UCountyRadioBroadcastSubsystem* Radio = GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>())
+		{
+			if (Radio->IsCinematicIntroActive()) return;
+		}
+	}
+	UCountyConstructionSubsystem* ConSys = GetWorld()->GetSubsystem<UCountyConstructionSubsystem>();
+	if (!ConSys) return;
+
+	ConSys->ToggleBuildMode(this);
+	const bool bActive = ConSys->IsBuildModeActive();
+	if (bActive)
+	{
+		CloseMenus();
+		if (CombatEquipment)
+		{
+			CombatEquipment->HolsterCurrentWeapon();
+		}
+		if (!BuildModeWidget)
+		{
+			BuildModeWidget = CreateWidget<UCountyBuildModeWidget>(this, UCountyBuildModeWidget::StaticClass());
+		}
+		if (BuildModeWidget && !BuildModeWidget->IsInViewport())
+		{
+			BuildModeWidget->AddToViewport(35);
+		}
+		SetShowMouseCursor(false);
+		SetIgnoreMoveInput(false);
+		SetIgnoreLookInput(false);
+		SetInputMode(FInputModeGameOnly());
+	}
+	else
+	{
+		if (BuildModeWidget && BuildModeWidget->IsInViewport())
+		{
+			BuildModeWidget->RemoveFromParent();
+		}
+		SetShowMouseCursor(false);
+		SetIgnoreMoveInput(false);
+		SetIgnoreLookInput(false);
+		SetInputMode(FInputModeGameOnly());
+	}
+}
+
+void ATP_VehicleAdvPlayerController::ToggleFullMap()
+{
+	if (!IsLocalPlayerController()) return;
+	if (!GIsAutomationTesting && GetWorld())
+	{
+		if (const UCountyRadioBroadcastSubsystem* Radio = GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>())
+		{
+			if (Radio->IsCinematicIntroActive()) return;
+		}
+	}
+	if (CombatHUD)
+	{
+		CombatHUD->ToggleFullMap();
+	}
+}
+
+void ATP_VehicleAdvPlayerController::BuildPlacePressed()
+{
+	if (UCountyConstructionSubsystem* ConSys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr)
+	{
+		if (ConSys->IsBuildModeActive() && !(PhoneWidget && PhoneWidget->IsInViewport()))
+		{
+			ConSys->TryPlaceAtGhost(this);
+		}
+	}
+}
+
+void ATP_VehicleAdvPlayerController::BuildRotatePressed()
+{
+	if (UCountyConstructionSubsystem* ConSys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr)
+	{
+		if (ConSys->IsBuildModeActive()) ConSys->RotateGhost(1);
+	}
+}
+
+void ATP_VehicleAdvPlayerController::BuildFloorUpPressed()
+{
+	if (UCountyConstructionSubsystem* ConSys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr)
+	{
+		if (ConSys->IsBuildModeActive()) ConSys->StepFloorLevel(1);
+	}
+}
+
+void ATP_VehicleAdvPlayerController::BuildFloorDownPressed()
+{
+	if (UCountyConstructionSubsystem* ConSys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr)
+	{
+		if (ConSys->IsBuildModeActive()) ConSys->StepFloorLevel(-1);
+	}
+}
+
+void ATP_VehicleAdvPlayerController::BuildUpgradeFinishPressed()
+{
+	if (UCountyConstructionSubsystem* ConSys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr)
+	{
+		if (ConSys->IsBuildModeActive()) ConSys->TryUpgradeAimedModule(this);
+	}
+}
+
+void ATP_VehicleAdvPlayerController::BuildCycleStylePressed()
+{
+	if (UCountyConstructionSubsystem* ConSys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr)
+	{
+		if (ConSys->IsBuildModeActive()) ConSys->CycleFinishStyle();
+	}
+}
+
+void ATP_VehicleAdvPlayerController::BuildDemolishPressed()
+{
+	if (UCountyConstructionSubsystem* ConSys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr)
+	{
+		if (ConSys->IsBuildModeActive()) ConSys->TryDemolishAimedModule(this);
+	}
+}
+
+void ATP_VehicleAdvPlayerController::ToggleBuildCursorPressed()
+{
+	if (const UCountyConstructionSubsystem* ConSys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr)
+	{
+		if (!ConSys->IsBuildModeActive() || (PhoneWidget && PhoneWidget->IsInViewport()))
+		{
+			return;
+		}
+		const bool bShow = !ShouldShowMouseCursor();
+		SetShowMouseCursor(bShow);
+		SetIgnoreLookInput(bShow);
+		if (bShow)
+		{
+			FInputModeGameAndUI InputMode;
+			InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+			SetInputMode(InputMode);
+		}
+		else
+		{
+			SetInputMode(FInputModeGameOnly());
+		}
+	}
+}
+
+void ATP_VehicleAdvPlayerController::BuildPrevItemPressed()
+{
+	if (UCountyConstructionSubsystem* ConSys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr)
+	{
+		if (!ConSys->IsBuildModeActive()) return;
+		const int32 NumPieces = static_cast<int32>(ECountyBuildPieceKind::Fence) + 1;
+		const int32 NumMachines = static_cast<int32>(ECountyMachineKind::AirScrubber) + 1;
+		const int32 Total = NumPieces + NumMachines;
+		const int32 Current = ConSys->IsPlacingMachine()
+			? (NumPieces + static_cast<int32>(ConSys->GetSelectedMachineKind()))
+			: static_cast<int32>(ConSys->GetSelectedPieceKind());
+		const int32 Next = (Current - 1 + Total) % Total;
+		if (Next < NumPieces) ConSys->SelectPieceKind(static_cast<ECountyBuildPieceKind>(Next));
+		else ConSys->SelectMachineKind(static_cast<ECountyMachineKind>(Next - NumPieces));
+		if (BuildModeWidget) BuildModeWidget->RefreshState();
+	}
+}
+
+void ATP_VehicleAdvPlayerController::BuildNextItemPressed()
+{
+	if (UCountyConstructionSubsystem* ConSys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr)
+	{
+		if (!ConSys->IsBuildModeActive()) return;
+		const int32 NumPieces = static_cast<int32>(ECountyBuildPieceKind::Fence) + 1;
+		const int32 NumMachines = static_cast<int32>(ECountyMachineKind::AirScrubber) + 1;
+		const int32 Total = NumPieces + NumMachines;
+		const int32 Current = ConSys->IsPlacingMachine()
+			? (NumPieces + static_cast<int32>(ConSys->GetSelectedMachineKind()))
+			: static_cast<int32>(ConSys->GetSelectedPieceKind());
+		const int32 Next = (Current + 1) % Total;
+		if (Next < NumPieces) ConSys->SelectPieceKind(static_cast<ECountyBuildPieceKind>(Next));
+		else ConSys->SelectMachineKind(static_cast<ECountyMachineKind>(Next - NumPieces));
+		if (BuildModeWidget) BuildModeWidget->RefreshState();
+	}
+}
+
+void ATP_VehicleAdvPlayerController::ParkVehicleSafely(ATP_VehicleAdvPawn* Vehicle)
+{
+	if (!IsValid(Vehicle)) return;
+	if (UChaosWheeledVehicleMovementComponent* Movement = Vehicle->GetChaosVehicleMovement())
+	{
+		Movement->bReverseAsBrake = false;
+		Movement->SetThrottleInput(0.0f);
+		Movement->SetSteeringInput(0.0f);
+		Movement->SetBrakeInput(1.0f);
+		Movement->SetHandbrakeInput(true);
+		Movement->SetTargetGear(0, true);
+		Movement->SetParked(true);
+		if (FMath::Abs(Movement->GetForwardSpeed()) < 220.0f)
+		{
+			if (UPrimitiveComponent* Prim = Cast<UPrimitiveComponent>(Vehicle->GetRootComponent()))
+			{
+				Prim->SetPhysicsLinearVelocity(FVector::ZeroVector);
+				Prim->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
+			}
+			Movement->SetSleeping(true);
+		}
+	}
 }
 
 void ATP_VehicleAdvPlayerController::ToggleCharacterCustomization()
@@ -531,6 +950,14 @@ void ATP_VehicleAdvPlayerController::CloseMenus()
 	{
 		WeaponWheelWidget->RemoveFromParent();
 	}
+	if (PhoneWidget && PhoneWidget->IsInViewport())
+	{
+		PhoneWidget->RemoveFromParent();
+	}
+	if (LanWidget && LanWidget->IsInViewport())
+	{
+		LanWidget->RemoveFromParent();
+	}
 
 	SetShowMouseCursor(false);
 	SetIgnoreMoveInput(false);
@@ -544,6 +971,16 @@ void ATP_VehicleAdvPlayerController::ToggleVehicleSeat()
 	if (!IsLocalPlayerController())
 	{
 		return;
+	}
+	if (!GIsAutomationTesting && GetWorld())
+	{
+		if (const UCountyRadioBroadcastSubsystem* Radio = GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>())
+		{
+			if (Radio->IsCinematicIntroActive())
+			{
+				return;
+			}
+		}
 	}
 
 	AActor* CurrentVehicle = GetPawn();
@@ -661,6 +1098,10 @@ void ATP_VehicleAdvPlayerController::ToggleVehicleCamera()
 
 void ATP_VehicleAdvPlayerController::FirePressed()
 {
+	if (const UCountyConstructionSubsystem* ConSys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr)
+	{
+		if (ConSys->IsBuildModeActive()) return;
+	}
 	if (CombatEquipment)
 	{
 		CombatEquipment->StartFire();
@@ -693,6 +1134,10 @@ void ATP_VehicleAdvPlayerController::AimReleased()
 
 void ATP_VehicleAdvPlayerController::ReloadPressed()
 {
+	if (const UCountyConstructionSubsystem* ConSys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr)
+	{
+		if (ConSys->IsBuildModeActive()) return;
+	}
 	if (CombatEquipment)
 	{
 		CombatEquipment->ReloadCurrentWeapon();
@@ -905,6 +1350,16 @@ void ATP_VehicleAdvPlayerController::SetVehicleMouseLookMappingActive(const bool
 void ATP_VehicleAdvPlayerController::Tick(float Delta)
 {
 	Super::Tick(Delta);
+	if (BirdsAmbienceAudio)
+	{
+		bool bDuckForIntro = false;
+		if (const UCountyRadioBroadcastSubsystem* Radio = GetWorld() ? GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>() : nullptr)
+		{
+			bDuckForIntro = Radio->IsCinematicIntroActive();
+		}
+		const float TargetBirdsVol = bDuckForIntro ? 0.08f : (GetPawn() == VehiclePawn ? 0.16f : 0.28f);
+		BirdsAmbienceAudio->SetVolumeMultiplier(FMath::FInterpTo(BirdsAmbienceAudio->VolumeMultiplier, TargetBirdsVol, Delta, 3.0f));
+	}
 	if (bPendingVehicleExit)
 	{
 		AActor* CurrentVehicle = GetPawn();
@@ -921,20 +1376,24 @@ void ATP_VehicleAdvPlayerController::Tick(float Delta)
 	{
 		if (UCountyRadioBroadcastSubsystem* Radio = GetWorld() ? GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>() : nullptr)
 		{
-			if (Radio->IsAutoCruiseActive())
+			if (!GIsAutomationTesting && Radio->IsCinematicIntroActive())
 			{
-				const bool bManualInput =
-					IsInputKeyDown(EKeys::W) || IsInputKeyDown(EKeys::S)
-					|| IsInputKeyDown(EKeys::A) || IsInputKeyDown(EKeys::D)
-					|| IsInputKeyDown(EKeys::Up) || IsInputKeyDown(EKeys::Down)
-					|| IsInputKeyDown(EKeys::Left) || IsInputKeyDown(EKeys::Right)
-					|| IsInputKeyDown(EKeys::SpaceBar);
-				if (bManualInput)
+				SetVehicleMappingsActive(false);
+				SetVehicleMouseLookMappingActive(false);
+				if (VehicleUI)
 				{
-					Radio->NotifyManualDrivingInput();
+					VehicleUI->SetVisibility(ESlateVisibility::Collapsed);
 				}
-				else
+
+				if (Radio->IsAutoCruiseActive())
 				{
+					if (UChaosWheeledVehicleMovementComponent* Movement = VehiclePawn->GetChaosVehicleMovement())
+					{
+						Movement->SetSleeping(false);
+						Movement->SetParked(false);
+						Movement->SetHandbrakeInput(false);
+					}
+
 					float AutoThrottle = 0.0f;
 					float AutoSteer = 0.0f;
 					float AutoBrake = 0.0f;
@@ -947,11 +1406,46 @@ void ATP_VehicleAdvPlayerController::Tick(float Delta)
 						AutoSteer,
 						AutoBrake);
 					VehiclePawn->DoSteering(AutoSteer);
-					VehiclePawn->DoThrottle(AutoThrottle);
-					VehiclePawn->DoBrake(AutoBrake);
+					// Only invoke DoBrake when actually braking, because DoBrake(0.0f) zeros throttle input.
+					if (AutoBrake > KINDA_SMALL_NUMBER)
+					{
+						VehiclePawn->DoBrake(AutoBrake);
+					}
+					else
+					{
+						VehiclePawn->DoThrottle(AutoThrottle);
+					}
+				}
+				else
+				{
+					// Car has arrived in the Town Hall Parking Lot: lock into Park with bReverseAsBrake=false so it NEVER reverses!
+					ParkVehicleSafely(VehiclePawn);
+				}
 
-					const FRotator DesiredCamRot(-9.0f, VehiclePawn->GetActorRotation().Yaw, 0.0f);
-					SetControlRotation(FMath::RInterpTo(GetControlRotation(), DesiredCamRot, Delta, 2.2f));
+				bWasCinematicActiveLastTick = true;
+				const float CamTime = GetWorld()->GetTimeSeconds();
+				const float OrbitAmp = (Radio->GetBroadcastState() == ECountyIntroBroadcastState::PlayingFinale) ? 8.0f : 32.0f;
+				const float YawSweep = FMath::Sin(CamTime * 0.24f) * OrbitAmp;
+				const float PitchSweep = -7.5f + FMath::Cos(CamTime * 0.18f) * 2.5f;
+				const FRotator DesiredCamRot(PitchSweep, VehiclePawn->GetActorRotation().Yaw + YawSweep, 0.0f);
+				SetControlRotation(FMath::RInterpTo(GetControlRotation(), DesiredCamRot, Delta, 2.4f));
+			}
+			else
+			{
+				if (bWasCinematicActiveLastTick)
+				{
+					bWasCinematicActiveLastTick = false;
+					ParkVehicleSafely(VehiclePawn);
+					if (UChaosWheeledVehicleMovementComponent* Movement = VehiclePawn->GetChaosVehicleMovement())
+					{
+						Movement->bReverseAsBrake = true;
+					}
+				}
+				SetVehicleMappingsActive(true);
+				SetVehicleMouseLookMappingActive(true);
+				if (VehicleUI && VehicleUI->GetVisibility() != ESlateVisibility::Visible)
+				{
+					VehicleUI->SetVisibility(ESlateVisibility::Visible);
 				}
 			}
 		}
@@ -1055,9 +1549,23 @@ void ATP_VehicleAdvPlayerController::OnPossess(APawn* InPawn)
 					OnFootPawn->SetActorHiddenInGame(true);
 					OnFootPawn->SetActorEnableCollision(false);
 				}
-				EnsureTrainingRange(OnFootPawn ? OnFootPawn.Get() : InPawn);
+				// Do NOT call EnsureTrainingRange here at PlayerStart before BeginDriveInIntro teleports VehiclePawn
+				// (UCountyConstructionSubsystem places the clean Town Hall Armory off Main Ave on Town Hall Plaza)
+				if (UChaosWheeledVehicleMovementComponent* Movement = VehiclePawn->GetChaosVehicleMovement())
+				{
+					Movement->SetSleeping(false);
+					Movement->SetParked(false);
+					Movement->SetHandbrakeInput(false);
+					Movement->SetBrakeInput(0.0f);
+				}
+				SetVehicleMappingsActive(false);
+				SetVehicleMouseLookMappingActive(false);
+				if (VehicleUI)
+				{
+					VehicleUI->SetVisibility(ESlateVisibility::Collapsed);
+				}
 				Radio->BeginDriveInIntro(VehiclePawn);
-				SetControlRotation(FRotator(-9.0f, 180.0f, 0.0f));
+				SetControlRotation(FRotator(-8.0f, 180.0f, 0.0f));
 			}
 			else if (OnFootPawn)
 			{

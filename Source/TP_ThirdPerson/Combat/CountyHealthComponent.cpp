@@ -133,26 +133,6 @@ bool UCountyHealthComponent::ApplyHealing(const int32 HealingAmount, AActor* Hea
 	return true;
 }
 
-void UCountyHealthComponent::RequestHealing(const int32 HealingAmount)
-{
-	// Client intent routing (A010): the client submits the intent and waits for
-	// the replicated CurrentHealth projection to confirm the committed result.
-	if (HasMutationAuthority())
-	{
-		(void)ApplyHealing(HealingAmount);
-		return;
-	}
-	ServerHeal(HealingAmount);
-}
-
-void UCountyHealthComponent::ServerHeal_Implementation(const int32 HealingAmount)
-{
-	// Server-authoritative healing: the RPC handler is the only mutation path
-	// for client intents; the replicated CurrentHealth projection is the
-	// client-facing read model.
-	(void)ApplyHealing(HealingAmount);
-}
-
 bool UCountyHealthComponent::ResetHealth()
 {
 	if (!HasMutationAuthority())

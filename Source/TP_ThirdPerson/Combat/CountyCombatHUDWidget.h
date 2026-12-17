@@ -7,7 +7,10 @@
 #include "CountyCombatHUDWidget.generated.h"
 
 class UBorder;
+class UCountyBuildModeWidget;
 class UCountyHealthComponent;
+class UCountyMinimapWidget;
+class UCountyPhoneWidget;
 class UProgressBar;
 class UTextBlock;
 
@@ -20,6 +23,8 @@ class TP_THIRDPERSON_API UCountyCombatHUDWidget : public UUserWidget
 public:
 	/** Keeps the on-foot health readout bound while the controller possesses a vehicle. */
 	void SetHealthSource(UCountyHealthComponent* InHealthSource);
+	void ToggleFullMap();
+	bool IsFullMapOpen() const;
 
 protected:
 	virtual void NativeOnInitialized() override;
@@ -68,10 +73,27 @@ private:
 	TObjectPtr<UTextBlock> TitleSubText;
 
 	UPROPERTY(Transient)
+	TObjectPtr<UBorder> TitleBackdrop;
+
+	UPROPERTY(Transient)
 	TObjectPtr<UBorder> TopLetterboxBar;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UBorder> BottomLetterboxBar;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> BalanceText;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> BannerToastText;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> HotkeysHintText;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCountyMinimapWidget> MinimapWidget;
+
+	bool bFullMapOpen = false;
 
 	float UpdateAccumulator = 0.0f;
 	float HitMarkerRemainingSeconds = 0.0f;

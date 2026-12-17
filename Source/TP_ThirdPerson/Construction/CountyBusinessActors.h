@@ -1,0 +1,209 @@
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Combat/CountyInteractable.h"
+#include "Construction/CountyConstructionTypes.h"
+#include "GameFramework/Actor.h"
+#include "CountyBusinessActors.generated.h"
+
+class UAudioComponent;
+class UBoxComponent;
+class USceneComponent;
+class UStaticMeshComponent;
+class UTextRenderComponent;
+
+/** Interactive physical operations counter on an owned business plot ([E] executes next gameplay loop step). */
+UCLASS()
+class TP_THIRDPERSON_API ACountyBusinessCounter : public AActor, public ICountyInteractable
+{
+	GENERATED_BODY()
+
+public:
+	ACountyBusinessCounter();
+	virtual void OnConstruction(const FTransform& Transform) override;
+
+	void ConfigureCounter(const FString& InPlotId, ECountyBusinessType InBusinessType);
+	void RefreshDisplay(const FCountyBusinessOperationState& OpState, const FString& StepPrompt);
+
+	virtual FText GetInteractionPrompt_Implementation(AActor* Interactor) const override;
+	virtual bool Interact_Implementation(AActor* Interactor) override;
+
+	FString GetPlotId() const { return PlotId; }
+
+private:
+	void BuildVisuals();
+	UStaticMeshComponent* AddPart(const FVector& RelLoc, const FVector& Scale, const FLinearColor& Color, bool bBlock = true);
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<USceneComponent> Root;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UBoxComponent> InteractBox;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UTextRenderComponent> CounterText;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> Parts;
+
+	FString PlotId;
+	ECountyBusinessType BusinessType = ECountyBusinessType::CarDealership;
+	FString CurrentPrompt = TEXT("[E] Operate Business Counter");
+};
+
+/** Physically spawned Employee NPC working on an owned business plot. */
+UCLASS()
+class TP_THIRDPERSON_API ACountyEmployeeCharacter : public AActor, public ICountyInteractable
+{
+	GENERATED_BODY()
+
+public:
+	ACountyEmployeeCharacter();
+	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual void Tick(float DeltaTime) override;
+
+	void ConfigureEmployee(const FCountyEmployeeRecord& Record, const FVector& PlotCenterWorld, const FVector& CounterWorld);
+	void UpdateFromRecord(const FCountyEmployeeRecord& Record);
+	void ShowSpeechReaction(const FString& Line, float DurationSec = 3.5f);
+
+	virtual FText GetInteractionPrompt_Implementation(AActor* Interactor) const override;
+	virtual bool Interact_Implementation(AActor* Interactor) override;
+
+	FString GetEmployeeId() const { return EmployeeId; }
+
+private:
+	void BuildCharacterMesh();
+	UStaticMeshComponent* AddLimb(const FVector& RelLoc, const FVector& Scale, const FLinearColor& Color);
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<USceneComponent> Root;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UBoxComponent> InteractBox;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UTextRenderComponent> OverheadLabel;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> Parts;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> TorsoMesh;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> HatMesh;
+
+	FString EmployeeId;
+	FString AssignedPlotId;
+	FString CachedPrompt = TEXT("[E] Praise Employee");
+	FVector PatrolCenter = FVector::ZeroVector;
+	FVector TargetPoint = FVector::ZeroVector;
+	float WaitTimer = 0.0f;
+	float WalkPhase = 0.0f;
+	float SpeechTimer = 0.0f;
+	FString SpeechLine;
+};
+
+/**
+ * Interactive Walking & Talking Business Tutorial NPC ("Coach Jordan")
+ * Guides the player physically from Delivery Bay -> Counter -> Staff Area
+ * with neural TTS spoken lines + live subtitles tailored to each Business Type.
+ */
+UCLASS()
+class TP_THIRDPERSON_API ACountyBusinessMentorNPC : public AActor, public ICountyInteractable
+{
+	GENERATED_BODY()
+
+public:
+	ACountyBusinessMentorNPC();
+	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual void Tick(float DeltaTime) override;
+
+	void ConfigureForPlot(
+		const FString& InPlotId,
+		ECountyBusinessType InBusinessType,
+		const FVector& PlotCenterWorld,
+		const FVector& DeliveryBayWorld,
+		const FVector& CounterWorld);
+
+	void StartGuidedWalkthrough(bool bWithVoice = true);
+	void AdvanceWalkthroughStep(bool bWithVoice = true);
+	bool IsTourActive() const { return bTourActive; }
+	int32 GetCurrentStep() const { return TourStep; }
+	FString GetCurrentSubtitle() const { return SubtitleTimer > 0.0f ? ActiveSubtitle : FString(); }
+
+	virtual FText GetInteractionPrompt_Implementation(AActor* Interactor) const override;
+	virtual bool Interact_Implementation(AActor* Interactor) override;
+
+private:
+	void BuildMentorVisuals();
+	void TriggerStepSpeechAndMove(int32 StepIndex, bool bWithVoice);
+	UStaticMeshComponent* AddMentorPart(const FVector& RelLoc, const FVector& Scale, const FLinearColor& Color);
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<USceneComponent> Root;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UBoxComponent> InteractBox;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UTextRenderComponent> NameplateText;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UAudioComponent> VoiceAudio;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> Parts;
+
+	FString PlotId;
+	ECountyBusinessType BusinessType = ECountyBusinessType::CarDealership;
+	TArray<FVector> TourStops;
+	int32 TourStep = 0;
+	bool bTourActive = false;
+	bool bReachedCurrentStop = false;
+	float StepDwellTimer = 0.0f;
+	float WalkBobAccum = 0.0f;
+	float SubtitleTimer = 0.0f;
+	FString ActiveSubtitle;
+};
+
+/**
+ * Physical Car Dealership Showroom Lot displaying all 10 purchasable vehicle models
+ * with interactive Sales Counter ([E] cycles & purchases cars or opens Dealership Phone App).
+ */
+UCLASS()
+class TP_THIRDPERSON_API ACountyDealershipShowroom : public AActor, public ICountyInteractable
+{
+	GENERATED_BODY()
+
+public:
+	ACountyDealershipShowroom();
+	virtual void OnConstruction(const FTransform& Transform) override;
+
+	void BuildShowroom(const TArray<FCountyDealershipCarSpec>& Cars);
+
+	virtual FText GetInteractionPrompt_Implementation(AActor* Interactor) const override;
+	virtual bool Interact_Implementation(AActor* Interactor) override;
+
+	int32 GetSelectedCarIndex() const { return SelectedIndex; }
+
+private:
+	UStaticMeshComponent* AddPart(const FVector& RelLoc, const FRotator& RelRot, const FVector& Scale, const FLinearColor& Color, bool bBlock = true, UStaticMesh* OverrideMesh = nullptr);
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<USceneComponent> Root;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UBoxComponent> InteractBox;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UTextRenderComponent> KioskText;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> Parts;
+
+	TArray<FCountyDealershipCarSpec> CachedCars;
+	int32 SelectedIndex = 0;
+};

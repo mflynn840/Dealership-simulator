@@ -223,10 +223,17 @@ bool UVehicleSeatComponent::SolveTwoBoneLimb(
 	}
 
 	// Use Unreal's AnimationCore solver so limb lengths, pole vectors and non-stretching behavior match Two Bone IK nodes.
+	const FQuat PreJointRot = JointTransform.GetRotation();
+	const FQuat PreEndRot = EndTransform.GetRotation();
 	AnimationCore::SolveTwoBoneIK(RootTransform, JointTransform, EndTransform, JointTarget, EffectorTarget, false, 1.0, 1.0);
 	if (bApplyEffectorRotation)
 	{
 		EndTransform.SetRotation(EffectorRotation);
+	}
+	else
+	{
+		const FQuat DeltaJoint = JointTransform.GetRotation() * PreJointRot.Inverse();
+		EndTransform.SetRotation((DeltaJoint * PreEndRot).GetNormalized());
 	}
 	DriverPoseMesh->SetBoneTransformByName(RootBone, RootTransform, EBoneSpaces::ComponentSpace);
 	DriverPoseMesh->SetBoneTransformByName(JointBone, JointTransform, EBoneSpaces::ComponentSpace);

@@ -233,7 +233,7 @@ void ACountyTrainingRange::SpawnRangeContents()
 		}
 	}
 
-	for (int32 Index = 0; Index < UE_ARRAY_COUNT(RangeTargetDistancesCm); ++Index)
+	for (int32 Index = 0; Index < (bCompactTownHallArmory ? 2 : UE_ARRAY_COUNT(RangeTargetDistancesCm)); ++Index)
 	{
 		const FVector TargetLocation = GetActorLocation() + Forward * RangeTargetDistancesCm[Index];
 		if (ACountyCombatTarget* Target = GetWorld()->SpawnActor<ACountyCombatTarget>(TargetClass, TargetLocation, Facing, Parameters))
@@ -241,14 +241,16 @@ void ACountyTrainingRange::SpawnRangeContents()
 			const FText TargetLabel = FText::Format(NSLOCTEXT("CountyRange", "TargetDistance", "{0} m"),
 				FText::AsNumber(FMath::RoundToInt(RangeTargetDistancesCm[Index] / 100.0f)));
 			Target->SetTargetConfiguration(TargetLabel,
-				Index == 2 ? ECountyRangeTargetSurface::Metal : ECountyRangeTargetSurface::Paper);
+				(bCompactTownHallArmory ? (Index == 1) : (Index == 2)) ? ECountyRangeTargetSurface::Metal : ECountyRangeTargetSurface::Paper);
 			RangeTargets.Add(Target);
 		}
 	}
 
 	if (TrainingCharacterClass)
 	{
-		const FVector DummyLocation = GetActorLocation() + Forward * 7500.0f + Right * 620.0f + FVector::UpVector * 96.0f;
+		const FVector DummyLocation = bCompactTownHallArmory
+			? (GetActorLocation() + Forward * 1250.0f + Right * 380.0f + FVector::UpVector * 96.0f)
+			: (GetActorLocation() + Forward * 7500.0f + Right * 620.0f + FVector::UpVector * 96.0f);
 		TrainingCharacter = GetWorld()->SpawnActor<ATP_ThirdPersonCharacter>(TrainingCharacterClass, DummyLocation, Facing, Parameters);
 		if (TrainingCharacter)
 		{
@@ -361,6 +363,33 @@ UCountyFirearmDefinition* ACountyTrainingRange::CreateFallbackDefinition(const i
 		FVector(Index == 0 ? 24.0f : 35.0f, 0.0f, Index == 3 ? 9.0f : 7.0f));
 	LoadedWeaponDefinitions.Add(Definition);
 	return Definition;
+}
+
+void ACountyTrainingRange::ConfigureAsTownHallArmory()
+{
+	bCompactTownHallArmory = true;
+	if (RangeFloor)
+	{
+		RangeFloor->SetRelativeLocation(FVector(650.0f, 0.0f, -8.0f));
+		RangeFloor->SetRelativeScale3D(FVector(28.0f, 15.0f, 0.16f));
+	}
+	if (Backstop)
+	{
+		Backstop->SetRelativeLocation(FVector(2000.0f, 0.0f, 220.0f));
+		Backstop->SetRelativeScale3D(FVector(1.5f, 14.0f, 4.4f));
+	}
+	if (RangeTitle)
+	{
+		RangeTitle->SetText(FText::FromString(TEXT("TOWN HALL ARMORY & TARGETS")));
+		RangeTitle->SetWorldSize(52.0f);
+	}
+	for (int32 Index = 2; Index < DistanceMarkers.Num(); ++Index)
+	{
+		if (DistanceMarkers[Index])
+		{
+			DistanceMarkers[Index]->SetVisibility(false);
+		}
+	}
 }
 
 void ACountyTrainingRange::BuildRangeVisuals()

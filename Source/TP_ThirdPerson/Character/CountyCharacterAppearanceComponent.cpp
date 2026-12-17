@@ -314,15 +314,17 @@ void UCountyCharacterAppearanceComponent::SetVehicleSeatPoseTargets(const FCount
 
 void UCountyCharacterAppearanceComponent::SetFirstPersonCameraPresentation(const bool bFirstPerson)
 {
+	const APawn* OwnerPawn = Cast<APawn>(GetOwner());
+	const bool bIsAiControlled = OwnerPawn && OwnerPawn->GetController() && !OwnerPawn->IsPlayerControlled();
+	const bool bShouldHideHead = bFirstPerson && !bIsAiControlled && (!OwnerPawn || !OwnerPawn->GetName().Contains(TEXT("Citizen")));
 	if (PresentationMesh)
 	{
-		// The retargeted body supplies first-person arms. The camera is forward of
-		// the chest and the head is hidden to prevent face clipping.
+		// Only hide the local player's head in first-person; world NPCs must always keep visible heads!
 		PresentationMesh->SetVisibility(true, false);
 		PresentationMesh->SetHiddenInGame(false, false);
 		PresentationMesh->SetOnlyOwnerSee(false);
 		PresentationMesh->SetOwnerNoSee(false);
-		if (bFirstPerson)
+		if (bShouldHideHead)
 		{
 			if (PresentationMesh->GetBoneIndex(TEXT("head")) != INDEX_NONE)
 			{
@@ -336,14 +338,14 @@ void UCountyCharacterAppearanceComponent::SetFirstPersonCameraPresentation(const
 	}
 	if (HairMesh)
 	{
-		HairMesh->SetOwnerNoSee(bFirstPerson);
+		HairMesh->SetOwnerNoSee(bShouldHideHead);
 	}
 	for (int32 Index = 0; Index < ClothingMeshes.Num(); ++Index)
 	{
 		USkeletalMeshComponent* ClothingMesh = ClothingMeshes[Index];
 		if (ClothingMesh)
 		{
-			ClothingMesh->SetOwnerNoSee(bFirstPerson && Index == 3);
+			ClothingMesh->SetOwnerNoSee(bShouldHideHead && Index == 3);
 		}
 	}
 }

@@ -7,6 +7,7 @@
 #include "GameFramework/PlayerController.h"
 #include "TP_VehicleAdvPlayerController.generated.h"
 
+class UAudioComponent;
 class UInputMappingContext;
 class UInputAction;
 class ATP_VehicleAdvPawn;
@@ -18,8 +19,12 @@ class UCharacterCustomizationWidget;
 class UCountyEquipmentComponent;
 class UCountyInteractionComponent;
 class ATutorialGuideCharacter;
+class UCountyBuildModeWidget;
 class UCountyCombatHUDWidget;
+class UCountyLanMultiplayerWidget;
+class UCountyPhoneWidget;
 class UCountyWeaponWheelWidget;
+struct FCountyDealershipCarSpec;
 class ACountyTrainingRange;
 
 /**
@@ -164,8 +169,22 @@ protected:
 	UPROPERTY()
 	TObjectPtr<UCountyWeaponWheelWidget> WeaponWheelWidget;
 
+	UPROPERTY()
+	TObjectPtr<UCountyPhoneWidget> PhoneWidget;
+
+	UPROPERTY()
+	TObjectPtr<UCountyBuildModeWidget> BuildModeWidget;
+
+	UPROPERTY()
+	TObjectPtr<UCountyLanMultiplayerWidget> LanWidget;
+
 	UPROPERTY(Transient)
 	TObjectPtr<ACountyTrainingRange> TrainingRange;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> BirdsAmbienceAudio;
+
+	bool bWasCinematicActiveLastTick = false;
 
 	bool bPendingVehicleExit = false;
 	float NextVehicleExitAttemptTime = 0.0f;
@@ -215,6 +234,58 @@ protected:
 
 	UFUNCTION()
 	void CloseWeaponWheel();
+
+	UFUNCTION()
+	void TogglePhone();
+
+	UFUNCTION()
+	void ClosePhone();
+
+	UFUNCTION()
+	void ToggleLanMenu();
+
+	UFUNCTION()
+	void CloseLanMenu();
+
+	void HandleDealershipVehiclePurchase(const FCountyDealershipCarSpec& Spec, const FVector& SpawnLoc, const FRotator& SpawnRot);
+
+	UFUNCTION()
+	void ToggleBuildMode();
+
+	UFUNCTION()
+	void ToggleFullMap();
+
+	UFUNCTION()
+	void BuildPlacePressed();
+
+	UFUNCTION()
+	void BuildRotatePressed();
+
+	UFUNCTION()
+	void BuildFloorUpPressed();
+
+	UFUNCTION()
+	void BuildFloorDownPressed();
+
+	UFUNCTION()
+	void BuildUpgradeFinishPressed();
+
+	UFUNCTION()
+	void BuildCycleStylePressed();
+
+	UFUNCTION()
+	void BuildDemolishPressed();
+
+	UFUNCTION()
+	void ToggleBuildCursorPressed();
+
+	UFUNCTION()
+	void BuildPrevItemPressed();
+
+	UFUNCTION()
+	void BuildNextItemPressed();
+
+	void ParkVehicleSafely(ATP_VehicleAdvPawn* Vehicle);
 
 	UFUNCTION()
 	void SkipIntroBroadcast();

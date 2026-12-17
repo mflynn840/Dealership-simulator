@@ -50,11 +50,19 @@ namespace
 			return false;
 		}
 
+		const FQuat PreJointRot = JointTransform.GetRotation();
+		const FQuat PreEndRot = EndTransform.GetRotation();
 		AnimationCore::SolveTwoBoneIK(RootTransform, JointTransform, EndTransform,
 			JointTarget, EffectorTarget, false, 1.0, 1.0);
 		if (bApplyEffectorRotation)
 		{
 			EndTransform.SetRotation(EffectorRotation.Quaternion());
+		}
+		else
+		{
+			// Keep wrist/hand naturally aligned with the solved forearm delta so hands never twist backwards.
+			const FQuat DeltaJoint = JointTransform.GetRotation() * PreJointRot.Inverse();
+			EndTransform.SetRotation((DeltaJoint * PreEndRot).GetNormalized());
 		}
 		const TArray<FBoneTransform, TInlineAllocator<3>> BoneTransforms = {
 			FBoneTransform(RootIndex, RootTransform),

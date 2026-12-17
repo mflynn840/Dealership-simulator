@@ -148,6 +148,30 @@ void UCountyPoliceDispatchSubsystem::Deinitialize()
 	Super::Deinitialize();
 }
 
+void UCountyPoliceDispatchSubsystem::TriggerDispatchAlert(const FVector& IncidentLocation, AActor* Suspect)
+{
+	FCountyIncidentEvent Ev;
+	Ev.IncidentKey = FString::Printf(TEXT("illicit_op_%lld"), FDateTime::UtcNow().GetTicks());
+	Ev.Location = IncidentLocation;
+	Ev.Instigator = Suspect;
+	Ev.Victim = Suspect;
+	Ev.Kind = TEXT("firearm_injury");
+	HandleIncidentReported(Ev);
+}
+
+TArray<FVector> UCountyPoliceDispatchSubsystem::GetActiveCruiserLocations() const
+{
+	TArray<FVector> Locs;
+	for (const TWeakObjectPtr<AActor>& C : DispatchedCruisers)
+	{
+		if (C.IsValid())
+		{
+			Locs.Add(C->GetActorLocation());
+		}
+	}
+	return Locs;
+}
+
 void UCountyPoliceDispatchSubsystem::HandleIncidentReported(const FCountyIncidentEvent& IncidentEvent)
 {
 	UWorld* World = GetWorld();

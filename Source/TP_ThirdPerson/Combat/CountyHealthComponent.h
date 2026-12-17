@@ -64,10 +64,6 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Health")
 	bool ApplyHealing(int32 HealingAmount, AActor* Healer = nullptr);
 
-	/** Client intent: heals on authority through a validated Server RPC. */
-	UFUNCTION(BlueprintCallable, Category="Health")
-	void RequestHealing(int32 HealingAmount);
-
 	/** Resets one life to full health and rearms the one-shot death event. */
 	UFUNCTION(BlueprintCallable, Category="Health")
 	bool ResetHealth();
@@ -131,10 +127,6 @@ private:
 	bool HasMutationAuthority() const;
 	void EnsureInitialized();
 	double GetEventTimestamp() const;
-
-	/** Server RPC: applies healing on authority for a client intent. */
-	UFUNCTION(Server, Reliable)
-	void ServerHeal(int32 HealingAmount);
 
 	UFUNCTION()
 	void OnRep_CurrentHealth(int32 PreviousHealth);

@@ -58,6 +58,9 @@ public:
 	UFUNCTION(BlueprintPure, Category="EnterpriseCounty|Radio")
 	bool IsAutoCruiseActive() const { return bAutoCruiseActive; }
 
+	UFUNCTION(BlueprintPure, Category="EnterpriseCounty|Radio")
+	bool IsCinematicIntroActive() const;
+
 	UFUNCTION(BlueprintCallable, Category="EnterpriseCounty|Radio")
 	void NotifyManualDrivingInput();
 
@@ -91,6 +94,7 @@ public:
 		bool& bOutCinematicBars) const;
 
 	static FVector GetTownHallDeskLocation();
+	static FVector GetTownHallParkingLocation();
 	static FVector GetCountyBoundaryGateLocation();
 
 private:

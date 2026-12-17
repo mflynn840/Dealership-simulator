@@ -177,7 +177,7 @@ TransferResult Bank::opening_balance(
     const auto& actor_bytes = actor_id.bytes();
     for (std::size_t index = 0; index < 16; ++index) {
         fingerprint[8 + index] = wallet_bytes[index];
-        fingerprint[24 + index] = actor_bytes[index];
+        fingerprint[24 + (index & 7)] ^= actor_bytes[index];
     }
 
     switch (receipts_.classify(command_id, actor_id, fingerprint)) {
@@ -302,16 +302,6 @@ bool Bank::apply_replay_entry(const JournalTransaction& transaction) {
             receipt_fingerprint, next_sequence_ - 1});
     }
     return true;
-}
-
-std::vector<WalletState> Bank::all_wallets() const {
-    std::vector<WalletState> result;
-    result.reserve(wallets_.size());
-    for (const auto& [id, state] : wallets_) {
-        (void)id;
-        result.push_back(state);
-    }
-    return result;
 }
 
 bool Bank::journal_balances_wallets() const noexcept {

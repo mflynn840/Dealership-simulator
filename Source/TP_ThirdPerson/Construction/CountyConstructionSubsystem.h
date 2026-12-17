@@ -1,0 +1,264 @@
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "CountySimCore/Bank.h"
+#include "CountySimCore/Construction.h"
+#include "Construction/CountyConstructionTypes.h"
+#include "Subsystems/WorldSubsystem.h"
+#include <memory>
+#include "CountyConstructionSubsystem.generated.h"
+
+class ACountyBuildModuleActor;
+class ACountyBuildPlot;
+class ACountyBusinessCounter;
+class ACountyBusinessMentorNPC;
+class ACountyDealershipShowroom;
+class ACountyDeliveryTruck;
+class ACountyPlacedMachine;
+class ACountyTrainingRange;
+class APlayerController;
+
+DECLARE_MULTICAST_DELEGATE_ThreeParams(FCountyVehiclePurchasedDelegate, const FCountyDealershipCarSpec& /*Spec*/, const FVector& /*SpawnLoc*/, const FRotator& /*SpawnRot*/);
+
+/**
+ * Owns player $1,000,000 bank account, buyable $10k plots, covered delivery bay upgrades,
+ * BuildMart truck dispatches, multi-stage construction, functional machines & blueprints.
+ */
+UCLASS()
+class TP_THIRDPERSON_API UCountyConstructionSubsystem : public UTickableWorldSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	virtual void Deinitialize() override;
+	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
+	virtual void Tick(float DeltaTime) override;
+	virtual TStatId GetStatId() const override;
+	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
+
+	// ---- Bank / Economy ($1,000,000 Start, $10,000 Plots) ----------------
+	int64 GetPlayerBalanceCents() const;
+	FString GetFormattedBalance() const;
+	bool DebitPlayer(int64 AmountCents, const FString& Reason);
+	void CreditPlayerRevenue(int64 AmountCents, const FString& Reason);
+	void CreditMunicipalTreasury(int64 AmountCents, const FString& Reason);
+	const TArray<FString>& GetTransactionLog() const { return TransactionLog; }
+	FString GetLastStatusBanner() const { return LastStatusBanner; }
+
+	// ---- Plots & Delivery Bays --------------------------------------------
+	bool PurchasePlot(const FString& PlotId);
+	bool PurchasePlotAsBusiness(const FString& PlotId, ECountyBusinessType BusinessType);
+	bool SetPlotPendingBusinessType(const FString& PlotId, ECountyBusinessType BusinessType);
+	bool SetPlotBusinessType(const FString& PlotId, ECountyBusinessType BusinessType);
+	bool UpgradeDeliveryBay(const FString& PlotId);
+	const TArray<FCountyPlotState>& GetPlots() const { return Plots; }
+	const FCountyPlotState* FindPlotById(const FString& PlotId) const;
+	FString FindPlotAtLocation(const FVector& WorldPos) const;
+	FString GetFirstOwnedPlotId() const;
+
+	// ---- Businesses & Gameplay Loops (BUS-01 .. BUS-19) -------------------
+	static FString GetBusinessDisplayName(ECountyBusinessType Type);
+	static FString GetBusinessCategoryName(ECountyBusinessType Type);
+	static FString GetBusinessMentorOverview(ECountyBusinessType Type);
+	static FString GetBusinessLoopStepLabel(ECountyBusinessType Type, int32 StepIndex, int64& OutCostCents, int64& OutRewardCents);
+	static FString GetBusinessSignatureDetails(ECountyBusinessType Type);
+
+	bool ToggleBusinessOpen(const FString& PlotId);
+	bool AdjustBusinessPriceMultiplier(const FString& PlotId, float Delta);
+	bool UpgradeBusinessTier(const FString& PlotId);
+	bool RunBusinessMarketingCampaign(const FString& PlotId);
+	bool ToggleBusinessAutoRestock(const FString& PlotId);
+	int32 GetPlotMachineSynergyBonusPercent(const FString& PlotId) const;
+	bool AdvanceBusinessLoopStep(const FString& PlotId, bool bManualPlayerAction);
+	bool SummonBusinessMentor(const FString& PlotId, bool bStartTour = true);
+	FString GetActiveMentorSubtitle() const;
+
+	// ---- NPC-Run Town Businesses (Active Whenever Player Owns 0 Sites of That Type) ----
+	void SyncNpcTownFirmsWithPlayerOwnership();
+	void StepNpcTownFirms(float SimSeconds = 5.0f);
+	bool FulfillNpcFirmSupplyContract(const FString& FirmId);
+	const TArray<FCountyNpcTownFirm>& GetNpcTownFirms() const { return NpcTownFirms; }
+
+	// ---- Employee Roles & HR Phone App (All 24 Roles) ---------------------
+	static FString GetEmployeeRoleDisplayName(ECountyEmployeeRole Role);
+	static FString GetEmployeeRankDisplayName(ECountyEmployeeRank Rank);
+	static int64 GetBaseHourlyWageForRoleCents(ECountyEmployeeRole Role, ECountyEmployeeRank Rank);
+
+	const TArray<FCountyEmployeeRecord>& GetHiredEmployees() const { return HiredEmployees; }
+	const TArray<FCountyEmployeeRecord>& GetCandidatePool() const { return CandidatePool; }
+	void RefreshCandidatePool();
+	bool HireEmployee(const FString& CandidateId, const FString& PlotId);
+	bool HireEmployeeByRole(ECountyEmployeeRole Role, const FString& PlotId);
+	bool FireEmployee(const FString& EmployeeId);
+	bool PraiseEmployee(const FString& EmployeeId);
+	bool PromoteEmployee(const FString& EmployeeId);
+	bool DemoteEmployee(const FString& EmployeeId);
+	bool AdjustEmployeeWage(const FString& EmployeeId, int64 DeltaCents);
+	bool MatchEmployeeFairWage(const FString& EmployeeId);
+	void StepEmployeeMoraleAndPayroll(float SimHours = 1.0f);
+
+	static void PlayCountySFX(UWorld* World, const TCHAR* AssetPath, const FVector& WorldLoc = FVector::ZeroVector, float Volume = 0.7f);
+
+	// ---- Car Dealership (10+ Cars) & Full Product Catalog (ITEM_CATALOG) --
+	FCountyVehiclePurchasedDelegate OnVehiclePurchaseSpawnRequested;
+
+	const TArray<FCountyDealershipCarSpec>& GetDealershipCatalog() const { return DealershipCars; }
+	const TArray<FCountyCatalogItemSpec>& GetFullProductCatalog() const { return ProductCatalog; }
+	const TMap<FString, int32>& GetOwnedCatalogInventory() const { return PlayerCatalogStock; }
+	const TArray<FString>& GetOwnedVehicleIds() const { return OwnedVehicleIds; }
+
+	bool PurchaseDealershipVehicle(const FString& CarId);
+	bool PurchaseCatalogItem(const FString& ItemId, int32 Quantity, const FString& OptionalPlotId = FString());
+	FVector GetDealershipDeliveryPadLocation() const;
+
+	// ---- BuildMart Phone Store & Truck Dispatch ---------------------------
+	static int64 GetMaterialUnitPriceCents(ECountyMaterialType Type);
+	static FString GetMaterialDisplayName(ECountyMaterialType Type);
+	static FCountyMaterialCost GetPieceMaterialCost(ECountyBuildPieceKind Kind);
+	static FString GetPieceDisplayName(ECountyBuildPieceKind Kind);
+	static FString GetFinishDisplayName(ECountyBuildFinishStyle Style);
+
+	bool OrderMaterialsAndEquipment(
+		const FString& PlotId,
+		const FCountyMaterialCost& Materials,
+		const TArray<ECountyMachineKind>& Machines);
+
+	void UpdateDeliveryOrderProgress(const FString& OrderId, float ProgressAlpha);
+	void CompleteDeliveryOrder(const FString& OrderId);
+	const TArray<FCountyDeliveryOrder>& GetActiveAndRecentOrders() const { return Orders; }
+
+	// ---- Detailed Build Mode (Ghost, Snap, Framing, Machines, Blueprints) -
+	void ToggleBuildMode(APlayerController* PC);
+	bool IsBuildModeActive() const { return bBuildModeActive; }
+	void SetBuildModeActive(bool bActive, APlayerController* PC);
+
+	void SelectPieceKind(ECountyBuildPieceKind Kind);
+	void SelectMachineKind(ECountyMachineKind Kind);
+	void SetPlacingMachineMode(bool bMachineMode);
+	void RotateGhost(int32 StepDegrees);
+	void StepFloorLevel(int32 Delta);
+	void CycleFinishStyle();
+	void SetFinishStyle(ECountyBuildFinishStyle Style);
+
+	ECountyBuildPieceKind GetSelectedPieceKind() const { return SelectedPieceKind; }
+	ECountyMachineKind GetSelectedMachineKind() const { return SelectedMachineKind; }
+	ECountyBuildFinishStyle GetSelectedFinishStyle() const { return SelectedFinishStyle; }
+	bool IsPlacingMachine() const { return bPlacingMachine; }
+	int32 GetCurrentFloorLevel() const { return CurrentFloorLevel; }
+	int32 GetCurrentRotationDeg() const { return CurrentRotationDeg; }
+	FString GetGhostReason() const { return LastGhostReason; }
+	bool IsGhostValid() const { return bLastGhostValid; }
+	FString GetActiveBuildPlotId() const { return ActiveBuildPlotId; }
+
+	bool TryPlaceAtGhost(APlayerController* PC);
+	bool TryUpgradeAimedModule(APlayerController* PC);
+	bool TryDemolishAimedModule(APlayerController* PC);
+	bool UpgradeOrCustomizeModule(ACountyBuildModuleActor* Module);
+
+	// Direct programmatic placement (used by Blueprints & Automation tests)
+	bool PlaceModuleOnPlot(
+		const FString& PlotId,
+		ECountyBuildPieceKind Kind,
+		int32 GridX,
+		int32 GridY,
+		int32 FloorLevel,
+		int32 RotationDeg,
+		ECountyBuildFinishStyle Finish,
+		FString& OutReason);
+
+	bool PlaceMachineOnPlot(
+		const FString& PlotId,
+		ECountyMachineKind Kind,
+		const FVector& WorldPos,
+		float YawDeg,
+		FString& OutReason);
+
+	// ---- Blueprints (CON-04) ----------------------------------------------
+	const TArray<FCountyBuildingTemplate>& GetBlueprints() const { return Blueprints; }
+	bool SavePlotAsBlueprint(const FString& PlotId, const FString& Name);
+	bool ApplyBlueprintToPlot(const FString& PlotId, const FString& TemplateId, FString& OutReason);
+	static FCountyMaterialCost ComputeTemplateMaterialCost(const FCountyBuildingTemplate& Template);
+
+	// ---- Utilities & Illicit Op Risk --------------------------------------
+	bool CheckPlotHasUtilitiesForMachine(const FString& PlotId, ECountyMachineKind Kind) const;
+	void HandleIllicitMachineCycleCompleted(const FString& PlotId, const FVector& WorldLoc);
+
+	// ---- Minimap Queries --------------------------------------------------
+	FVector GetTownHallArmoryLocation() const;
+	TArray<FVector> GetActiveDeliveryTruckLocations() const;
+
+private:
+	void InitStarterPlots();
+	void InitStarterBlueprints();
+	void InitExtendedBusinessTemplates();
+	void InitNpcTownFirms();
+	void SpawnWorldPropsAndDoors(UWorld& InWorld);
+	void SpawnBusinessEntitiesForPlot(FCountyPlotState& Plot);
+	void TickBusinessesAndEmployees(float DeltaTime);
+	void RefreshGhostTransformAndValidity(APlayerController* PC);
+	void DestroyGhostActors();
+	void PostBanner(const FString& Text);
+	bool ValidateModuleSupport(const FCountyPlotState& Plot, ECountyBuildPieceKind Kind, int32 GX, int32 GY, int32 FloorLevel) const;
+	bool ValidateModuleOverlap(const FCountyPlotState& Plot, ECountyBuildPieceKind Kind, int32 GX, int32 GY, int32 FloorLevel) const;
+	FCountyPlotState* FindPlotMutable(const FString& PlotId);
+
+	county::sim::Bank Bank;
+	std::unique_ptr<county::sim::ConstructionRegistry> Construction;
+	county::sim::EntityId PlayerOwnerId;
+	county::sim::EntityId PlayerWalletId;
+	county::sim::EntityId TreasuryWalletId;
+	uint64 CommandCounter = 1;
+	uint64 EmployeeCounter = 1;
+
+	TArray<FCountyPlotState> Plots;
+	TArray<FCountyDeliveryOrder> Orders;
+	TArray<FCountyBuildingTemplate> Blueprints;
+	TArray<FCountyEmployeeRecord> CandidatePool;
+	TArray<FCountyEmployeeRecord> HiredEmployees;
+	TArray<FCountyDealershipCarSpec> DealershipCars;
+	TArray<FCountyCatalogItemSpec> ProductCatalog;
+	TArray<FCountyNpcTownFirm> NpcTownFirms;
+	TMap<FString, int32> PlayerCatalogStock;
+	TArray<FString> OwnedVehicleIds;
+	TArray<FString> TransactionLog;
+
+	void InitDealershipAndProductCatalog();
+	void SpawnDealershipShowroom(UWorld& InWorld);
+
+	UPROPERTY(Transient)
+	TObjectPtr<ACountyDealershipShowroom> DealershipShowroomActor;
+	float EmployeePayrollAccum = 0.0f;
+	float NpcTownSimAccum = 0.0f;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<ACountyDeliveryTruck>> ActiveTrucks;
+
+	UPROPERTY(Transient)
+	TObjectPtr<ACountyBuildModuleActor> GhostModuleActor;
+
+	UPROPERTY(Transient)
+	TObjectPtr<ACountyPlacedMachine> GhostMachineActor;
+
+	UPROPERTY(Transient)
+	TObjectPtr<ACountyTrainingRange> TownHallArmoryActor;
+
+	bool bWorldPopulated = false;
+	bool bBuildModeActive = false;
+	bool bPlacingMachine = false;
+	bool bLastGhostValid = false;
+	ECountyBuildPieceKind SelectedPieceKind = ECountyBuildPieceKind::Foundation;
+	ECountyMachineKind SelectedMachineKind = ECountyMachineKind::UtilityPanel;
+	ECountyBuildFinishStyle SelectedFinishStyle = ECountyBuildFinishStyle::ClassicPlaster;
+	int32 CurrentFloorLevel = 0;
+	int32 CurrentRotationDeg = 0;
+	int32 GhostGridX = 0;
+	int32 GhostGridY = 0;
+	FVector GhostMachineWorld = FVector::ZeroVector;
+	FString ActiveBuildPlotId;
+	FString LastGhostReason;
+	FString LastStatusBanner;
+	float BannerTimer = 0.0f;
+};

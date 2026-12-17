@@ -19,7 +19,6 @@ public:
 	ATP_VehicleAdvGameMode();
 	virtual APawn* SpawnDefaultPawnFor_Implementation(AController* NewPlayer, AActor* StartSpot) override;
 	virtual void PostLogin(APlayerController* NewPlayer) override;
-	virtual void HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer) override;
 	TSubclassOf<ATP_VehicleAdvPawn> GetAdditionalVehiclePawnClass() const { return AdditionalVehiclePawnClass; }
 	FVector GetAdditionalVehicleLocalOffset() const { return FVector(0.0f, AdditionalVehicleOffset, 0.0f); }
 

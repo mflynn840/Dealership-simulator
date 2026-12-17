@@ -6,7 +6,6 @@
 #pragma once
 
 #include "CountySimCore/Bank.h"
-#include "CountySimCore/StarterEconomyConfig.h"
 #include "CountySimCore/Types.h"
 
 #include <cstdint>
@@ -16,6 +15,17 @@
 #include <vector>
 
 namespace county::sim {
+
+// Starter kit modules (CON-02). Bill items are DefinitionIds in ITEM_CATALOG.
+enum class ModuleKind : std::uint8_t {
+    Foundation,
+    Floor,
+    Wall,
+    DoorFrame,
+    Roof,
+};
+
+[[nodiscard]] std::string_view to_string(ModuleKind kind) noexcept;
 
 // Two-metre grid dimensions and material bill per CON-02 starter kit.
 struct ModuleDef {
@@ -84,34 +94,10 @@ struct PlacementResult {
 };
 
 // Authoritative parcel/construction registry. Bill debits go through the
-// shared Bank so economy invariants hold in one place. When a ContentRegistry
-// is attached, module dimensions, material bills and item unit prices are
-// resolved from validated definition data instead of the built-in starter-kit
-// literals (A008); without one, the attached StarterEconomyConfig supplies
-// the tuning values (A009). Its defaults reproduce the pre-A009 literals, so
-// behavior is identical until a designer overrides them through config.
+// shared Bank so economy invariants hold in one place.
 class COUNTYSIMCORE_API ConstructionRegistry {
 public:
     explicit ConstructionRegistry(Bank& bank) : bank_(&bank) {}
-
-    // Attaches a validated content registry for data-driven module definitions
-    // and item pricing. Passing nullptr restores the config-driven fallback.
-    void set_content_registry(const struct ContentRegistry* registry) noexcept {
-        content_registry_ = registry;
-    }
-    [[nodiscard]] const struct ContentRegistry* content_registry() const noexcept {
-        return content_registry_;
-    }
-
-    // Attaches starter-economy tuning (grid cell, rotation step, fallback
-    // prices, starter module table). Passing nullptr restores the built-in
-    // defaults declared in StarterEconomyConfig.
-    void set_starter_config(const struct StarterEconomyConfig* config) noexcept {
-        starter_config_ = config;
-    }
-    [[nodiscard]] const struct StarterEconomyConfig* starter_config() const noexcept {
-        return starter_config_;
-    }
 
     // Registers a claimable plot. Fails on nil id or degenerate bounds.
     [[nodiscard]] bool register_parcel(EntityId parcel_id, ParcelBounds bounds);
@@ -123,12 +109,6 @@ public:
 
     [[nodiscard]] std::optional<ParcelState> parcel(EntityId parcel_id) const;
     [[nodiscard]] std::size_t parcel_count() const noexcept { return parcels_.size(); }
-    // Snapshot access for persistence adapters.
-    [[nodiscard]] std::vector<ParcelState> all_parcels() const;
-    [[nodiscard]] std::vector<PlacedModule> all_modules() const;
-    // Persistence adapter restore: inserts state verbatim, no commands.
-    void restore_parcel(const ParcelState& parcel);
-    void restore_module(const PlacedModule& module);
 
     // Places a module. Validates bounds, 90° rotation, support graph and
     // overlap before debiting the bill atomically from the claimant's wallet
@@ -160,8 +140,6 @@ private:
         std::int64_t x_cm, std::int64_t y_cm) const;
 
     Bank* bank_;
-    const struct ContentRegistry* content_registry_ = nullptr;
-    const struct StarterEconomyConfig* starter_config_ = nullptr;
     std::map<EntityId, ParcelState> parcels_;
     std::map<EntityId, PlacedModule> modules_;
     CommandReceiptRegistry receipts_;

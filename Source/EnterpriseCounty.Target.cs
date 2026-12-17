@@ -11,6 +11,6 @@ public class EnterpriseCountyTarget : TargetRules
 		Type = TargetType.Game;
 		DefaultBuildSettings = BuildSettingsVersion.V8;
 		IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_9;
-		ExtraModuleNames.AddRange(new string[] { "CountySimCore", "CountyGameplayContracts", "TP_ThirdPerson", "TP_VehicleAdv", "ChaosVehicles" });
+		ExtraModuleNames.AddRange(new string[] { "CountySimCore", "CountyGameplayContracts", "TP_ThirdPerson", "TP_VehicleAdv" });
 	}
 }

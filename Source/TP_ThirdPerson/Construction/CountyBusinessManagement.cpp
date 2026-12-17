@@ -1,0 +1,1320 @@
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+#include "Construction/CountyConstructionSubsystem.h"
+
+#include "Construction/CountyBuildActors.h"
+#include "Construction/CountyBusinessActors.h"
+#include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundWave.h"
+
+void UCountyConstructionSubsystem::PlayCountySFX(
+	UWorld* World, const TCHAR* AssetPath, const FVector& WorldLoc, const float Volume)
+{
+	if (!World || GIsAutomationTesting || IsRunningDedicatedServer())
+	{
+		return;
+	}
+	if (USoundWave* Wave = LoadObject<USoundWave>(nullptr, AssetPath))
+	{
+		if (WorldLoc.IsNearlyZero())
+		{
+			UGameplayStatics::PlaySound2D(World, Wave, Volume, FMath::FRandRange(0.96f, 1.04f));
+		}
+		else
+		{
+			UGameplayStatics::PlaySoundAtLocation(World, Wave, WorldLoc, Volume, FMath::FRandRange(0.94f, 1.06f));
+		}
+	}
+}
+
+FString UCountyConstructionSubsystem::GetBusinessDisplayName(const ECountyBusinessType Type)
+{
+	switch (Type)
+	{
+	case ECountyBusinessType::CarDealership: return TEXT("Car Dealership");
+	case ECountyBusinessType::RetailStore: return TEXT("Retail Store");
+	case ECountyBusinessType::Restaurant: return TEXT("Restaurant");
+	case ECountyBusinessType::GasStation: return TEXT("Gas Station");
+	case ECountyBusinessType::Landlord: return TEXT("Landlord Rentals");
+	case ECountyBusinessType::ContractorBuilder: return TEXT("Contractor / Builder");
+	case ECountyBusinessType::Factory: return TEXT("Manufacturing Factory");
+	case ECountyBusinessType::Farm: return TEXT("Agricultural Farm");
+	case ECountyBusinessType::BotanicalCoop: return TEXT("Botanical Co-op");
+	case ECountyBusinessType::SynthesisLab: return TEXT("Specialty Synthesis Lab");
+	case ECountyBusinessType::Laundromat: return TEXT("Laundromat");
+	case ECountyBusinessType::Arcade: return TEXT("Arcade");
+	case ECountyBusinessType::RealEstateBrokerage: return TEXT("Real Estate Brokerage");
+	case ECountyBusinessType::DoctorsOffice: return TEXT("Doctor's Office");
+	default: return TEXT("Enterprise Business");
+	}
+}
+
+FString UCountyConstructionSubsystem::GetBusinessCategoryName(const ECountyBusinessType Type)
+{
+	switch (Type)
+	{
+	case ECountyBusinessType::CarDealership:
+	case ECountyBusinessType::RetailStore:
+	case ECountyBusinessType::Restaurant:
+	case ECountyBusinessType::GasStation:
+	case ECountyBusinessType::RealEstateBrokerage:
+		return TEXT("Commercial");
+	case ECountyBusinessType::Factory:
+	case ECountyBusinessType::ContractorBuilder:
+		return TEXT("Industrial");
+	case ECountyBusinessType::Farm:
+		return TEXT("Agricultural");
+	case ECountyBusinessType::BotanicalCoop:
+	case ECountyBusinessType::SynthesisLab:
+		return TEXT("Regulated / Restricted");
+	default:
+		return TEXT("Services");
+	}
+}
+
+FString UCountyConstructionSubsystem::GetBusinessMentorOverview(const ECountyBusinessType Type)
+{
+	switch (Type)
+	{
+	case ECountyBusinessType::CarDealership:
+		return TEXT("Coach Jordan: Car Dealership Loop — Order wholesale cars, inspect display pads, host test drives, and close title transfers.");
+	case ECountyBusinessType::RetailStore:
+		return TEXT("Coach Jordan: Retail Store Loop — Receive stock crates, fill shelf facings, price items, and check out buyer baskets.");
+	case ECountyBusinessType::Restaurant:
+		return TEXT("Coach Jordan: Restaurant Loop — Prep raw ingredients, cook hot dishes, serve tables, and clear dishes between diners.");
+	case ECountyBusinessType::GasStation:
+		return TEXT("Coach Jordan: Gas Station Loop — Accept tanker fuel, open pump bays, fuel cars safely, and close pump + snack sales.");
+	case ECountyBusinessType::Landlord:
+		return TEXT("Coach Jordan: Landlord Loop — Furnish rental units, approve tenant leases, collect scheduled rent, and keep utilities serviced.");
+	case ECountyBusinessType::ContractorBuilder:
+		return TEXT("Coach Jordan: Contractor Loop — Accept client bids, deliver site materials, frame and finish modules, and clear inspections.");
+	case ECountyBusinessType::Factory:
+		return TEXT("Coach Jordan: Factory Loop — Hook power panels, load timber into cutters and workbenches, pack goods, and fulfill bulk contracts.");
+	case ECountyBusinessType::Farm:
+		return TEXT("Coach Jordan: Farm Loop — Hook water irrigation, plant seed tokens, advance grow cycles, and ship produce to markets.");
+	case ECountyBusinessType::BotanicalCoop:
+		return TEXT("Coach Jordan: Botanical Co-op Loop — Run powered planters and curing racks, inspect permits, and complete harvest contracts.");
+	case ECountyBusinessType::SynthesisLab:
+		return TEXT("Coach Jordan: Synthesis Lab Loop — Always keep an Air Scrubber powered beside Synthesis Stations before shipping batches!");
+	case ECountyBusinessType::Laundromat:
+		return TEXT("Coach Jordan: Laundromat Loop — Supply detergent and water, run wash loads, transfer to dryers, and collect folding fees.");
+	case ECountyBusinessType::Arcade:
+		return TEXT("Coach Jordan: Arcade Loop — Power up cabinets, issue play tokens, run customer sessions, and service machines.");
+	case ECountyBusinessType::RealEstateBrokerage:
+		return TEXT("Coach Jordan: Brokerage Loop — Pull county comps, host deed showings, clear buyer escrow, and collect broker commissions.");
+	case ECountyBusinessType::DoctorsOffice:
+		return TEXT("Coach Jordan: Doctor's Office Loop — Check patients in, run triage & care stations, use medical kits, and settle billing.");
+	default:
+		return TEXT("Coach Jordan: Work your counter loop with [E] or hire staff via Phone [P]!");
+	}
+}
+
+FString UCountyConstructionSubsystem::GetBusinessLoopStepLabel(
+	const ECountyBusinessType Type, const int32 StepIndex, int64& OutCostCents, int64& OutRewardCents)
+{
+	const int32 S = ((StepIndex % 4) + 4) % 4;
+	OutCostCents = 0;
+	OutRewardCents = 0;
+	switch (Type)
+	{
+	case ECountyBusinessType::CarDealership:
+		if (S == 0) { OutCostCents = 350000; return TEXT("1/4 Order Wholesale Vehicle (-$3,500)"); }
+		if (S == 1) { return TEXT("2/4 Inspect & Stage on Showroom Pad"); }
+		if (S == 2) { return TEXT("3/4 Host Customer Test Drive"); }
+		OutRewardCents = 540000; return TEXT("4/4 Close Title Sale (+$5,400)");
+	case ECountyBusinessType::RetailStore:
+		if (S == 0) { OutCostCents = 12000; return TEXT("1/4 Receive Merchandise Crate (-$120)"); }
+		if (S == 1) { return TEXT("2/4 Stock Shelf Facings & Fridge"); }
+		if (S == 2) { return TEXT("3/4 Ring Customer Basket at POS"); }
+		OutRewardCents = 26000; return TEXT("4/4 Collect Retail Settlement (+$260)");
+	case ECountyBusinessType::Restaurant:
+		if (S == 0) { OutCostCents = 8500; return TEXT("1/4 Prep Fresh Ingredients (-$85)"); }
+		if (S == 1) { return TEXT("2/4 Cook Kitchen Order"); }
+		if (S == 2) { return TEXT("3/4 Serve Dining Table"); }
+		OutRewardCents = 22000; return TEXT("4/4 Collect Check & Bus Table (+$220)");
+	case ECountyBusinessType::GasStation:
+		if (S == 0) { OutCostCents = 40000; return TEXT("1/4 Receive Tanker Fuel Drop (-$400)"); }
+		if (S == 1) { return TEXT("2/4 Open Pump Bays"); }
+		if (S == 2) { return TEXT("3/4 Dispense Fuel & Snacks"); }
+		OutRewardCents = 69000; return TEXT("4/4 Settle Pump Escrow (+$690)");
+	case ECountyBusinessType::Landlord:
+		if (S == 0) { OutCostCents = 25000; return TEXT("1/4 Furnish & Maintain Unit (-$250)"); }
+		if (S == 1) { return TEXT("2/4 List Unit & Screen Tenant"); }
+		if (S == 2) { return TEXT("3/4 Sign Escrow Lease Agreement"); }
+		OutRewardCents = 52000; return TEXT("4/4 Collect Scheduled Rent (+$520)");
+	case ECountyBusinessType::ContractorBuilder:
+		if (S == 0) { OutCostCents = 30000; return TEXT("1/4 Stage Job Materials & Bid (-$300)"); }
+		if (S == 1) { return TEXT("2/4 Frame Walls & Install Modules"); }
+		if (S == 2) { return TEXT("3/4 Pass County Code Inspection"); }
+		OutRewardCents = 120000; return TEXT("4/4 Settle Build Milestone (+$1,200)");
+	case ECountyBusinessType::Factory:
+		if (S == 0) { OutCostCents = 18000; return TEXT("1/4 Load Lumber & Fasteners (-$180)"); }
+		if (S == 1) { return TEXT("2/4 Run Cutter & Workbench Line"); }
+		if (S == 2) { return TEXT("3/4 Pack Crate on Goods Packer"); }
+		OutRewardCents = 48000; return TEXT("4/4 Ship Wholesale Lot (+$480)");
+	case ECountyBusinessType::Farm:
+		if (S == 0) { OutCostCents = 6000; return TEXT("1/4 Till & Sow Crop Seeds (-$60)"); }
+		if (S == 1) { return TEXT("2/4 Irrigate via Water Node"); }
+		if (S == 2) { return TEXT("3/4 Harvest Mature Produce"); }
+		OutRewardCents = 21000; return TEXT("4/4 Ship Produce to Market (+$210)");
+	case ECountyBusinessType::BotanicalCoop:
+		if (S == 0) { OutCostCents = 14000; return TEXT("1/4 Stock Co-op Seed Tokens (-$140)"); }
+		if (S == 1) { return TEXT("2/4 Cultivate in Hydro Planter"); }
+		if (S == 2) { return TEXT("3/4 Cure Batch on Drying Rack"); }
+		OutRewardCents = 46000; return TEXT("4/4 Fulfill Licensed Contract (+$460)");
+	case ECountyBusinessType::SynthesisLab:
+		if (S == 0) { OutCostCents = 24000; return TEXT("1/4 Load Fictional Precursors (-$240)"); }
+		if (S == 1) { return TEXT("2/4 Run Abstract Synthesis Batch"); }
+		if (S == 2) { return TEXT("3/4 Run Air Scrubber & Package"); }
+		OutRewardCents = 82000; return TEXT("4/4 Close Underground Order (+$820)");
+	case ECountyBusinessType::Laundromat:
+		if (S == 0) { OutCostCents = 4500; return TEXT("1/4 Stock Detergent & Water (-$45)"); }
+		if (S == 1) { return TEXT("2/4 Run Washer Batch"); }
+		if (S == 2) { return TEXT("3/4 Transfer Load to Dryer"); }
+		OutRewardCents = 14500; return TEXT("4/4 Collect Laundry Service Fee (+$145)");
+	case ECountyBusinessType::Arcade:
+		if (S == 0) { OutCostCents = 5000; return TEXT("1/4 Prep Cabinets & Prize Counter (-$50)"); }
+		if (S == 1) { return TEXT("2/4 Issue Play Token Bundles"); }
+		if (S == 2) { return TEXT("3/4 Host Customer Arcade Session"); }
+		OutRewardCents = 19500; return TEXT("4/4 Settle Session & Maintain (+$195)");
+	case ECountyBusinessType::RealEstateBrokerage:
+		if (S == 0) { OutCostCents = 15000; return TEXT("1/4 Pull Market Comps & List (-$150)"); }
+		if (S == 1) { return TEXT("2/4 Conduct Client Showing"); }
+		if (S == 2) { return TEXT("3/4 Clear Title & Escrow Check"); }
+		OutRewardCents = 145000; return TEXT("4/4 Close Broker Commission (+$1,450)");
+	case ECountyBusinessType::DoctorsOffice:
+		if (S == 0) { OutCostCents = 11000; return TEXT("1/4 Prep Exam Kit & Supplies (-$110)"); }
+		if (S == 1) { return TEXT("2/4 Triage Checked-In Patient"); }
+		if (S == 2) { return TEXT("3/4 Complete Treatment Session"); }
+		OutRewardCents = 36000; return TEXT("4/4 Settle Clinic Billing (+$360)");
+	default:
+		OutRewardCents = 15000; return TEXT("Complete Business Step");
+	}
+}
+
+FString UCountyConstructionSubsystem::GetEmployeeRoleDisplayName(const ECountyEmployeeRole Role)
+{
+	switch (Role)
+	{
+	case ECountyEmployeeRole::Salesperson: return TEXT("Salesperson");
+	case ECountyEmployeeRole::LotAttendant: return TEXT("Lot Attendant");
+	case ECountyEmployeeRole::Mechanic: return TEXT("Mechanic");
+	case ECountyEmployeeRole::Cashier: return TEXT("Cashier");
+	case ECountyEmployeeRole::Stocker: return TEXT("Stocker");
+	case ECountyEmployeeRole::Manager: return TEXT("Manager");
+	case ECountyEmployeeRole::Cook: return TEXT("Cook");
+	case ECountyEmployeeRole::Server: return TEXT("Server");
+	case ECountyEmployeeRole::Cleaner: return TEXT("Cleaner");
+	case ECountyEmployeeRole::ReceivingDriver: return TEXT("Receiving Driver");
+	case ECountyEmployeeRole::MaintenanceTech: return TEXT("Maintenance Tech");
+	case ECountyEmployeeRole::Builder: return TEXT("Builder");
+	case ECountyEmployeeRole::Foreman: return TEXT("Foreman");
+	case ECountyEmployeeRole::MachineOperator: return TEXT("Machine Operator");
+	case ECountyEmployeeRole::Assembler: return TEXT("Assembler");
+	case ECountyEmployeeRole::WarehouseWorker: return TEXT("Warehouse Worker");
+	case ECountyEmployeeRole::FarmWorker: return TEXT("Farm Worker");
+	case ECountyEmployeeRole::Attendant: return TEXT("Attendant");
+	case ECountyEmployeeRole::RealEstateAgent: return TEXT("Real Estate Agent");
+	case ECountyEmployeeRole::Inspector: return TEXT("Inspector");
+	case ECountyEmployeeRole::Receptionist: return TEXT("Receptionist");
+	case ECountyEmployeeRole::Clinician: return TEXT("Clinician");
+	case ECountyEmployeeRole::Accountant: return TEXT("Accountant");
+	case ECountyEmployeeRole::PublicOfficer: return TEXT("Public Officer");
+	default: return TEXT("Staff");
+	}
+}
+
+FString UCountyConstructionSubsystem::GetEmployeeRankDisplayName(const ECountyEmployeeRank Rank)
+{
+	switch (Rank)
+	{
+	case ECountyEmployeeRank::Trainee: return TEXT("Trainee");
+	case ECountyEmployeeRank::Associate: return TEXT("Associate");
+	case ECountyEmployeeRank::Senior: return TEXT("Senior");
+	case ECountyEmployeeRank::Lead: return TEXT("Lead");
+	default: return TEXT("Associate");
+	}
+}
+
+int64 UCountyConstructionSubsystem::GetBaseHourlyWageForRoleCents(
+	const ECountyEmployeeRole Role, const ECountyEmployeeRank Rank)
+{
+	int64 Base = 1800; // $18/hr baseline
+	switch (Role)
+	{
+	case ECountyEmployeeRole::Clinician:
+	case ECountyEmployeeRole::Accountant:
+	case ECountyEmployeeRole::Manager: Base = 3600; break;
+	case ECountyEmployeeRole::RealEstateAgent:
+	case ECountyEmployeeRole::Foreman:
+	case ECountyEmployeeRole::PublicOfficer: Base = 3100; break;
+	case ECountyEmployeeRole::Mechanic:
+	case ECountyEmployeeRole::Inspector:
+	case ECountyEmployeeRole::MachineOperator:
+	case ECountyEmployeeRole::Builder: Base = 2600; break;
+	case ECountyEmployeeRole::Salesperson:
+	case ECountyEmployeeRole::Cook:
+	case ECountyEmployeeRole::ReceivingDriver:
+	case ECountyEmployeeRole::MaintenanceTech: Base = 2300; break;
+	default: Base = 1800; break;
+	}
+	return Base + static_cast<int64>(Rank) * 600; // +$6/hr expectation per rank tier
+}
+
+void UCountyConstructionSubsystem::InitExtendedBusinessTemplates()
+{
+	auto AddTemplate = [this](
+		const TCHAR* Id,
+		const TCHAR* Name,
+		const TCHAR* Cat,
+		ECountyBuildFinishStyle Style,
+		int32 HalfW,
+		int32 HalfD,
+		TArray<ECountyMachineKind> Machines)
+	{
+		if (Blueprints.ContainsByPredicate([&](const FCountyBuildingTemplate& E) { return E.TemplateId == Id; }))
+		{
+			return;
+		}
+		FCountyBuildingTemplate T;
+		T.TemplateId = Id;
+		T.DisplayName = Name;
+		T.Category = Cat;
+		for (int32 x = -HalfW; x <= HalfW; ++x)
+		{
+			for (int32 y = -HalfD; y <= HalfD; ++y)
+			{
+				T.Modules.Add({x, y, 0, ECountyBuildPieceKind::Foundation, 0, Style});
+				T.Modules.Add({x, y, 0, ECountyBuildPieceKind::Roof, 0, Style});
+				if (y == -HalfD)
+				{
+					T.Modules.Add({x, y, 0, (x == 0) ? ECountyBuildPieceKind::DoorFrame : ECountyBuildPieceKind::WindowWall, 0, Style});
+				}
+				else if (y == HalfD)
+				{
+					T.Modules.Add({x, y, 0, ECountyBuildPieceKind::Wall, 180, Style});
+				}
+				if (x == -HalfW)
+				{
+					T.Modules.Add({x, y, 0, ECountyBuildPieceKind::Wall, 90, Style});
+				}
+				else if (x == HalfW)
+				{
+					T.Modules.Add({x, y, 0, ECountyBuildPieceKind::Wall, 270, Style});
+				}
+			}
+		}
+		for (int32 i = 0; i < Machines.Num(); ++i)
+		{
+			const float XOff = -150.0f + (i % 3) * 150.0f;
+			const float YOff = -80.0f + (i / 3) * 160.0f;
+			T.Machines.Add({FVector(XOff, YOff, 34.0f), 0.0f, Machines[i]});
+		}
+		Blueprints.Add(T);
+	};
+
+	AddTemplate(TEXT("TPL_CarDealership"), TEXT("Car Dealership Showroom"), TEXT("CarDealership"),
+		ECountyBuildFinishStyle::SageStorefront, 1, 1, {ECountyMachineKind::UtilityPanel, ECountyMachineKind::PosTerminal, ECountyMachineKind::Workbench});
+	AddTemplate(TEXT("TPL_RetailStore"), TEXT("Retail Corner Store"), TEXT("RetailStore"),
+		ECountyBuildFinishStyle::ClassicPlaster, 1, 1, {ECountyMachineKind::UtilityPanel, ECountyMachineKind::StorageRack, ECountyMachineKind::PosTerminal});
+	AddTemplate(TEXT("TPL_Restaurant"), TEXT("Enterprise Diner & Kitchen"), TEXT("Restaurant"),
+		ECountyBuildFinishStyle::RedBrick, 1, 1, {ECountyMachineKind::UtilityPanel, ECountyMachineKind::WaterNode, ECountyMachineKind::KitchenStation, ECountyMachineKind::PosTerminal});
+	AddTemplate(TEXT("TPL_GasStation"), TEXT("Roadside Gas Station"), TEXT("GasStation"),
+		ECountyBuildFinishStyle::IndustrialSteel, 1, 1, {ECountyMachineKind::UtilityPanel, ECountyMachineKind::PosTerminal, ECountyMachineKind::StorageRack});
+	AddTemplate(TEXT("TPL_Landlord"), TEXT("Turnkey Rental Duplex"), TEXT("Landlord"),
+		ECountyBuildFinishStyle::NaturalCedar, 1, 1, {ECountyMachineKind::UtilityPanel, ECountyMachineKind::WaterNode, ECountyMachineKind::StorageRack});
+	AddTemplate(TEXT("TPL_Contractor"), TEXT("Contractor Builder Yard"), TEXT("ContractorBuilder"),
+		ECountyBuildFinishStyle::IndustrialSteel, 1, 1, {ECountyMachineKind::UtilityPanel, ECountyMachineKind::LumberCutter, ECountyMachineKind::Workbench});
+	AddTemplate(TEXT("TPL_Factory"), TEXT("Automated Manufacturing Hall"), TEXT("Factory"),
+		ECountyBuildFinishStyle::IndustrialSteel, 1, 1, {ECountyMachineKind::UtilityPanel, ECountyMachineKind::LumberCutter, ECountyMachineKind::Workbench, ECountyMachineKind::GoodsPacker});
+	AddTemplate(TEXT("TPL_Farm"), TEXT("County Farmstead & Barn"), TEXT("Farm"),
+		ECountyBuildFinishStyle::NaturalCedar, 1, 1, {ECountyMachineKind::UtilityPanel, ECountyMachineKind::WaterNode, ECountyMachineKind::StorageRack});
+	AddTemplate(TEXT("TPL_BotanicalCoop"), TEXT("Licensed Botanical Greenhouse"), TEXT("BotanicalCoop"),
+		ECountyBuildFinishStyle::SageStorefront, 1, 1, {ECountyMachineKind::UtilityPanel, ECountyMachineKind::WaterNode, ECountyMachineKind::BotanicalPlanter, ECountyMachineKind::CuringRack});
+	AddTemplate(TEXT("TPL_SynthesisLab"), TEXT("Vented Specialty Lab Shell"), TEXT("SynthesisLab"),
+		ECountyBuildFinishStyle::SlateConcrete, 1, 1, {ECountyMachineKind::UtilityPanel, ECountyMachineKind::WaterNode, ECountyMachineKind::SynthesisStation, ECountyMachineKind::AirScrubber});
+	AddTemplate(TEXT("TPL_Laundromat"), TEXT("Town Coin Laundromat"), TEXT("Laundromat"),
+		ECountyBuildFinishStyle::ClassicPlaster, 1, 1, {ECountyMachineKind::UtilityPanel, ECountyMachineKind::WaterNode, ECountyMachineKind::PosTerminal});
+	AddTemplate(TEXT("TPL_Arcade"), TEXT("Neon Arcade Lounge"), TEXT("Arcade"),
+		ECountyBuildFinishStyle::RedBrick, 1, 1, {ECountyMachineKind::UtilityPanel, ECountyMachineKind::PosTerminal});
+	AddTemplate(TEXT("TPL_RealEstate"), TEXT("County Realty Office"), TEXT("RealEstateBrokerage"),
+		ECountyBuildFinishStyle::SageStorefront, 1, 1, {ECountyMachineKind::UtilityPanel, ECountyMachineKind::PosTerminal, ECountyMachineKind::StorageRack});
+	AddTemplate(TEXT("TPL_DoctorsOffice"), TEXT("Community Medical Clinic"), TEXT("DoctorsOffice"),
+		ECountyBuildFinishStyle::ClassicPlaster, 1, 1, {ECountyMachineKind::UtilityPanel, ECountyMachineKind::WaterNode, ECountyMachineKind::PosTerminal, ECountyMachineKind::StorageRack});
+}
+
+void UCountyConstructionSubsystem::SpawnBusinessEntitiesForPlot(FCountyPlotState& Plot)
+{
+	UWorld* World = GetWorld();
+	if (!World || !World->GetPhysicsScene())
+	{
+		return;
+	}
+	FActorSpawnParameters SP;
+	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	const FVector CounterLoc = Plot.CenterWorld + FVector(0.0f, -Plot.SizeCm.Y * 0.34f, 0.0f);
+	if (!Plot.Business.CounterActor.IsValid())
+	{
+		if (ACountyBusinessCounter* Counter = World->SpawnActor<ACountyBusinessCounter>(
+			ACountyBusinessCounter::StaticClass(), CounterLoc, FRotator::ZeroRotator, SP))
+		{
+			Counter->ConfigureCounter(Plot.PlotId, Plot.Business.BusinessType);
+			Plot.Business.CounterActor = Counter;
+		}
+	}
+	if (Plot.Business.CounterActor.IsValid())
+	{
+		int64 IgnCost = 0, IgnRew = 0;
+		const FString Label = GetBusinessLoopStepLabel(Plot.Business.BusinessType, Plot.Business.LoopStepIndex, IgnCost, IgnRew);
+		Plot.Business.CounterActor->RefreshDisplay(Plot.Business, Label);
+	}
+
+	if (!Plot.Business.MentorActor.IsValid())
+	{
+		const FVector MentorLoc = CounterLoc + FVector(190.0f, -90.0f, 0.0f);
+		if (ACountyBusinessMentorNPC* Mentor = World->SpawnActor<ACountyBusinessMentorNPC>(
+			ACountyBusinessMentorNPC::StaticClass(), MentorLoc, FRotator(0.0f, 180.0f, 0.0f), SP))
+		{
+			Mentor->ConfigureForPlot(Plot.PlotId, Plot.Business.BusinessType, Plot.CenterWorld, Plot.DeliveryZoneWorld, CounterLoc);
+			Plot.Business.MentorActor = Mentor;
+			Mentor->StartGuidedWalkthrough(!GIsAutomationTesting);
+		}
+	}
+}
+
+bool UCountyConstructionSubsystem::SetPlotBusinessType(const FString& PlotId, const ECountyBusinessType Type)
+{
+	FCountyPlotState* P = FindPlotMutable(PlotId);
+	if (!P)
+	{
+		return false;
+	}
+	P->PendingBusinessType = Type;
+	if (!P->bOwned)
+	{
+		return true;
+	}
+	P->Business.BusinessType = Type;
+	P->Business.CompanyName = FString::Printf(TEXT("%s (%s)"), *P->DisplayName, *GetBusinessDisplayName(Type));
+	P->Business.LoopStepIndex = 0;
+	SyncNpcTownFirmsWithPlayerOwnership();
+
+	if (P->Business.CounterActor.IsValid())
+	{
+		int64 C = 0, R = 0;
+		P->Business.CounterActor->ConfigureCounter(P->PlotId, Type);
+		P->Business.CounterActor->RefreshDisplay(P->Business, GetBusinessLoopStepLabel(Type, 0, C, R));
+	}
+	if (P->Business.MentorActor.IsValid())
+	{
+		const FVector CounterLoc = P->Business.CounterActor.IsValid()
+			? P->Business.CounterActor->GetActorLocation()
+			: P->CenterWorld + FVector(0.0f, -P->SizeCm.Y * 0.34f, 0.0f);
+		P->Business.MentorActor->ConfigureForPlot(P->PlotId, Type, P->CenterWorld, P->DeliveryZoneWorld, CounterLoc);
+		P->Business.MentorActor->StartGuidedWalkthrough(!GIsAutomationTesting);
+	}
+	PostBanner(FString::Printf(TEXT("%s converted to %s! Coach Jordan updated."), *P->DisplayName, *GetBusinessDisplayName(Type)));
+	return true;
+}
+
+bool UCountyConstructionSubsystem::ToggleBusinessOpen(const FString& PlotId)
+{
+	FCountyPlotState* P = FindPlotMutable(PlotId);
+	if (!P || !P->bOwned)
+	{
+		return false;
+	}
+	P->Business.bIsOpen = !P->Business.bIsOpen;
+	if (P->Business.CounterActor.IsValid())
+	{
+		int64 C = 0, R = 0;
+		P->Business.CounterActor->RefreshDisplay(
+			P->Business, GetBusinessLoopStepLabel(P->Business.BusinessType, P->Business.LoopStepIndex, C, R));
+	}
+	PostBanner(FString::Printf(TEXT("%s is now %s!"), *P->Business.CompanyName, P->Business.bIsOpen ? TEXT("OPEN") : TEXT("CLOSED")));
+	return true;
+}
+
+bool UCountyConstructionSubsystem::AdjustBusinessPriceMultiplier(const FString& PlotId, const float Delta)
+{
+	FCountyPlotState* P = FindPlotMutable(PlotId);
+	if (!P || !P->bOwned) return false;
+	P->Business.PriceMultiplier = FMath::Clamp(P->Business.PriceMultiplier + Delta, 0.70f, 1.50f);
+	return true;
+}
+
+FString UCountyConstructionSubsystem::GetBusinessSignatureDetails(const ECountyBusinessType Type)
+{
+	switch (Type)
+	{
+	case ECountyBusinessType::CarDealership:
+		return TEXT("Specialties: 10 Showroom Chassis · Financing & Titles · Trade-Ins · Synergy: Workbench + POS Terminal");
+	case ECountyBusinessType::RetailStore:
+		return TEXT("Specialties: Groceries, Apparel, Hardware & Packaged Goods · Synergy: Storage Racks + POS Terminal");
+	case ECountyBusinessType::Restaurant:
+		return TEXT("Specialties: Hot Diner Plates, Takeout Orders & Beverage Service · Synergy: Water Node + Kitchen Station");
+	case ECountyBusinessType::GasStation:
+		return TEXT("Specialties: Fleet Diesel, Octane Fuel Bays & 24h Convenience Snacks · Synergy: Utility Panel + Storage Rack");
+	case ECountyBusinessType::Landlord:
+		return TEXT("Specialties: Furnished Apartments, Commercial Leases & Utilities · Synergy: Water Node + Interiors");
+	case ECountyBusinessType::ContractorBuilder:
+		return TEXT("Specialties: Turnkey Build Contracts, Framing & Code Signoffs · Synergy: Lumber Cutter + Workbench");
+	case ECountyBusinessType::Factory:
+		return TEXT("Specialties: Bulk Furniture Lots, Cut Timber & Crated Exports · Synergy: Lumber Cutter + Goods Packer");
+	case ECountyBusinessType::Farm:
+		return TEXT("Specialties: Fresh Produce Crates, Livestock Feed & Regional Supply · Synergy: Water Node + Storage Rack");
+	case ECountyBusinessType::BotanicalCoop:
+		return TEXT("Specialties: Licensed Hydro Cultivars & Cured Batches · Synergy: Water Node + Planter + Curing Rack");
+	case ECountyBusinessType::SynthesisLab:
+		return TEXT("Specialties: High-Margin Specialty Batches (Requires Air Scrubber) · Synergy: Synthesis Station + Air Scrubber");
+	case ECountyBusinessType::Laundromat:
+		return TEXT("Specialties: Wash-and-Fold Service, Bulk Commercial Linen & Vending · Synergy: Water Node + POS");
+	case ECountyBusinessType::Arcade:
+		return TEXT("Specialties: Arcade Tokens, High-Score Tournaments & Prize Counter · Synergy: Utility Panel + POS");
+	case ECountyBusinessType::RealEstateBrokerage:
+		return TEXT("Specialties: Deed Brokerage, Appraisals & Escrow Closings · Synergy: POS Terminal + Storage Rack");
+	case ECountyBusinessType::DoctorsOffice:
+		return TEXT("Specialties: Walk-in Triage, Wellness Physicals & Lab Diagnostics · Synergy: Water Node + Medical Stock");
+	default:
+		return TEXT("Multi-step Enterprise Operation");
+	}
+}
+
+int32 UCountyConstructionSubsystem::GetPlotMachineSynergyBonusPercent(const FString& PlotId) const
+{
+	const FCountyPlotState* Plot = FindPlotById(PlotId);
+	if (!Plot)
+	{
+		return 0;
+	}
+	TSet<ECountyMachineKind> UniqueKinds;
+	for (const TWeakObjectPtr<ACountyPlacedMachine>& M : Plot->PlacedMachines)
+	{
+		if (M.IsValid())
+		{
+			UniqueKinds.Add(M->GetMachineKind());
+		}
+	}
+	for (const auto& Pair : Plot->MachineStock)
+	{
+		if (Pair.Value > 0)
+		{
+			UniqueKinds.Add(Pair.Key);
+		}
+	}
+	int32 Bonus = FMath::Min(35, UniqueKinds.Num() * 7);
+	if (Plot->bDeliveryBayUpgraded)
+	{
+		Bonus += 10;
+	}
+	return FMath::Clamp(Bonus, 0, 45);
+}
+
+bool UCountyConstructionSubsystem::UpgradeBusinessTier(const FString& PlotId)
+{
+	FCountyPlotState* P = FindPlotMutable(PlotId);
+	if (!P || !P->bOwned || P->Business.UpgradeTier >= 3)
+	{
+		return false;
+	}
+	const int64 UpgradeCost = (P->Business.UpgradeTier == 1) ? 250000 : 500000;
+	if (!DebitPlayer(UpgradeCost, FString::Printf(TEXT("Business Upgrade Tier %d: %s"), P->Business.UpgradeTier + 1, *P->DisplayName)))
+	{
+		PostBanner(FString::Printf(TEXT("Need $%lld to upgrade %s!"), UpgradeCost / 100, *P->DisplayName));
+		return false;
+	}
+	P->Business.UpgradeTier += 1;
+	P->Business.OperatingExpensesCents += UpgradeCost;
+	P->Business.QualityRating = FMath::Clamp(P->Business.QualityRating + 12, 0, 100);
+	P->Business.Reputation = FMath::Clamp(P->Business.Reputation + 8, 0, 100);
+	PlayCountySFX(GetWorld(), TEXT("/Game/County/Audio/SFX/SFX_CashRegister.SFX_CashRegister"), P->CenterWorld, 0.7f);
+	PostBanner(FString::Printf(TEXT("Upgraded %s to Tier %d (+25%% Payout & Quality %d%%)!"),
+		*P->Business.CompanyName, P->Business.UpgradeTier, P->Business.QualityRating));
+	return true;
+}
+
+bool UCountyConstructionSubsystem::RunBusinessMarketingCampaign(const FString& PlotId)
+{
+	FCountyPlotState* P = FindPlotMutable(PlotId);
+	if (!P || !P->bOwned)
+	{
+		return false;
+	}
+	constexpr int64 CampaignCost = 50000; // $500
+	if (!DebitPlayer(CampaignCost, FString::Printf(TEXT("EC 98.7 FM Ad Campaign: %s"), *P->DisplayName)))
+	{
+		PostBanner(TEXT("Need $500 for Marketing Campaign!"));
+		return false;
+	}
+	P->Business.OperatingExpensesCents += CampaignCost;
+	P->Business.MarketingBoostTicks += 10;
+	P->Business.CustomerQueueCount += 6;
+	P->Business.Reputation = FMath::Clamp(P->Business.Reputation + 4, 0, 100);
+	PlayCountySFX(GetWorld(), TEXT("/Game/County/Audio/SFX/SFX_PhoneClick.SFX_PhoneClick"), FVector::ZeroVector, 0.7f);
+	PostBanner(FString::Printf(TEXT("EC 98.7 FM Radio Ad LIVE for %s (+6 Customers, +30%% Traffic)!"), *P->Business.CompanyName));
+	return true;
+}
+
+bool UCountyConstructionSubsystem::ToggleBusinessAutoRestock(const FString& PlotId)
+{
+	FCountyPlotState* P = FindPlotMutable(PlotId);
+	if (!P || !P->bOwned)
+	{
+		return false;
+	}
+	P->Business.bAutoRestock = !P->Business.bAutoRestock;
+	PostBanner(FString::Printf(TEXT("%s Auto-Restock: %s"), *P->DisplayName, P->Business.bAutoRestock ? TEXT("ON") : TEXT("OFF")));
+	return true;
+}
+
+bool UCountyConstructionSubsystem::AdvanceBusinessLoopStep(const FString& PlotId, const bool bManualPlayerAction)
+{
+	FCountyPlotState* P = FindPlotMutable(PlotId);
+	if (!P || !P->bOwned)
+	{
+		return false;
+	}
+	int64 StepCost = 0;
+	int64 StepReward = 0;
+	const FString StepText = GetBusinessLoopStepLabel(P->Business.BusinessType, P->Business.LoopStepIndex, StepCost, StepReward);
+
+	if (StepCost > 0)
+	{
+		if (!bManualPlayerAction && !P->Business.bAutoRestock)
+		{
+			return false;
+		}
+		if (!DebitPlayer(StepCost, FString::Printf(TEXT("%s · %s"), *GetBusinessDisplayName(P->Business.BusinessType), *StepText)))
+		{
+			PostBanner(TEXT("Not enough cash for business operating step!"));
+			return false;
+		}
+		P->Business.OperatingExpensesCents += StepCost;
+	}
+
+	if (StepReward > 0)
+	{
+		// Tier, Quality Rating, Machine Synergy, Marketing Campaign, Price Multiplier & Staff Skill all enrich payout!
+		int32 StaffCount = 0;
+		int32 AvgSkill = 30;
+		for (const FCountyEmployeeRecord& Emp : HiredEmployees)
+		{
+			if (Emp.AssignedPlotId == PlotId)
+			{
+				++StaffCount;
+				AvgSkill += Emp.Skill;
+			}
+		}
+		const float StaffFactor = 1.0f + FMath::Min(0.6f, StaffCount * 0.12f) + (StaffCount > 0 ? (AvgSkill / FMath::Max(1, StaffCount)) * 0.002f : 0.0f);
+		const float TierFactor = 1.0f + (P->Business.UpgradeTier - 1) * 0.25f;
+		const float QualityFactor = 0.85f + (P->Business.QualityRating / 250.0f);
+		const float SynergyFactor = 1.0f + (GetPlotMachineSynergyBonusPercent(PlotId) / 100.0f);
+		const float CampaignFactor = (P->Business.MarketingBoostTicks > 0) ? 1.25f : 1.0f;
+
+		const int64 FinalPayout = FMath::RoundToInt64(
+			static_cast<double>(StepReward) * P->Business.PriceMultiplier * StaffFactor * TierFactor * QualityFactor * SynergyFactor * CampaignFactor);
+		CreditPlayerRevenue(FinalPayout, FString::Printf(TEXT("%s Customer Sale"), *GetBusinessDisplayName(P->Business.BusinessType)));
+		P->Business.TotalRevenueCents += FinalPayout;
+		P->Business.LoopsCompleted += 1;
+		P->Business.CustomerQueueCount = FMath::Max(0, P->Business.CustomerQueueCount - 1) + (P->Business.MarketingBoostTicks > 0 ? 2 : 1);
+		if (P->Business.MarketingBoostTicks > 0)
+		{
+			P->Business.MarketingBoostTicks -= 1;
+		}
+		P->Business.Reputation = FMath::Clamp(P->Business.Reputation + 1, 0, 100);
+		P->Business.QualityRating = FMath::Clamp(P->Business.QualityRating + (StaffCount > 0 ? 1 : 0), 0, 100);
+
+		if (P->Business.BusinessType == ECountyBusinessType::SynthesisLab)
+		{
+			HandleIllicitMachineCycleCompleted(PlotId, P->CenterWorld);
+		}
+	}
+
+	P->Business.LoopStepIndex = (P->Business.LoopStepIndex + 1) % 4;
+	if (P->Business.CounterActor.IsValid())
+	{
+		int64 NextC = 0, NextR = 0;
+		P->Business.CounterActor->RefreshDisplay(
+			P->Business, GetBusinessLoopStepLabel(P->Business.BusinessType, P->Business.LoopStepIndex, NextC, NextR));
+	}
+	if (bManualPlayerAction)
+	{
+		PostBanner(FString::Printf(TEXT("%s: Completed [%s]"), *GetBusinessDisplayName(P->Business.BusinessType), *StepText));
+	}
+	return true;
+}
+
+bool UCountyConstructionSubsystem::SummonBusinessMentor(const FString& PlotId, const bool bStartTour)
+{
+	FCountyPlotState* P = FindPlotMutable(PlotId);
+	if (!P || !P->bOwned)
+	{
+		return false;
+	}
+	SpawnBusinessEntitiesForPlot(*P);
+	if (P->Business.MentorActor.IsValid() && bStartTour)
+	{
+		P->Business.MentorActor->StartGuidedWalkthrough(!GIsAutomationTesting);
+	}
+	return P->Business.MentorActor.IsValid();
+}
+
+FString UCountyConstructionSubsystem::GetActiveMentorSubtitle() const
+{
+	for (const FCountyPlotState& P : Plots)
+	{
+		if (P.Business.MentorActor.IsValid())
+		{
+			const FString Sub = P.Business.MentorActor->GetCurrentSubtitle();
+			if (!Sub.IsEmpty())
+			{
+				return Sub;
+			}
+		}
+	}
+	return FString();
+}
+
+void UCountyConstructionSubsystem::RefreshCandidatePool()
+{
+	CandidatePool.Reset();
+	static const TCHAR* FirstNames[] = {
+		TEXT("Maya"), TEXT("Devon"), TEXT("Elena"), TEXT("Marcus"), TEXT("Sofia"), TEXT("Carter"),
+		TEXT("Nadia"), TEXT("Liam"), TEXT("Hannah"), TEXT("Owen"), TEXT("Chloe"), TEXT("Trevor"),
+		TEXT("Priya"), TEXT("Gabe"), TEXT("Zoe"), TEXT("Lucas"), TEXT("Avery"), TEXT("Caleb"),
+		TEXT("Kendra"), TEXT("Julian"), TEXT("Tess"), TEXT("Mateo"), TEXT("Morgan"), TEXT("Sam")
+	};
+	static const TCHAR* LastNames[] = {
+		TEXT("Reyes"), TEXT("Keller"), TEXT("Brooks"), TEXT("Patel"), TEXT("Vance"), TEXT("Ortiz"),
+		TEXT("Chen"), TEXT("Mercer"), TEXT("Hayes"), TEXT("Bennett"), TEXT("Morales"), TEXT("Grant"),
+		TEXT("Foster"), TEXT("Kim"), TEXT("Reed"), TEXT("Diaz"), TEXT("Shaw"), TEXT("Cole"),
+		TEXT("Price"), TEXT("Sato"), TEXT("Warren"), TEXT("Bryant"), TEXT("Quinn"), TEXT("Hart")
+	};
+
+	const int32 NumRoles = static_cast<int32>(ECountyEmployeeRole::Count);
+	for (int32 r = 0; r < NumRoles; ++r)
+	{
+		const ECountyEmployeeRole Role = static_cast<ECountyEmployeeRole>(r);
+		FCountyEmployeeRecord Cand;
+		Cand.EmployeeId = FString::Printf(TEXT("EMP-%04llu"), EmployeeCounter++);
+		Cand.FullName = FString::Printf(TEXT("%s %s"), FirstNames[r % 24], LastNames[(r * 7) % 24]);
+		Cand.Role = Role;
+		Cand.Rank = ECountyEmployeeRank::Trainee;
+		Cand.Skill = 28 + ((r * 11) % 35);
+		Cand.ExpectedWageCents = GetBaseHourlyWageForRoleCents(Role, Cand.Rank);
+		Cand.HourlyWageCents = Cand.ExpectedWageCents;
+		Cand.Happiness = 78;
+		CandidatePool.Add(Cand);
+	}
+}
+
+bool UCountyConstructionSubsystem::HireEmployee(const FString& CandidateId, const FString& PlotId)
+{
+	const FCountyPlotState* Plot = FindPlotById(PlotId);
+	if (!Plot || !Plot->bOwned)
+	{
+		PostBanner(TEXT("Buy a Business Plot before hiring staff!"));
+		return false;
+	}
+	const int32 Idx = CandidatePool.IndexOfByPredicate([&](const FCountyEmployeeRecord& C) { return C.EmployeeId == CandidateId; });
+	if (Idx == INDEX_NONE)
+	{
+		return false;
+	}
+
+	FCountyEmployeeRecord Rec = CandidatePool[Idx];
+	CandidatePool.RemoveAt(Idx);
+	Rec.AssignedPlotId = PlotId;
+	Rec.Happiness = 82;
+	Rec.UnhappyTicks = 0;
+	Rec.MoodBanner = TEXT("Excited to Start");
+
+	if (UWorld* World = GetWorld(); World && World->GetPhysicsScene())
+	{
+		const int32 N = HiredEmployees.Num();
+		const FVector SpawnLoc = Plot->CenterWorld + FVector(-220.0f + (N % 4) * 140.0f, -200.0f + (N / 4) * 120.0f, 0.0f);
+		FActorSpawnParameters SP;
+		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		if (ACountyEmployeeCharacter* Actor = World->SpawnActor<ACountyEmployeeCharacter>(
+			ACountyEmployeeCharacter::StaticClass(), SpawnLoc, FRotator::ZeroRotator, SP))
+		{
+			const FVector CounterLoc = Plot->Business.CounterActor.IsValid()
+				? Plot->Business.CounterActor->GetActorLocation()
+				: Plot->CenterWorld;
+			Actor->ConfigureEmployee(Rec, Plot->CenterWorld, CounterLoc);
+			Actor->ShowSpeechReaction(TEXT("Ready to work, Boss!"));
+			Rec.WorldActor = Actor;
+		}
+	}
+
+	HiredEmployees.Add(Rec);
+	PlayCountySFX(GetWorld(), TEXT("/Game/County/Audio/SFX/SFX_PhoneClick.SFX_PhoneClick"), FVector::ZeroVector, 0.65f);
+	PostBanner(FString::Printf(TEXT("Hired %s as %s at %s ($%lld/hr)!"),
+		*Rec.FullName, *GetEmployeeRoleDisplayName(Rec.Role), *Plot->DisplayName, Rec.HourlyWageCents / 100));
+
+	if (CandidatePool.Num() < 8)
+	{
+		RefreshCandidatePool();
+	}
+	return true;
+}
+
+bool UCountyConstructionSubsystem::HireEmployeeByRole(const ECountyEmployeeRole Role, const FString& PlotId)
+{
+	for (const FCountyEmployeeRecord& Cand : CandidatePool)
+	{
+		if (Cand.Role == Role)
+		{
+			return HireEmployee(Cand.EmployeeId, PlotId);
+		}
+	}
+	RefreshCandidatePool();
+	for (const FCountyEmployeeRecord& Cand : CandidatePool)
+	{
+		if (Cand.Role == Role)
+		{
+			return HireEmployee(Cand.EmployeeId, PlotId);
+		}
+	}
+	return false;
+}
+
+bool UCountyConstructionSubsystem::FireEmployee(const FString& EmployeeId)
+{
+	const int32 Idx = HiredEmployees.IndexOfByPredicate([&](const FCountyEmployeeRecord& E) { return E.EmployeeId == EmployeeId; });
+	if (Idx == INDEX_NONE) return false;
+
+	const FString EmpName = HiredEmployees[Idx].FullName;
+	if (HiredEmployees[Idx].WorldActor.IsValid())
+	{
+		HiredEmployees[Idx].WorldActor->Destroy();
+	}
+	HiredEmployees.RemoveAt(Idx);
+	PostBanner(FString::Printf(TEXT("Terminated employment of %s."), *EmpName));
+	return true;
+}
+
+bool UCountyConstructionSubsystem::PraiseEmployee(const FString& EmployeeId)
+{
+	for (FCountyEmployeeRecord& E : HiredEmployees)
+	{
+		if (E.EmployeeId == EmployeeId)
+		{
+			const float Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
+			if (Now - E.LastPraisedWorldTime < 6.0f && !GIsAutomationTesting)
+			{
+				PostBanner(FString::Printf(TEXT("%s appreciates it, give them a moment!"), *E.FullName));
+				return false;
+			}
+			E.LastPraisedWorldTime = Now;
+			E.Happiness = FMath::Clamp(E.Happiness + 14, 0, 100);
+			E.UnhappyTicks = 0;
+			E.MoodBanner = TEXT("Praised!");
+			if (E.WorldActor.IsValid())
+			{
+				E.WorldActor->ShowSpeechReaction(TEXT("Thanks Boss! Feels great!"));
+				E.WorldActor->UpdateFromRecord(E);
+			}
+			PostBanner(FString::Printf(TEXT("Praised %s -> Morale %d%%!"), *E.FullName, E.Happiness));
+			return true;
+		}
+	}
+	return false;
+}
+
+bool UCountyConstructionSubsystem::PromoteEmployee(const FString& EmployeeId)
+{
+	for (FCountyEmployeeRecord& E : HiredEmployees)
+	{
+		if (E.EmployeeId == EmployeeId)
+		{
+			if (E.Rank == ECountyEmployeeRank::Lead)
+			{
+				PostBanner(FString::Printf(TEXT("%s is already at Lead rank!"), *E.FullName));
+				return false;
+			}
+			E.Rank = static_cast<ECountyEmployeeRank>(static_cast<uint8>(E.Rank) + 1);
+			E.ExpectedWageCents = GetBaseHourlyWageForRoleCents(E.Role, E.Rank);
+			E.Skill = FMath::Clamp(E.Skill + 8, 0, 100);
+			E.Happiness = FMath::Clamp(E.Happiness + 16, 0, 100);
+			E.UnhappyTicks = 0;
+			E.MoodBanner = TEXT("Promoted!");
+			if (E.WorldActor.IsValid())
+			{
+				E.WorldActor->ShowSpeechReaction(TEXT("Promoted! Won't let you down!"));
+				E.WorldActor->UpdateFromRecord(E);
+			}
+			PlayCountySFX(GetWorld(), TEXT("/Game/County/Audio/SFX/SFX_MachineReady.SFX_MachineReady"), FVector::ZeroVector, 0.55f);
+			PostBanner(FString::Printf(TEXT("Promoted %s to %s (Fair Pay now $%lld/hr)"),
+				*E.FullName, *GetEmployeeRankDisplayName(E.Rank), E.ExpectedWageCents / 100));
+			return true;
+		}
+	}
+	return false;
+}
+
+bool UCountyConstructionSubsystem::DemoteEmployee(const FString& EmployeeId)
+{
+	for (FCountyEmployeeRecord& E : HiredEmployees)
+	{
+		if (E.EmployeeId == EmployeeId)
+		{
+			if (E.Rank == ECountyEmployeeRank::Trainee)
+			{
+				E.Happiness = FMath::Clamp(E.Happiness - 25, 0, 100);
+			}
+			else
+			{
+				E.Rank = static_cast<ECountyEmployeeRank>(static_cast<uint8>(E.Rank) - 1);
+				E.ExpectedWageCents = GetBaseHourlyWageForRoleCents(E.Role, E.Rank);
+				E.Happiness = FMath::Clamp(E.Happiness - 24, 0, 100);
+			}
+			E.MoodBanner = TEXT("Demoted");
+			if (E.WorldActor.IsValid())
+			{
+				E.WorldActor->ShowSpeechReaction(TEXT("Ouch... that stings."));
+				E.WorldActor->UpdateFromRecord(E);
+			}
+			PostBanner(FString::Printf(TEXT("Demoted %s -> Morale dropped to %d%%!"), *E.FullName, E.Happiness));
+			if (E.Happiness <= 5)
+			{
+				StepEmployeeMoraleAndPayroll(0.25f);
+			}
+			return true;
+		}
+	}
+	return false;
+}
+
+bool UCountyConstructionSubsystem::AdjustEmployeeWage(const FString& EmployeeId, const int64 DeltaCents)
+{
+	for (FCountyEmployeeRecord& E : HiredEmployees)
+	{
+		if (E.EmployeeId == EmployeeId)
+		{
+			E.HourlyWageCents = FMath::Max(500LL, E.HourlyWageCents + DeltaCents); // $5/hr minimum floor clamp
+			if (DeltaCents > 0)
+			{
+				E.Happiness = FMath::Clamp(E.Happiness + 8, 0, 100);
+				E.MoodBanner = TEXT("Got a Raise");
+			}
+			else if (DeltaCents < 0)
+			{
+				E.Happiness = FMath::Clamp(E.Happiness - 10, 0, 100);
+				E.MoodBanner = TEXT("Pay Cut");
+			}
+			if (E.WorldActor.IsValid())
+			{
+				E.WorldActor->UpdateFromRecord(E);
+			}
+			return true;
+		}
+	}
+	return false;
+}
+
+bool UCountyConstructionSubsystem::MatchEmployeeFairWage(const FString& EmployeeId)
+{
+	for (FCountyEmployeeRecord& E : HiredEmployees)
+	{
+		if (E.EmployeeId == EmployeeId)
+		{
+			E.HourlyWageCents = E.ExpectedWageCents;
+			E.Happiness = FMath::Clamp(E.Happiness + 10, 0, 100);
+			E.UnhappyTicks = 0;
+			E.MoodBanner = TEXT("Fairly Paid");
+			if (E.WorldActor.IsValid())
+			{
+				E.WorldActor->UpdateFromRecord(E);
+			}
+			return true;
+		}
+	}
+	return false;
+}
+
+void UCountyConstructionSubsystem::StepEmployeeMoraleAndPayroll(const float SimHours)
+{
+	TArray<int32> QuittingIndices;
+	for (int32 i = 0; i < HiredEmployees.Num(); ++i)
+	{
+		FCountyEmployeeRecord& E = HiredEmployees[i];
+		const int64 PayAmount = FMath::RoundToInt64(static_cast<double>(E.HourlyWageCents) * SimHours);
+		const bool bPaid = DebitPlayer(PayAmount, FString::Printf(TEXT("Payroll: %s"), *E.FullName));
+		if (FCountyPlotState* Plot = FindPlotMutable(E.AssignedPlotId))
+		{
+			if (bPaid) Plot->Business.TotalPayrollCents += PayAmount;
+		}
+
+		// Evaluate Happiness from wage fairness per NPC-03!
+		if (!bPaid)
+		{
+			E.Happiness = FMath::Clamp(E.Happiness - 30, 0, 100);
+			E.MoodBanner = TEXT("Unpaid!");
+		}
+		else if (E.HourlyWageCents < (E.ExpectedWageCents * 75) / 100)
+		{
+			E.Happiness = FMath::Clamp(E.Happiness - 18, 0, 100);
+			E.MoodBanner = TEXT("Severely Underpaid!");
+		}
+		else if (E.HourlyWageCents < E.ExpectedWageCents)
+		{
+			E.Happiness = FMath::Clamp(E.Happiness - 8, 0, 100);
+			E.MoodBanner = TEXT("Underpaid");
+		}
+		else if (E.HourlyWageCents >= (E.ExpectedWageCents * 120) / 100)
+		{
+			E.Happiness = FMath::Clamp(E.Happiness + 5, 0, 100);
+			E.MoodBanner = TEXT("Generous Pay");
+		}
+		else
+		{
+			E.Happiness = FMath::Clamp(E.Happiness + 1, 0, 100);
+			E.MoodBanner = TEXT("Steady");
+		}
+
+		// Deterministic NPC-03 skill curve: gain = max(1, floor(4 * (100 - skill) / 100))
+		const int32 Gain = FMath::Max(1, (4 * (100 - E.Skill)) / 100);
+		E.Skill = FMath::Clamp(E.Skill + Gain, 0, 100);
+
+		if (E.Happiness <= 15)
+		{
+			++E.UnhappyTicks;
+			if (E.UnhappyTicks >= 2 || E.Happiness <= 5)
+			{
+				QuittingIndices.Add(i);
+				continue;
+			}
+		}
+		else
+		{
+			E.UnhappyTicks = 0;
+		}
+
+		if (E.WorldActor.IsValid())
+		{
+			E.WorldActor->UpdateFromRecord(E);
+		}
+	}
+
+	// Process quits from highest index down
+	for (int32 q = QuittingIndices.Num() - 1; q >= 0; --q)
+	{
+		const int32 Idx = QuittingIndices[q];
+		const FString Name = HiredEmployees[Idx].FullName;
+		const FString RoleName = GetEmployeeRoleDisplayName(HiredEmployees[Idx].Role);
+		if (HiredEmployees[Idx].WorldActor.IsValid())
+		{
+			HiredEmployees[Idx].WorldActor->Destroy();
+		}
+		HiredEmployees.RemoveAt(Idx);
+		PostBanner(FString::Printf(TEXT("QUIT NOTICE: %s (%s) got too unhappy and QUIT!"), *Name, *RoleName));
+	}
+}
+
+void UCountyConstructionSubsystem::TickBusinessesAndEmployees(const float DeltaTime)
+{
+	EmployeePayrollAccum += DeltaTime;
+	if (EmployeePayrollAccum >= 10.0f)
+	{
+		EmployeePayrollAccum = 0.0f;
+		if (HiredEmployees.Num() > 0)
+		{
+			StepEmployeeMoraleAndPayroll(1.0f);
+		}
+	}
+
+	// Staffed Open businesses automatically run customer loop steps over time!
+	for (FCountyPlotState& Plot : Plots)
+	{
+		if (!Plot.bOwned || !Plot.Business.bIsOpen)
+		{
+			continue;
+		}
+		int32 StaffOnPlot = 0;
+		for (const FCountyEmployeeRecord& E : HiredEmployees)
+		{
+			if (E.AssignedPlotId == Plot.PlotId) ++StaffOnPlot;
+		}
+		if (StaffOnPlot <= 0)
+		{
+			continue;
+		}
+		const float SpeedMult = (1.0f + StaffOnPlot * 0.35f) * (1.0f + (Plot.Business.UpgradeTier - 1) * 0.22f)
+			* (Plot.Business.MarketingBoostTicks > 0 ? 1.30f : 1.0f);
+		Plot.Business.AutoWorkAccum += DeltaTime * SpeedMult;
+		if (Plot.Business.AutoWorkAccum >= 6.5f)
+		{
+			Plot.Business.AutoWorkAccum = 0.0f;
+			AdvanceBusinessLoopStep(Plot.PlotId, false);
+		}
+	}
+
+	// Simulate all NPC-run Town Firms for business types the player does NOT currently own!
+	NpcTownSimAccum += DeltaTime;
+	if (NpcTownSimAccum >= 5.0f)
+	{
+		NpcTownSimAccum = 0.0f;
+		StepNpcTownFirms(5.0f);
+	}
+}
+
+void UCountyConstructionSubsystem::InitNpcTownFirms()
+{
+	NpcTownFirms.Reset();
+	auto AddFirm = [this](const TCHAR* Id, const TCHAR* Name, const TCHAR* Owner, ECountyBusinessType Type,
+		int32 Staff, int64 ContractPayCents, const TCHAR* Summary)
+	{
+		FCountyNpcTownFirm F;
+		F.FirmId = Id;
+		F.FirmName = Name;
+		F.OwnerNpcName = Owner;
+		F.BusinessType = Type;
+		F.bNpcActivelyRunning = true;
+		F.NpcStaffCount = Staff;
+		F.Reputation = 64 + (NpcTownFirms.Num() % 18);
+		F.WholesaleContractPayoutCents = ContractPayCents;
+		F.SpecialtySummary = Summary;
+		NpcTownFirms.Add(F);
+	};
+
+	AddFirm(TEXT("NPC-FIRM-01"), TEXT("Heartland Auto Mall"), TEXT("Arthur Pendelton"), ECountyBusinessType::CarDealership, 5, 165000, TEXT("County sedan & truck sales"));
+	AddFirm(TEXT("NPC-FIRM-02"), TEXT("Main Street General"), TEXT("Rosa Morales"), ECountyBusinessType::RetailStore, 4, 42000, TEXT("Everyday groceries & supplies"));
+	AddFirm(TEXT("NPC-FIRM-03"), TEXT("Route 98 Diner"), TEXT("Clara Jenkins"), ECountyBusinessType::Restaurant, 4, 38000, TEXT("Hot plate lunches & coffee"));
+	AddFirm(TEXT("NPC-FIRM-04"), TEXT("Enterprise Fuel & Mart"), TEXT("Dale Kowalski"), ECountyBusinessType::GasStation, 3, 72000, TEXT("24h pumps & travel snacks"));
+	AddFirm(TEXT("NPC-FIRM-05"), TEXT("Civic Housing Trust"), TEXT("Evelyn Vance"), ECountyBusinessType::Landlord, 3, 55000, TEXT("Midtown duplex leasing"));
+	AddFirm(TEXT("NPC-FIRM-06"), TEXT("Summit Civil Builders"), TEXT("Hector Ortiz"), ECountyBusinessType::ContractorBuilder, 6, 130000, TEXT("Municipal framing & concrete"));
+	AddFirm(TEXT("NPC-FIRM-07"), TEXT("County Wood & Steel"), TEXT("Nolan Greer"), ECountyBusinessType::Factory, 7, 110000, TEXT("Prefab boards & crated goods"));
+	AddFirm(TEXT("NPC-FIRM-08"), TEXT("Greenvalley Family Farms"), TEXT("Miriam Cho"), ECountyBusinessType::Farm, 5, 48000, TEXT("Raw produce & harvest grain"));
+	AddFirm(TEXT("NPC-FIRM-09"), TEXT("Verified Botanicals Co."), TEXT("Julian Reed"), ECountyBusinessType::BotanicalCoop, 3, 95000, TEXT("Licensed greenhouse crop lots"));
+	AddFirm(TEXT("NPC-FIRM-10"), TEXT("Back-Alley Chem Collective"), TEXT("Unknown Broker"), ECountyBusinessType::SynthesisLab, 2, 180000, TEXT("Underground synthetic lots"));
+	AddFirm(TEXT("NPC-FIRM-11"), TEXT("Soapbox Spin & Wash"), TEXT("Tessa Navarro"), ECountyBusinessType::Laundromat, 2, 32000, TEXT("Commercial linen & dry clean"));
+	AddFirm(TEXT("NPC-FIRM-12"), TEXT("Neon Pixel Arcade"), TEXT("Miles Bennett"), ECountyBusinessType::Arcade, 3, 40000, TEXT("Cabinet tokens & leagues"));
+	AddFirm(TEXT("NPC-FIRM-13"), TEXT("Keystone Realty Group"), TEXT("Patricia Shaw"), ECountyBusinessType::RealEstateBrokerage, 4, 155000, TEXT("Deed escrow & lot listings"));
+	AddFirm(TEXT("NPC-FIRM-14"), TEXT("Mercy Creek Clinic"), TEXT("Dr. Samuel Patel"), ECountyBusinessType::DoctorsOffice, 5, 88000, TEXT("Outpatient triage & wellness"));
+	SyncNpcTownFirmsWithPlayerOwnership();
+}
+
+void UCountyConstructionSubsystem::SyncNpcTownFirmsWithPlayerOwnership()
+{
+	TSet<ECountyBusinessType> PlayerOwnedTypes;
+	for (const FCountyPlotState& Plot : Plots)
+	{
+		if (Plot.bOwned)
+		{
+			PlayerOwnedTypes.Add(Plot.Business.BusinessType);
+		}
+	}
+	for (FCountyNpcTownFirm& Firm : NpcTownFirms)
+	{
+		// NPC runs the town business whenever NO player owns a plot of that type!
+		Firm.bNpcActivelyRunning = !PlayerOwnedTypes.Contains(Firm.BusinessType);
+	}
+}
+
+void UCountyConstructionSubsystem::StepNpcTownFirms(const float SimSeconds)
+{
+	SyncNpcTownFirmsWithPlayerOwnership();
+	if (SimSeconds <= 0.0f)
+	{
+		return;
+	}
+	for (FCountyNpcTownFirm& Firm : NpcTownFirms)
+	{
+		if (!Firm.bNpcActivelyRunning)
+		{
+			continue;
+		}
+		int64 IgnCost = 0, BaseReward = 0;
+		GetBusinessLoopStepLabel(Firm.BusinessType, 3, IgnCost, BaseReward);
+		const int32 ServedNow = FMath::Max(1, Firm.NpcStaffCount / 2);
+		const int64 TickRev = FMath::Max<int64>(12000, (BaseReward * ServedNow) / 2);
+		Firm.DailyCustomersServed += ServedNow;
+		Firm.DailyRevenueCents += TickRev;
+
+		// Remit 4% county tax cleanly into the municipal treasury ledger
+		const int64 TaxCents = (TickRev * 4) / 100;
+		if (TaxCents > 0)
+		{
+			CreditMunicipalTreasury(TaxCents, FString::Printf(TEXT("NPC Firm Municipal Tax (%s)"), *Firm.FirmName));
+		}
+	}
+}
+
+bool UCountyConstructionSubsystem::FulfillNpcFirmSupplyContract(const FString& FirmId)
+{
+	FCountyNpcTownFirm* Firm = NpcTownFirms.FindByPredicate([&](const FCountyNpcTownFirm& F) { return F.FirmId == FirmId; });
+	if (!Firm || !Firm->bNpcActivelyRunning)
+	{
+		PostBanner(TEXT("Player owns this sector — manage your own plot directly!"));
+		return false;
+	}
+	const int64 GrossFee = Firm->WholesaleContractPayoutCents / 3;
+	if (!DebitPlayer(GrossFee, FString::Printf(TEXT("Wholesale Lot Procurement for %s"), *Firm->FirmName)))
+	{
+		PostBanner(TEXT("Insufficient funds to broker B2B supply contract!"));
+		return false;
+	}
+	const int64 Payout = Firm->WholesaleContractPayoutCents;
+	CreditPlayerRevenue(Payout, FString::Printf(TEXT("B2B Contract Settled: %s"), *Firm->FirmName));
+	Firm->DailyCustomersServed += 2;
+	Firm->DailyRevenueCents += Payout;
+	PlayCountySFX(GetWorld(), TEXT("/Game/County/Audio/SFX/SFX_CashRegister.SFX_CashRegister"), FVector::ZeroVector, 0.65f);
+	PostBanner(FString::Printf(TEXT("Supplied %s (+$%lld net B2B profit)!"), *Firm->FirmName, (Payout - GrossFee) / 100));
+	return true;
+}
+
+void UCountyConstructionSubsystem::InitDealershipAndProductCatalog()
+{
+	DealershipCars.Reset();
+	auto AddCar = [this](const TCHAR* Id, const TCHAR* Name, const TCHAR* Cat, const int64 PriceCents,
+		const int32 HP, const int32 VarIdx, const FLinearColor Col, const TCHAR* Hint)
+	{
+		FCountyDealershipCarSpec C;
+		C.CarId = Id;
+		C.DisplayName = Name;
+		C.Category = Cat;
+		C.PriceCents = PriceCents;
+		C.Horsepower = HP;
+		C.VariantIndex = VarIdx;
+		C.PaintColor = Col;
+		C.ChassisHint = Hint;
+		DealershipCars.Add(C);
+	};
+
+	AddCar(TEXT("car_trail_buggy"),     TEXT("County Trail Buggy"),        TEXT("Offroad"),    1250000, 195, 0, FLinearColor(0.54f, 0.48f, 0.30f, 1.0f), TEXT("OffroadBuggy"));
+	AddCar(TEXT("car_apex_coupe"),      TEXT("Apex GT Sports Coupe"),      TEXT("Sports"),     4200000, 440, 1, FLinearColor(0.78f, 0.08f, 0.08f, 1.0f), TEXT("SportsCar"));
+	AddCar(TEXT("car_midnight_gt"),     TEXT("Midnight Track GT"),         TEXT("Super"),      5800000, 560, 2, FLinearColor(0.08f, 0.09f, 0.11f, 1.0f), TEXT("SportsCar"));
+	AddCar(TEXT("car_gold_roadster"),   TEXT("Gold Coast Roadster"),       TEXT("Luxury"),     4950000, 465, 3, FLinearColor(0.84f, 0.64f, 0.18f, 1.0f), TEXT("SportsCar"));
+	AddCar(TEXT("car_cargo_van"),       TEXT("Enterprise High-Roof Van"),  TEXT("Commercial"), 2850000, 275, 4, FLinearColor(0.92f, 0.93f, 0.95f, 1.0f), TEXT("CargoVan"));
+	AddCar(TEXT("car_buildmart_van"),   TEXT("BuildMart Utility Van"),     TEXT("Fleet"),      3100000, 290, 5, FLinearColor(0.92f, 0.40f, 0.06f, 1.0f), TEXT("CargoVan"));
+	AddCar(TEXT("car_civic_sedan"),     TEXT("Civic Commuter Sedan"),      TEXT("Sedan"),      1850000, 205, 6, FLinearColor(0.68f, 0.72f, 0.77f, 1.0f), TEXT("Sedan"));
+	AddCar(TEXT("car_rancher_pickup"),  TEXT("Rancher 4x4 Pickup"),        TEXT("Truck"),      3400000, 345, 7, FLinearColor(0.14f, 0.42f, 0.22f, 1.0f), TEXT("Pickup"));
+	AddCar(TEXT("car_overland_suv"),    TEXT("Overland Family SUV"),       TEXT("SUV"),        3650000, 320, 8, FLinearColor(0.12f, 0.24f, 0.56f, 1.0f), TEXT("SUV"));
+	AddCar(TEXT("car_interceptor"),     TEXT("County Interceptor Cruiser"),TEXT("Cruiser"),    4400000, 480, 9, FLinearColor(0.10f, 0.12f, 0.16f, 1.0f), TEXT("Cruiser"));
+
+	// Seed ALL 24 Starter Product Catalog items from Docs/plan/ITEM_CATALOG.md (CAT-02)
+	ProductCatalog.Reset();
+	auto AddItem = [this](const TCHAR* Id, const TCHAR* Name, const TCHAR* Cat, const TCHAR* Unit,
+		const int64 PriceCents, const int32 Stack, const TCHAR* Tags)
+	{
+		FCountyCatalogItemSpec S;
+		S.ItemId = Id;
+		S.DisplayName = Name;
+		S.Category = Cat;
+		S.TradeUnit = Unit;
+		S.UnitPriceCents = PriceCents;
+		S.StackLimit = Stack;
+		S.Tags = Tags;
+		ProductCatalog.Add(S);
+	};
+
+	AddItem(TEXT("item.raw_food"),          TEXT("Raw Food Produce"),      TEXT("Food & Farm"),    TEXT("crate"),   400,  20, TEXT("farm, perishable, restaurant"));
+	AddItem(TEXT("item.packaged_food"),     TEXT("Packaged Food Pack"),    TEXT("Retail"),         TEXT("unit"),    800,  50, TEXT("grocery, household, 7-day shelf life"));
+	AddItem(TEXT("item.meal"),              TEXT("Prepared Diner Meal"),   TEXT("Restaurant"),     TEXT("unit"),    1200, 10, TEXT("restaurant, ready meal"));
+	AddItem(TEXT("item.water_supply"),      TEXT("Clean Water Utility"),   TEXT("Utilities"),      TEXT("unit"),    200,  99, TEXT("water node supply"));
+	AddItem(TEXT("item.fuel"),              TEXT("Transport Fuel"),        TEXT("Energy & Fleet"), TEXT("L"),       1000, 99, TEXT("gas station, vehicles"));
+	AddItem(TEXT("item.lumber"),            TEXT("Structural Lumber"),     TEXT("Construction"),   TEXT("board"),   1500, 40, TEXT("factory, framing"));
+	AddItem(TEXT("item.cut_board"),         TEXT("Precision Cut Board"),   TEXT("Manufacturing"),  TEXT("piece"),   2200, 40, TEXT("assembly, carpentry"));
+	AddItem(TEXT("item.fasteners"),         TEXT("Steel Fasteners"),       TEXT("Construction"),   TEXT("pack"),    500,  100,TEXT("assembly, construction"));
+	AddItem(TEXT("item.furniture"),         TEXT("Finished Furniture"),    TEXT("Goods"),          TEXT("crate"),   35000, 4, TEXT("households, export"));
+	AddItem(TEXT("item.steel"),             TEXT("Structural Steel"),      TEXT("Construction"),   TEXT("piece"),   2500, 40, TEXT("columns, upgrades, repair"));
+	AddItem(TEXT("item.concrete"),          TEXT("Concrete Foundation"),   TEXT("Construction"),   TEXT("block"),   1200, 40, TEXT("foundations, slab"));
+	AddItem(TEXT("item.glass"),             TEXT("Tempered Glass Pane"),   TEXT("Construction"),   TEXT("panel"),   1800, 20, TEXT("windows, storefronts"));
+	AddItem(TEXT("item.packaging"),         TEXT("Shipping Cartons"),      TEXT("Logistics"),      TEXT("carton"),  200,  100,TEXT("food & factory packing"));
+	AddItem(TEXT("item.repair_kit"),        TEXT("Service Repair Kit"),    TEXT("Maintenance"),    TEXT("kit"),     2500, 10, TEXT("machine & vehicle service"));
+	AddItem(TEXT("item.detergent"),         TEXT("Commercial Detergent"),  TEXT("Services"),       TEXT("unit"),    300,  50, TEXT("laundromat wash load"));
+	AddItem(TEXT("item.medical_supply"),    TEXT("Clinic Medical Kit"),    TEXT("Medical"),        TEXT("unit"),    1500, 30, TEXT("doctors office care"));
+	AddItem(TEXT("item.office_supply"),     TEXT("Office Admin Supplies"), TEXT("Commercial"),     TEXT("unit"),    500,  50, TEXT("brokerage, firms, agencies"));
+	AddItem(TEXT("item.arcade_part"),       TEXT("Arcade Cabinet Part"),   TEXT("Entertainment"),  TEXT("unit"),    2000, 20, TEXT("arcade cabinet maintenance"));
+	AddItem(TEXT("item.decor"),             TEXT("Interior Decor Set"),    TEXT("Interiors"),      TEXT("unit"),    5000, 10, TEXT("home & showroom furnishing"));
+	AddItem(TEXT("item.seed_food"),         TEXT("Lawful Crop Seeds"),     TEXT("Agriculture"),    TEXT("unit"),    200,  100,TEXT("farm grow_plot"));
+	AddItem(TEXT("item.crop_output"),       TEXT("Licensed Crop Token"),   TEXT("Botanical"),      TEXT("token"),   4500, 20, TEXT("fictional regulated crop"));
+	AddItem(TEXT("item.contraband_input"),  TEXT("Synthetic Reagent Token"),TEXT("Specialty Ops"), TEXT("token"),   6000, 20, TEXT("fictional restricted precursor"));
+	AddItem(TEXT("item.contraband_output"), TEXT("Sealed Batch Crate"),    TEXT("Specialty Ops"),  TEXT("token"),   18500,20, TEXT("fictional restricted output"));
+	AddItem(TEXT("item.salvage"),           TEXT("Recycled Salvage"),      TEXT("Materials"),      TEXT("unit"),    400,  40, TEXT("demolition recovery & repair"));
+}
+
+FVector UCountyConstructionSubsystem::GetDealershipDeliveryPadLocation() const
+{
+	return FVector(-14100.0f, 1550.0f, 625.0f);
+}
+
+void UCountyConstructionSubsystem::SpawnDealershipShowroom(UWorld& InWorld)
+{
+	if (IsValid(DealershipShowroomActor))
+	{
+		return;
+	}
+	FActorSpawnParameters SP;
+	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	const FVector Loc(-13800.0f, 4450.0f, 585.0f);
+	if (ACountyDealershipShowroom* Showroom = InWorld.SpawnActor<ACountyDealershipShowroom>(
+		ACountyDealershipShowroom::StaticClass(), Loc, FRotator::ZeroRotator, SP))
+	{
+		Showroom->BuildShowroom(DealershipCars);
+		DealershipShowroomActor = Showroom;
+	}
+}
+
+bool UCountyConstructionSubsystem::PurchaseDealershipVehicle(const FString& CarId)
+{
+	const FCountyDealershipCarSpec* Spec = DealershipCars.FindByPredicate(
+		[&](const FCountyDealershipCarSpec& C) { return C.CarId == CarId; });
+	if (!Spec)
+	{
+		return false;
+	}
+	if (!DebitPlayer(Spec->PriceCents, FString::Printf(TEXT("Dealership Purchase: %s"), *Spec->DisplayName)))
+	{
+		PostBanner(FString::Printf(TEXT("Insufficient funds for %s ($%lld)!"), *Spec->DisplayName, Spec->PriceCents / 100));
+		return false;
+	}
+	OwnedVehicleIds.Add(Spec->CarId);
+	const FVector PadLoc = GetDealershipDeliveryPadLocation() + FVector(0.0f, (OwnedVehicleIds.Num() % 3) * 380.0f, 0.0f);
+	OnVehiclePurchaseSpawnRequested.Broadcast(*Spec, PadLoc, FRotator(0.0f, -90.0f, 0.0f));
+	PlayCountySFX(GetWorld(), TEXT("/Game/County/Audio/SFX/SFX_CashRegister.SFX_CashRegister"), PadLoc, 0.7f);
+	PostBanner(FString::Printf(TEXT("Purchased %s (-$%lld)! Parked at Dealership Handover Pad!"),
+		*Spec->DisplayName, Spec->PriceCents / 100));
+	return true;
+}
+
+bool UCountyConstructionSubsystem::PurchaseCatalogItem(
+	const FString& ItemId, const int32 Quantity, const FString& OptionalPlotId)
+{
+	if (Quantity <= 0) return false;
+	const FCountyCatalogItemSpec* Item = ProductCatalog.FindByPredicate(
+		[&](const FCountyCatalogItemSpec& I) { return I.ItemId == ItemId; });
+	if (!Item) return false;
+
+	const int64 TotalCost = Item->UnitPriceCents * static_cast<int64>(Quantity);
+	if (!DebitPlayer(TotalCost, FString::Printf(TEXT("Catalog Buy: %dx %s"), Quantity, *Item->DisplayName)))
+	{
+		PostBanner(TEXT("Insufficient funds for Catalog purchase!"));
+		return false;
+	}
+
+	PlayerCatalogStock.FindOrAdd(Item->ItemId) += Quantity;
+
+	// If buying Construction materials directly for an owned plot, deposit straight into that plot stockpile too!
+	const FString TargetPlotId = OptionalPlotId.IsEmpty() ? GetFirstOwnedPlotId() : OptionalPlotId;
+	if (FCountyPlotState* Plot = FindPlotMutable(TargetPlotId); Plot && Plot->bOwned)
+	{
+		if (ItemId == TEXT("item.concrete")) Plot->MaterialStock.Concrete += Quantity;
+		else if (ItemId == TEXT("item.lumber")) Plot->MaterialStock.Lumber += Quantity;
+		else if (ItemId == TEXT("item.steel")) Plot->MaterialStock.Steel += Quantity;
+		else if (ItemId == TEXT("item.fasteners")) Plot->MaterialStock.Fasteners += Quantity;
+		else if (ItemId == TEXT("item.glass")) Plot->MaterialStock.Glass += Quantity;
+		else if (ItemId == TEXT("item.salvage")) Plot->MaterialStock.Cladding += Quantity;
+		if (Plot->PlotActor.IsValid())
+		{
+			Plot->PlotActor->RefreshVisualState(Plot->bOwned, Plot->bDeliveryBayUpgraded, Plot->MaterialStock, Plot->MachineStock.Num());
+		}
+	}
+
+	PlayCountySFX(GetWorld(), TEXT("/Game/County/Audio/SFX/SFX_CashRegister.SFX_CashRegister"), FVector::ZeroVector, 0.55f);
+	PostBanner(FString::Printf(TEXT("Purchased %dx %s (-$%lld)"), Quantity, *Item->DisplayName, TotalCost / 100));
+	return true;
+}

@@ -9,6 +9,7 @@
 #include "CountyGameplayContracts/CountyVehicleInterfaces.h"
 #include "TP_VehicleAdvPawn.generated.h"
 
+class UAudioComponent;
 class UCameraComponent;
 class USpringArmComponent;
 class USceneComponent;
@@ -89,6 +90,12 @@ class ATP_VehicleAdvPawn : public AWheeledVehiclePawn, public ICountyVehicleInte
 
 	/** Cast pointer to the Chaos Vehicle movement component */
 	TObjectPtr<UChaosWheeledVehicleMovementComponent> ChaosVehicleMovement;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Audio", meta=(AllowPrivateAccess="true"))
+	TObjectPtr<UAudioComponent> EngineAudioComp;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Audio", meta=(AllowPrivateAccess="true"))
+	TObjectPtr<UAudioComponent> TireAudioComp;
 
 	/** Shared automatic-transmission settings. Vehicle subclasses and Blueprint children can tune this profile. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Vehicle|Transmission", meta=(AllowPrivateAccess="true"))
@@ -283,28 +290,6 @@ public:
 	virtual void RequestSafeDriverExitStop_Implementation() override;
 	virtual void SecureVehicleAfterDriverExit_Implementation() override;
 	virtual void ToggleVehicleCamera_Implementation() override;
-
-	// ---- Client command routing (A010) ------------------------------------
-	// Vehicle movement is server-authoritative: clients submit intent through
-	// these Server RPCs and observe the replicated movement projection rather
-	// than mutating Chaos inputs locally. Camera boom and telemetry remain
-	// client-local presentation projections.
-
-	/** Client intent: applies steering input on authority. */
-	UFUNCTION(Server, Reliable)
-	void ServerSteering(float SteeringValue);
-
-	/** Client intent: applies throttle input on authority. */
-	UFUNCTION(Server, Reliable)
-	void ServerThrottle(float ThrottleValue);
-
-	/** Client intent: applies brake input on authority. */
-	UFUNCTION(Server, Reliable)
-	void ServerBrake(float BrakeValue);
-
-	/** Client intent: toggles the chase camera recenter state on authority. */
-	UFUNCTION(Server, Reliable)
-	void ServerToggleCamera();
 
 protected:
 

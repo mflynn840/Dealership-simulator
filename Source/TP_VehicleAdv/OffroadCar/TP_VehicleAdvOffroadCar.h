@@ -4,7 +4,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "TP_VehicleAdv/TP_VehicleAdvPawn.h"
+#include "TP_VehicleAdvPawn.h"
 #include "TP_VehicleAdvOffroadCar.generated.h"
 
 /**
@@ -38,6 +38,7 @@ class ATP_VehicleAdvOffroadCar : public ATP_VehicleAdvPawn
 public:
 
 	ATP_VehicleAdvOffroadCar();
+	FORCEINLINE UStaticMeshComponent* GetChassis() const { return Chassis; }
 
 protected:
 	virtual void OnConstruction(const FTransform& Transform) override;

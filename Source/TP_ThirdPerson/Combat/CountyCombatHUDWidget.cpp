@@ -17,6 +17,8 @@
 #include "Components/CanvasPanelSlot.h"
 #include "Components/ProgressBar.h"
 #include "Components/TextBlock.h"
+#include "Construction/CountyConstructionSubsystem.h"
+#include "Construction/CountyMinimapWidget.h"
 #include "Engine/LocalPlayer.h"
 #include "GameFramework/PlayerController.h"
 #include "Styling/CoreStyle.h"
@@ -191,49 +193,126 @@ void UCountyCombatHUDWidget::BuildWidgetTree()
 	RadioSlot->SetSize(FVector2D(720.0f, 26.0f));
 	RadioStatusText->SetVisibility(ESlateVisibility::Collapsed);
 
-	TitleTopText = MakeText(TEXT("TitleTopText"), 20, FLinearColor(0.96f, 0.94f, 0.86f, 1.0f));
+	TitleBackdrop = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("TitleBackdrop"));
+	TitleBackdrop->SetBrushColor(FLinearColor(0.02f, 0.03f, 0.06f, 0.72f));
+	UCanvasPanelSlot* TitleBgSlot = Root->AddChildToCanvas(TitleBackdrop);
+	TitleBgSlot->SetAnchors(FAnchors(0.0f, 0.44f, 1.0f, 0.44f));
+	TitleBgSlot->SetOffsets(FMargin(0.0f, -112.0f, 0.0f, 224.0f));
+	TitleBackdrop->SetVisibility(ESlateVisibility::Collapsed);
+
+	TitleTopText = MakeText(TEXT("TitleTopText"), 22, FLinearColor(0.96f, 0.94f, 0.86f, 1.0f));
 	TitleTopText->SetJustification(ETextJustify::Center);
 	UCanvasPanelSlot* TitleTopSlot = Root->AddChildToCanvas(TitleTopText);
-	TitleTopSlot->SetAnchors(FAnchors(0.5f, 0.22f));
+	TitleTopSlot->SetAnchors(FAnchors(0.5f, 0.44f));
 	TitleTopSlot->SetAlignment(FVector2D(0.5f, 0.5f));
-	TitleTopSlot->SetPosition(FVector2D(0.0f, -54.0f));
-	TitleTopSlot->SetSize(FVector2D(780.0f, 32.0f));
+	TitleTopSlot->SetPosition(FVector2D(0.0f, -66.0f));
+	TitleTopSlot->SetSize(FVector2D(900.0f, 36.0f));
 	TitleTopText->SetText(FText::FromString(TEXT("WELCOME TO")));
 	TitleTopText->SetVisibility(ESlateVisibility::Collapsed);
 
-	TitleMainText = MakeText(TEXT("TitleMainText"), 46, FLinearColor(0.98f, 0.78f, 0.25f, 1.0f));
+	TitleMainText = MakeText(TEXT("TitleMainText"), 66, FLinearColor(0.98f, 0.78f, 0.22f, 1.0f));
 	TitleMainText->SetJustification(ETextJustify::Center);
 	UCanvasPanelSlot* TitleMainSlot = Root->AddChildToCanvas(TitleMainText);
-	TitleMainSlot->SetAnchors(FAnchors(0.5f, 0.22f));
+	TitleMainSlot->SetAnchors(FAnchors(0.5f, 0.44f));
 	TitleMainSlot->SetAlignment(FVector2D(0.5f, 0.5f));
 	TitleMainSlot->SetPosition(FVector2D(0.0f, 0.0f));
-	TitleMainSlot->SetSize(FVector2D(920.0f, 64.0f));
+	TitleMainSlot->SetSize(FVector2D(1200.0f, 88.0f));
 	TitleMainText->SetText(FText::FromString(TEXT("ENTERPRISE COUNTY")));
 	TitleMainText->SetVisibility(ESlateVisibility::Collapsed);
 
-	TitleSubText = MakeText(TEXT("TitleSubText"), 20, FLinearColor(0.92f, 0.92f, 0.92f, 1.0f));
+	TitleSubText = MakeText(TEXT("TitleSubText"), 22, FLinearColor(0.92f, 0.94f, 0.98f, 1.0f));
 	TitleSubText->SetJustification(ETextJustify::Center);
 	UCanvasPanelSlot* TitleSubSlot = Root->AddChildToCanvas(TitleSubText);
-	TitleSubSlot->SetAnchors(FAnchors(0.5f, 0.22f));
+	TitleSubSlot->SetAnchors(FAnchors(0.5f, 0.44f));
 	TitleSubSlot->SetAlignment(FVector2D(0.5f, 0.5f));
-	TitleSubSlot->SetPosition(FVector2D(0.0f, 52.0f));
-	TitleSubSlot->SetSize(FVector2D(780.0f, 32.0f));
+	TitleSubSlot->SetPosition(FVector2D(0.0f, 64.0f));
+	TitleSubSlot->SetSize(FVector2D(900.0f, 36.0f));
 	TitleSubText->SetText(FText::FromString(TEXT("Your county. Your future.")));
 	TitleSubText->SetVisibility(ESlateVisibility::Collapsed);
 
 	TopLetterboxBar = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("TopLetterboxBar"));
-	TopLetterboxBar->SetBrushColor(FLinearColor(0.0f, 0.0f, 0.0f, 0.78f));
+	TopLetterboxBar->SetBrushColor(FLinearColor(0.0f, 0.0f, 0.0f, 0.94f));
 	UCanvasPanelSlot* TopBarSlot = Root->AddChildToCanvas(TopLetterboxBar);
 	TopBarSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 0.0f));
-	TopBarSlot->SetOffsets(FMargin(0.0f, 0.0f, 0.0f, 36.0f));
+	TopBarSlot->SetOffsets(FMargin(0.0f, 0.0f, 0.0f, 72.0f));
 	TopLetterboxBar->SetVisibility(ESlateVisibility::Collapsed);
 
 	BottomLetterboxBar = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("BottomLetterboxBar"));
-	BottomLetterboxBar->SetBrushColor(FLinearColor(0.0f, 0.0f, 0.0f, 0.78f));
+	BottomLetterboxBar->SetBrushColor(FLinearColor(0.0f, 0.0f, 0.0f, 0.94f));
 	UCanvasPanelSlot* BottomBarSlot = Root->AddChildToCanvas(BottomLetterboxBar);
 	BottomBarSlot->SetAnchors(FAnchors(0.0f, 1.0f, 1.0f, 1.0f));
-	BottomBarSlot->SetOffsets(FMargin(0.0f, -36.0f, 0.0f, 36.0f));
+	BottomBarSlot->SetOffsets(FMargin(0.0f, -72.0f, 0.0f, 72.0f));
 	BottomLetterboxBar->SetVisibility(ESlateVisibility::Collapsed);
+
+	BalanceText = MakeText(TEXT("BalanceText"), 22, FLinearColor(0.32f, 0.96f, 0.50f, 1.0f));
+	BalanceText->SetJustification(ETextJustify::Right);
+	UCanvasPanelSlot* BalSlot = Root->AddChildToCanvas(BalanceText);
+	BalSlot->SetAnchors(FAnchors(1.0f, 0.0f));
+	BalSlot->SetAlignment(FVector2D(1.0f, 0.0f));
+	BalSlot->SetPosition(FVector2D(-24.0f, 18.0f));
+	BalSlot->SetSize(FVector2D(360.0f, 34.0f));
+
+	MinimapWidget = WidgetTree->ConstructWidget<UCountyMinimapWidget>(UCountyMinimapWidget::StaticClass(), TEXT("MinimapWidget"));
+	if (UCanvasPanelSlot* MapSlot = Root->AddChildToCanvas(MinimapWidget))
+	{
+		MapSlot->SetAnchors(FAnchors(1.0f, 0.0f));
+		MapSlot->SetAlignment(FVector2D(1.0f, 0.0f));
+		MapSlot->SetPosition(FVector2D(-24.0f, 56.0f));
+		MapSlot->SetSize(FVector2D(220.0f, 220.0f));
+	}
+
+	BannerToastText = MakeText(TEXT("BannerToastText"), 17, FLinearColor(1.0f, 0.78f, 0.24f, 1.0f));
+	BannerToastText->SetJustification(ETextJustify::Center);
+	if (UCanvasPanelSlot* ToastSlot = Root->AddChildToCanvas(BannerToastText))
+	{
+		ToastSlot->SetAnchors(FAnchors(0.5f, 0.0f));
+		ToastSlot->SetAlignment(FVector2D(0.5f, 0.0f));
+		ToastSlot->SetPosition(FVector2D(0.0f, 68.0f));
+		ToastSlot->SetSize(FVector2D(820.0f, 32.0f));
+	}
+	BannerToastText->SetVisibility(ESlateVisibility::Collapsed);
+
+	HotkeysHintText = MakeText(TEXT("HotkeysHintText"), 12, FLinearColor(0.84f, 0.90f, 0.98f, 0.88f));
+	HotkeysHintText->SetJustification(ETextJustify::Left);
+	if (UCanvasPanelSlot* HKSlot = Root->AddChildToCanvas(HotkeysHintText))
+	{
+		HKSlot->SetAnchors(FAnchors(0.0f, 1.0f));
+		HKSlot->SetAlignment(FVector2D(0.0f, 1.0f));
+		HKSlot->SetPosition(FVector2D(32.0f, -14.0f));
+		HKSlot->SetSize(FVector2D(760.0f, 22.0f));
+	}
+	HotkeysHintText->SetText(FText::FromString(TEXT("[Up / P] Phone / Dealership / Catalog / HR   ·   [B] Build   ·   [M] Map   ·   [F4] LAN Co-op   ·   [Tab] Weapons")));
+}
+
+void UCountyCombatHUDWidget::ToggleFullMap()
+{
+	bFullMapOpen = !bFullMapOpen;
+	if (MinimapWidget)
+	{
+		MinimapWidget->SetFullMapMode(bFullMapOpen);
+		if (UCanvasPanelSlot* MapSlot = Cast<UCanvasPanelSlot>(MinimapWidget->Slot))
+		{
+			if (bFullMapOpen)
+			{
+				MapSlot->SetAnchors(FAnchors(0.5f, 0.5f));
+				MapSlot->SetAlignment(FVector2D(0.5f, 0.5f));
+				MapSlot->SetPosition(FVector2D(0.0f, 0.0f));
+				MapSlot->SetSize(FVector2D(760.0f, 560.0f));
+			}
+			else
+			{
+				MapSlot->SetAnchors(FAnchors(1.0f, 0.0f));
+				MapSlot->SetAlignment(FVector2D(1.0f, 0.0f));
+				MapSlot->SetPosition(FVector2D(-24.0f, 56.0f));
+				MapSlot->SetSize(FVector2D(220.0f, 220.0f));
+			}
+		}
+	}
+}
+
+bool UCountyCombatHUDWidget::IsFullMapOpen() const
+{
+	return bFullMapOpen;
 }
 
 void UCountyCombatHUDWidget::HandleHitFeedback(AActor* HitInstigator, const int32 AppliedDamage, const bool bKilled)
@@ -344,6 +423,27 @@ void UCountyCombatHUDWidget::UpdateDisplayedState()
 		{
 			BottomLetterboxBar->SetVisibility(BarVis);
 		}
+		const ESlateVisibility HudNormalVis = bCinematicBars ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible;
+		if (HealthBar)
+		{
+			HealthBar->SetVisibility(HudNormalVis);
+		}
+		if (HealthText)
+		{
+			HealthText->SetVisibility(HudNormalVis);
+		}
+		if (AmmoText)
+		{
+			AmmoText->SetVisibility(HudNormalVis);
+		}
+		if (ReticleText)
+		{
+			ReticleText->SetVisibility(HudNormalVis);
+		}
+		if (InteractionText)
+		{
+			InteractionText->SetVisibility(HudNormalVis);
+		}
 
 		if (ObjectiveText)
 		{
@@ -356,6 +456,11 @@ void UCountyCombatHUDWidget::UpdateDisplayedState()
 			RadioStatusText->SetVisibility(RadioText.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 		}
 		const ESlateVisibility TitleVis = bShowTitle ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed;
+		if (TitleBackdrop)
+		{
+			TitleBackdrop->SetVisibility(TitleVis);
+			TitleBackdrop->SetRenderOpacity(TitleOp);
+		}
 		if (TitleTopText)
 		{
 			TitleTopText->SetVisibility(TitleVis);
@@ -370,6 +475,39 @@ void UCountyCombatHUDWidget::UpdateDisplayedState()
 		{
 			TitleSubText->SetVisibility(TitleVis);
 			TitleSubText->SetRenderOpacity(TitleOp);
+		}
+		if (BalanceText)
+		{
+			const UCountyConstructionSubsystem* ConSys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr;
+			BalanceText->SetText(ConSys
+				? FText::FromString(FString::Printf(TEXT("BALANCE  %s"), *ConSys->GetFormattedBalance()))
+				: FText::GetEmpty());
+			BalanceText->SetVisibility(HudNormalVis);
+		}
+		if (MinimapWidget)
+		{
+			MinimapWidget->SetVisibility(bShowTitle ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+			if (!bFullMapOpen)
+			{
+				if (UCanvasPanelSlot* MapSlot = Cast<UCanvasPanelSlot>(MinimapWidget->Slot))
+				{
+					MapSlot->SetPosition(FVector2D(-24.0f, bCinematicBars ? 80.0f : 56.0f));
+				}
+			}
+		}
+		if (HotkeysHintText)
+		{
+			HotkeysHintText->SetVisibility(HudNormalVis);
+		}
+		if (BannerToastText)
+		{
+			const UCountyConstructionSubsystem* ConSys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr;
+			const FString MentorSub = ConSys ? ConSys->GetActiveMentorSubtitle() : FString();
+			const FString Toast = !MentorSub.IsEmpty() ? MentorSub : (ConSys ? ConSys->GetLastStatusBanner() : FString());
+			BannerToastText->SetText(FText::FromString(Toast));
+			BannerToastText->SetVisibility((!bCinematicBars && !Toast.IsEmpty())
+				? ESlateVisibility::HitTestInvisible
+				: ESlateVisibility::Collapsed);
 		}
 	}
 }

@@ -58,10 +58,9 @@ void ACountyStarterCarPawn::ApplyErgonomicsProfile()
 		// hip-to-pedal reach enough for a visibly bent driving posture.
 		Seat->CockpitLayout.LeftKneePole = FVector(35.0f, -35.0f, 85.0f);
 		Seat->CockpitLayout.RightKneePole = FVector(65.0f, -5.0f, 85.0f);
-		// Keep both elbows toward the dash so forearms reach forward to the rim
-		// instead of folding across the driver's chest.
-		Seat->CockpitLayout.LeftElbowPole = FVector(35.0f, -75.0f, 120.0f);
-		Seat->CockpitLayout.RightElbowPole = FVector(35.0f, 15.0f, 120.0f);
+		// Keep both elbows below the shoulder-to-wheel line so forearms reach forward cleanly without twisting.
+		Seat->CockpitLayout.LeftElbowPole = FVector(18.0f, -68.0f, 100.0f);
+		Seat->CockpitLayout.RightElbowPole = FVector(18.0f, 8.0f, 100.0f);
 		Seat->CockpitLayout.FootwellMinimum = FVector(35.0f, -75.0f, 25.0f);
 		Seat->CockpitLayout.FootwellMaximum = FVector(150.0f, 20.0f, 130.0f);
 		Seat->CockpitLayout.DriverLegsMinimum = FVector(-30.0f, -85.0f, 25.0f);

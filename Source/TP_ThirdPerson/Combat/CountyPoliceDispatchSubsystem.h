@@ -35,6 +35,11 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Police")
 	void ClearWantedState();
 
+	UFUNCTION(BlueprintCallable, Category="Police")
+	void TriggerDispatchAlert(const FVector& IncidentLocation, AActor* Suspect);
+
+	TArray<FVector> GetActiveCruiserLocations() const;
+
 private:
 	int32 WantedLevel = 0;
 	FText WantedStatusText;

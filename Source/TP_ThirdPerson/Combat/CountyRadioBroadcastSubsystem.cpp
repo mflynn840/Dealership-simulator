@@ -30,28 +30,38 @@ namespace
 	constexpr float CountyBoundaryWestX = -5400.0f;
 	constexpr float CountyBoundarySouthY = 4500.0f;
 	constexpr float TownHallArrivalRadiusCm = 7600.0f;
-	constexpr float MinHostIntroBeforeArrivalSyncSeconds = 12.0f;
-	constexpr float TitleFadeInSeconds = 1.2f;
-	constexpr float TitleHoldSeconds = 6.0f;
-	constexpr float TitleFadeOutSeconds = 1.6f;
+	constexpr float MinHostIntroBeforeArrivalSyncSeconds = 65.0f;
+	constexpr float TitleFadeInSeconds = 0.45f;
+	constexpr float TitleHoldSeconds = 18.5f;
+	constexpr float TitleFadeOutSeconds = 2.0f;
 
 	const FVector IntroStartLocation(-2600.0f, 9200.0f, 608.0f);
 	const FRotator IntroStartRotation(0.0f, 180.0f, 0.0f);
 
-	const FVector CruiseWaypoints[6] = {
+	// Scenic county drive-in tour ending squarely inside the Town Hall Parking Lot stall.
+	const FVector CruiseWaypoints[10] = {
 		FVector(-6200.0f, 9200.0f, 585.0f),
 		FVector(-10000.0f, 9200.0f, 585.0f),
-		FVector(-10000.0f, 4600.0f, 585.0f),
+		FVector(-10000.0f, 14000.0f, 585.0f),
+		FVector(-22000.0f, 14000.0f, 585.0f),
+		FVector(-22000.0f, -12000.0f, 585.0f),
+		FVector(-10000.0f, -12000.0f, 585.0f),
 		FVector(-10000.0f, 0.0f, 585.0f),
-		FVector(-17200.0f, 0.0f, 585.0f),
-		FVector(-22600.0f, 0.0f, 585.0f)
+		FVector(-21800.0f, 0.0f, 585.0f),
+		FVector(-22700.0f, 1150.0f, 585.0f),
+		FVector(-23750.0f, 1650.0f, 585.0f)
 	};
 }
 
 FVector UCountyRadioBroadcastSubsystem::GetTownHallDeskLocation()
 {
 	// Inside the Town Hall open grand entrance lobby facing East (+X) onto Civic Plaza.
-	return FVector(-25250.0f, -400.0f, 750.0f);
+	return FVector(-25250.0f, -400.0f, 710.0f);
+}
+
+FVector UCountyRadioBroadcastSubsystem::GetTownHallParkingLocation()
+{
+	return CruiseWaypoints[9];
 }
 
 FVector UCountyRadioBroadcastSubsystem::GetCountyBoundaryGateLocation()
@@ -149,6 +159,13 @@ void UCountyRadioBroadcastSubsystem::BeginDriveInIntro(APawn* VehicleHost)
 	}
 }
 
+bool UCountyRadioBroadcastSubsystem::IsCinematicIntroActive() const
+{
+	return BroadcastState == ECountyIntroBroadcastState::PlayingSegments
+		|| BroadcastState == ECountyIntroBroadcastState::PlayingFinale
+		|| bAutoCruiseActive;
+}
+
 void UCountyRadioBroadcastSubsystem::NotifyManualDrivingInput()
 {
 	bAutoCruiseActive = false;
@@ -185,34 +202,36 @@ void UCountyRadioBroadcastSubsystem::UpdateAutoCruiseStep(
 		return;
 	}
 
-	while (CurrentCruiseWaypointIndex < 5
-		&& FVector::Dist2D(CarPos, CruiseWaypoints[CurrentCruiseWaypointIndex]) < 950.0f)
+	while (CurrentCruiseWaypointIndex < 9
+		&& FVector::Dist2D(CarPos, CruiseWaypoints[CurrentCruiseWaypointIndex]) < 1050.0f)
 	{
 		++CurrentCruiseWaypointIndex;
 	}
 
-	const FVector& Target = CruiseWaypoints[FMath::Clamp(CurrentCruiseWaypointIndex, 0, 5)];
-	const float DistToFinal = FVector::Dist2D(CarPos, CruiseWaypoints[5]);
-	if (CurrentCruiseWaypointIndex >= 5 && DistToFinal < 850.0f)
+	const FVector& Target = CruiseWaypoints[FMath::Clamp(CurrentCruiseWaypointIndex, 0, 9)];
+	const float DistToFinal = FVector::Dist2D(CarPos, CruiseWaypoints[9]);
+	if (CurrentCruiseWaypointIndex >= 9 && DistToFinal < 650.0f)
 	{
-		// Arrived cleanly in front of Town Hall Plaza: brake smoothly to rest.
+		// Arrived squarely inside the Town Hall parking stall: park without triggering reverse.
 		bAutoCruiseActive = false;
-		OutBrake = 0.9f;
+		OutBrake = 1.0f;
 		return;
 	}
 
 	const FVector ToTarget = (Target - CarPos).GetSafeNormal2D();
 	const float TargetYawDeg = ToTarget.Rotation().Yaw;
 	const float YawDelta = FMath::FindDeltaAngleDegrees(CarYawDeg, TargetYawDeg);
-	OutSteering = FMath::Clamp(YawDelta / 30.0f, -1.0f, 1.0f);
+	OutSteering = FMath::Clamp(YawDelta / 28.0f, -1.0f, 1.0f);
 
-	const float TurnSlowdown = FMath::GetMappedRangeValueClamped(FVector2D(8.0f, 55.0f), FVector2D(1550.0f, 750.0f), FMath::Abs(YawDelta));
-	const float PlazaSlowdown = FMath::GetMappedRangeValueClamped(FVector2D(850.0f, 4500.0f), FVector2D(450.0f, 1550.0f), DistToFinal);
+	const float TurnSlowdown = FMath::GetMappedRangeValueClamped(FVector2D(8.0f, 55.0f), FVector2D(1350.0f, 650.0f), FMath::Abs(YawDelta));
+	const float PlazaSlowdown = (CurrentCruiseWaypointIndex >= 7)
+		? FMath::GetMappedRangeValueClamped(FVector2D(550.0f, 4200.0f), FVector2D(340.0f, 1350.0f), DistToFinal)
+		: 1350.0f;
 	const float DesiredSpeed = FMath::Min(TurnSlowdown, PlazaSlowdown);
 
 	if (ForwardSpeedCmS < DesiredSpeed - 120.0f)
 	{
-		OutThrottle = 0.62f;
+		OutThrottle = 0.68f;
 	}
 	else if (ForwardSpeedCmS > DesiredSpeed + 180.0f)
 	{
@@ -220,7 +239,7 @@ void UCountyRadioBroadcastSubsystem::UpdateAutoCruiseStep(
 	}
 	else
 	{
-		OutThrottle = 0.22f;
+		OutThrottle = 0.28f;
 	}
 }
 
@@ -611,7 +630,7 @@ void UCountyRadioBroadcastSubsystem::Tick(const float DeltaTime)
 	case ECountyIntroBroadcastState::PlayingSegments:
 		IntroPlayTime += DeltaTime;
 		CurrentSegmentElapsed += DeltaTime;
-		if (PlayerPawn && IsNearTownHallArrival(PlayerLoc) && IntroPlayTime >= MinHostIntroBeforeArrivalSyncSeconds)
+		if (PlayerPawn && CurrentCruiseWaypointIndex >= 7 && IsNearTownHallArrival(PlayerLoc) && IntroPlayTime >= MinHostIntroBeforeArrivalSyncSeconds)
 		{
 			// Synchronize the final arrival segment as the player approaches Town Hall.
 			StartSegment(5);
@@ -664,7 +683,7 @@ void UCountyRadioBroadcastSubsystem::GetHUDDisplayState(
 {
 	bOutShowTitleCard = bTitleSequenceStarted && TitleOpacity > 0.01f;
 	OutTitleOpacity = FMath::Clamp(TitleOpacity, 0.0f, 1.0f);
-	bOutCinematicBars = bAutoCruiseActive || bOutShowTitleCard;
+	bOutCinematicBars = IsCinematicIntroActive() || bOutShowTitleCard;
 
 	// Objective stays hidden until the broadcast concludes or is skipped.
 	if (BroadcastState == ECountyIntroBroadcastState::CompletedMusic
@@ -696,9 +715,7 @@ void UCountyRadioBroadcastSubsystem::GetHUDDisplayState(
 		break;
 	case ECountyIntroBroadcastState::PlayingSegments:
 	case ECountyIntroBroadcastState::PlayingFinale:
-		OutRadioStatusText = bAutoCruiseActive
-			? FText::FromString(TEXT("EC 98.7 FM · Voice of Enterprise County  ·  Auto-Drive Active ([WASD] Take Wheel · [K] Skip)"))
-			: FText::FromString(TEXT("EC 98.7 FM · Voice of Enterprise County  ·  [G] Resume Auto-Drive · [K] Skip"));
+		OutRadioStatusText = FText::FromString(TEXT("EC 98.7 FM · The Voice of Enterprise County"));
 		break;
 	default:
 		OutRadioStatusText = FText::FromString(TEXT("EC 98.7 FM · Americana Radio"));

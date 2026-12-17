@@ -34,6 +34,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Range|Development")
 	void ResetRangeContents();
 
+	/** Shrinks floor/markers so the armory table + targets fit right alongside Town Hall Plaza. */
+	UFUNCTION(BlueprintCallable, Category="Range|Development")
+	void ConfigureAsTownHallArmory();
+
 	/** True when the actor was spawned by this range (targets, weapons, pickups). */
 	UFUNCTION(BlueprintPure, Category="Range")
 	bool IsRangeOwned(const AActor* Actor) const;
@@ -42,6 +46,9 @@ public:
 	bool IsResetInteractionComponent(const UPrimitiveComponent* Component) const;
 
 protected:
+	UPROPERTY(EditAnywhere, Category="Range")
+	bool bCompactTownHallArmory = false;
+
 	UPROPERTY(EditDefaultsOnly, Category="Range|Weapons")
 	TArray<TSoftObjectPtr<UCountyFirearmDefinition>> WeaponDefinitionAssets;
 

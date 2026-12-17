@@ -113,8 +113,8 @@ void ATP_VehicleAdvOffroadCar::ApplyOffroadCockpitProfile()
 		Seat->CockpitLayout.RightPedalContact = FVector(70.0f, -20.0f, 50.0f);
 		Seat->CockpitLayout.LeftKneePole = FVector(35.0f, -35.0f, 85.0f);
 		Seat->CockpitLayout.RightKneePole = FVector(65.0f, -5.0f, 85.0f);
-		Seat->CockpitLayout.LeftElbowPole = FVector(40.0f, -75.0f, 120.0f);
-		Seat->CockpitLayout.RightElbowPole = FVector(40.0f, 15.0f, 120.0f);
+		Seat->CockpitLayout.LeftElbowPole = FVector(18.0f, -68.0f, 100.0f);
+		Seat->CockpitLayout.RightElbowPole = FVector(18.0f, 8.0f, 100.0f);
 		Seat->CockpitLayout.FootwellMinimum = FVector(35.0f, -75.0f, 25.0f);
 		Seat->CockpitLayout.FootwellMaximum = FVector(150.0f, 20.0f, 130.0f);
 		Seat->CockpitLayout.DriverLegsMinimum = FVector(-30.0f, -85.0f, 25.0f);

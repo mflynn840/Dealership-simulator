@@ -1,0 +1,746 @@
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+#include "Construction/CountyBusinessActors.h"
+
+#include "Components/AudioComponent.h"
+#include "Components/BoxComponent.h"
+#include "Components/SceneComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/TextRenderComponent.h"
+#include "Construction/CountyConstructionSubsystem.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "Sound/SoundWave.h"
+
+namespace
+{
+	UMaterialInterface* MakeBizColor(UObject* Outer, const FName Name, const FLinearColor Color)
+	{
+		UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+		if (UMaterialInstanceDynamic* Mat = Base ? UMaterialInstanceDynamic::Create(Base, Outer, Name) : nullptr)
+		{
+			Mat->SetVectorParameterValue(TEXT("Color"), Color);
+			return Mat;
+		}
+		return Base;
+	}
+
+	FLinearColor GetRoleShirtColor(const ECountyEmployeeRole Role)
+	{
+		switch (Role)
+		{
+		case ECountyEmployeeRole::Salesperson:
+		case ECountyEmployeeRole::RealEstateAgent: return FLinearColor(0.14f, 0.34f, 0.68f, 1.0f);
+		case ECountyEmployeeRole::Manager:
+		case ECountyEmployeeRole::Accountant:
+		case ECountyEmployeeRole::Foreman: return FLinearColor(0.18f, 0.18f, 0.24f, 1.0f);
+		case ECountyEmployeeRole::Mechanic:
+		case ECountyEmployeeRole::Builder:
+		case ECountyEmployeeRole::MachineOperator:
+		case ECountyEmployeeRole::Assembler: return FLinearColor(0.86f, 0.42f, 0.08f, 1.0f);
+		case ECountyEmployeeRole::Cook:
+		case ECountyEmployeeRole::Clinician:
+		case ECountyEmployeeRole::Receptionist: return FLinearColor(0.92f, 0.94f, 0.96f, 1.0f);
+		case ECountyEmployeeRole::FarmWorker:
+		case ECountyEmployeeRole::LotAttendant: return FLinearColor(0.20f, 0.52f, 0.24f, 1.0f);
+		case ECountyEmployeeRole::PublicOfficer:
+		case ECountyEmployeeRole::Inspector: return FLinearColor(0.10f, 0.22f, 0.46f, 1.0f);
+		default: return FLinearColor(0.24f, 0.48f, 0.55f, 1.0f);
+		}
+	}
+
+	FString GetBusinessVoiceAssetPath(const ECountyBusinessType Type)
+	{
+		switch (Type)
+		{
+		case ECountyBusinessType::CarDealership: return TEXT("/Game/County/Audio/Tutorial/Ment_Bus_CarDealership.Ment_Bus_CarDealership");
+		case ECountyBusinessType::RetailStore: return TEXT("/Game/County/Audio/Tutorial/Ment_Bus_RetailStore.Ment_Bus_RetailStore");
+		case ECountyBusinessType::Restaurant: return TEXT("/Game/County/Audio/Tutorial/Ment_Bus_Restaurant.Ment_Bus_Restaurant");
+		case ECountyBusinessType::GasStation: return TEXT("/Game/County/Audio/Tutorial/Ment_Bus_GasStation.Ment_Bus_GasStation");
+		case ECountyBusinessType::Landlord: return TEXT("/Game/County/Audio/Tutorial/Ment_Bus_Landlord.Ment_Bus_Landlord");
+		case ECountyBusinessType::ContractorBuilder: return TEXT("/Game/County/Audio/Tutorial/Ment_Bus_Contractor.Ment_Bus_Contractor");
+		case ECountyBusinessType::Factory: return TEXT("/Game/County/Audio/Tutorial/Ment_Bus_Factory.Ment_Bus_Factory");
+		case ECountyBusinessType::Farm: return TEXT("/Game/County/Audio/Tutorial/Ment_Bus_Farm.Ment_Bus_Farm");
+		case ECountyBusinessType::BotanicalCoop: return TEXT("/Game/County/Audio/Tutorial/Ment_Bus_BotanicalCoop.Ment_Bus_BotanicalCoop");
+		case ECountyBusinessType::SynthesisLab: return TEXT("/Game/County/Audio/Tutorial/Ment_Bus_SynthesisLab.Ment_Bus_SynthesisLab");
+		case ECountyBusinessType::Laundromat: return TEXT("/Game/County/Audio/Tutorial/Ment_Bus_Laundromat.Ment_Bus_Laundromat");
+		case ECountyBusinessType::Arcade: return TEXT("/Game/County/Audio/Tutorial/Ment_Bus_Arcade.Ment_Bus_Arcade");
+		case ECountyBusinessType::RealEstateBrokerage: return TEXT("/Game/County/Audio/Tutorial/Ment_Bus_RealEstate.Ment_Bus_RealEstate");
+		case ECountyBusinessType::DoctorsOffice: return TEXT("/Game/County/Audio/Tutorial/Ment_Bus_DoctorsOffice.Ment_Bus_DoctorsOffice");
+		default: return TEXT("/Game/County/Audio/Tutorial/Ment_Counter.Ment_Counter");
+		}
+	}
+}
+
+// ============================================================
+// ACountyBusinessCounter
+// ============================================================
+ACountyBusinessCounter::ACountyBusinessCounter()
+{
+	PrimaryActorTick.bCanEverTick = false;
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("CounterRoot"));
+	SetRootComponent(Root);
+
+	InteractBox = CreateDefaultSubobject<UBoxComponent>(TEXT("CounterInteractBox"));
+	InteractBox->SetupAttachment(Root);
+	InteractBox->SetBoxExtent(FVector(120.0f, 110.0f, 120.0f));
+	InteractBox->SetRelativeLocation(FVector(0.0f, 0.0f, 80.0f));
+	InteractBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	InteractBox->SetCollisionObjectType(ECC_WorldDynamic);
+	InteractBox->SetCollisionResponseToAllChannels(ECR_Ignore);
+	InteractBox->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+
+	CounterText = CreateDefaultSubobject<UTextRenderComponent>(TEXT("CounterText"));
+	CounterText->SetupAttachment(Root);
+	CounterText->SetRelativeLocation(FVector(0.0f, 0.0f, 175.0f));
+	CounterText->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
+	CounterText->SetWorldSize(22.0f);
+	CounterText->SetTextRenderColor(FColor(120, 235, 255));
+}
+
+void ACountyBusinessCounter::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	BuildVisuals();
+}
+
+void ACountyBusinessCounter::BuildVisuals()
+{
+	if (Parts.Num() > 0) return;
+	AddPart(FVector(0.0f, 0.0f, 48.0f), FVector(0.85f, 1.80f, 0.96f), FLinearColor(0.28f, 0.19f, 0.12f, 1.0f)); // Timber Desk
+	AddPart(FVector(0.0f, 0.0f, 99.0f), FVector(0.95f, 1.92f, 0.08f), FLinearColor(0.75f, 0.77f, 0.80f, 1.0f)); // Counter Top
+	AddPart(FVector(-12.0f, -35.0f, 124.0f), FVector(0.18f, 0.44f, 0.34f), FLinearColor(0.12f, 0.16f, 0.22f, 1.0f), false); // Register / Monitor
+	AddPart(FVector(4.0f, -35.0f, 126.0f), FVector(0.05f, 0.36f, 0.26f), FLinearColor(0.18f, 0.75f, 0.95f, 1.0f), false); // Screen Glow
+}
+
+UStaticMeshComponent* ACountyBusinessCounter::AddPart(const FVector& RelLoc, const FVector& Scale, const FLinearColor& Color, const bool bBlock)
+{
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UStaticMeshComponent* Mesh = NewObject<UStaticMeshComponent>(this);
+	Mesh->SetupAttachment(Root);
+	Mesh->RegisterComponent();
+	if (Cube) Mesh->SetStaticMesh(Cube);
+	Mesh->SetRelativeLocation(RelLoc);
+	Mesh->SetRelativeScale3D(Scale);
+	Mesh->SetCollisionProfileName(bBlock ? TEXT("BlockAll") : TEXT("NoCollision"));
+	Mesh->SetMaterial(0, MakeBizColor(Mesh, TEXT("CounterMat"), Color));
+	Parts.Add(Mesh);
+	return Mesh;
+}
+
+void ACountyBusinessCounter::ConfigureCounter(const FString& InPlotId, const ECountyBusinessType InBusinessType)
+{
+	PlotId = InPlotId;
+	BusinessType = InBusinessType;
+	BuildVisuals();
+}
+
+void ACountyBusinessCounter::RefreshDisplay(const FCountyBusinessOperationState& OpState, const FString& StepPrompt)
+{
+	BusinessType = OpState.BusinessType;
+	CurrentPrompt = FString::Printf(TEXT("E  %s (%s)"), *StepPrompt, OpState.bIsOpen ? TEXT("OPEN") : TEXT("Open on Phone [P]"));
+	if (CounterText)
+	{
+		CounterText->SetTextRenderColor(OpState.bIsOpen ? FColor(110, 255, 165) : FColor(255, 200, 95));
+		CounterText->SetText(FText::FromString(FString::Printf(
+			TEXT("%s\n[%s] · Queue: %d · Loops: %d · Rev: $%lld\n[E] %s"),
+			*UCountyConstructionSubsystem::GetBusinessDisplayName(OpState.BusinessType),
+			OpState.bIsOpen ? TEXT("OPEN FOR CUSTOMERS") : TEXT("CLOSED — Open via [P]"),
+			OpState.CustomerQueueCount,
+			OpState.LoopsCompleted,
+			OpState.TotalRevenueCents / 100,
+			*StepPrompt)));
+	}
+}
+
+FText ACountyBusinessCounter::GetInteractionPrompt_Implementation(AActor* /*Interactor*/) const
+{
+	return FText::FromString(CurrentPrompt);
+}
+
+bool ACountyBusinessCounter::Interact_Implementation(AActor* /*Interactor*/)
+{
+	if (UCountyConstructionSubsystem* Sys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr)
+	{
+		return Sys->AdvanceBusinessLoopStep(PlotId, true);
+	}
+	return false;
+}
+
+// ============================================================
+// ACountyEmployeeCharacter
+// ============================================================
+ACountyEmployeeCharacter::ACountyEmployeeCharacter()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("EmpRoot"));
+	SetRootComponent(Root);
+
+	InteractBox = CreateDefaultSubobject<UBoxComponent>(TEXT("EmpInteract"));
+	InteractBox->SetupAttachment(Root);
+	InteractBox->SetBoxExtent(FVector(55.0f, 55.0f, 100.0f));
+	InteractBox->SetRelativeLocation(FVector(0.0f, 0.0f, 95.0f));
+	InteractBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	InteractBox->SetCollisionObjectType(ECC_WorldDynamic);
+	InteractBox->SetCollisionResponseToAllChannels(ECR_Ignore);
+	InteractBox->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+
+	OverheadLabel = CreateDefaultSubobject<UTextRenderComponent>(TEXT("EmpLabel"));
+	OverheadLabel->SetupAttachment(Root);
+	OverheadLabel->SetRelativeLocation(FVector(0.0f, 0.0f, 205.0f));
+	OverheadLabel->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
+	OverheadLabel->SetWorldSize(18.0f);
+	OverheadLabel->SetTextRenderColor(FColor(240, 240, 255));
+}
+
+void ACountyEmployeeCharacter::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	BuildCharacterMesh();
+}
+
+void ACountyEmployeeCharacter::BuildCharacterMesh()
+{
+	if (Parts.Num() > 0) return;
+	// Clean humanoid block-articulated NPC figure
+	AddLimb(FVector(0.0f, -12.0f, 44.0f), FVector(0.18f, 0.18f, 0.86f), FLinearColor(0.12f, 0.14f, 0.18f, 1.0f)); // Left Leg
+	AddLimb(FVector(0.0f,  12.0f, 44.0f), FVector(0.18f, 0.18f, 0.86f), FLinearColor(0.12f, 0.14f, 0.18f, 1.0f)); // Right Leg
+	TorsoMesh = AddLimb(FVector(0.0f, 0.0f, 114.0f), FVector(0.28f, 0.46f, 0.62f), FLinearColor(0.20f, 0.45f, 0.72f, 1.0f)); // Uniform Shirt
+	AddLimb(FVector(0.0f, -29.0f, 112.0f), FVector(0.14f, 0.14f, 0.56f), FLinearColor(0.84f, 0.68f, 0.56f, 1.0f)); // Arm L
+	AddLimb(FVector(0.0f,  29.0f, 112.0f), FVector(0.14f, 0.14f, 0.56f), FLinearColor(0.84f, 0.68f, 0.56f, 1.0f)); // Arm R
+	AddLimb(FVector(0.0f,   0.0f, 158.0f), FVector(0.24f, 0.24f, 0.26f), FLinearColor(0.84f, 0.68f, 0.56f, 1.0f)); // Head
+	HatMesh = AddLimb(FVector(4.0f, 0.0f, 174.0f), FVector(0.29f, 0.27f, 0.10f), FLinearColor(0.18f, 0.22f, 0.28f, 1.0f)); // Cap
+}
+
+UStaticMeshComponent* ACountyEmployeeCharacter::AddLimb(const FVector& RelLoc, const FVector& Scale, const FLinearColor& Color)
+{
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this);
+	Comp->SetupAttachment(Root);
+	Comp->RegisterComponent();
+	if (Cube) Comp->SetStaticMesh(Cube);
+	Comp->SetRelativeLocation(RelLoc);
+	Comp->SetRelativeScale3D(Scale);
+	Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Comp->SetMaterial(0, MakeBizColor(Comp, TEXT("EmpMat"), Color));
+	Parts.Add(Comp);
+	return Comp;
+}
+
+void ACountyEmployeeCharacter::ConfigureEmployee(
+	const FCountyEmployeeRecord& Record, const FVector& PlotCenterWorld, const FVector& CounterWorld)
+{
+	EmployeeId = Record.EmployeeId;
+	AssignedPlotId = Record.AssignedPlotId;
+	PatrolCenter = CounterWorld.IsNearlyZero() ? PlotCenterWorld : FMath::Lerp(PlotCenterWorld, CounterWorld, 0.55f);
+	TargetPoint = PatrolCenter + FVector(FMath::FRandRange(-280.0f, 280.0f), FMath::FRandRange(-280.0f, 280.0f), 0.0f);
+	BuildCharacterMesh();
+	UpdateFromRecord(Record);
+}
+
+void ACountyEmployeeCharacter::UpdateFromRecord(const FCountyEmployeeRecord& Record)
+{
+	CachedPrompt = FString::Printf(TEXT("E  Praise %s (%s)"),
+		*Record.FullName, *UCountyConstructionSubsystem::GetEmployeeRoleDisplayName(Record.Role));
+	if (TorsoMesh)
+	{
+		TorsoMesh->SetMaterial(0, MakeBizColor(TorsoMesh, TEXT("ShirtMat"), GetRoleShirtColor(Record.Role)));
+	}
+	if (HatMesh)
+	{
+		const FLinearColor RankCap = (Record.Rank >= ECountyEmployeeRank::Senior)
+			? FLinearColor(0.95f, 0.72f, 0.16f, 1.0f)
+			: FLinearColor(0.15f, 0.18f, 0.24f, 1.0f);
+		HatMesh->SetMaterial(0, MakeBizColor(HatMesh, TEXT("CapMat"), RankCap));
+	}
+	if (OverheadLabel)
+	{
+		const FColor MoodCol = (Record.Happiness >= 70) ? FColor(115, 250, 145)
+			: (Record.Happiness >= 35 ? FColor(255, 215, 95) : FColor(255, 95, 95));
+		OverheadLabel->SetTextRenderColor(MoodCol);
+		const FString SayLine = (SpeechTimer > 0.0f && !SpeechLine.IsEmpty())
+			? (FString(TEXT("\n\"")) + SpeechLine + TEXT("\"")) : FString();
+		OverheadLabel->SetText(FText::FromString(FString::Printf(
+			TEXT("%s [%s %s]\nPay: $%lld/hr · Mood: %d%% · Skill: %d%s"),
+			*Record.FullName,
+			*UCountyConstructionSubsystem::GetEmployeeRankDisplayName(Record.Rank),
+			*UCountyConstructionSubsystem::GetEmployeeRoleDisplayName(Record.Role),
+			Record.HourlyWageCents / 100,
+			Record.Happiness,
+			Record.Skill,
+			*SayLine)));
+	}
+}
+
+void ACountyEmployeeCharacter::ShowSpeechReaction(const FString& Line, const float DurationSec)
+{
+	SpeechLine = Line;
+	SpeechTimer = DurationSec;
+}
+
+void ACountyEmployeeCharacter::Tick(const float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+	if (SpeechTimer > 0.0f)
+	{
+		SpeechTimer -= DeltaTime;
+	}
+
+	if (WaitTimer > 0.0f)
+	{
+		WaitTimer -= DeltaTime;
+		if (WaitTimer <= 0.0f)
+		{
+			TargetPoint = PatrolCenter + FVector(FMath::FRandRange(-360.0f, 360.0f), FMath::FRandRange(-360.0f, 360.0f), 0.0f);
+			TargetPoint.Z = GetActorLocation().Z;
+		}
+		return;
+	}
+
+	const FVector Cur = GetActorLocation();
+	FVector ToTarget = TargetPoint - Cur;
+	ToTarget.Z = 0.0f;
+	const float Dist = ToTarget.Size();
+	if (Dist < 30.0f)
+	{
+		WaitTimer = FMath::FRandRange(2.0f, 4.5f);
+		return;
+	}
+
+	const FVector Dir = ToTarget / Dist;
+	const float Step = FMath::Min(Dist, 145.0f * DeltaTime);
+	WalkPhase += DeltaTime * 7.0f;
+	FVector NextLoc = Cur + Dir * Step;
+	NextLoc.Z = PatrolCenter.Z + FMath::Abs(FMath::Sin(WalkPhase)) * 3.0f;
+	SetActorLocation(NextLoc);
+	SetActorRotation(FMath::RInterpTo(GetActorRotation(), Dir.Rotation(), DeltaTime, 6.0f));
+}
+
+FText ACountyEmployeeCharacter::GetInteractionPrompt_Implementation(AActor* /*Interactor*/) const
+{
+	return FText::FromString(CachedPrompt);
+}
+
+bool ACountyEmployeeCharacter::Interact_Implementation(AActor* /*Interactor*/)
+{
+	if (UCountyConstructionSubsystem* Sys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr)
+	{
+		return Sys->PraiseEmployee(EmployeeId);
+	}
+	return false;
+}
+
+// ============================================================
+// ACountyBusinessMentorNPC
+// ============================================================
+ACountyBusinessMentorNPC::ACountyBusinessMentorNPC()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("MentorRoot"));
+	SetRootComponent(Root);
+
+	InteractBox = CreateDefaultSubobject<UBoxComponent>(TEXT("MentorInteract"));
+	InteractBox->SetupAttachment(Root);
+	InteractBox->SetBoxExtent(FVector(75.0f, 75.0f, 110.0f));
+	InteractBox->SetRelativeLocation(FVector(0.0f, 0.0f, 95.0f));
+	InteractBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	InteractBox->SetCollisionObjectType(ECC_WorldDynamic);
+	InteractBox->SetCollisionResponseToAllChannels(ECR_Ignore);
+	InteractBox->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+
+	NameplateText = CreateDefaultSubobject<UTextRenderComponent>(TEXT("MentorNameplate"));
+	NameplateText->SetupAttachment(Root);
+	NameplateText->SetRelativeLocation(FVector(0.0f, 0.0f, 212.0f));
+	NameplateText->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
+	NameplateText->SetWorldSize(20.0f);
+	NameplateText->SetTextRenderColor(FColor(255, 225, 105));
+
+	VoiceAudio = CreateDefaultSubobject<UAudioComponent>(TEXT("MentorVoice"));
+	VoiceAudio->SetupAttachment(Root);
+	VoiceAudio->bAutoActivate = false;
+	VoiceAudio->bIsUISound = true; // crisp voice audibility near player while moving
+}
+
+void ACountyBusinessMentorNPC::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	BuildMentorVisuals();
+}
+
+void ACountyBusinessMentorNPC::BuildMentorVisuals()
+{
+	if (Parts.Num() > 0) return;
+	// Distinguishable Teal Blazer + Khaki Business Mentor ("Coach Jordan")
+	AddMentorPart(FVector(0.0f, -12.0f, 44.0f), FVector(0.19f, 0.19f, 0.86f), FLinearColor(0.45f, 0.39f, 0.30f, 1.0f));
+	AddMentorPart(FVector(0.0f,  12.0f, 44.0f), FVector(0.19f, 0.19f, 0.86f), FLinearColor(0.45f, 0.39f, 0.30f, 1.0f));
+	AddMentorPart(FVector(0.0f,   0.0f, 114.0f), FVector(0.30f, 0.48f, 0.64f), FLinearColor(0.10f, 0.56f, 0.58f, 1.0f));
+	AddMentorPart(FVector(0.0f, -30.0f, 112.0f), FVector(0.14f, 0.14f, 0.56f), FLinearColor(0.86f, 0.70f, 0.58f, 1.0f));
+	AddMentorPart(FVector(0.0f,  30.0f, 112.0f), FVector(0.14f, 0.14f, 0.56f), FLinearColor(0.86f, 0.70f, 0.58f, 1.0f));
+	AddMentorPart(FVector(0.0f,   0.0f, 160.0f), FVector(0.25f, 0.25f, 0.26f), FLinearColor(0.86f, 0.70f, 0.58f, 1.0f));
+	AddMentorPart(FVector(0.0f,   0.0f, 177.0f), FVector(0.28f, 0.26f, 0.08f), FLinearColor(0.28f, 0.18f, 0.10f, 1.0f));
+}
+
+UStaticMeshComponent* ACountyBusinessMentorNPC::AddMentorPart(const FVector& RelLoc, const FVector& Scale, const FLinearColor& Color)
+{
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this);
+	Comp->SetupAttachment(Root);
+	Comp->RegisterComponent();
+	if (Cube) Comp->SetStaticMesh(Cube);
+	Comp->SetRelativeLocation(RelLoc);
+	Comp->SetRelativeScale3D(Scale);
+	Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Comp->SetMaterial(0, MakeBizColor(Comp, TEXT("MentorMat"), Color));
+	Parts.Add(Comp);
+	return Comp;
+}
+
+void ACountyBusinessMentorNPC::ConfigureForPlot(
+	const FString& InPlotId,
+	const ECountyBusinessType InBusinessType,
+	const FVector& PlotCenterWorld,
+	const FVector& DeliveryBayWorld,
+	const FVector& CounterWorld)
+{
+	PlotId = InPlotId;
+	BusinessType = InBusinessType;
+	BuildMentorVisuals();
+
+	const float GroundZ = PlotCenterWorld.Z;
+	TourStops.Reset();
+	TourStops.Add(FVector(CounterWorld.X + 180.0f, CounterWorld.Y - 120.0f, GroundZ));   // Stop 0: Welcome near entrance
+	TourStops.Add(FVector(DeliveryBayWorld.X, DeliveryBayWorld.Y + 180.0f, GroundZ));   // Stop 1: Curbside Delivery Bay
+	TourStops.Add(FVector(CounterWorld.X, CounterWorld.Y + 130.0f, GroundZ));           // Stop 2: Business Operations Counter
+	TourStops.Add(FVector(PlotCenterWorld.X + 260.0f, PlotCenterWorld.Y - 220.0f, GroundZ)); // Stop 3: Workforce & Machines Zone
+	TourStops.Add(FVector(CounterWorld.X - 150.0f, CounterWorld.Y - 110.0f, GroundZ));  // Stop 4: Wrap & Open for Business
+
+	if (NameplateText)
+	{
+		NameplateText->SetText(FText::FromString(FString::Printf(
+			TEXT("Coach Jordan · %s Mentor\nPress [E] to Walk & Learn Business Loop"),
+			*UCountyConstructionSubsystem::GetBusinessDisplayName(BusinessType))));
+	}
+}
+
+void ACountyBusinessMentorNPC::StartGuidedWalkthrough(const bool bWithVoice)
+{
+	bTourActive = true;
+	TourStep = 0;
+	bReachedCurrentStop = false;
+	StepDwellTimer = 7.5f;
+	TriggerStepSpeechAndMove(0, bWithVoice);
+}
+
+void ACountyBusinessMentorNPC::AdvanceWalkthroughStep(const bool bWithVoice)
+{
+	if (!bTourActive)
+	{
+		StartGuidedWalkthrough(bWithVoice);
+		return;
+	}
+	++TourStep;
+	if (TourStep >= TourStops.Num())
+	{
+		bTourActive = false;
+		ActiveSubtitle = FString::Printf(
+			TEXT("Coach Jordan: Walkthrough complete! Press [E] on me anytime to tour %s again."),
+			*UCountyConstructionSubsystem::GetBusinessDisplayName(BusinessType));
+		SubtitleTimer = 6.0f;
+		if (NameplateText)
+		{
+			NameplateText->SetText(FText::FromString(FString::Printf(
+				TEXT("Coach Jordan · %s Mentor\nTour Complete · [E] Replay Walkthrough"),
+				*UCountyConstructionSubsystem::GetBusinessDisplayName(BusinessType))));
+		}
+		return;
+	}
+	bReachedCurrentStop = false;
+	StepDwellTimer = 8.0f;
+	TriggerStepSpeechAndMove(TourStep, bWithVoice);
+}
+
+void ACountyBusinessMentorNPC::TriggerStepSpeechAndMove(const int32 StepIndex, const bool bWithVoice)
+{
+	FString VoicePath;
+	switch (StepIndex)
+	{
+	case 0:
+		ActiveSubtitle = FString::Printf(
+			TEXT("Coach Jordan: Welcome! Follow me around your %s — I'll show you the full business loop."),
+			*UCountyConstructionSubsystem::GetBusinessDisplayName(BusinessType));
+		VoicePath = TEXT("/Game/County/Audio/Tutorial/Ment_Intro.Ment_Intro");
+		break;
+	case 1:
+		ActiveSubtitle = TEXT("Coach Jordan: Step 1 — Delivery Bay. Materials & BuildMart equipment trucks unload right here.");
+		VoicePath = TEXT("/Game/County/Audio/Tutorial/Ment_DeliveryBay.Ment_DeliveryBay");
+		break;
+	case 2:
+		ActiveSubtitle = UCountyConstructionSubsystem::GetBusinessMentorOverview(BusinessType);
+		VoicePath = GetBusinessVoiceAssetPath(BusinessType);
+		break;
+	case 3:
+		ActiveSubtitle = TEXT("Coach Jordan: Step 3 — Phone [P] -> Employees & Businesses lets you hire all roles, praise/promote/pay staff & manage prices.");
+		VoicePath = TEXT("/Game/County/Audio/Tutorial/Ment_Staff.Ment_Staff");
+		break;
+	default:
+		ActiveSubtitle = TEXT("Coach Jordan: You're set! Open your Business on [P] and press [E] at the Counter to run a cycle.");
+		VoicePath = TEXT("/Game/County/Audio/Tutorial/Ment_Wrap.Ment_Wrap");
+		break;
+	}
+	SubtitleTimer = 9.0f;
+
+	if (NameplateText)
+	{
+		NameplateText->SetText(FText::FromString(FString::Printf(
+			TEXT("Coach Jordan · %s Guide (Step %d/5)\n\"%s\""),
+			*UCountyConstructionSubsystem::GetBusinessDisplayName(BusinessType),
+			StepIndex + 1,
+			*ActiveSubtitle.Left(72))));
+	}
+
+	if (bWithVoice && !GIsAutomationTesting && VoiceAudio && GetWorld() && !IsRunningDedicatedServer())
+	{
+		if (USoundWave* Wave = LoadObject<USoundWave>(nullptr, *VoicePath))
+		{
+			VoiceAudio->Stop();
+			VoiceAudio->SetSound(Wave);
+			VoiceAudio->Play();
+		}
+	}
+}
+
+void ACountyBusinessMentorNPC::Tick(const float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+	if (SubtitleTimer > 0.0f)
+	{
+		SubtitleTimer = FMath::Max(0.0f, SubtitleTimer - DeltaTime);
+	}
+	if (!bTourActive || !TourStops.IsValidIndex(TourStep))
+	{
+		return;
+	}
+
+	const FVector Goal = TourStops[TourStep];
+	const FVector Cur = GetActorLocation();
+	FVector Delta = Goal - Cur;
+	Delta.Z = 0.0f;
+	const float Dist = Delta.Size();
+
+	if (Dist > 38.0f)
+	{
+		bReachedCurrentStop = false;
+		const FVector Dir = Delta / Dist;
+		const float Move = FMath::Min(Dist, 235.0f * DeltaTime);
+		WalkBobAccum += DeltaTime * 8.0f;
+		FVector Next = Cur + Dir * Move;
+		Next.Z = Goal.Z + FMath::Abs(FMath::Sin(WalkBobAccum)) * 4.0f;
+		SetActorLocation(Next);
+		SetActorRotation(FMath::RInterpTo(GetActorRotation(), Dir.Rotation(), DeltaTime, 7.0f));
+	}
+	else
+	{
+		bReachedCurrentStop = true;
+		StepDwellTimer -= DeltaTime;
+		if (StepDwellTimer <= 0.0f)
+		{
+			AdvanceWalkthroughStep(true);
+		}
+	}
+}
+
+FText ACountyBusinessMentorNPC::GetInteractionPrompt_Implementation(AActor* /*Interactor*/) const
+{
+	if (bTourActive)
+	{
+		return FText::FromString(FString::Printf(TEXT("E  Next Business Guide Stop (%d/5)"), TourStep + 1));
+	}
+	return FText::FromString(FString::Printf(TEXT("E  Start %s Guided Walkthrough (Coach Jordan)"),
+		*UCountyConstructionSubsystem::GetBusinessDisplayName(BusinessType)));
+}
+
+bool ACountyBusinessMentorNPC::Interact_Implementation(AActor* /*Interactor*/)
+{
+	if (!bTourActive)
+	{
+		StartGuidedWalkthrough(true);
+	}
+	else
+	{
+		AdvanceWalkthroughStep(true);
+	}
+	return true;
+}
+
+// ============================================================
+// ACountyDealershipShowroom (10 Display Cars + Interactive Kiosk)
+// ============================================================
+ACountyDealershipShowroom::ACountyDealershipShowroom()
+{
+	PrimaryActorTick.bCanEverTick = false;
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("ShowroomRoot"));
+	SetRootComponent(Root);
+
+	InteractBox = CreateDefaultSubobject<UBoxComponent>(TEXT("ShowroomKioskInteract"));
+	InteractBox->SetupAttachment(Root);
+	InteractBox->SetRelativeLocation(FVector(0.0f, -950.0f, 85.0f));
+	InteractBox->SetBoxExtent(FVector(150.0f, 150.0f, 120.0f));
+	InteractBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	InteractBox->SetCollisionObjectType(ECC_WorldDynamic);
+	InteractBox->SetCollisionResponseToAllChannels(ECR_Ignore);
+	InteractBox->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+
+	KioskText = CreateDefaultSubobject<UTextRenderComponent>(TEXT("ShowroomKioskText"));
+	KioskText->SetupAttachment(Root);
+	KioskText->SetRelativeLocation(FVector(0.0f, -950.0f, 220.0f));
+	KioskText->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
+	KioskText->SetWorldSize(26.0f);
+	KioskText->SetTextRenderColor(FColor(125, 255, 175));
+}
+
+void ACountyDealershipShowroom::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+}
+
+UStaticMeshComponent* ACountyDealershipShowroom::AddPart(
+	const FVector& RelLoc, const FRotator& RelRot, const FVector& Scale, const FLinearColor& Color, const bool bBlock, UStaticMesh* OverrideMesh)
+{
+	UStaticMesh* MeshAsset = OverrideMesh ? OverrideMesh : LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this);
+	Comp->SetupAttachment(Root);
+	Comp->RegisterComponent();
+	if (MeshAsset) Comp->SetStaticMesh(MeshAsset);
+	Comp->SetRelativeLocation(RelLoc);
+	Comp->SetRelativeRotation(RelRot);
+	Comp->SetRelativeScale3D(Scale);
+	Comp->SetCollisionProfileName(bBlock ? TEXT("BlockAll") : TEXT("NoCollision"));
+	if (!OverrideMesh)
+	{
+		Comp->SetMaterial(0, MakeBizColor(Comp, TEXT("ShowroomMat"), Color));
+	}
+	else if (UMaterialInstanceDynamic* Dyn = Comp->CreateDynamicMaterialInstance(0))
+	{
+		Dyn->SetVectorParameterValue(TEXT("BaseColor"), Color);
+		Dyn->SetVectorParameterValue(TEXT("PaintColor"), Color);
+	}
+	Parts.Add(Comp);
+	return Comp;
+}
+
+void ACountyDealershipShowroom::BuildShowroom(const TArray<FCountyDealershipCarSpec>& Cars)
+{
+	CachedCars = Cars;
+	for (UStaticMeshComponent* P : Parts) if (P) P->DestroyComponent();
+	Parts.Reset();
+
+	UStaticMesh* SportsMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Vehicles/SportsCar/SM_SportsCar.SM_SportsCar"));
+	UStaticMesh* VanMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/ThirdParty/Tevy_HighRoofDeliveryVan/enterprise-county-delivery-van-v1-geometry/StaticMeshes/body.body"));
+
+	// Paved Dealership Display Apron (28m x 22m) + Sales Kiosk Canopy
+	AddPart(FVector(0.0f, 0.0f, -6.0f), FRotator::ZeroRotator, FVector(28.0f, 22.0f, 0.12f), FLinearColor(0.14f, 0.15f, 0.17f, 1.0f), false);
+	AddPart(FVector(0.0f, -950.0f, 55.0f), FRotator::ZeroRotator, FVector(2.2f, 0.9f, 1.1f), FLinearColor(0.16f, 0.24f, 0.34f, 1.0f), true);
+	AddPart(FVector(0.0f, -950.0f, 290.0f), FRotator::ZeroRotator, FVector(6.5f, 2.2f, 0.22f), FLinearColor(0.12f, 0.45f, 0.32f, 1.0f), false);
+
+	// Line up all 10 Display Vehicles in 2 crisp showroom rows!
+	for (int32 i = 0; i < Cars.Num(); ++i)
+	{
+		const FCountyDealershipCarSpec& Car = Cars[i];
+		const int32 Col = i % 5;
+		const int32 Row = i / 5;
+		const FVector PadLoc(-920.0f + Col * 460.0f, -350.0f + Row * 680.0f, 0.0f);
+
+		// Concrete Display Pedestal Pad
+		AddPart(PadLoc + FVector(0.0f, 0.0f, 3.0f), FRotator::ZeroRotator, FVector(2.4f, 4.4f, 0.08f), FLinearColor(0.28f, 0.30f, 0.34f, 1.0f), false);
+
+		// Render Car Showcase Silhouette / Imported Mesh (using SportsCar / Van / sculpted Pickup/SUV/Sedan)
+		if ((Car.ChassisHint == TEXT("SportsCar") || Car.ChassisHint == TEXT("Cruiser")) && SportsMesh)
+		{
+			AddPart(PadLoc + FVector(0.0f, 0.0f, 12.0f), FRotator(0.0f, -90.0f, 0.0f), FVector(1.0f), Car.PaintColor, false, SportsMesh);
+			if (Car.ChassisHint == TEXT("Cruiser"))
+			{
+				AddPart(PadLoc + FVector(0.0f, 0.0f, 145.0f), FRotator::ZeroRotator, FVector(0.9f, 0.25f, 0.14f), FLinearColor(0.10f, 0.45f, 1.0f, 1.0f), false);
+			}
+		}
+		else if (Car.ChassisHint == TEXT("CargoVan") && VanMesh)
+		{
+			AddPart(PadLoc + FVector(0.0f, 0.0f, 12.0f), FRotator(0.0f, -90.0f, 0.0f), FVector(0.92f), Car.PaintColor, false, VanMesh);
+		}
+		else
+		{
+			// Sculpted Showcase Body (Sedan / SUV / Pickup / Offroad Buggy) + 4 tires
+			const float CabinLen = (Car.ChassisHint == TEXT("SUV") || Car.ChassisHint == TEXT("CargoVan")) ? 2.65f
+				: (Car.ChassisHint == TEXT("Pickup") ? 1.55f : 1.95f);
+			const float BodyHeight = (Car.ChassisHint == TEXT("OffroadBuggy")) ? 0.55f : 0.72f;
+			AddPart(PadLoc + FVector(0.0f, 0.0f, 58.0f), FRotator::ZeroRotator, FVector(1.85f, 4.10f, BodyHeight), Car.PaintColor, false);
+			AddPart(PadLoc + FVector(0.0f, -15.0f, 118.0f), FRotator::ZeroRotator, FVector(1.55f, CabinLen, 0.62f),
+				(Car.ChassisHint == TEXT("OffroadBuggy")) ? FLinearColor(0.16f, 0.18f, 0.20f, 1.0f) : FLinearColor(0.18f, 0.26f, 0.34f, 1.0f), false);
+			if (Car.ChassisHint == TEXT("Pickup"))
+			{
+				AddPart(PadLoc + FVector(0.0f, 125.0f, 88.0f), FRotator::ZeroRotator, FVector(1.75f, 1.35f, 0.42f), Car.PaintColor * 0.85f, false);
+			}
+			for (const float TX : {-88.0f, 88.0f})
+			{
+				for (const float TY : {-130.0f, 130.0f})
+				{
+					AddPart(PadLoc + FVector(TX, TY, 32.0f), FRotator::ZeroRotator, FVector(0.28f, 0.66f, 0.66f), FLinearColor(0.08f, 0.08f, 0.09f, 1.0f), false);
+				}
+			}
+		}
+
+		// Overhead Floating Car Spec Tag
+		if (UTextRenderComponent* Tag = NewObject<UTextRenderComponent>(this))
+		{
+			Tag->SetupAttachment(Root);
+			Tag->RegisterComponent();
+			Tag->SetRelativeLocation(PadLoc + FVector(0.0f, -180.0f, 185.0f));
+			Tag->SetRelativeRotation(FRotator(0.0f, -90.0f, 0.0f));
+			Tag->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
+			Tag->SetWorldSize(18.0f);
+			Tag->SetTextRenderColor(FColor(255, 225, 110));
+			Tag->SetText(FText::FromString(FString::Printf(TEXT("%s\n$%lld · %d HP"),
+				*Car.DisplayName, Car.PriceCents / 100, Car.Horsepower)));
+		}
+	}
+
+	if (KioskText)
+	{
+		KioskText->SetText(FText::FromString(FString::Printf(
+			TEXT("ENTERPRISE AUTO DEALERSHIP · %d MODELS IN STOCK\nPress [E] to Cycle/Buy Vehicle · Or Open Phone [P] -> Dealership"),
+			Cars.Num())));
+	}
+}
+
+FText ACountyDealershipShowroom::GetInteractionPrompt_Implementation(AActor* /*Interactor*/) const
+{
+	if (CachedCars.IsValidIndex(SelectedIndex))
+	{
+		const FCountyDealershipCarSpec& C = CachedCars[SelectedIndex];
+		return FText::FromString(FString::Printf(
+			TEXT("E  Buy %s ($%lld) · Or open Phone [P] -> Dealership"),
+			*C.DisplayName, C.PriceCents / 100));
+	}
+	return FText::FromString(TEXT("E  Buy Showroom Vehicle (Open Phone [P] -> Dealership to browse all 10)"));
+}
+
+bool ACountyDealershipShowroom::Interact_Implementation(AActor* /*Interactor*/)
+{
+	if (CachedCars.Num() == 0) return false;
+	const FString CarId = CachedCars[SelectedIndex % CachedCars.Num()].CarId;
+	bool bOk = false;
+	if (UCountyConstructionSubsystem* Sys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr)
+	{
+		bOk = Sys->PurchaseDealershipVehicle(CarId);
+	}
+	SelectedIndex = (SelectedIndex + 1) % CachedCars.Num();
+	if (KioskText && CachedCars.IsValidIndex(SelectedIndex))
+	{
+		const FCountyDealershipCarSpec& Next = CachedCars[SelectedIndex];
+		KioskText->SetText(FText::FromString(FString::Printf(
+			TEXT("ENTERPRISE AUTO DEALERSHIP · NEXT SHOWCASE:\n%s ($%lld · %d HP)\nPress [E] to Purchase or Phone [P] -> Dealership"),
+			*Next.DisplayName, Next.PriceCents / 100, Next.Horsepower)));
+	}
+	return bOk;
+}

@@ -19,9 +19,12 @@
 #include "Character/CountyCharacterAppearanceComponent.h"
 #include "Combat/CountyHealthComponent.h"
 #include "Combat/CountyCombatLifeComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundWave.h"
 
 ATP_ThirdPersonCharacter::ATP_ThirdPersonCharacter()
 {
+	PrimaryActorTick.bCanEverTick = true;
 	// The existing combat AI uses this tag to identify player-controlled actors.
 	Tags.AddUnique(FName(TEXT("Player")));
 
@@ -91,7 +94,7 @@ void ATP_ThirdPersonCharacter::BeginPlay()
 	}
 
 	bool bPreferredFirstPerson = false;
-	if (GConfig)
+	if (IsPlayerControlled() && IsLocallyControlled() && GConfig)
 	{
 		GConfig->GetBool(
 			TEXT("/Script/TP_ThirdPerson.CountyUserSettings"),
@@ -102,9 +105,80 @@ void ATP_ThirdPersonCharacter::BeginPlay()
 	SetFootCameraMode(bPreferredFirstPerson, false);
 }
 
+void ATP_ThirdPersonCharacter::Tick(const float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+	if (GIsAutomationTesting || IsRunningDedicatedServer() || !IsLocallyControlled())
+	{
+		return;
+	}
+	const UCharacterMovementComponent* Movement = GetCharacterMovement();
+	if (Movement && Movement->IsMovingOnGround())
+	{
+		const float PlanarSpeed = Movement->Velocity.Size2D();
+		if (PlanarSpeed > 65.0f)
+		{
+			FootstepStrideAccum += PlanarSpeed * DeltaTime;
+			const float StrideDist = (PlanarSpeed > 420.0f) ? 165.0f : 138.0f;
+			if (FootstepStrideAccum >= StrideDist)
+			{
+				FootstepStrideAccum = 0.0f;
+				PlayFootstepSFX(false);
+			}
+			return;
+		}
+	}
+	FootstepStrideAccum = 90.0f; // Prime next step cleanly when starting to walk
+}
+
+void ATP_ThirdPersonCharacter::PlayFootstepSFX(const bool bIsLanding)
+{
+	UWorld* World = GetWorld();
+	if (!World || GIsAutomationTesting || IsRunningDedicatedServer())
+	{
+		return;
+	}
+
+	const FVector FootLoc = GetActorLocation() - FVector(0.0f, 0.0f, GetCapsuleComponent() ? GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 90.0f);
+	FHitResult Hit;
+	FCollisionQueryParams Params;
+	Params.AddIgnoredActor(this);
+	const bool bHit = World->LineTraceSingleByChannel(Hit, FootLoc + FVector(0, 0, 25), FootLoc - FVector(0, 0, 95), ECC_Visibility, Params);
+
+	const TCHAR* ChosenPath = TEXT("/Game/County/Audio/SFX/SFX_Footstep_Asphalt_01.SFX_Footstep_Asphalt_01");
+	if (bHit && Hit.GetActor())
+	{
+		const FString HitName = Hit.GetActor()->GetName();
+		if (HitName.Contains(TEXT("Landscape")) || HitName.Contains(TEXT("Lawn")) || HitName.Contains(TEXT("Grass")))
+		{
+			ChosenPath = FMath::RandBool()
+				? TEXT("/Game/County/Audio/SFX/SFX_Footstep_Grass_01.SFX_Footstep_Grass_01")
+				: TEXT("/Game/County/Audio/SFX/SFX_Footstep_Grass_02.SFX_Footstep_Grass_02");
+		}
+		else if (HitName.Contains(TEXT("Building")) || HitName.Contains(TEXT("Module")) || HitName.Contains(TEXT("Wood")))
+		{
+			ChosenPath = TEXT("/Game/County/Audio/SFX/SFX_Footstep_Wood_01.SFX_Footstep_Wood_01");
+		}
+		else
+		{
+			const int32 V = FMath::RandHelper(3);
+			ChosenPath = (V == 0) ? TEXT("/Game/County/Audio/SFX/SFX_Footstep_Asphalt_01.SFX_Footstep_Asphalt_01")
+				: ((V == 1) ? TEXT("/Game/County/Audio/SFX/SFX_Footstep_Asphalt_02.SFX_Footstep_Asphalt_02")
+					: TEXT("/Game/County/Audio/SFX/SFX_Footstep_Asphalt_03.SFX_Footstep_Asphalt_03"));
+		}
+	}
+
+	if (USoundWave* Wave = LoadObject<USoundWave>(nullptr, ChosenPath))
+	{
+		UGameplayStatics::PlaySoundAtLocation(
+			World, Wave, FootLoc, bIsLanding ? 0.68f : 0.44f, FMath::FRandRange(0.91f, 1.09f));
+	}
+}
+
 void ATP_ThirdPersonCharacter::Landed(const FHitResult& Hit)
 {
 	Super::Landed(Hit);
+	PlayFootstepSFX(true);
 
 	// Authoritative landing damage from the movement component's velocity.
 	// ImpactVelocity is server/trusted-local movement data, never a

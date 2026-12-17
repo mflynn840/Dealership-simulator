@@ -4,10 +4,12 @@
 #include "TP_VehicleAdvPawn.h"
 #include "TP_VehicleAdvWheelFront.h"
 #include "TP_VehicleAdvWheelRear.h"
+#include "Components/AudioComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
+#include "Sound/SoundWave.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/Character.h"
@@ -87,6 +89,14 @@ ATP_VehicleAdvPawn::ATP_VehicleAdvPawn()
 	}
 
 	DriverSeat = CreateDefaultSubobject<UVehicleSeatComponent>(TEXT("DriverSeat"));
+
+	EngineAudioComp = CreateDefaultSubobject<UAudioComponent>(TEXT("EngineAudioComp"));
+	EngineAudioComp->SetupAttachment(GetMesh());
+	EngineAudioComp->bAutoActivate = false;
+
+	TireAudioComp = CreateDefaultSubobject<UAudioComponent>(TEXT("TireAudioComp"));
+	TireAudioComp->SetupAttachment(GetMesh());
+	TireAudioComp->bAutoActivate = false;
 
 	SteeringWheelVisual = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("SteeringWheelVisual"));
 	SteeringWheelVisual->SetupAttachment(GetMesh());
@@ -344,6 +354,23 @@ void ATP_VehicleAdvPawn::BeginPlay()
 
 	// set up the flipped check timer
 	GetWorld()->GetTimerManager().SetTimer(FlipCheckTimer, this, &ATP_VehicleAdvPawn::FlippedCheck, FlipCheckTime, true);
+
+	if (!GIsAutomationTesting && !IsRunningDedicatedServer() && GetWorld())
+	{
+		if (USoundWave* EngineWave = LoadObject<USoundWave>(nullptr, TEXT("/Game/County/Audio/SFX/SFX_CarEngine_Loop.SFX_CarEngine_Loop")))
+		{
+			EngineAudioComp->SetSound(EngineWave);
+			EngineAudioComp->SetVolumeMultiplier(0.18f);
+			EngineAudioComp->SetPitchMultiplier(0.80f);
+			EngineAudioComp->Play();
+		}
+		if (USoundWave* TireWave = LoadObject<USoundWave>(nullptr, TEXT("/Game/County/Audio/SFX/SFX_TireRoad_Loop.SFX_TireRoad_Loop")))
+		{
+			TireAudioComp->SetSound(TireWave);
+			TireAudioComp->SetVolumeMultiplier(0.0f);
+			TireAudioComp->Play();
+		}
+	}
 }
 
 void ATP_VehicleAdvPawn::ApplyAutomaticTransmissionProfile()
@@ -472,6 +499,24 @@ void ATP_VehicleAdvPawn::Tick(float Delta)
 
 	const float SpeedKmh = FMath::Abs(ChaosVehicleMovement->GetForwardSpeed()) * 0.036f;
 	UpdateSpeedPresentation(SpeedKmh);
+
+	if (!GIsAutomationTesting && EngineAudioComp && TireAudioComp && ChaosVehicleMovement)
+	{
+		const float MaxRPM = FMath::Max(1000.0f, ChaosVehicleMovement->EngineSetup.MaxRPM);
+		const float RPMFrac = FMath::Clamp(ChaosVehicleMovement->GetEngineRotationSpeed() / MaxRPM, 0.0f, 1.25f);
+		const float Throttle = ChaosVehicleMovement->GetThrottleInput();
+		const float SpeedAlpha = FMath::Clamp(SpeedKmh / 110.0f, 0.0f, 1.0f);
+		const bool bParked = ChaosVehicleMovement->IsParked();
+
+		const float TargetEngPitch = FMath::Clamp(0.76f + RPMFrac * 1.15f + Throttle * 0.20f, 0.72f, 2.25f);
+		const float TargetEngVol = bParked ? 0.12f : FMath::Clamp(0.24f + Throttle * 0.28f + SpeedAlpha * 0.20f, 0.16f, 0.65f);
+		EngineAudioComp->SetPitchMultiplier(FMath::FInterpTo(EngineAudioComp->PitchMultiplier, TargetEngPitch, Delta, 8.0f));
+		EngineAudioComp->SetVolumeMultiplier(FMath::FInterpTo(EngineAudioComp->VolumeMultiplier, TargetEngVol, Delta, 8.0f));
+
+		const float TargetTireVol = (bMovingOnGround && !bParked && SpeedKmh > 6.0f) ? (SpeedAlpha * 0.44f) : 0.0f;
+		TireAudioComp->SetVolumeMultiplier(TargetTireVol);
+		TireAudioComp->SetPitchMultiplier(0.84f + SpeedAlpha * 0.52f);
+	}
 	const int32 CurrentGear = ChaosVehicleMovement->GetCurrentGear();
 	if (CurrentGear != LastTelemetryGear)
 	{
@@ -641,13 +686,6 @@ void ATP_VehicleAdvPawn::DoSteering(float SteeringValue)
 	ChaosVehicleMovement->SetSteeringInput(SteeringValue);
 }
 
-void ATP_VehicleAdvPawn::ServerSteering_Implementation(float SteeringValue)
-{
-	// Server-authoritative steering: the RPC handler is the only mutation path
-	// for client intents; the replicated movement projection is the client read model.
-	DoSteering(SteeringValue);
-}
-
 void ATP_VehicleAdvPawn::DoThrottle(float ThrottleValue)
 {
 	if (bSafeDriverExitStopPending)
@@ -665,13 +703,6 @@ void ATP_VehicleAdvPawn::DoThrottle(float ThrottleValue)
 	}
 	ChaosVehicleMovement->SetBrakeInput(0.0f);
 	ChaosVehicleMovement->SetThrottleInput(DriveInput);
-}
-
-void ATP_VehicleAdvPawn::ServerThrottle_Implementation(float ThrottleValue)
-{
-	// Server-authoritative throttle: the RPC handler is the only mutation path
-	// for client intents; the replicated movement projection is the client read model.
-	DoThrottle(ThrottleValue);
 }
 
 void ATP_VehicleAdvPawn::DoBrake(float BrakeValue)
@@ -700,13 +731,6 @@ void ATP_VehicleAdvPawn::DoBrake(float BrakeValue)
 	// configured wrong-direction threshold.
 	ChaosVehicleMovement->SetThrottleInput(0.0f);
 	ChaosVehicleMovement->SetBrakeInput(ReverseInput);
-}
-
-void ATP_VehicleAdvPawn::ServerBrake_Implementation(float BrakeValue)
-{
-	// Server-authoritative brake: the RPC handler is the only mutation path
-	// for client intents; the replicated movement projection is the client read model.
-	DoBrake(BrakeValue);
 }
 
 void ATP_VehicleAdvPawn::DoBrakeStart()
@@ -783,13 +807,6 @@ void ATP_VehicleAdvPawn::DoToggleCamera()
 
 	FrontCamera->SetActive(bFrontCameraActive);
 	BackCamera->SetActive(!bFrontCameraActive);
-}
-
-void ATP_VehicleAdvPawn::ServerToggleCamera_Implementation()
-{
-	// Server-authoritative camera toggle: the RPC handler is the only mutation
-	// path for client intents; the replicated camera state is the client read model.
-	DoToggleCamera();
 }
 
 void ATP_VehicleAdvPawn::DoResetVehicle()
