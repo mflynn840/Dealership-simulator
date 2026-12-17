@@ -93,6 +93,10 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UCountyMinimapWidget> MinimapWidget;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> QuestObjectiveText;
+	int32 QuestObjectiveRevision = INDEX_NONE;
+
 	bool bFullMapOpen = false;
 
 	float UpdateAccumulator = 0.0f;

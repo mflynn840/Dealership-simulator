@@ -1497,14 +1497,11 @@
     {
       "name": "nlohmann/json",
       "version_requirement": "CMake find_package(nlohmann_json 3.2 REQUIRED); current apt candidate on this host is 3.11.3-1",
-      "adoption_status": "Configured",
-      "scope": "CountySimCore JsonWorldStore prototype persistence only",
-      "purpose": "JSON serialization/deserialization for the temporary JsonWorldStore implementation used by the standalone CountySimCore build.",
-      "source_files": [
-        "Source/CountySimCore/CMakeLists.txt",
-        "Source/CountySimCore/Private/JsonWorldStore.cpp"
-      ],
-      "standalone_build": "Verified 2026-12-15: CMake resolved nlohmann_json::nlohmann_json version 3.11.3 from the user-owned prefix staged by Scripts/setup_user_nlohmann_json.sh; Scripts/test_cpp_core.sh built and passed CountySimCoreTests 1/1.",
+      "adoption_status": "Deferred",
+      "scope": "None; JsonWorldStore was removed from the current CountySimCore standalone build.",
+      "purpose": "Previously evaluated for JSON serialization in a temporary persistence prototype. No current source file uses this library.",
+      "source_files": [],
+      "standalone_build": "Not used by the current CMake target. The current CountySimCore build uses only the C++ standard library.",
       "unreal_build": "Not verified and internally inconsistent: JsonWorldStore.cpp includes <nlohmann/json.hpp>, while CountySimCore.Build.cs lists UE RapidJSON rather than a verified nlohmann include/distribution path. Do not claim an Unreal build integration from either record.",
       "installed_current_host": true,
       "host_installation_evidence": "User-local package root /home/michael.flynn_cn/.local/opt/nlohmann-json3-dev-3.11.3-1; system package database unchanged.",

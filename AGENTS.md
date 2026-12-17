@@ -17,6 +17,7 @@ Read `Docs/plan/README.md` for the design pack and `Docs/PHASE_0_STATUS.md` for 
 - Server authority owns funds, stock, property, ownership, health, cases, and task leases. UI and animation do not create authoritative state.
 - Use checked integer currency and quantities, stable IDs, idempotent commands, revisions, and server-side permission checks. Preserve the document's safety and license requirements.
 - Record actual build/test results. Mark unavailable Unreal/editor work as NOT RUN with the concrete blocker.
+- For every rendered gameplay regression run, record the real Windows Editor/package session and retain its MP4, test report, logs, and telemetry. Use the LocalLLM `gameplay-video-mcp` MCP to analyze the MP4 with the configured local Qwen 4 vision backend; follow [the Gameplay Video QA SOP](Docs/engineering/GAMEPLAY_VIDEO_QA_SOP.md). Treat model findings as triage evidence: inspect each cited timestamp and confirm against test assertions/logs before filing or fixing a bug.
 - Use the official Unreal MCP plugin in the Windows Editor through the configured private loopback relay. Keep MCP disabled or loopback-only outside active local development; never expose the editor or project files to the network.
 - Before implementing a feature, read [the dependency registry](Docs/engineering/DEPENDENCIES.md) and [framework ownership guide](Docs/engineering/FRAMEWORK_USAGE.md), inspect the existing owner, and prefer installed Unreal frameworks. Do not add a parallel system or a plugin just because it is available.
 - Before enabling or adding a dependency, verify its identifier, modules, UE 5.9 support, platform and license against the installed engine/plugin descriptor and official documentation. Record it in `Docs/engineering/dependencies.json` and the dependency changelog; keep editor-only modules out of runtime targets.
@@ -41,6 +42,7 @@ Read `Docs/plan/README.md` for the design pack and `Docs/PHASE_0_STATUS.md` for 
 - [Framework ownership and reuse](Docs/engineering/FRAMEWORK_USAGE.md)
 - [Asset pipeline and provenance](Docs/engineering/ASSET_PIPELINE.md)
 - [Development tools](Docs/engineering/DEVELOPMENT_TOOLS.md)
+- [Gameplay video QA SOP](Docs/engineering/GAMEPLAY_VIDEO_QA_SOP.md)
 - [Architecture decisions](Docs/engineering/ARCHITECTURE_DECISIONS.md)
 - [Dependency management workflow](.agents/skills/unreal-dependency-management/SKILL.md)
 

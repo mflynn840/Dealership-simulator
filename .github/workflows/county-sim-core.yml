@@ -1,17 +1,24 @@
-name: County simulation core
+name: Quality gates
 
 on:
   push:
+    tags:
+      - 'v*'
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: quality-gates-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   native-tests:
-    name: C++ core unit tests
+    name: Source and native quality gates
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -19,14 +26,14 @@ jobs:
       - name: Audit dependency registry metadata
         run: python3 Scripts/audit_dependencies.py --metadata-only
 
-      - name: Test vehicle review acceptance calculations
+      - name: Test Python tooling and acceptance checks
         run: python3 -m unittest discover -s Scripts -p 'test_*.py' -v
 
-      - name: Configure
+      - name: Configure CountySimCore
         run: cmake -S Source/CountySimCore -B build/CountySimCore -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
 
-      - name: Build
+      - name: Build CountySimCore
         run: cmake --build build/CountySimCore --parallel 2
 
-      - name: Run tests
+      - name: Run CountySimCore tests
         run: ctest --test-dir build/CountySimCore --output-on-failure

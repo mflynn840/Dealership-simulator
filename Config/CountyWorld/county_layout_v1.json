@@ -39,6 +39,10 @@
     "building_pad_blend_radius_m": 80,
     "spawn_surface_exclusion_radius_m": 50
   },
+  "water_bodies": [
+    {"key": "NorthwoodLake", "label": "Northwood Lake", "center_m": [-160, 1880], "radii_m": [230, 125], "depth_m": 4.0, "phase": 0.9},
+    {"key": "MillPond", "label": "Mill Pond", "center_m": [540, -1410], "radii_m": [62, 44], "depth_m": 1.8, "phase": 2.1}
+  ],
   "existing_anchor": {
     "poi_id": "county.training_vehicle_campus",
     "map_asset": "/Game/County/Maps/Lvl_CountyDrivingSandbox",

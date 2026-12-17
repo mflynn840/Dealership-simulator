@@ -12,6 +12,8 @@ from array import array
 from dataclasses import dataclass
 from pathlib import Path
 
+from county_world_water import WaterBasin, load_water_layout
+
 
 CORE_MIN_X_CM = -100_800
 CORE_MIN_Y_CM = -100_800
@@ -23,7 +25,7 @@ TERRAIN_QUADS_PER_COMPONENT = 63
 OUTER_TERRAIN_QUAD_SPACING_CM = 200
 HEIGHTMAP_CENTER_Z_CM = 500
 HEIGHTMAP_SCALE_Z_CM = 100
-TERRAIN_GENERATION_VERSION = "campus-centered-low-relief-with-flat-sites-v5"
+TERRAIN_GENERATION_VERSION = "campus-centered-low-relief-with-lake-and-pond-v6"
 
 CORE_HEIGHTMAP_MAGIC = b"ECWHM01\0"
 CORE_HEIGHTMAP_HEADER = struct.Struct("<8sIIiii")
@@ -304,6 +306,12 @@ def _civic_pad_centers_world_cm() -> tuple[tuple[float, float], ...]:
     )
 
 
+def water_surface_height_cm(core: CoreHeightmap, basin: WaterBasin) -> float:
+    (origin_x, origin_y), _ = load_water_layout()
+    site_x, site_y = basin.center_m
+    return _base_height_at_world_cm(core, origin_x + site_x * 100.0, origin_y + site_y * 100.0) - 75.0
+
+
 def height_at_world_cm(core: CoreHeightmap, x_cm: float, y_cm: float) -> float:
     """Sample preserved core, blended hills, and engineered civic building pads."""
     height = _base_height_at_world_cm(core, x_cm, y_cm)
@@ -318,6 +326,24 @@ def height_at_world_cm(core: CoreHeightmap, x_cm: float, y_cm: float) -> float:
         target = _base_height_at_world_cm(core, center_x, center_y)
         blend = _smoothstep((radius - 1.0) / 1.3)
         height = target + (height - target) * blend
+    # Water sites sit entirely in the generated outer tiles.
+    if not (core.min_x_cm <= x_cm <= core.max_x_cm and core.min_y_cm <= y_cm <= core.max_y_cm):
+        (origin_x, origin_y), basins = load_water_layout()
+        local_x, local_y = (x_cm - origin_x) / 100.0, (y_cm - origin_y) / 100.0
+        for basin in basins:
+            if (abs(local_x - basin.center_m[0]) > basin.radii_m[0] * 1.45
+                or abs(local_y - basin.center_m[1]) > basin.radii_m[1] * 1.45):
+                continue
+            distance = basin.shore_distance(local_x, local_y)
+            if distance >= 1.25:
+                continue
+            surface = water_surface_height_cm(core, basin)
+            if distance <= 1.0:
+                height = surface - basin.depth_m * 100.0 * (1.0 - _smoothstep(distance))
+            else:
+                shore = surface + 100.0 * _smoothstep((distance - 1.0) / 0.10)
+                blend = _smoothstep((distance - 1.09) / 0.16)
+                height = shore + (height - shore) * blend
     return height
 
 

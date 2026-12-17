@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "Construction/CountyPhoneWidget.h"
+#include "Quests/CountyQuestSubsystem.h"
 
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
@@ -34,6 +35,14 @@ void UCountyPhoneWidget::NativeTick(const FGeometry& MyGeometry, const float InD
 	{
 		RefreshAccum = 0.0f;
 		RefreshUI();
+		if (CurrentTab == EPhoneTab::Quests)
+		{
+			const UCountyQuestSubsystem* Quests = GetWorld()->GetSubsystem<UCountyQuestSubsystem>();
+			if (Quests && Quests->GetRevision() != JournalRevision)
+			{
+				RebuildTabContents();
+			}
+		}
 	}
 }
 
@@ -192,6 +201,10 @@ void UCountyPhoneWidget::BuildWidgetTree()
 		}
 	};
 
+	UButton* TabQuests = MakeBtn(TEXT("Quests"), FLinearColor(0.57f, 0.36f, 0.16f, 1.0f));
+	TabQuests->OnClicked.AddDynamic(this, &UCountyPhoneWidget::OnTabQuests);
+	AddTabToRow(Tabs, TabQuests);
+
 	UButton* TabBM = MakeBtn(TEXT("BuildMart"), FLinearColor(0.92f, 0.42f, 0.05f, 1.0f));
 	TabBM->OnClicked.AddDynamic(this, &UCountyPhoneWidget::OnTabBuildMart);
 	AddTabToRow(Tabs, TabBM);
@@ -292,11 +305,17 @@ void UCountyPhoneWidget::BuildWidgetTree()
 		OS->SetPadding(FMargin(6.0f, 0.0f, 0.0f, 0.0f));
 	}
 
+	CartFooter = Footer;
+	PlotSelectorStrip = PlotStrip;
 	RebuildTabContents();
 }
 
 void UCountyPhoneWidget::RebuildTabContents()
 {
+	const ESlateVisibility AppChrome = CurrentTab == EPhoneTab::Quests ? ESlateVisibility::Collapsed : ESlateVisibility::Visible;
+	if (CartFooter) CartFooter->SetVisibility(AppChrome);
+	if (PlotSelectorStrip) PlotSelectorStrip->SetVisibility(AppChrome);
+	if (FeedbackText) FeedbackText->SetVisibility(AppChrome);
 	RefreshUI();
 	if (!DynamicListBox || !WidgetTree) return;
 	DynamicListBox->ClearChildren();
@@ -335,7 +354,66 @@ void UCountyPhoneWidget::RebuildTabContents()
 		}
 	};
 
-	if (CurrentTab == EPhoneTab::BuildMart)
+	if (CurrentTab == EPhoneTab::Quests)
+	{
+		UCountyQuestSubsystem* Quests = GetWorld()->GetSubsystem<UCountyQuestSubsystem>();
+		const FLinearColor Gold(0.99f, 0.79f, 0.43f);
+		const FLinearColor ButtonColor(0.24f, 0.34f, 0.47f);
+		auto AddDescription = [&](const FString& Description)
+		{
+			UTextBlock* Text = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+			Text->SetText(FText::FromString(Description));
+			Text->SetAutoWrapText(true);
+			Text->SetColorAndOpacity(FSlateColor(FLinearColor(0.84f, 0.89f, 0.95f)));
+			DynamicListBox->AddChildToVerticalBox(Text)->SetPadding(FMargin(8, 2, 8, 7));
+		};
+		const TArray<FCountyQuestEntry> Journal = Quests ? Quests->GetJournal() : TArray<FCountyQuestEntry>();
+		JournalRevision = Quests ? Quests->GetRevision() : INDEX_NONE;
+		if (Journal.IsEmpty())
+		{
+			AddDescription(TEXT("Quests are available in the solo County Driving Sandbox."));
+			return;
+		}
+		DynamicListBox->AddChildToVerticalBox(MakeDynamicButton(
+			bShowQuestHistory ? TEXT("Show objectives") : TEXT("Show completed quests and conversations"),
+			ButtonColor, [this]() { bShowQuestHistory = !bShowQuestHistory; RebuildTabContents(); }));
+		if (bShowQuestHistory)
+		{
+			AddRowHeader(TEXT("Completed quests"), Gold);
+			for (const FCountyQuestEntry& Entry : Journal)
+			{
+				if (Entry.bComplete)
+				{
+					AddDescription(Entry.Title);
+				}
+			}
+			AddRowHeader(TEXT("Conversation log"), Gold);
+			const TArray<FString>& Conversation = Quests->GetConversationLog();
+			for (int32 Index = Conversation.Num() - 1; Index >= 0; --Index)
+			{
+				AddDescription(Conversation[Index]);
+			}
+			return;
+		}
+		AddRowHeader(TEXT("Story objectives"), Gold);
+		for (const FCountyQuestEntry& Entry : Journal)
+		{
+			if (Entry.Id == TEXT("lost-fold"))
+			{
+				AddRowHeader(TEXT("Side quests · ? on the map"), Gold);
+			}
+			if (Entry.bComplete)
+			{
+				continue;
+			}
+			const bool bTracked = Quests->GetTracked() == Entry.Id;
+			DynamicListBox->AddChildToVerticalBox(MakeDynamicButton(
+				FString::Printf(TEXT("%s  %s"), bTracked ? TEXT("Untrack") : TEXT("Track"), *Entry.Title),
+				ButtonColor, [this, Quests, Id = Entry.Id]() { Quests->ToggleTracking(Id); RebuildTabContents(); }));
+			AddDescription(Entry.Objective);
+		}
+	}
+	else if (CurrentTab == EPhoneTab::BuildMart)
 	{
 		AddRowHeader(TEXT("BUILDMART HARDWARE · BUILDING MATERIALS"), FLinearColor(0.98f, 0.54f, 0.16f, 1.0f));
 		for (int32 i = 0; i < static_cast<int32>(ECountyMaterialType::Count); ++i)

@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import json
+import math
 import tempfile
 import unittest
 from array import array
@@ -18,9 +20,13 @@ from county_world_terrain import (
     resolve_terrain_heightmap_path,
     soften_core_heightmap,
     terrain_tile_specs,
+    water_surface_height_cm,
     write_core_heightmap,
     write_landscape_r16,
 )
+
+from county_world_setdressing import _road_clearance, generate_foliage_plan
+from county_world_water import load_water_layout
 
 
 class CountyWorldTerrainTests(unittest.TestCase):
@@ -40,6 +46,38 @@ class CountyWorldTerrainTests(unittest.TestCase):
             ],
         )
         return CoreHeightmap(3, 3, 0, 0, 100, values)
+
+    def test_inland_water_has_dry_banks_and_the_configured_depths(self) -> None:
+        source_path = Path(__file__).resolve().parents[1] / "Content/County/Heightmaps/CoreHeightmap_Flat.bin"
+        core = read_core_heightmap(source_path)
+        (origin_x, origin_y), basins = load_water_layout()
+        self.assertEqual({"NorthwoodLake", "MillPond"}, {basin.key for basin in basins})
+        for basin in basins:
+            with self.subTest(water=basin.key):
+                cx = origin_x + basin.center_m[0] * 100
+                cy = origin_y + basin.center_m[1] * 100
+                level = water_surface_height_cm(core, basin)
+                self.assertAlmostEqual(level - basin.depth_m * 100, height_at_world_cm(core, cx, cy))
+                for index in range(48):
+                    dx, dy = basin.shore_xy_m(math.tau * index / 48.0)
+                    self.assertAlmostEqual(level, height_at_world_cm(core, cx + dx * 100, cy + dy * 100), places=5)
+                    self.assertGreater(height_at_world_cm(core, cx + dx * 110, cy + dy * 110), level + 70)
+                    self.assertFalse(
+                        core.min_x_cm <= cx + dx * 125 <= core.max_x_cm
+                        and core.min_y_cm <= cy + dy * 125 <= core.max_y_cm
+                    )
+
+    def test_inland_water_avoids_roads_and_dry_land_foliage(self) -> None:
+        path = Path(__file__).resolve().parents[1] / "Config/CountyWorld/county_layout_v1.json"
+        layout = json.loads(path.read_text(encoding="utf-8"))
+        roads = layout["road_graph"]["segments"]
+        foliage = generate_foliage_plan(layout)
+        _, basins = load_water_layout()
+        for basin in basins:
+            with self.subTest(water=basin.key):
+                max_radius = max(basin.radii_m) * (1.0 + 0.095 + 0.045) * 1.25
+                self.assertGreater(_road_clearance(*basin.center_m, roads), max_radius + 16)
+                self.assertTrue(all(basin.shore_distance(plant.x_m, plant.y_m) > 1.10 for plant in foliage))
 
     def test_outer_tiles_use_seam_aligned_two_meter_components(self) -> None:
         specs = terrain_tile_specs()

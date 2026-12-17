@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "Construction/CountyMinimapWidget.h"
+#include "Quests/CountyQuestSubsystem.h"
 
 #include "Blueprint/WidgetTree.h"
 #include "Combat/CountyPoliceDispatchSubsystem.h"
@@ -11,6 +12,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
+#include "Layout/Clipping.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
 
@@ -18,7 +20,7 @@ void UCountyMinimapWidget::EnsureRootWidget()
 {
 	if (WidgetTree && !WidgetTree->RootWidget)
 	{
-		// Unconstrained fill-backing RootWidget lets CanvasPanelSlot drive both 220x220 radar & 760x560 [M] map!
+		// The HUD canvas controls the radar and expanded map sizes.
 		UBorder* TransparentBg = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("MinimapPaintBacking"));
 		TransparentBg->SetBrushColor(FLinearColor(0.0f, 0.0f, 0.0f, 0.0f));
 		TransparentBg->SetVisibility(ESlateVisibility::HitTestInvisible);
@@ -99,6 +101,8 @@ int32 UCountyMinimapWidget::NativePaint(
 		return BaseLayer;
 	}
 
+	OutDrawElements.PushClip(FSlateClippingZone(AllottedGeometry));
+
 	const FSlateBrush* WhiteBrush = FCoreStyle::Get().GetBrush("GenericWhiteBox");
 	const FSlateFontInfo SmallFont = FCoreStyle::GetDefaultFontStyle("Bold", bFullCountyMap ? 10 : 8);
 
@@ -109,7 +113,8 @@ int32 UCountyMinimapWidget::NativePaint(
 		WhiteBrush, ESlateDrawEffect::None, FLinearColor(0.05f, 0.08f, 0.11f, 0.88f));
 
 	UWorld* World = GetWorld();
-	APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+	APlayerController* PC = GetOwningPlayer();
+	if (!PC && World) PC = World->GetFirstPlayerController();
 	APawn* Pawn = PC ? PC->GetPawn() : nullptr;
 	const FVector PlayerPos = Pawn ? Pawn->GetActorLocation() : FVector(-23750.0f, 1650.0f, 585.0f);
 	const float PlayerYaw = Pawn ? Pawn->GetActorRotation().Yaw : 180.0f;
@@ -247,5 +252,35 @@ int32 UCountyMinimapWidget::NativePaint(
 		               : TEXT("COUNTY RADAR [M]"),
 		SmallFont, ESlateDrawEffect::None, FLinearColor(0.85f, 0.93f, 1.0f, 0.92f));
 
-	return BaseLayer + 11;
+	if (const UCountyQuestSubsystem* Quests = World ? World->GetSubsystem<UCountyQuestSubsystem>() : nullptr)
+	{
+		const FSlateFontInfo MarkerFont = FCoreStyle::GetDefaultFontStyle("Bold", 13);
+		TSet<FIntPoint> UsedLocations;
+		for (const FCountyQuestMarker& Marker : Quests->GetMarkers())
+		{
+			FVector2D Pos = WorldToLocal(Marker.Location.X, Marker.Location.Y);
+			if (Pos.X < 9 || Pos.X > Size.X - 9 || Pos.Y < 22 || Pos.Y > Size.Y - 12)
+			{
+				if (Marker.bDiscovery)
+				{
+					continue;
+				}
+				Pos.X = FMath::Clamp(Pos.X, 9.0, Size.X - 9.0);
+				Pos.Y = FMath::Clamp(Pos.Y, 22.0, Size.Y - 12.0);
+			}
+			const FIntPoint Cell(FMath::RoundToInt(Pos.X / 9), FMath::RoundToInt(Pos.Y / 12));
+			if (UsedLocations.Contains(Cell))
+			{
+				continue;
+			}
+			UsedLocations.Add(Cell);
+			FSlateDrawElement::MakeText(OutDrawElements, BaseLayer + 11,
+				AllottedGeometry.ToPaintGeometry(FVector2D(14, 18), FSlateLayoutTransform(Pos - FVector2D(4, 9))),
+				Marker.Label, MarkerFont, ESlateDrawEffect::None,
+				Marker.bDiscovery ? FLinearColor(0.40f, 0.93f, 1.0f) : FLinearColor(1.0f, 0.80f, 0.22f));
+		}
+	}
+
+	OutDrawElements.PopClip();
+	return BaseLayer + 12;
 }

@@ -14,6 +14,8 @@
 #include "InputMappingContext.h"
 #include "ChaosWheeledVehicleMovementComponent.h"
 #include "Components/AudioComponent.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Sound/SoundWave.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -1347,6 +1349,81 @@ void ATP_VehicleAdvPlayerController::SetVehicleMouseLookMappingActive(const bool
 	}
 }
 
+void ATP_VehicleAdvPlayerController::UpdateIntroCamera(float Delta, bool bArrived)
+{
+	if (!IsLocalController())
+	{
+		return;
+	}
+	const bool bNewCamera = !IsValid(IntroCamera);
+	if (bNewCamera)
+	{
+		FActorSpawnParameters Params;
+		Params.Owner = this;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		IntroCamera = GetWorld()->SpawnActor<ACameraActor>(FVector::ZeroVector, FRotator::ZeroRotator, Params);
+		if (!IntroCamera)
+		{
+			return;
+		}
+		IntroCameraStartedAt = GetWorld()->GetTimeSeconds();
+	}
+
+	const FVector Forward = VehiclePawn->GetActorForwardVector().GetSafeNormal2D();
+	const FVector Right = FVector::CrossProduct(FVector::UpVector, Forward);
+	const FVector Car = VehiclePawn->GetActorLocation();
+	const float Elapsed = GetWorld()->GetTimeSeconds() - IntroCameraStartedAt;
+	const float Reveal = bArrived ? 0.0f : FMath::SmoothStep(4.0f, 14.0f, Elapsed);
+	const float Lateral = FMath::Lerp(440.0f, -320.0f, Reveal);
+	const FVector LookAt = Car + Forward * (bArrived ? 60.0f : 230.0f) + FVector(0, 0, 105);
+	FVector Desired = Car + Forward * FMath::Lerp(-620.0f, 170.0f, Reveal)
+		+ Right * Lateral + FVector(0, 0, FMath::Lerp(305.0f, 235.0f, Reveal));
+
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(CountyIntroCamera), false, VehiclePawn);
+	FHitResult Hit;
+	if (GetWorld()->SweepSingleByChannel(Hit, LookAt, Desired, FQuat::Identity, ECC_Camera,
+		FCollisionShape::MakeSphere(24.0f), Query))
+	{
+		Desired = Hit.Location;
+	}
+	const FVector CameraLocation = bNewCamera || Hit.bBlockingHit ? Desired
+		: FMath::VInterpTo(IntroCamera->GetActorLocation(), Desired, Delta, 4.0f);
+	const FRotator Facing = (LookAt - CameraLocation).Rotation();
+	IntroCamera->SetActorLocationAndRotation(CameraLocation, Facing);
+	UCameraComponent* Lens = IntroCamera->GetCameraComponent();
+	Lens->SetFieldOfView(FMath::FInterpTo(Lens->FieldOfView, bArrived ? 63.0f : 72.0f, Delta, 1.4f));
+	Lens->SetConstraintAspectRatio(false);
+
+	if (bNewCamera)
+	{
+		SetViewTarget(IntroCamera);
+	}
+}
+
+void ATP_VehicleAdvPlayerController::ReleaseIntroCamera()
+{
+	if (IsValid(IntroCamera))
+	{
+		if (GetViewTarget() == IntroCamera)
+		{
+			AActor* GameplayView = GetPawn() ? static_cast<AActor*>(GetPawn()) : this;
+			SetViewTarget(GameplayView);
+		}
+		IntroCamera->Destroy();
+	}
+	IntroCamera = nullptr;
+}
+
+void ATP_VehicleAdvPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (IsValid(IntroCamera))
+	{
+		IntroCamera->Destroy();
+		IntroCamera = nullptr;
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
 void ATP_VehicleAdvPlayerController::Tick(float Delta)
 {
 	Super::Tick(Delta);
@@ -1423,18 +1500,14 @@ void ATP_VehicleAdvPlayerController::Tick(float Delta)
 				}
 
 				bWasCinematicActiveLastTick = true;
-				const float CamTime = GetWorld()->GetTimeSeconds();
-				const float OrbitAmp = (Radio->GetBroadcastState() == ECountyIntroBroadcastState::PlayingFinale) ? 8.0f : 32.0f;
-				const float YawSweep = FMath::Sin(CamTime * 0.24f) * OrbitAmp;
-				const float PitchSweep = -7.5f + FMath::Cos(CamTime * 0.18f) * 2.5f;
-				const FRotator DesiredCamRot(PitchSweep, VehiclePawn->GetActorRotation().Yaw + YawSweep, 0.0f);
-				SetControlRotation(FMath::RInterpTo(GetControlRotation(), DesiredCamRot, Delta, 2.4f));
+				UpdateIntroCamera(Delta, !Radio->IsAutoCruiseActive());
 			}
 			else
 			{
 				if (bWasCinematicActiveLastTick)
 				{
 					bWasCinematicActiveLastTick = false;
+					ReleaseIntroCamera();
 					ParkVehicleSafely(VehiclePawn);
 					if (UChaosWheeledVehicleMovementComponent* Movement = VehiclePawn->GetChaosVehicleMovement())
 					{
@@ -1449,6 +1522,11 @@ void ATP_VehicleAdvPlayerController::Tick(float Delta)
 				}
 			}
 		}
+	}
+
+	if (IntroCamera && (!IsValid(VehiclePawn) || GetPawn() != VehiclePawn))
+	{
+		ReleaseIntroCamera();
 	}
 
 	if (IsValid(VehiclePawn) && IsValid(VehicleUI) && GetPawn() == VehiclePawn)

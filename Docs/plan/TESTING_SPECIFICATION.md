@@ -23,6 +23,20 @@ Vehicle seat animation has separate logic, rendered, and gameplay gates. Automat
 
 Graphics settings regressions verify the supported FPS choices reach 240, Unlimited maps to Unreal's zero frame-rate limit, each selected choice is applied through `UGameUserSettings`, VSync on/off maps correctly, and invalid option indices do not change settings. In a rendered game, Apply must persist both preferences across restart; check VSync on and off with caps at 60, 144, and 240 on a display with a known refresh rate. The menu cap is a requested maximum and must not be reported as measured FPS or a hardware performance guarantee.
 
+### Required gameplay recordings
+
+Each critical player flow needs a deterministic real-input gameplay scenario, authoritative state assertions, and an MP4 from the actual Windows Unreal Editor or packaged game. Store the scenario ID, commit, engine/build, map, seed, result, and telemetry in a sidecar report. Retain failed clips and input replays. A recording supports visual review; it does not replace assertions. CI must fail when a required scenario is missing, fails, times out, or has no recording. Never mark a video gate passed when the editor was unavailable.
+
+| Scenario | Required flow and assertions | Evidence | Current status |
+|---|---|---|---|
+| LIFE-INTRO | Cold launch into the intended county; guide, movement, interaction, and objective progression | Intro clip and report | Blocked: Windows Editor startup reports “No scene loaded” |
+| LIFE-DOOR | Approach, interact with an authored door, traverse, exit; assert interaction and collision | Door clip and report | No automated gameplay scenario |
+| COM-WEAPONS | Equip/switch, aim, fire/reload, hit a test target; assert ammo, damage, and HUD | Clip per weapon category and report | No automated gameplay scenario |
+| VEH-DRIVE | Enter, drive a fixed route, steer, brake/reverse, exit; assert movement and input restoration | Route clip, telemetry, report | Partial automation; rendered route evidence outstanding |
+| LIFE-CORE-LOOP | Cold start, intro, door, weapon, drive, return/exit; assert expected state transitions and no fatal errors | Continuous smoke clip plus step clips/report | Blocked by editor startup and missing scenario runner |
+
+These are release gates, not claims of existing coverage. Mark a row automated only after its runner, assertions, artifact writer, and successful Windows Editor/package run are checked in. The GitHub-hosted Linux workflow can validate source/domain behavior, but cannot satisfy rendered gameplay recording gates. Linux Unreal launch/build remains prohibited by the project operating decision.
+
 | Layer | Test vehicle | Required regression coverage | Gate |
 |---|---|---|---|
 | Unit | CTest/native C++ and Unreal Automation unit tests | Domain invariants, boundary values, state transitions, components/subsystems, authority checks | Every relevant change |

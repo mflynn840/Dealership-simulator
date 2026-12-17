@@ -7,6 +7,7 @@
 #include "GameFramework/PlayerController.h"
 #include "TP_VehicleAdvPlayerController.generated.h"
 
+class ACameraActor;
 class UAudioComponent;
 class UInputMappingContext;
 class UInputAction;
@@ -184,6 +185,13 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UAudioComponent> BirdsAmbienceAudio;
 
+	UPROPERTY(Transient)
+	TObjectPtr<ACameraActor> IntroCamera;
+
+	double IntroCameraStartedAt = 0.0;
+	void UpdateIntroCamera(float Delta, bool bArrived);
+	void ReleaseIntroCamera();
+
 	bool bWasCinematicActiveLastTick = false;
 
 	bool bPendingVehicleExit = false;
@@ -193,6 +201,7 @@ protected:
 
 	/** Gameplay initialization */
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	/** Input setup */
 	virtual void SetupInputComponent() override;

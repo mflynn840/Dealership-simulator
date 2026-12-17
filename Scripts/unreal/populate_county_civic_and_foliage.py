@@ -37,12 +37,16 @@ GENERATED_DESCRIPTOR_PREFIXES = (
 )
 
 sys.path.insert(0, str(SCRIPTS_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from county_environment_detail import dress_room, import_detail_meshes, make_water_material, place_water  # noqa: E402
 
 from county_world_setdressing import (  # noqa: E402
     _distance_to_segment,
     civic_approach_routes,
     generate_foliage_plan,
     prefab_approach_routes,
+    tree_orientation_and_base,
 )
 from county_world_terrain import height_at_world_cm, read_core_heightmap  # noqa: E402
 
@@ -91,18 +95,17 @@ CIVIC_SITES = (
 
 INTERIOR_PROPS = {
     "town_hall": (
-        ("SM_Table_02", -3.0, -2.0, 0.0, 1.15),
-        ("SM_Chair_01", -3.0, -4.0, 180.0, 1.2),
-        ("SM_Chair_01", -1.0, -4.0, 180.0, 1.2),
-        ("SM_Table_01", 3.0, -2.0, 0.0, 1.2),
-        ("SM_Chair_02", 3.0, -4.0, 180.0, 1.15),
-        ("SM_Couch", 0.0, 4.0, 180.0, 1.0),
-        ("SM_WoodenShelf_01", -5.0, 4.0, 0.0, 1.15),
-        ("SM_WoodenShelf_02", 5.0, 4.0, 0.0, 1.15),
-        ("SM_Table_01", 0.0, -10.0, 0.0, 1.25),
-        ("SM_Chair_01", -1.4, -12.2, 180.0, 1.1),
-        ("SM_Chair_01", 1.4, -12.2, 180.0, 1.1),
-        ("SM_Carpet_02", 0.0, 5.0, 0.0, 1.5),
+        # Keep the center aisle clear from the doors to the public counter.
+        ("SM_Couch", -5.8, 2.4, 90.0, 1.05),
+        ("SM_Chair_02", -5.8, 0.4, 90.0, 1.0),
+        ("SM_Table_02", -4.7, 1.5, 90.0, 0.82),
+        ("SM_Carpet_02", -5.6, 1.7, 90.0, 1.05),
+        ("SM_WoodenShelf_01", 5.8, 3.0, 180.0, 1.0),
+        ("SM_WoodenShelf_02", 5.8, 4.6, 180.0, 1.0),
+        ("SM_Table_01", 5.0, -5.4, 90.0, 1.18),
+        ("SM_Chair_01", 5.9, -5.4, 90.0, 1.0),
+        ("SM_Chair_01", 4.1, -5.4, -90.0, 1.0),
+        ("SM_Carpet_01", 5.1, -5.4, 90.0, 1.20),
     ),
     "police": (
         ("SM_Table_02", -3.0, -2.0, 0.0, 1.1),
@@ -544,6 +547,7 @@ def _spawn_civic_interior_fitout(
     ground_z: float,
     cube: unreal.StaticMesh,
     materials: dict[str, unreal.MaterialInterface],
+    detail_meshes: dict[str, unreal.StaticMesh],
 ) -> int:
     """Add legible public-service, courtroom and secure-intake room cues."""
     interior = str(site["interior"])
@@ -621,25 +625,18 @@ def _spawn_civic_interior_fitout(
                 add_box(4.8, y, 112.0, (8.0, 8.0, 224.0), "dark_metal", f"cell_bar_{int(side)}_{bar_index + 1}")
             add_box(4.8, side * 2.9, 218.0, (10.0, 310.0, 10.0), "metal", f"cell_header_{int(side)}")
             add_box(4.8, side * 3.0, 34.0, (310.0, 205.0, 14.0), "partition", f"cell_bunk_{int(side)}", float(site["front_yaw"]))
-
-    # Three quiet ceiling lights add warm points through the existing shell
-    # glazing without changing global atmosphere or shadow settings.
-    for light_index, (local_x, local_y) in enumerate(((-3.0, -3.0), (-3.0, 3.0), (2.0, 0.0)), start=1):
-        location = _site_world_position(anchor, local_x, local_y, yaw, 322.0)
-        light = actor_subsystem.spawn_actor_from_class(unreal.PointLight, location, unreal.Rotator())
-        if light is None:
-            raise RuntimeError(f"Could not create civic interior light {interior}:{light_index}")
-        light.set_actor_label(f"CivicV1_{interior}_interior_light_{light_index}")
-        component = light.get_component_by_class(unreal.PointLightComponent)
-        if component is None:
-            raise RuntimeError(f"Civic interior light {interior}:{light_index} has no light component")
-        component.set_editor_property("intensity", 260.0)
-        component.set_editor_property("attenuation_radius", 600.0)
-        component.set_editor_property("light_color", unreal.Color(196, 232, 255, 255))
-        component.set_editor_property("cast_shadows", False)
-        _tag(light, f"CivicV1_{interior}_interior_light_{light_index}")
+        custody_position = _site_world_position(anchor, 5.6, 1.6, yaw, 105.0)
+        custody_marker = actor_subsystem.spawn_actor_from_class(unreal.TargetPoint, custody_position, unreal.Rotator())
+        if custody_marker is None:
+            raise RuntimeError("Could not place the jail custody destination")
+        custody_marker.set_actor_label("CivicV1_jail_quest_custody")
+        _tag(custody_marker, "CivicV1_jail_quest_custody", ("CountyQuestCustody",))
         count += 1
 
+    count += dress_room(
+        actor_subsystem, detail_meshes, interior, anchor, yaw, _site_world_position,
+        _spawn_mesh, _tag, _load_asset,
+    )
     for index, (local_x, local_y, _, text) in enumerate(fixtures[interior], start=1):
         sign_position = _site_world_position(anchor, local_x + 1.1, local_y, yaw, 230.0)
         _spawn_text_sign(
@@ -651,6 +648,23 @@ def _spawn_civic_interior_fitout(
             world_size=28.0,
             color=unreal.Color(226, 230, 216, 255),
         )
+        count += 1
+    if interior == "town_hall":
+        _spawn_text_sign(
+            actor_subsystem, "MAYOR'S OFFICE",
+            _site_world_position(anchor, 3.6, -5.4, yaw, 225.0),
+            yaw, "CivicV1_town_hall_mayor_wayfinding", world_size=22.0,
+        )
+        count += 1
+    if interior in ("town_hall", "jail"):
+        speaker = "mayor" if interior == "town_hall" else "warden"
+        local_x, local_y = (5.8, -6.6) if interior == "town_hall" else (1.8, 1.4)
+        position = _site_world_position(anchor, local_x, local_y, yaw, 105.0)
+        marker = actor_subsystem.spawn_actor_from_class(unreal.TargetPoint, position, unreal.Rotator())
+        if marker is None:
+            raise RuntimeError(f"Could not place story contact pin for {speaker}")
+        marker.set_actor_label(f"CivicV1_{interior}_quest_{speaker}")
+        _tag(marker, f"CivicV1_{interior}_quest_{speaker}", (f"CountyQuestContact_{speaker}",))
         count += 1
     return count
 
@@ -904,6 +918,7 @@ def _place_fab_prefabs(
     core: object,
     anchor: tuple[float, float, float],
     prepared_meshes: dict[str, dict[str, unreal.StaticMesh]],
+    detail_meshes: dict[str, unreal.StaticMesh],
 ) -> list[dict[str, object]]:
     """Rebuild the selected walkable Fab demo scenes at their county POIs."""
     positions = {
@@ -959,9 +974,14 @@ def _place_fab_prefabs(
                 component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
             _tag(actor, site_id, (f"CountyPOI_{site_id.replace('.', '_')}",))
             placed += 1
+        room_details = dress_room(
+            actor_subsystem, detail_meshes, site["key"], base, yaw, _site_world_position,
+            _spawn_mesh, _tag, _load_asset,
+        )
         results.append(
             {
                 "poi_id": site_id,
+                "room_detail_actor_count": room_details,
                 "label": site["label"],
                 "source_license": "CC-BY 4.0",
                 "actor_count": placed,
@@ -1171,6 +1191,25 @@ def _optimized_tree_mesh(source_path: str, index: int) -> unreal.StaticMesh:
     return mesh
 
 
+def _tree_transform(
+    mesh: unreal.StaticMesh,
+    transform: unreal.Transform,
+    yaw: float,
+) -> None:
+    bounds = mesh.get_bounding_box()
+    pitch, roll, base_z = tree_orientation_and_base(
+        (bounds.min.x, bounds.min.y, bounds.min.z),
+        (bounds.max.x, bounds.max.y, bounds.max.z),
+    )
+    rotation = unreal.Rotator()
+    rotation.yaw = yaw
+    rotation.pitch = pitch
+    rotation.roll = roll
+    transform.rotation = rotation.quaternion()
+    position = transform.translation
+    transform.translation = unreal.Vector(position.x, position.y, position.z - base_z * transform.scale3d.z)
+
+
 def _spawn_hism_clusters(
     actor_subsystem: unreal.EditorActorSubsystem,
     mesh: unreal.StaticMesh,
@@ -1296,10 +1335,7 @@ def _create_foliage(
         for instance in instances:
             x_cm = instance.x_m * 100.0
             y_cm = instance.y_m * 100.0
-            z_cm = 0.0
-            if kind == "tree" and mesh_index == 5:
-                z_cm = 48.7 * instance.scale
-            z_cm += height_at_world_cm(
+            z_cm = height_at_world_cm(
                 _CORE,
                 _ANCHOR[0] + x_cm,
                 _ANCHOR[1] + y_cm,
@@ -1310,6 +1346,8 @@ def _create_foliage(
             rotation.yaw = instance.yaw_degrees
             transform.rotation = rotation.quaternion()
             transform.scale3d = unreal.Vector(instance.scale, instance.scale, instance.scale)
+            if kind == "tree":
+                _tree_transform(mesh, transform, instance.yaw_degrees)
             transforms.append(transform)
         _spawn_hism_clusters(actor_subsystem, mesh, transforms, name, min_cull, max_cull)
         counts[name] = len(transforms)
@@ -1322,12 +1360,12 @@ def _place_civic_sites(
     anchor: tuple[float, float, float],
     meshes: dict[str, unreal.StaticMesh],
     materials: dict[str, unreal.MaterialInterface],
+    detail_meshes: dict[str, unreal.StaticMesh],
 ) -> tuple[list[dict[str, object]], int]:
     building_results: list[dict[str, object]] = []
     detail_count = 0
     cube = meshes["cube"]
     asphalt = materials["asphalt"]
-    floor_material = materials["floor"]
     interior_count = 0
 
     for site in CIVIC_SITES:
@@ -1425,7 +1463,7 @@ def _place_civic_sites(
         floor = _spawn_box(
             actor_subsystem,
             cube,
-            floor_material,
+            materials["wood"] if site["interior"] == "courthouse" else materials["floor"],
             unreal.Vector(bounds_origin.x, bounds_origin.y, ground_z - 2.0),
             (max(bounds_extent.x * 1.74, 600.0), max(bounds_extent.y * 1.72, 800.0), floor_depth_cm),
             f"CivicV1_{site['interior']}_walkable_floor",
@@ -1462,6 +1500,17 @@ def _place_civic_sites(
             )
             _tag(partition, site["poi_id"] + "_interior")
             detail_count += 1
+            trim_material = materials["wood"] if site["interior"] in ("town_hall", "courthouse") else materials["dark_metal"]
+            trim_yaw = site["yaw"] + (90.0 if is_side_wall else 0.0)
+            for face in (-1.0, 1.0):
+                dx, dy = _local_offset(0.0, 0.105 * face, trim_yaw)
+                trim_location = unreal.Vector(partition_position.x + dx * 100.0,
+                                              partition_position.y + dy * 100.0, ground_z + 17.0)
+                _spawn_mesh(actor_subsystem, cube, trim_location, trim_yaw,
+                            (length_m if is_side_wall else 1.80, 0.035, 0.13),
+                            f"CivicV1_{site['interior']}_baseboard_{part_index}_{int(face)}",
+                            material=trim_material, disable_collision=True)
+                detail_count += 1
 
         # Add finished open-door jambs on the rear offices and public-service
         # wings. These are solid visual frames with no door leaf to obstruct play.
@@ -1536,6 +1585,7 @@ def _place_civic_sites(
             ground_z,
             cube,
             materials,
+            detail_meshes,
         )
 
         # An asphalt arrival court and marked public parking connect each site
@@ -1635,7 +1685,7 @@ def _add_civic_garden_trees(
     anchor: tuple[float, float, float],
 ) -> dict[str, int]:
     """Plant restrained ornamental tree rows around the four public approaches."""
-    groups: dict[int, list[unreal.Transform]] = defaultdict(list)
+    groups: dict[int, list[tuple[unreal.Transform, float]]] = defaultdict(list)
     for site_index, site in enumerate(CIVIC_SITES):
         poi_x, poi_y = site["local_xy_m"]
         yaw = float(site["front_yaw"])
@@ -1651,21 +1701,55 @@ def _add_civic_garden_trees(
             z_cm = height_at_world_cm(core, x_cm, y_cm)
             transform = unreal.Transform()
             transform.translation = unreal.Vector(x_cm, y_cm, z_cm)
-            rotation = unreal.Rotator()
-            rotation.yaw = (site_index * 47 + plant_index * 29) % 360
-            transform.rotation = rotation.quaternion()
+            tree_yaw = (site_index * 47 + plant_index * 29) % 360
             scale = 0.62 + (plant_index % 3) * 0.06
             transform.scale3d = unreal.Vector(scale, scale, scale)
-            groups[mesh_index].append(transform)
+            groups[mesh_index].append((transform, tree_yaw))
 
     result: dict[str, int] = {}
-    for mesh_index, transforms in sorted(groups.items()):
+    for mesh_index, placements in sorted(groups.items()):
         source_path = f"/Game/Desktop_Trees_60/Meshes/SM_Trees60_{mesh_index + 1}"
         mesh = _optimized_tree_mesh(source_path, mesh_index)
         name = f"CountyCivicTree_{mesh_index + 1:02d}"
+        transforms = []
+        for transform, tree_yaw in placements:
+            _tree_transform(mesh, transform, tree_yaw)
+            transforms.append(transform)
         _spawn_hism_clusters(actor_subsystem, mesh, transforms, name, 0, 42_000)
         result[name] = len(transforms)
     return result
+
+
+def _dress_intro_intersections(
+    actor_subsystem: unreal.EditorActorSubsystem,
+    core: object,
+    cube: unreal.StaticMesh,
+    materials: dict[str, unreal.MaterialInterface],
+) -> int:
+    """Place signal heads and wayfinding along the live intro's legacy roads."""
+    count = 0
+    for name, x, y, yaw, destination in (
+        ("enterprise", -9100.0, 10050.0, 180.0, "ENTERPRISE BLVD"),
+        ("midtown", -10900.0, 14900.0, -90.0, "NORTH MIDTOWN"),
+        ("civic", -21100.0, 900.0, 0.0, "TOWN HALL / CIVIC PLAZA"),
+    ):
+        ground = height_at_world_cm(core, x, y)
+        label = f"CivicV1_intro_{name}"
+        _spawn_box(actor_subsystem, cube, materials["dark_metal"], unreal.Vector(x, y, ground + 235.0),
+                   (15.0, 15.0, 470.0), f"{label}_pole")
+        _spawn_box(actor_subsystem, cube, materials["dark_metal"], unreal.Vector(x, y, ground + 450.0),
+                   (28.0, 40.0, 102.0), f"{label}_signal_head", yaw)
+        face_x = x + 16.0 * math.cos(math.radians(yaw))
+        face_y = y + 16.0 * math.sin(math.radians(yaw))
+        for lens, height in (("stop_red", 478.0), ("road_yellow", 450.0), ("signal_green", 422.0)):
+            _spawn_box(actor_subsystem, cube, materials[lens], unreal.Vector(face_x, face_y, ground + height),
+                       (4.0, 24.0, 22.0), f"{label}_{lens}", yaw)
+        _spawn_box(actor_subsystem, cube, materials["forest"], unreal.Vector(x, y, ground + 315.0),
+                   (16.0, 360.0, 55.0), f"{label}_sign_board", yaw)
+        _spawn_text_sign(actor_subsystem, destination, unreal.Vector(face_x, face_y, ground + 315.0),
+                         yaw - 90.0, f"{label}_wayfinding", world_size=29.0)
+        count += 7
+    return count
 
 
 def _dress_roads(
@@ -1823,6 +1907,8 @@ def main() -> None:
     global _ANCHOR, _CORE
     _ANCHOR, _CORE = anchor, core
 
+    detail_meshes = import_detail_meshes(PROJECT_ROOT, layout)
+    water_material = make_water_material()
     actor_subsystem = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     _clean_generated_actors(actor_subsystem)
 
@@ -1841,7 +1927,7 @@ def main() -> None:
     # roll, pitch, yaw, which previously aimed the sun upward with a large roll.
     sun_rotation = unreal.Rotator()
     directional_light = directional_lights[0]
-    sun_rotation.pitch = -14.0
+    sun_rotation.pitch = -24.0
     sun_rotation.yaw = 67.0
     sun_rotation.roll = 0.0
     directional_light.set_actor_rotation(sun_rotation, False)
@@ -1872,6 +1958,21 @@ def main() -> None:
             raise RuntimeError("Could not create the county SkyAtmosphere")
         atmosphere.set_actor_label("CountyWorldSkyAtmosphereV1")
         _tag(atmosphere, "CountyWorldSkyAtmosphereV1")
+
+    if not any(actor.get_class().get_name() == "ExponentialHeightFog"
+               for actor in actor_subsystem.get_all_level_actors()):
+        haze = actor_subsystem.spawn_actor_from_class(
+            unreal.ExponentialHeightFog, unreal.Vector(0.0, 0.0, 900.0), unreal.Rotator(),
+        )
+        if haze is None:
+            raise RuntimeError("Could not place county distance haze")
+        haze.set_actor_label("CivicV1_CountyDistanceHaze")
+        fog = haze.get_component_by_class(unreal.ExponentialHeightFogComponent)
+        fog.set_editor_property("fog_density", 0.012)
+        fog.set_editor_property("fog_height_falloff", 0.22)
+        fog.set_editor_property("start_distance", 1_200.0)
+        fog.set_editor_property("fog_max_opacity", 0.52)
+        _tag(haze, "CivicV1_CountyDistanceHaze")
 
     sky_lights = [
         actor
@@ -1940,6 +2041,10 @@ def main() -> None:
         assets, "M_CountyStopSignRed", unreal.LinearColor(0.68, 0.035, 0.025, 1.0)
     )
 
+    materials["signal_green"] = _create_solid_material(
+        assets, "M_CountySignalGreen", unreal.LinearColor(0.04, 0.58, 0.18, 1.0)
+    )
+
     civic_positions = {
         poi["poi_id"]: tuple(float(value) for value in poi["local_position_m"])
         for poi in layout["points_of_interest"]
@@ -1962,10 +2067,12 @@ def main() -> None:
         anchor,
         {"cube": cube, "steps": steps_mesh},
         materials,
+        detail_meshes,
     )
     prefab_results = _place_fab_prefabs(
-        actor_subsystem, layout, core, anchor, prefab_meshes
+        actor_subsystem, layout, core, anchor, prefab_meshes, detail_meshes
     )
+    water_results = place_water(actor_subsystem, detail_meshes, water_material, layout, core, anchor, _spawn_mesh, _tag)
     civic_garden_counts = _add_civic_garden_shrubs(world, actor_subsystem, core, anchor)
     civic_tree_counts = _add_civic_garden_trees(actor_subsystem, core, anchor)
     approach_connections = _add_civic_approach_connections(
@@ -1977,6 +2084,8 @@ def main() -> None:
     road_detail_count, road_marking_instance_count = _dress_roads(
         actor_subsystem, layout, core, anchor, cube, materials
     )
+
+    intro_route_detail_count = _dress_intro_intersections(actor_subsystem, core, cube, materials)
 
     result = {
         "map": EXPECTED_LEVEL,
@@ -1996,9 +2105,11 @@ def main() -> None:
         ],
         "tree_lods": "project-owned copies created; UE static-mesh LOD pass pending",
         "civic_sites": site_results,
+        "water_bodies": water_results,
         "fab_prefab_sites": prefab_results,
         "civic_detail_actor_count": civic_detail_count + road_detail_count + approach_connections["detail_actor_count"],
         "road_detail_actor_count": road_detail_count,
+        "intro_route_detail_actor_count": intro_route_detail_count,
         "road_marking_instance_count": road_marking_instance_count,
         "civic_approach_connections": approach_connections,
         "street_prop_instance_counts": street_prop_counts,

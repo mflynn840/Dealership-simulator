@@ -11,6 +11,7 @@ class UCountyUiClickAction;
 class UBorder;
 class UButton;
 class UTextBlock;
+class UHorizontalBox;
 class UVerticalBox;
 
 DECLARE_MULTICAST_DELEGATE(FCountyPhoneClosed);
@@ -45,7 +46,8 @@ private:
 		Catalog,
 		Plots,
 		Blueprints,
-		Orders
+		Orders,
+		Quests
 	};
 
 	void BuildWidgetTree();
@@ -58,6 +60,7 @@ private:
 	UFUNCTION() void OnTabCatalog() { CurrentTab = EPhoneTab::Catalog; RebuildTabContents(); }
 	UFUNCTION() void OnTabPlots() { CurrentTab = EPhoneTab::Plots; RebuildTabContents(); }
 	UFUNCTION() void OnTabBlueprints() { CurrentTab = EPhoneTab::Blueprints; RebuildTabContents(); }
+	UFUNCTION() void OnTabQuests() { CurrentTab = EPhoneTab::Quests; RebuildTabContents(); }
 	UFUNCTION() void OnTabOrders() { CurrentTab = EPhoneTab::Orders; RebuildTabContents(); }
 	UFUNCTION() void OnOpenLanClicked() { OnLanRequested.Broadcast(); }
 	UFUNCTION() void OnCloseClicked();
@@ -70,6 +73,8 @@ private:
 	void AdjustMaterialCart(ECountyMaterialType Type, int32 Delta);
 	void ToggleMachineCart(ECountyMachineKind Kind);
 
+	UPROPERTY(Transient) TObjectPtr<UHorizontalBox> CartFooter;
+	UPROPERTY(Transient) TObjectPtr<UHorizontalBox> PlotSelectorStrip;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> BalanceHeaderText;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> PlotSelectorText;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> CartSummaryText;
@@ -81,5 +86,7 @@ private:
 	int32 SelectedPlotIndex = 0;
 	FCountyMaterialCost CartMaterials;
 	TArray<ECountyMachineKind> CartMachines;
+	int32 JournalRevision = INDEX_NONE;
+	bool bShowQuestHistory = false;
 	float RefreshAccum = 0.0f;
 };

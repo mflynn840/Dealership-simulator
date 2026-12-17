@@ -15,6 +15,7 @@ from county_world_setdressing import (  # noqa: E402
     civic_approach_routes,
     generate_foliage_plan,
     prefab_approach_routes,
+    tree_orientation_and_base,
 )
 
 
@@ -27,6 +28,16 @@ class CountyWorldSetdressingTests(unittest.TestCase):
         cls.layout = json.loads(
             (PROJECT_ROOT / "Config/CountyWorld/county_layout_v1.json").read_text(encoding="utf-8")
         )
+
+    def test_laid_over_tree_trunks_rotate_from_their_pivot_end(self) -> None:
+        self.assertEqual(tree_orientation_and_base((-20, -50, -50), (600, 60, 60)), (90.0, 0.0, -20))
+        self.assertEqual(tree_orientation_and_base((-600, -50, -50), (20, 60, 60)), (-90.0, 0.0, -20))
+        self.assertEqual(tree_orientation_and_base((-60, -20, -50), (60, 600, 50)), (0.0, -90.0, -20))
+        self.assertEqual(tree_orientation_and_base((-60, -600, -50), (60, 20, 50)), (0.0, 90.0, -20))
+
+    def test_broad_or_centered_tree_bounds_keep_their_original_orientation(self) -> None:
+        self.assertEqual(tree_orientation_and_base((-325, -320, -30), (330, 320, 455)), (0.0, 0.0, -30))
+        self.assertEqual(tree_orientation_and_base((-330, -80, -25), (335, 75, 170)), (0.0, 0.0, -25))
 
     def test_plan_is_repeatable_and_contains_county_forest_and_civic_gardens(self) -> None:
         first = generate_foliage_plan(self.layout)

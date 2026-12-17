@@ -74,9 +74,9 @@ def _load_or_generate_tiles(core: object) -> list[dict[str, object]]:
                 cache_complete = False
                 break
             tile["path"] = heightmap_path.name
-    cache_current = cache_complete and (
-        (marker_path.is_file() and marker_path.read_text(encoding="ascii").strip() == source_digest)
-        or (not marker_path.exists() and all((TILE_DIR / f"{tile_id}.r16").stat().st_mtime >= CORE_PATH.stat().st_mtime for tile_id in expected_specs))
+    cache_current = (
+        cache_complete and marker_path.is_file()
+        and marker_path.read_text(encoding="ascii").strip() == source_digest
     )
     if cache_current:
         marker_path.write_text(source_digest + "\n", encoding="ascii")
@@ -167,6 +167,7 @@ def main() -> None:
         ],
         "vegetation": "native HISM trees and shrubs plus the free CC-BY single-file grass GLB",
         "terrain_profile": "spawn ground preserved within 10 m; core relief reduced to 5 percent by 150 m; development site pads levelled",
+        "water_body_ids": [row["key"] for row in layout["water_bodies"]],
         "terrain_material": "/Game/County/Environment/Materials/M_CountyLandscape",
         "level_saved": False,
         "visual_walkthrough_and_gameplay_review_pending": True,

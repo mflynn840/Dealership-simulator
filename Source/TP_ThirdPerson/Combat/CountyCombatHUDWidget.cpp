@@ -19,6 +19,7 @@
 #include "Components/TextBlock.h"
 #include "Construction/CountyConstructionSubsystem.h"
 #include "Construction/CountyMinimapWidget.h"
+#include "Quests/CountyQuestSubsystem.h"
 #include "Engine/LocalPlayer.h"
 #include "GameFramework/PlayerController.h"
 #include "Styling/CoreStyle.h"
@@ -258,17 +259,29 @@ void UCountyCombatHUDWidget::BuildWidgetTree()
 		MapSlot->SetAnchors(FAnchors(1.0f, 0.0f));
 		MapSlot->SetAlignment(FVector2D(1.0f, 0.0f));
 		MapSlot->SetPosition(FVector2D(-24.0f, 56.0f));
-		MapSlot->SetSize(FVector2D(220.0f, 220.0f));
+		MapSlot->SetSize(FVector2D(260.0f, 260.0f));
+	}
+
+	QuestObjectiveText = MakeText(TEXT("QuestObjectiveText"), 12, FLinearColor(1.0f, 0.88f, 0.64f));
+	QuestObjectiveText->SetAutoWrapText(true);
+	QuestObjectiveText->SetVisibility(ESlateVisibility::Collapsed);
+	if (UCanvasPanelSlot* ObjectiveSlot = Root->AddChildToCanvas(QuestObjectiveText))
+	{
+		ObjectiveSlot->SetAnchors(FAnchors(1.0f, 0.0f));
+		ObjectiveSlot->SetAlignment(FVector2D(1.0f, 0.0f));
+		ObjectiveSlot->SetPosition(FVector2D(-24.0f, 326.0f));
+		ObjectiveSlot->SetSize(FVector2D(260.0f, 100.0f));
 	}
 
 	BannerToastText = MakeText(TEXT("BannerToastText"), 17, FLinearColor(1.0f, 0.78f, 0.24f, 1.0f));
 	BannerToastText->SetJustification(ETextJustify::Center);
+	BannerToastText->SetAutoWrapText(true);
 	if (UCanvasPanelSlot* ToastSlot = Root->AddChildToCanvas(BannerToastText))
 	{
 		ToastSlot->SetAnchors(FAnchors(0.5f, 0.0f));
 		ToastSlot->SetAlignment(FVector2D(0.5f, 0.0f));
 		ToastSlot->SetPosition(FVector2D(0.0f, 68.0f));
-		ToastSlot->SetSize(FVector2D(820.0f, 32.0f));
+		ToastSlot->SetSize(FVector2D(820.0f, 88.0f));
 	}
 	BannerToastText->SetVisibility(ESlateVisibility::Collapsed);
 
@@ -304,7 +317,7 @@ void UCountyCombatHUDWidget::ToggleFullMap()
 				MapSlot->SetAnchors(FAnchors(1.0f, 0.0f));
 				MapSlot->SetAlignment(FVector2D(1.0f, 0.0f));
 				MapSlot->SetPosition(FVector2D(-24.0f, 56.0f));
-				MapSlot->SetSize(FVector2D(220.0f, 220.0f));
+				MapSlot->SetSize(FVector2D(260.0f, 260.0f));
 			}
 		}
 	}
@@ -499,11 +512,27 @@ void UCountyCombatHUDWidget::UpdateDisplayedState()
 		{
 			HotkeysHintText->SetVisibility(HudNormalVis);
 		}
+		const UCountyQuestSubsystem* Quests = GetWorld() ? GetWorld()->GetSubsystem<UCountyQuestSubsystem>() : nullptr;
+		if (QuestObjectiveText && Quests)
+		{
+			if (QuestObjectiveRevision != Quests->GetRevision())
+			{
+				QuestObjectiveRevision = Quests->GetRevision();
+				QuestObjectiveText->SetText(FText::FromString(Quests->GetTrackedObjective()));
+			}
+			QuestObjectiveText->SetVisibility(!bFullMapOpen && !QuestObjectiveText->GetText().IsEmpty()
+				? HudNormalVis : ESlateVisibility::Collapsed);
+		}
+
 		if (BannerToastText)
 		{
 			const UCountyConstructionSubsystem* ConSys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr;
 			const FString MentorSub = ConSys ? ConSys->GetActiveMentorSubtitle() : FString();
-			const FString Toast = !MentorSub.IsEmpty() ? MentorSub : (ConSys ? ConSys->GetLastStatusBanner() : FString());
+			FString Toast = Quests ? Quests->GetSubtitle() : FString();
+			if (Toast.IsEmpty())
+			{
+				Toast = !MentorSub.IsEmpty() ? MentorSub : (ConSys ? ConSys->GetLastStatusBanner() : FString());
+			}
 			BannerToastText->SetText(FText::FromString(Toast));
 			BannerToastText->SetVisibility((!bCinematicBars && !Toast.IsEmpty())
 				? ESlateVisibility::HitTestInvisible

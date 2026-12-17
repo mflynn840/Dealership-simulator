@@ -7,6 +7,8 @@ import random
 from dataclasses import dataclass
 from typing import Iterable
 
+from county_world_water import basins_from_layout
+
 
 @dataclass(frozen=True)
 class FoliageInstance:
@@ -347,4 +349,48 @@ def generate_foliage_plan(
         )
     ]
 
-    return result
+    basins = basins_from_layout(layout)
+    for basin in basins:
+        for index in range(40):
+            # Leave the east landing route clear and leave breaks between groups.
+            if index % 5 in (0, 1):
+                continue
+            angle = math.tau * index / 40
+            sx, sy = basin.shore_xy_m(angle)
+            x = basin.center_m[0] + sx * 1.14
+            y = basin.center_m[1] + sy * 1.14
+            if _road_clearance(x, y, roads) < 18.0:
+                continue
+            district = next(
+                (d["district_id"] for d in districts if _point_in_polygon(x, y, d["boundary_local_m"])),
+                None,
+            )
+            if district:
+                result.append(FoliageInstance("shrub", index % 3 + 2, x, y, math.degrees(angle),
+                                              1.0 + 0.08 * (index % 4), district))
+    return [
+        item for item in result
+        if all(basin.shore_distance(item.x_m, item.y_m) > 1.10 for basin in basins)
+    ]
+
+
+def tree_orientation_and_base(
+    lower: tuple[float, float, float],
+    upper: tuple[float, float, float],
+) -> tuple[float, float, float]:
+    """Return pitch, roll and the lowest rotated vertex bound before scaling.
+
+    Only swing a mesh upright when its dominant axis is horizontal and its
+    pivot clearly lies toward one end of that axis. Leave broad or ambiguous
+    crowns alone.
+    """
+    width, depth, height = (high - low for low, high in zip(lower, upper))
+    if width > 1.5 * max(depth, height):
+        center_x = (lower[0] + upper[0]) / 2.0
+        if abs(center_x) > 0.25 * width:
+            return (90.0, 0.0, lower[0]) if center_x > 0.0 else (-90.0, 0.0, -upper[0])
+    if depth > 1.5 * max(width, height):
+        center_y = (lower[1] + upper[1]) / 2.0
+        if abs(center_y) > 0.25 * depth:
+            return (0.0, -90.0, lower[1]) if center_y > 0.0 else (0.0, 90.0, -upper[1])
+    return 0.0, 0.0, lower[2]

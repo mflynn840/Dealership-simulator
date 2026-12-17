@@ -1,0 +1,40 @@
+---
+noteId: "5d129f40f9be11f1bc5f45aa0aad7bc9"
+tags: []
+
+---
+
+# Gameplay Video QA SOP
+
+Use LocalLLM's `gameplay-video-mcp` for Qwen 4-assisted review of real gameplay recordings. The service is already registered in the LocalLLM OpenHands MCP configuration and uses its configured local vision backend. The current backend analyzes sampled video frames; it does not require a separate model download or a second analyzer. This model review supplements gameplay assertions and human review.
+
+## Before recording
+
+1. Start the Windows UE 5.9 Editor against the Windows project copy and connect through the private LocalLLM Unreal MCP relay. Verify project identity and source synchronization first. Never expose the MCP listener outside loopback/private relay.
+2. Run the scenario in a disposable test world/save. Use actual player input and production gameplay code. Save the exact seed, input/replay, assertions, test log, engine/build, map, and current commit.
+3. Record the rendered session to MP4 with timestamps. Split long sessions into named clips: intro, door interactions, each weapon category, vehicle driving/entry/exit, and combined smoke flow. Preserve failures as well as passes. Do not use editor viewport stills or synthetic footage as gameplay proof.
+
+## Analyze with LocalLLM/Qwen 4
+
+1. Use `gameplay-video-mcp.analyze_gameplay` with the recording's shared video path (or registered `video_id`), project ID `EnterpriseCounty`, current commit, scenario ID as `workflow_id`, and the scenario test/telemetry report path.
+2. Supply this review instruction, adding scenario-specific expected behavior:
+
+   > Review this Unreal Engine gameplay recording as a QA reviewer. Inspect only what is visible or audible; do not infer a defect from an expected transition or a single ambiguous frame. Find reproducible gameplay, animation, vehicle/physics, collision, camera, interaction, weapon, HUD/UI, NPC, lighting, performance, and audio defects. For each finding give the exact start/end timestamp, category, severity, confidence, direct visual/audio evidence, expected behavior if supplied, observed behavior, and a concise inferred cause clearly labeled as inference. Check for stuck/floating/clipping characters, missed or duplicated inputs, inaccessible doors, weapon/ammo mismatches, camera cuts or occlusion, vehicle wheel/ground/steering issues, UI overlap/readability, and unexpected state changes. Return no finding where evidence is insufficient. Recommend targeted replay or telemetry checks; do not claim that a visual observation proves server-authoritative state.
+
+3. Poll `get_analysis_status` until the job reaches a terminal state. Preserve the Qwen response, timestamped findings, warnings, model/backend identity, and job ID beside the recording.
+4. For each plausible finding, call `inspect_video_segment` on the cited interval with dense sampling and a focused question. Use `get_video_frame` to inspect cited frames. Correlate with test assertions and Unreal telemetry/logs. Confirmed issues become tracked defects with reproduction steps; uncertain items remain triage notes.
+5. A successful model response is not a passing gameplay gate. The gate passes only when the automated scenario passes, the recording/report exist, no unresolved high/critical finding remains, and required human visual/gameplay review is recorded. After a fix, rerun the same input/seed and compare before/after footage with `run_visual_regression`.
+
+## CI and artifacts
+
+GitHub-hosted Linux CI runs source-level tests only. Windows Unreal build/automation/PIE and video capture remain local Windows Editor gates unless a secured, interactive Windows runner is deliberately configured. Never upload editor logs, clips, or project assets to public artifacts. Keep evidence in the approved private workspace and attach stable references to the test report. A missing Editor, recording, analysis job, or report is `NOT RUN`/failed, never a silent skip.
+
+## Current availability check
+
+```bash
+docker compose -f /home/michael/AI/LocalLLM/compose.yaml ps
+docker compose -f /home/michael/AI/LocalLLM/compose.yaml exec -T gameplay-video-mcp python -c \
+  'import inference; print(inference.MODEL, sorted(inference.CAPABILITIES), inference.BACKEND_URL)'
+```
+
+The video analyzer uses `GAMEPLAY_VLM_MODEL`, `GAMEPLAY_VLM_URL`, and `GAMEPLAY_VLM_CAPABILITIES` from LocalLLM configuration. Verify the running service's `gameplay_video_status` and model health before submitting clips. Do not print API keys into logs or test output.
