@@ -12,6 +12,8 @@ v0.3 | Owns NPC decision system and player integration | Depends on CORE, ECONOM
 
 > **Production architecture guardrail:** Assign behavior to the correct Unreal Gameplay Framework class and small, reusable Actor Components. Decouple with interfaces, delegates, and scoped subsystems; separate data from logic; organize assets by feature; keep Character and Level Blueprints small. Follow [CORE_ARCHITECTURE.md](CORE_ARCHITECTURE.md) and [TESTING_SPECIFICATION.md](TESTING_SPECIFICATION.md).
 
+> **👥 CC0 Asset Inventory**: Before authoring NPC meshes/wardrobe, check `outside_resources/cc0/ASSET_INVENTORY.md` for pre-integrated CC0 libraries. Available: 300 VRM+FBX avatars (100Avatars R1+R2+R3), compatible humanoid rig retargetable to UE5 mannequin, 6+ appearance combinations per avatar. Use for NPC generation baseline — varied body shapes, faces, hairstyles, clothing combos. All CC0 — no attribution required.
+
 ## NPC-01 | Logical population
 Each NPC has stable ID, household ID, skills per occupation [0,100], wage preference, employment status, schedule, home, needs, trust map with bounded entries, daily plan, RNG counter and coarse location. Household owns wallet, leases and shared food inventory; individual has only assigned spending allowance or explicit personal wallet, never both credited with same wages. NPC is not just a spawned actor. Generate population from seed and explicit cohort definitions, validate housing and jobs before admission. No forced despawn on player connection. New households migrate in only if housing, job/benefit budget and core services pass; departure settles leases and obligations or records debt. Birth/age/death simulation deferred; no demographic growth from render spawning.
 

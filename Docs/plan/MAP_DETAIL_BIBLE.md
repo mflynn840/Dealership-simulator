@@ -40,3 +40,20 @@ For each district, automate one walking route, one driving route where roads all
 ## Vertical Slice Exit
 
 The vertical slice is accepted only when one representative urban, rural, industrial, civic, residential, and lakefront route meets the detail rules. Expansion cannot reuse low-detail placeholders as final content; each new district repeats the same register, automated-playlist, and review gates.
+
+## CC0 Asset Inventory for District Buildout
+
+**Before placing district assets, check `outside_resources/cc0/ASSET_INVENTORY.md`** for pre-integrated CC0 libraries:
+
+| District | CC0 Assets Available |
+|---|---|
+| **Urban center** | Polygonal Mind SouthDCL (transit, towers), CrystalCrossroads (sci-fi modular), Base Meshes (architectural elements), Retro3D modular buildings |
+| **Commercial strip** | Retro3D Diner, LowPolyStore, modular shops, POS terminals, retail shelves, fuel pumps, signage |
+| **Civic district** | Base Meshes structural, Retro3D public buildings, office terminals, evidence lockers |
+| **Industrial district** | Retro3D industrial (plumbing/wiring, shacks, pump station, guard rails), warehouse modules, storage racks, conveyors |
+| **Rural/farm belt** | Retro3D Nature (trees, bushes, hedges, camping gear), grow plots, farm sheds, tractors |
+| **Lake/lakefront** | Retro3D Nature (rocks, water-adjacent foliage), modular docks (custom needed) |
+| **Wilderness/connectors** | Retro3D Roads (modular segments, barriers, rocks), Nature (trees, rocks, hedges) |
+| **Residential** | Retro3D modular house kits, retro modular house, furniture (beds, cabinets, chairs, kitchen), house interiors |
+
+All CC0 — no attribution required. Convert to UE5 format with project conventions (cm scale, pivots, collision, LODs, Nanite).

@@ -58,6 +58,10 @@ Capture baseline screenshots of the existing character performing:
 - Jumping.
 - Entering a vehicle.
 - Sitting in a vehicle.
+
+---
+
+> **👥 CC0 Asset Inventory**: Before authoring character meshes/wardrobe, check `outside_resources/cc0/ASSET_INVENTORY.md` for pre-integrated CC0 libraries. Available: 300 VRM+FBX avatars (100Avatars R1+R2+R3), compatible humanoid rig retargetable to UE5 mannequin, 6+ appearance combinations per avatar (hair, clothing, colors). All CC0 — no attribution required. Use as NPC generation baseline and customization reference.
 - Driving with hands on the steering wheel.
 - Aiming a handgun.
 - Aiming a rifle.

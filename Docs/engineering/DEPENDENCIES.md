@@ -8,6 +8,28 @@ tags: []
 
 This registry is the source of truth for project dependency state. It distinguishes engine availability, project enablement, build linkage, and verified runtime use. The machine-readable records live in [`dependencies.json`](dependencies.json); validate them with `python3 Scripts/audit_dependencies.py`.
 
+## CC0 Asset Libraries (Git Submodules)
+
+**Location**: `outside_resources/cc0/` — managed as git submodules for reproducible pulls.  
+**Inventory**: `outside_resources/cc0/ASSET_INVENTORY.md` — full catalog with UE5 readiness.
+
+| Submodule | Source | Path | License | Status | UE5 Ready |
+|---|---|---|---|---|---|
+| `buildings/base_meshes` | M3-org/base-meshes | `buildings/base_meshes/` | CC0 | ✅ Submodule | ✅ GLB, cm scale |
+| `buildings/retro3d` | M3-org/retro3d-assets | `buildings/retro3d/` | CC0 | ✅ Submodule | ✅ GLB/Blend, modular |
+| `buildings/polygonal_mind` | PolygonalMind/initiative-opensource-release | `buildings/polygonal_mind/` | CC0 | ✅ Submodule | ✅ FBX + textures |
+| `characters/avatars` | madjin/100avatars | `characters/avatars/` | CC0 | ✅ Submodule | ✅ VRM/FBX, retargetable |
+| `tools/awesome_blender` | agmmnn/awesome-blender | `tools/awesome_blender/` | Various | ✅ Submodule | Reference only |
+| `textures/lily_surface_scraper` | eliemichel/LilySurfaceScraper | `textures/lily_surface_scraper/` | MIT (tool) | ✅ Submodule | ✅ Blender addon |
+
+**Fresh clone**: `git clone --recurse-submodules ...` or `git submodule update --init --recursive --remote outside_resources/cc0`
+
+**Audio Policy**: Do NOT pull CC0 sound libraries. Generate SFX/music via project's internal audio tooling (see `Docs/plan/ART_DIRECTION.md` ART-05).
+
+---
+
+## Verified baseline
+
 ## Verified baseline
 
 - Unreal Engine **5.9**, source build `5.9.0-0+UE5`, project association `5.9`; current local source commit is recorded in [`PHASE_0_STATUS.md`](../PHASE_0_STATUS.md).

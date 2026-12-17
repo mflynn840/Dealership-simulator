@@ -12,6 +12,8 @@ v0.3 | All 19 required entries | Depends on ECONOMY, ITEM, NPC, PRODUCTION, LAW,
 
 > **Production architecture guardrail:** Assign behavior to the correct Unreal Gameplay Framework class and small, reusable Actor Components. Decouple with interfaces, delegates, and scoped subsystems; separate data from logic; organize assets by feature; keep Character and Level Blueprints small. Follow [CORE_ARCHITECTURE.md](CORE_ARCHITECTURE.md) and [TESTING_SPECIFICATION.md](TESTING_SPECIFICATION.md).
 
+> **🏪 CC0 Asset Inventory**: Before building business site meshes, check `outside_resources/cc0/ASSET_INVENTORY.md` for pre-integrated CC0 libraries. Available for BUS-01..19 site buildout: modular building kits (Base Meshes, Retro3D, Polygonal Mind), diner/restaurant interior modules, gas station foreground, depot/warehouse sets, office terminals, POS terminals, retail shelves, industrial equipment (workbench, cutter, packer, storage racks), furniture (tables, chairs, cabinets, beds), signage, modular roads/parking, foliage for lots. All CC0 — no attribution required.
+
 ## BUS-00 | Common business framework
 A business is a legal company with one or more sites and activities. A business type is a data definition, not a unique subclass with private wallet or inventory. `BusinessSite {id,companyId,parcelId,activities[],openingHours,staffRoles[],installedStationIds[],permitIds[],stockContainers[],priceList,queueIds,operatingBudget,autoPolicy,rev}`. Agency is a separate aggregate with budget, duty and jurisdiction, using shared station/task/service systems. Crime is a game-defined restricted activity; not all occupations are businesses. The optional crisis role is NPC-only in baseline and does not generate commercial revenue.
 

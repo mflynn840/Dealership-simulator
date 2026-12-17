@@ -22,6 +22,20 @@ The immediate work order is:
 
 Keep the shared fit contract consistent as current and new vehicles are added. The reference vehicle still has to pass its acceptance gates before any model can be called polished. Existing vehicles must continue to build and retain enter/exit, camera, walking, steering, braking, automatic gears and reverse while shared code changes.
 
+## CC0 Vehicle Asset Candidates
+
+**Before authoring new vehicle meshes, check `outside_resources/cc0/ASSET_INVENTORY.md`** for pre-integrated CC0 libraries:
+
+| Asset | Location | Format | Status | Notes |
+|---|---|---|---|---|
+| PSX-style cars (11) | `buildings/retro3d/Vehicles/PSX_Style_Cars_by_GGBot_(September2022)/` | Blend/GLB | ⚠️ Needs rigging | Low-poly, compact car / van candidates |
+| Forklift | `buildings/retro3d/Vehicles/forklift/` | Blend | ⚠️ Needs rigging | Yard handling class |
+| Vintage bike | `buildings/retro3d/Vehicles/bike_vintage (unfinished).blend` | Blend | ❌ Unfinished | Not usable |
+| Volvo sedan | `buildings/retro3d/Vehicles/volvo.blend` | Blend | ⚠️ Needs cleanup/rigging | Sedan candidate |
+| Car ramps | `buildings/retro3d/Vehicles/car_ramp_01.blend` | Blend | ✅ Ready | Simple static mesh |
+
+All CC0 — no attribution required. Convert to UE5 Skeletal Mesh with wheel/door/suspension rigging before integration.
+
 ## Acceptance gates
 
 | Gate | Evidence required |

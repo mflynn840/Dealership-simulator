@@ -6,6 +6,25 @@ tags: []
 
 # Asset pipeline and provenance
 
+## CC0 Asset Inventory — Check First
+
+**Before sourcing new assets, review `outside_resources/cc0/ASSET_INVENTORY.md`** for pre-integrated CC0 libraries managed as git submodules:
+
+| Category | Submodules | Key Assets |
+|---|---|---|
+| **Buildings** | `buildings/base_meshes`, `buildings/retro3d`, `buildings/polygonal_mind` | 900+ architectural elements, modular house kits, diner, skyscrapers, urban transit, sci-fi modular rooms |
+| **Vehicles** | `buildings/retro3d/Vehicles` | PSX-style cars (11), forklift, vintage bike, Volvo, car ramps |
+| **Characters** | `characters/avatars` | 300 VRM+FBX avatars, compatible rig, 6+ appearance combos each |
+| **Furniture/Props** | `buildings/retro3d/Furniture`, `buildings/retro3d/Boxes_Barrels_Crates` | Armchairs, cabinets, kitchen electronics, storage, signage |
+| **Industrial/Equipment** | `buildings/retro3d/Industrial`, `buildings/retro3d/Tools` | Plumbing/wiring, fire extinguisher, guard rail, pump station, traffic cones |
+| **Foliage/Nature** | `buildings/retro3d/Nature` | Trees, bushes, hedges, camping gear, low-poly animals |
+| **Roads/Streets** | `buildings/retro3d/Road` | Modular road segments, barriers, rocks |
+| **Textures/Materials** | `textures/lily_surface_scraper` (tool) | Blender addon for ambientcg/Polyhaven CC0 PBR materials |
+
+**Fresh clone reconstruction**: `git clone --recurse-submodules ...` or `git submodule update --init --recursive --remote outside_resources/cc0`
+
+---
+
 ## Project conventions
 
 - Organize Content Browser assets by feature and use `Content/County/<Feature>/...` for Enterprise County-owned content. Keep required source `.uasset` and `.umap` files in Git; never track `Saved`, `Intermediate`, `DerivedDataCache`, local builds, editor caches, credentials, or generated review output.

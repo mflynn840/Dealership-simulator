@@ -45,6 +45,33 @@ Read `Docs/plan/README.md` for the design pack and `Docs/PHASE_0_STATUS.md` for 
 - [Gameplay video QA SOP](Docs/engineering/GAMEPLAY_VIDEO_QA_SOP.md)
 - [Architecture decisions](Docs/engineering/ARCHITECTURE_DECISIONS.md)
 - [Dependency management workflow](.agents/skills/unreal-dependency-management/SKILL.md)
+- [CC0 Asset Inventory](outside_resources/cc0/ASSET_INVENTORY.md) — **Review before designing new assets: pre-integrated CC0 libraries for buildings, vehicles, equipment, props, foliage, roads, textures, characters**
+
+## CC0 Asset Integration Reminders
+
+**Before designing any new asset, check `outside_resources/cc0/` for existing CC0-licensed assets that can be integrated into UE5:**
+
+| Category | Source | Location | Key Assets | UE5 Ready |
+|---|---|---|---|---|
+| **Modular Buildings** | Base Meshes (M3-org) | `outside_resources/cc0/buildings/base_meshes/models/` | 900+ architectural elements, architraves, beams, structural pieces | ✅ GLB/FBX, cm scale |
+| **Low-Poly Buildings** | Retro3D (M3-org) | `outside_resources/cc0/buildings/retro3d/Buildings/` | Modular house kits, diner, abandoned buildings, skyscraper pack, retro modular house | ✅ GLB/Blend, modular |
+| **Urban/Transit** | Polygonal Mind | `outside_resources/cc0/buildings/polygonal_mind/PolygonalMind_OpenSource/` | SouthDCL (transit, towers), CrystalCrossroads (sci-fi modular), LowPolyStore | ✅ FBX + textures |
+| **Vehicles** | Retro3D | `outside_resources/cc0/buildings/retro3d/Vehicles/` | PSX-style cars, forklift, vintage bike, Volvo, car ramps | ⚠️ Blend/GLB, needs rigging |
+| **Characters** | 100Avatars (madjin) | `outside_resources/cc0/characters/avatars/` | 300 VRM+FBX avatars, compatible rig, 6+ appearance combos each | ✅ VRM/FBX, retargetable |
+| **Furniture/Props** | Retro3D | `outside_resources/cc0/buildings/retro3d/Furniture/` | Armchairs, cabinets, chairs, kitchen electronics, shelves, bath hygiene | ✅ GLB, modular |
+| **Industrial/Equipment** | Retro3D | `outside_resources/cc0/buildings/retro3d/Industrial/` | Plumbing/wiring, shacks/sheds, fire extinguisher, guard rail, pump station, traffic cones | ✅ Blend/GLB |
+| **Foliage/Nature** | Retro3D | `outside_resources/cc0/buildings/retro3d/Nature/` | Trees, bushes, hedges, camping gear, alpaca/capybara models | ✅ GLB/Blend |
+| **Roads/Streets** | Retro3D | `outside_resources/cc0/buildings/retro3d/Road/` | Road pieces, barriers, materials, rocks | ✅ Modular GLB |
+| **Tools/Blender** | Awesome Blender | `outside_resources/cc0/tools/awesome_blender/` | Curated Blender addons, pipeline tools | Reference only |
+
+**Audio Policy**: Do NOT pull CC0 sound libraries. Generate SFX/music via project's internal audio tooling (see `Docs/plan/ART_DIRECTION.md` ART-05). Only reference external CC0 audio for placeholder validation.
+
+**Integration Workflow**:
+1. Check `outside_resources/cc0/ASSET_INVENTORY.md` for evaluated assets
+2. Validate license (CC0 = public domain, no attribution required)
+3. Convert to UE5 format (FBX/GLB → UE5 Static/Skeletal Mesh)
+4. Apply project conventions: cm scale, standard pivots, collision, LODs, Nanite-ready
+5. Record in `Docs/engineering/DEPENDENCIES.md` and asset manifest
 
 ## Definition of done
 

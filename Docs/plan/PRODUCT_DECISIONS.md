@@ -52,3 +52,20 @@ These are not scope ambiguities; they are operational details required before th
 ## Change Control
 
 Changing a locked decision requires an owner-approved entry with rationale, affected requirements/packages, migration plan, regression plan, asset/license impact, save/network compatibility impact, rollback plan, and revised acceptance evidence. Update this register, the master checklist, the governing plan document, architecture decisions, and dashboard metadata in the same change.
+
+## CC0 Asset Integration Decision
+
+**Date**: 2026-12-16  
+**Decision**: Integrate pre-curated CC0 (public domain) asset libraries via git submodules in `outside_resources/cc0/` for buildings, vehicles, characters, equipment, props, foliage, roads, and textures.  
+**Rationale**: Accelerates M0-M5 vertical slice by providing 900+ architectural elements, modular building kits, 300 rigged avatars, 50+ furniture/props, industrial equipment, foliage, modular roads, and PBR texture tooling — all CC0 licensed (no attribution required).  
+**Sources**:
+- `buildings/base_meshes` — M3-org/base-meshes (900+ GLB architectural elements)
+- `buildings/retro3d` — M3-org/retro3d-assets (modular buildings, vehicles, furniture, industrial, nature, roads)
+- `buildings/polygonal_mind` — PolygonalMind/initiative-opensource-release (urban transit, sci-fi modular, medieval, low-poly store)
+- `characters/avatars` — madjin/100avatars (300 VRM+FBX avatars, compatible rig)
+- `textures/lily_surface_scraper` — eliemichel/LilySurfaceScraper (Blender addon for ambientcg/Polyhaven CC0 materials)
+- `tools/awesome_blender` — agmmnn/awesome-blender (Blender tooling reference)
+
+**Inventory**: See `outside_resources/cc0/ASSET_INVENTORY.md` for full catalog with UE5 readiness assessment.  
+**Audio Policy**: Do NOT pull CC0 sound libraries. Generate SFX/music via project's internal audio tooling (see ART_DIRECTION.md ART-05).  
+**Integration Workflow**: Check inventory → validate license → convert to UE5 format (FBX/GLB → Static/Skeletal Mesh) → apply project conventions (cm scale, pivots, collision, LODs, Nanite) → record in DEPENDENCIES.md and asset manifest.
