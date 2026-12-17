@@ -69,7 +69,18 @@ class TP_THIRDPERSON_API ATP_ThirdPersonCharacter : public ACharacter, public IC
 	bool bDefaultOrientRotationToMovement = true;
 	bool bDefaultUseControllerDesiredRotation = false;
 	float FootstepStrideAccum = 0.0f;
+	float WalkSpeedBeforeSprint = 0.0f;
+
+	UPROPERTY(EditDefaultsOnly, Category="Movement|Sprint", meta=(ClampMin="1.0", ClampMax="2.0"))
+	float SprintSpeedMultiplier = 1.45f;
+
+	UPROPERTY(ReplicatedUsing=OnRep_Sprinting)
+	bool bSprinting = false;
+
+	UFUNCTION()
+	void OnRep_Sprinting();
 	void PlayFootstepSFX(bool bIsLanding = false);
+	void ApplyLocalCameraPreferences();
 	
 protected:
 
@@ -95,7 +106,14 @@ public:
 	ATP_ThirdPersonCharacter();	
 
 	virtual void BeginPlay() override;
+	virtual void PawnClientRestart() override;
 	virtual void Tick(float DeltaTime) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	UFUNCTION(BlueprintPure, Category="Movement|Sprint")
+	bool IsSprinting() const { return bSprinting; }
+	bool CanStartSprint() const;
+	void SetSprintingAuthority(bool bNewSprinting);
 
 	/** Authoritative landing damage from the movement component's velocity. */
 	virtual void Landed(const FHitResult& Hit) override;
@@ -112,6 +130,7 @@ protected:
 
 	/** Called for looking input */
 	void Look(const FInputActionValue& Value);
+	void LookWithMouse(const FInputActionValue& Value);
 
 	/** Switches the local on-foot view between first person and third person. */
 	void ToggleFootCamera();

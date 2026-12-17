@@ -10,8 +10,11 @@
 #include "CountyBusinessActors.generated.h"
 
 class UAudioComponent;
+class UAnimSequence;
 class UBoxComponent;
 class UCountyHealthComponent;
+class UCountyCombatLifeComponent;
+class USkeletalMeshComponent;
 class USceneComponent;
 class UStaticMeshComponent;
 class UTextRenderComponent;
@@ -64,7 +67,7 @@ class TP_THIRDPERSON_API ACountyEmployeeCharacter : public AActor, public ICount
 public:
 	ACountyEmployeeCharacter();
 	virtual void BeginPlay() override;
-	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void Tick(float DeltaTime) override;
 
 	UCountyHealthComponent* GetHealthComponent() const { return HealthComponent; }
@@ -80,8 +83,6 @@ public:
 	FString GetEmployeeId() const { return EmployeeId; }
 
 private:
-	void BuildCharacterMesh();
-	UStaticMeshComponent* AddLimb(const FVector& RelLoc, const FVector& Scale, const FLinearColor& Color);
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<USceneComponent> Root;
@@ -101,25 +102,35 @@ private:
 	UFUNCTION()
 	void HandleDeath(const FCountyDamageEvent& FatalDamageEvent);
 
+	UPROPERTY(VisibleAnywhere, Category="Health")
+	TObjectPtr<UCountyCombatLifeComponent> CombatLifeComponent;
+
+	UPROPERTY(VisibleAnywhere, Category="Mesh")
+	TObjectPtr<USkeletalMeshComponent> BodyMesh;
+
+	UPROPERTY()
+	TObjectPtr<UAnimSequence> BodyIdle;
+
+	UPROPERTY()
+	TObjectPtr<UAnimSequence> BodyWalk;
+
 	bool bDeceased = false;
-	float CleanupTimer = 0.0f;
-
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<UStaticMeshComponent>> Parts;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UStaticMeshComponent> TorsoMesh;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UStaticMeshComponent> HatMesh;
+	FVector PreviousAnimatedLocation = FVector::ZeroVector;
+	void UpdateLocomotion();
 
 	FString EmployeeId;
 	FString AssignedPlotId;
+	UPROPERTY(ReplicatedUsing=OnRep_Presentation)
 	FString CachedPrompt = TEXT("[E] Praise Employee");
+	UPROPERTY(ReplicatedUsing=OnRep_Presentation)
+	FText LabelText;
+
+	UFUNCTION()
+	void OnRep_Presentation();
+
 	FVector PatrolCenter = FVector::ZeroVector;
 	FVector TargetPoint = FVector::ZeroVector;
 	float WaitTimer = 0.0f;
-	float WalkPhase = 0.0f;
 	float SpeechTimer = 0.0f;
 	FString SpeechLine;
 };
@@ -235,7 +246,7 @@ class TP_THIRDPERSON_API ACountyCustomerNPC : public AActor, public ICountyInter
 public:
 	ACountyCustomerNPC();
 	virtual void BeginPlay() override;
-	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void Tick(float DeltaTime) override;
 
 	UCountyHealthComponent* GetHealthComponent() const { return HealthComponent; }
@@ -254,8 +265,6 @@ public:
 	bool HasReachedQueue() const { return bAtQueue; }
 
 private:
-	void BuildMesh();
-	UStaticMeshComponent* AddPart(const FVector& RelLoc, const FVector& Scale, const FLinearColor& Color);
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<USceneComponent> Root;
@@ -275,21 +284,38 @@ private:
 	UFUNCTION()
 	void HandleDeath(const FCountyDamageEvent& FatalDamageEvent);
 
+	UPROPERTY(VisibleAnywhere, Category="Health")
+	TObjectPtr<UCountyCombatLifeComponent> CombatLifeComponent;
+
+	UPROPERTY(VisibleAnywhere, Category="Mesh")
+	TObjectPtr<USkeletalMeshComponent> BodyMesh;
+
+	UPROPERTY()
+	TObjectPtr<UAnimSequence> BodyIdle;
+
+	UPROPERTY()
+	TObjectPtr<UAnimSequence> BodyWalk;
+
 	bool bDeceased = false;
+	FVector PreviousAnimatedLocation = FVector::ZeroVector;
+	void UpdateLocomotion();
 
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<UStaticMeshComponent>> Parts;
-
+	UPROPERTY(ReplicatedUsing=OnRep_Presentation)
 	FString CustomerName = TEXT("County Customer");
 	FString TargetPlotId;
 	FVector EntryPoint = FVector::ZeroVector;
 	FVector QueuePoint = FVector::ZeroVector;
+	UPROPERTY(ReplicatedUsing=OnRep_Presentation)
 	int32 BudgetCents = 25000;
 	float PatienceRemaining = 32.0f;
-	float WalkPhase = 0.0f;
+	UPROPERTY(ReplicatedUsing=OnRep_Presentation)
 	bool bAtQueue = false;
 	bool bServed = false;
+	UPROPERTY(ReplicatedUsing=OnRep_Presentation)
 	bool bLeaving = false;
+	UFUNCTION()
+	void OnRep_Presentation();
+
 	float LeaveDestroyTimer = 0.0f;
 };
 

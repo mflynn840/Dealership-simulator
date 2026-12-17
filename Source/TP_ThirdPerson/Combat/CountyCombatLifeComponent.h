@@ -7,6 +7,7 @@
 #include "CountyCombatLifeComponent.generated.h"
 
 class UCountyHealthComponent;
+class UAnimSequenceBase;
 class USkeletalMeshComponent;
 
 UENUM(BlueprintType)
@@ -27,6 +28,13 @@ public:
 	virtual void BeginPlay() override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
+	/** The collision rig used by projectile contact and local hit presentation. */
+	static USkeletalMeshComponent* FindBodyMesh(AActor* Actor);
+	void RefreshBodyCollision();
+	void PresentHitReaction();
+	void SetPersistentNpcId(FName NpcId);
+	void RestorePersistentNpcDeath();
+
 	UFUNCTION(BlueprintPure, Category="Life")
 	ECountyCombatLifeState GetLifeState() const { return LifeState; }
 
@@ -38,10 +46,17 @@ public:
 
 protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Life|Development")
-	bool bDevelopmentAutoRespawn = true;
+	bool bDevelopmentAutoRespawn = false;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Life|Development", meta=(ClampMin="0.1", ClampMax="30.0"))
 	float DevelopmentRespawnDelaySeconds = 4.0f;
+
+	/** Optional, non-root-motion montage source. The animation graph owns slot blending. */
+	UPROPERTY(EditDefaultsOnly, Category="Life|Presentation")
+	TObjectPtr<UAnimSequenceBase> HitReactionAnimation;
+
+	UPROPERTY(EditDefaultsOnly, Category="Life|Presentation")
+	FName HitReactionSlot = TEXT("DefaultSlot");
 
 private:
 	UPROPERTY(VisibleInstanceOnly, ReplicatedUsing=OnRep_LifeState, BlueprintReadOnly, Category="Life", meta=(AllowPrivateAccess="true"))
@@ -50,7 +65,14 @@ private:
 	TWeakObjectPtr<UCountyHealthComponent> HealthComponent;
 	TWeakObjectPtr<USkeletalMeshComponent> VisibleCharacterMesh;
 	FTransform InitialTransform;
+	FTransform MeshRelativeTransform;
 	FTimerHandle RespawnTimer;
+	double NextHitReactionTime = 0.0;
+	uint32 InjurySequence = 0;
+	FName PersistentNpcId;
+
+	UFUNCTION()
+	void HandleDamage(const struct FCountyDamageEvent& DamageEvent);
 
 	UFUNCTION()
 	void HandleDeath(const struct FCountyDamageEvent& FatalDamageEvent);

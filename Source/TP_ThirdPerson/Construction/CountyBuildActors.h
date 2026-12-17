@@ -162,6 +162,11 @@ public:
 	FString GetPlotId() const { return PlotId; }
 	bool IsRunningCycle() const { return bCycleRunning; }
 	bool HasReadyOutput() const { return ReadyBatches > 0; }
+	const FGuid& GetPersistentMachineId() const { return PersistentMachineId; }
+	float GetCycleProgress() const { return CycleProgress; }
+	int32 GetReadyBatches() const { return ReadyBatches; }
+	void RestoreCycle(const FGuid& SavedId, bool bRunning, float Progress, int32 SavedReadyBatches);
+
 
 	virtual FText GetInteractionPrompt_Implementation(AActor* Interactor) const override;
 	virtual bool Interact_Implementation(AActor* Interactor) override;
@@ -189,6 +194,7 @@ private:
 	TObjectPtr<UStaticMeshComponent> IndicatorLed;
 
 	FString PlotId;
+	FGuid PersistentMachineId;
 	ECountyMachineKind MachineKind = ECountyMachineKind::Workbench;
 	bool bGhostMode = false;
 	bool bCycleRunning = false;
@@ -212,7 +218,7 @@ public:
 		const FString& InOrderId,
 		const FVector& InDestinationWorld,
 		bool bFastBayUnload,
-		float RoadHeightZ = 585.0f);
+		float RoadHeightZ = 585.0f, float RestoredProgress = 0.0f);
 
 	FString GetOrderId() const { return OrderId; }
 	bool IsDelivered() const { return bDelivered; }

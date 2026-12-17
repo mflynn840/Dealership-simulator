@@ -84,6 +84,8 @@ public:
 
 	UFUNCTION(BlueprintPure, Category="EnterpriseCounty|Radio")
 	bool IsIntroCompleted() const { return bIntroBroadcastCompleted; }
+	void CaptureCheckpointState(bool& bOutComplete, bool& bOutSkipped, bool& bOutRegistered) const;
+	void RestoreCheckpointState(bool bComplete, bool bSkipped, bool bRegistered);
 
 	/** Snapshot consumed by HUD each frame. */
 	void GetHUDDisplayState(

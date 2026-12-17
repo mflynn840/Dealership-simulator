@@ -11,6 +11,15 @@ class ACountyFirearm;
 class ATP_ThirdPersonCharacter;
 class UCameraComponent;
 class USpringArmComponent;
+struct FCountySavedEquipment;
+
+UENUM(BlueprintType)
+enum class ECountySprintState : uint8
+{
+	Inactive,
+	Holstering,
+	Sprinting
+};
 
 USTRUCT(BlueprintType)
 struct TP_THIRDPERSON_API FCountyReserveAmmo
@@ -94,6 +103,15 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Equipment")
 	void HolsterCurrentWeapon();
 
+	UFUNCTION(BlueprintCallable, Category="Equipment|Sprint")
+	void SetSprintingRequested(bool bRequested);
+
+	UFUNCTION(BlueprintPure, Category="Equipment|Sprint")
+	ECountySprintState GetSprintState() const { return SprintState; }
+
+	void CaptureSaveState(FCountySavedEquipment& OutState) const;
+	bool RestoreSaveState(const FCountySavedEquipment& State);
+
 	UFUNCTION(BlueprintCallable, Category="Equipment|Arsenal")
 	bool EquipWeaponFromCatalog(FName WeaponId, bool bReplaceCurrentIfFull = true);
 
@@ -137,6 +155,12 @@ private:
 	FTimerHandle FireTimer;
 	FTimerHandle ReloadTimer;
 	FTimerHandle AimRefreshTimer;
+	FTimerHandle HolsterTimer;
+	UPROPERTY(Replicated)
+	ECountySprintState SprintState = ECountySprintState::Inactive;
+	TWeakObjectPtr<ATP_ThirdPersonCharacter> SprintCharacter;
+	bool bSprintRequested = false;
+	bool bRequireExplicitEquip = false;
 	bool bTriggerHeld = false;
 	int32 ShotsFiredThisTrigger = 0;
 	TWeakObjectPtr<APawn> CameraProfilePawn;
@@ -170,6 +194,9 @@ private:
 	UFUNCTION(Server, Reliable)
 	void ServerDropCurrentWeapon();
 
+	UFUNCTION(Server, Reliable)
+	void ServerSetSprintingRequested(bool bRequested);
+
 	UFUNCTION(Client, Unreliable)
 	void ClientApplyRecoil(float PitchDegrees, float YawDegrees);
 
@@ -178,6 +205,11 @@ private:
 
 	UFUNCTION()
 	void CompleteReload();
+	void FinishSprintHolster();
+	void StopSprint();
+	void CancelWeaponActions();
+	void StoreCurrentWeapon();
+	bool CanEquipWeapons() const;
 
 	void FireNextShot();
 	void UpdateAimPresentation();

@@ -733,7 +733,7 @@ bool UCountyConstructionSubsystem::AdvanceDealerLot(FCountyPlotState& Plot, cons
 		return false;
 	}
 
-	const auto Now = SimTime::make(FMath::TruncToInt64(World->GetTimeSeconds())).value_or(SimTime{});
+	const auto Now = CurrentSimTime();
 	const auto CommandId = VehicleBusinessId(FGuid::NewGuid());
 	const FVector Pad = Plot.DeliveryZoneWorld + FVector(0, 0, 45);
 	auto RequestDelivery = [this, &Pad, &Plot]() {
@@ -953,12 +953,12 @@ bool UCountyConstructionSubsystem::AdvanceStockedBusiness(FCountyPlotState& Plot
 
 	const FString CommandText = FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphensLower);
 	const auto CommandId = EntityId::parse(TCHAR_TO_UTF8(*CommandText));
-	const auto Now = SimTime::make(FMath::TruncToInt64(World->GetTimeSeconds()));
-	if (!CommandId || !Now) return false;
+	const auto Now = CurrentSimTime();
+	if (!CommandId) return false;
 	const BusinessAction Action = Site->next_action;
 	const int64 FrozenPrice = Site->quoted_price;
 	const int64 Price = FMath::RoundToInt64(Plot.Business.PriceMultiplier * 10000.0);
-	const auto Result = BusinessOperations->execute({*CommandId, PlayerOwnerId, SiteId, Site->revision, Action, Price}, *Now);
+	const auto Result = BusinessOperations->execute({*CommandId, PlayerOwnerId, SiteId, Site->revision, Action, Price}, Now);
 	if (Result.error != BusinessError::None)
 	{
 		if (bManualPlayerAction)
@@ -1322,8 +1322,7 @@ void UCountyConstructionSubsystem::StepEmployeeMoraleAndPayroll(const float SimH
 	{
 		return;
 	}
-	const auto Now = county::sim::SimTime::make(FMath::TruncToInt64(GetWorld()->GetTimeSeconds()))
-		.value_or(county::sim::SimTime{});
+	const auto Now = CurrentSimTime();
 	TArray<int32> QuittingIndices;
 	for (int32 i = 0; i < HiredEmployees.Num(); ++i)
 	{
@@ -1528,7 +1527,7 @@ void UCountyConstructionSubsystem::StepNpcTownFirms(const float SimSeconds)
 		return;
 	}
 	SyncNpcTownFirmsWithPlayerOwnership();
-	const auto Now = SimTime::make(FMath::TruncToInt64(GetWorld()->GetTimeSeconds())).value_or(SimTime{});
+	const auto Now = CurrentSimTime();
 	for (FCountyNpcTownFirm& Firm : NpcTownFirms)
 	{
 		const auto Id = BusinessIdForPlot(Firm.FirmId);
@@ -1580,7 +1579,7 @@ bool UCountyConstructionSubsystem::FulfillNpcFirmSupplyContract(const FString& F
 		return false;
 	}
 
-	const SimTime Now = SimTime::make(FMath::TruncToInt64(GetWorld()->GetTimeSeconds())).value_or(SimTime{});
+	const SimTime Now = CurrentSimTime();
 	if (!BusinessOperations->supply_inputs(VehicleBusinessId(FGuid::NewGuid()), PlayerOwnerId, PlayerWalletId,
 		BusinessIdForPlot(FirmId), Profile->input_id, Profile->input_units, Now))
 	{
@@ -1743,7 +1742,7 @@ bool UCountyConstructionSubsystem::PurchaseDealershipVehicle(const FString& CarI
 		return false;
 	}
 	const Money Price = Money::from_minor_units(Spec->PriceCents);
-	const SimTime Now = SimTime::make(FMath::TruncToInt64(World->GetTimeSeconds())).value_or(SimTime{});
+	const SimTime Now = CurrentSimTime();
 	const DealerError Result = PurchasedVehicles->order(
 		{*CommandId, PlayerOwnerId, *VehicleId, *Model, TreasuryWalletId, Price, Price}, Now);
 	if (Result != DealerError::None)

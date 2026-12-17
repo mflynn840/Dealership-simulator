@@ -91,17 +91,17 @@ bool UCountyHealthComponent::ApplyDamage(FCountyDamageEvent DamageEvent)
 	Change.PreviousHealth = PreviousHealth;
 	Change.CurrentHealth = CurrentHealth;
 	Change.MaximumHealth = MaximumHealth;
-	OnDamageReceived.Broadcast(DamageEvent);
-	OnHealthChanged.Broadcast(Change);
-
-	if (CurrentHealth == 0 && !bDeathEventFired)
+	const bool bFatal = CurrentHealth == 0;
+	if (bFatal)
 	{
 		bDeathEventFired = true;
 		LastDeathEvent = DamageEvent;
-		if (AActor* Owner = GetOwner())
-		{
-			Owner->ForceNetUpdate();
-		}
+		GetOwner()->ForceNetUpdate();
+	}
+	OnDamageReceived.Broadcast(DamageEvent);
+	OnHealthChanged.Broadcast(Change);
+	if (bFatal)
+	{
 		OnDeath.Broadcast(DamageEvent);
 	}
 	return true;
@@ -156,6 +156,42 @@ bool UCountyHealthComponent::ResetHealth()
 		Change.MaximumHealth = MaximumHealth;
 		OnHealthChanged.Broadcast(Change);
 	}
+	return true;
+}
+
+bool UCountyHealthComponent::RestoreSavedHealth(const int32 SavedHealth)
+{
+	if (!HasMutationAuthority() || IsDead() || SavedHealth <= 0)
+	{
+		return false;
+	}
+	EnsureInitialized();
+	const int32 PreviousHealth = CurrentHealth;
+	CurrentHealth = FMath::Min(SavedHealth, MaximumHealth);
+	if (CurrentHealth != PreviousHealth)
+	{
+		GetOwner()->ForceNetUpdate();
+		OnRep_CurrentHealth(PreviousHealth);
+	}
+	return true;
+}
+
+bool UCountyHealthComponent::RestoreSavedNpcDeath()
+{
+	if (!HasMutationAuthority() || IsDead())
+	{
+		return false;
+	}
+	EnsureInitialized();
+	const int32 PreviousHealth = CurrentHealth;
+	CurrentHealth = 0;
+	bDeathEventFired = true;
+	LastDeathEvent = FCountyDamageEvent();
+	LastDeathEvent.TimestampSeconds = FMath::Max(GetEventTimestamp(), UE_DOUBLE_SMALL_NUMBER);
+	LastDeathEvent.bRestoredFromSave = true;
+	GetOwner()->ForceNetUpdate();
+	OnRep_CurrentHealth(PreviousHealth);
+	OnDeath.Broadcast(LastDeathEvent);
 	return true;
 }
 
@@ -236,10 +272,14 @@ void UCountyHealthComponent::OnRep_CurrentHealth(const int32 PreviousHealth)
 
 void UCountyHealthComponent::OnRep_LastDeathEvent()
 {
-	if (LastDeathEvent.TimestampSeconds > LastObservedDeathTimestamp && LastDeathEvent.AppliedDamage > 0)
+	if (LastDeathEvent.TimestampSeconds > LastObservedDeathTimestamp
+		&& (LastDeathEvent.AppliedDamage > 0 || LastDeathEvent.bRestoredFromSave))
 	{
 		LastObservedDeathTimestamp = LastDeathEvent.TimestampSeconds;
-		OnDamageReceived.Broadcast(LastDeathEvent);
+		if (LastDeathEvent.AppliedDamage > 0)
+		{
+			OnDamageReceived.Broadcast(LastDeathEvent);
+		}
 		OnDeath.Broadcast(LastDeathEvent);
 	}
 }

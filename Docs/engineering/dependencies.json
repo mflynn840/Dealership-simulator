@@ -19,6 +19,72 @@
   },
   "plugins": [
     {
+      "name": "Online Subsystem Null",
+      "plugin_id": "OnlineSubsystemNull",
+      "exact_module_ids": [
+        "OnlineSubsystemNull",
+        "OnlineSubsystem"
+      ],
+      "installed_version": "1.0 (UE plugin descriptor)",
+      "supported_unreal_versions": [
+        "5.9"
+      ],
+      "official_documentation": "https://dev.epicgames.com/documentation/en-us/unreal-engine/online-subsystem-session-interface-in-unreal-engine?application_version=5.9",
+      "local_documentation": [
+        "Docs/engineering/FRAMEWORK_USAGE.md",
+        "Docs/plan/MULTIPLAYER_ARCHITECTURE.md"
+      ],
+      "descriptor": "Engine/Plugins/Online/OnlineSubsystemNull/OnlineSubsystemNull.uplugin",
+      "installation_procedure": "Included in the configured Windows UE 5.9 installation. The descriptor enables OnlineSubsystem and OnlineSubsystemUtils as plugin prerequisites.",
+      "activation_procedure": "Explicitly enabled in EnterpriseCounty.uproject. County looks up the NULL provider by name.",
+      "build_cs_dependencies": [
+        {
+          "file": "Source/TP_ThirdPerson/TP_ThirdPerson.Build.cs",
+          "modules": [
+            "OnlineSubsystem"
+          ]
+        }
+      ],
+      "relevant_headers_apis": [
+        "OnlineSubsystem.h",
+        "OnlineSessionSettings.h",
+        "Interfaces/OnlineSessionInterface.h"
+      ],
+      "configuration": [
+        "NULL provider; LAN only, join in progress, 2 to 30 public connections, County protocol and engine build filters",
+        "Existing Unreal listen transport and player replication; direct IPv4 connection works independently of discovery"
+      ],
+      "intended_subsystem": "Private LAN discovery, room advertisement and session connection",
+      "integration_points": [
+        "Source/TP_ThirdPerson/Lifecycle/CountyLanSessionSubsystem.cpp",
+        "Source/TP_ThirdPerson/Construction/CountyLanMultiplayerWidget.cpp",
+        "Source/TP_VehicleAdv/TP_VehicleAdvGameMode.cpp"
+      ],
+      "classification": "Runtime engine plugin and private runtime module dependency",
+      "platform_compatibility": {
+        "declared_restrictions": "None in installed descriptor",
+        "verified_here": [
+          "Win64 editor installation and module descriptors"
+        ],
+        "not_verified_here": [
+          "Packaged multi-machine discovery and reconnection"
+        ]
+      },
+      "license_requirements": "Epic Unreal Engine EULA. No external service or library.",
+      "performance_considerations": "Single explicit search with at most 32 returned rooms. Session discovery uses engine LAN broadcast.",
+      "known_limitations": [
+        "LAN broadcasts require compatible network and client firewall rules.",
+        "Public hosting, secure authentication and cross-world identities are outside this provider."
+      ],
+      "alternatives": [
+        "Existing Unreal direct-IP transport remains available.",
+        "Online Services providers are deferred until an online delivery gate."
+      ],
+      "adoption_status": "Configured",
+      "decision": "Use the installed engine LAN session provider and preserve the existing authoritative transport.",
+      "project_enabled": true
+    },
+    {
       "name": "Chaos Vehicles",
       "plugin_id": "ChaosVehiclesPlugin",
       "exact_module_ids": [
@@ -1165,6 +1231,7 @@
       ],
       "private_dependencies": [
         "AnimationCore",
+        "OnlineSubsystem",
         "UnrealEd (Target.bBuildEditor only)"
       ],
       "domain": "Player, camera, template combat/AI",

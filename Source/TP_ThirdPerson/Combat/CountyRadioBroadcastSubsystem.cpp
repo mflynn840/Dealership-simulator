@@ -7,6 +7,8 @@
 #include "Components/AudioComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "CountyGameplayContracts/CountyVehicleInterfaces.h"
+#include "Construction/CountySaveSubsystem.h"
+#include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
@@ -308,8 +310,39 @@ void UCountyRadioBroadcastSubsystem::EnsureTownHallDeskSpawned()
 		ACountyTownHall::StaticClass(), GetTownHallDeskLocation(), FRotator::ZeroRotator, SpawnParams);
 }
 
+void UCountyRadioBroadcastSubsystem::CaptureCheckpointState(bool& bOutComplete, bool& bOutSkipped, bool& bOutRegistered) const
+{
+	bOutComplete = bIntroBroadcastCompleted;
+	bOutSkipped = bIntroBroadcastSkipped;
+	bOutRegistered = bResidentRegistered;
+}
+
+void UCountyRadioBroadcastSubsystem::RestoreCheckpointState(bool bComplete, bool bSkipped, bool bRegistered)
+{
+	if (!GetWorld() || GetWorld()->GetNetMode() == NM_Client)
+	{
+		return;
+	}
+	bIntroBroadcastCompleted = bComplete;
+	bIntroBroadcastSkipped = bSkipped;
+	bResidentRegistered = bRegistered;
+	bAutoCruiseActive = false;
+	BroadcastState = (bComplete || bSkipped)
+		? ECountyIntroBroadcastState::AlreadyCompleted : ECountyIntroBroadcastState::PendingBoundary;
+	if (TownHallActor.IsValid())
+	{
+		TownHallActor->SetResidentRegisteredVisual(bRegistered);
+	}
+}
+
 void UCountyRadioBroadcastSubsystem::LoadPersistentIntroState()
 {
+	const UGameInstance* Instance = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+	const UCountySaveSubsystem* Saves = Instance ? Instance->GetSubsystem<UCountySaveSubsystem>() : nullptr;
+	if (Saves && Saves->IsManagedWorld(GetWorld()))
+	{
+		return;
+	}
 	if (UGameplayStatics::DoesSaveGameExist(UCountyIntroSaveGame::DefaultSlotName, UCountyIntroSaveGame::DefaultUserIndex))
 	{
 		if (const UCountyIntroSaveGame* Loaded = Cast<UCountyIntroSaveGame>(
@@ -328,6 +361,20 @@ void UCountyRadioBroadcastSubsystem::LoadPersistentIntroState()
 
 void UCountyRadioBroadcastSubsystem::SavePersistentIntroState()
 {
+	const UWorld* World = GetWorld();
+	if (!World || World->GetNetMode() == NM_Client)
+	{
+		return;
+	}
+	const UGameInstance* Instance = World->GetGameInstance();
+	if (UCountySaveSubsystem* Saves = Instance ? Instance->GetSubsystem<UCountySaveSubsystem>() : nullptr)
+	{
+		if (Saves->IsManagedWorld(World))
+		{
+			Saves->RequestAutosave(World);
+			return;
+		}
+	}
 	UCountyIntroSaveGame* SaveObj = Cast<UCountyIntroSaveGame>(
 		UGameplayStatics::CreateSaveGameObject(UCountyIntroSaveGame::StaticClass()));
 	if (!SaveObj)

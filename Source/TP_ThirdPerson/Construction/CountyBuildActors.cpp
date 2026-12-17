@@ -631,6 +631,10 @@ void ACountyPlacedMachine::ConfigureMachine(
 	PlotId = InPlotId;
 	MachineKind = InKind;
 	bGhostMode = bAsGhost;
+	if (HasAuthority() && !bGhostMode && !PersistentMachineId.IsValid())
+	{
+		PersistentMachineId = FGuid::NewGuid();
+	}
 	CycleDuration = (InKind == ECountyMachineKind::SynthesisStation) ? 16.0f : 12.0f;
 
 	const FLinearColor G = bGhostValid ? FLinearColor(0.15f, 0.95f, 0.35f, 1.0f) : FLinearColor(0.95f, 0.20f, 0.15f, 1.0f);
@@ -753,6 +757,22 @@ void ACountyPlacedMachine::SetGhostValidity(const bool bValid)
 			Comp->SetMaterial(0, MakePartColor(Comp, TEXT("MachGhostMat"), Col));
 		}
 	}
+}
+
+void ACountyPlacedMachine::RestoreCycle(const FGuid& SavedId, bool bRunning, float Progress, int32 SavedReadyBatches)
+{
+	if (!HasAuthority() || bGhostMode)
+	{
+		return;
+	}
+	if (SavedId.IsValid())
+	{
+		PersistentMachineId = SavedId;
+	}
+	bCycleRunning = bRunning;
+	CycleProgress = bRunning ? FMath::Clamp(Progress, 0.0f, 0.999f) : 0.0f;
+	ReadyBatches = FMath::Max(0, SavedReadyBatches);
+	UpdateStatusDisplay();
 }
 
 void ACountyPlacedMachine::Tick(const float DeltaTime)
@@ -960,7 +980,8 @@ UStaticMeshComponent* ACountyDeliveryTruck::AddTruckBox(
 }
 
 void ACountyDeliveryTruck::DispatchOrder(
-	const FString& InOrderId, const FVector& InDestinationWorld, const bool bFastBayUnload, const float RoadHeightZ)
+	const FString& InOrderId, const FVector& InDestinationWorld, const bool bFastBayUnload, const float RoadHeightZ,
+	const float RestoredProgress)
 {
 	BuildTruckVisuals();
 	OrderId = InOrderId;
@@ -974,7 +995,11 @@ void ACountyDeliveryTruck::DispatchOrder(
 	Waypoints.Add(FVector(-10000.0f, -12000.0f, RoadZ));
 	Waypoints.Add(FVector(-10000.0f, InDestinationWorld.Y, RoadZ));
 	Waypoints.Add(FVector(InDestinationWorld.X, InDestinationWorld.Y, RoadZ));
-	WaypointIdx = 0;
+	WaypointIdx = FMath::Clamp(FMath::RoundToInt(RestoredProgress * Waypoints.Num()), 0, Waypoints.Num());
+	if (WaypointIdx > 0)
+	{
+		SetActorLocation(Waypoints[WaypointIdx - 1]);
+	}
 }
 
 void ACountyDeliveryTruck::Tick(const float DeltaTime)

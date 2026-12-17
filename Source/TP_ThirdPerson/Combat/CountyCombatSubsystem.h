@@ -7,6 +7,10 @@
 #include "CountyFirearmDefinition.h"
 #include "CountyCombatSubsystem.generated.h"
 
+class UTexture2D;
+class UMaterialInterface;
+class UCountyCombatLifeComponent;
+
 class USceneComponent;
 class USoundAttenuation;
 class USoundBase;
@@ -90,7 +94,12 @@ public:
 	 * IncidentKey within the same world.
 	 */
 	UFUNCTION(BlueprintCallable, Category="Combat|Incidents")
-	void ReportInjuryIncident(AActor* Victim, AActor* Instigator, const FVector& Location, const FString& SourceEventId);
+	void ReportInjuryIncident(AActor* Victim, AActor* Instigator, const FVector& Location, const FString& SourceEventId,
+		bool bFatal = false);
+	void RegisterPersistentNpc(FName Id, UCountyCombatLifeComponent& Life);
+	void RecordNpcDeath(FName Id);
+	void CaptureDeceasedNpcIds(TArray<FName>& OutIds) const;
+	void RestoreDeceasedNpcIds(const TArray<FName>& Ids);
 
 	UFUNCTION(BlueprintCallable, Category="Combat|Effects")
 	void SpawnImpactEffects(const FHitResult& Hit, const UCountyFirearmDefinition* Definition);
@@ -111,9 +120,20 @@ public:
 private:
 	/** Reported incident dedup keys for this world's lifetime. */
 	TSet<FString> ReportedIncidentKeys;
+	TSet<FName> DeceasedNpcIds;
+	TMap<FName, TWeakObjectPtr<UCountyCombatLifeComponent>> PersistentNpcs;
 
 	UPROPERTY(Transient)
 	TObjectPtr<USoundAttenuation> CombatSoundAttenuation;
+
+	UPROPERTY(Transient)
+	TMap<uint8, TObjectPtr<UTexture2D>> ImpactSpriteTextures;
+
+	UPROPERTY(Transient)
+	TMap<uint8, TObjectPtr<USoundBase>> ImpactSounds;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> DefaultImpactDecal;
 
 	struct FActiveImpactMark
 	{
@@ -127,5 +147,7 @@ private:
 
 	void RegisterTransientVisual(USceneComponent* Component, float LifetimeSeconds);
 	void ExpireImpactMark(TWeakObjectPtr<USceneComponent> Component);
+	void SpawnImpactSprites(const FHitResult& Hit, EPhysicalSurface Surface);
+	USoundBase* GetDefaultImpactSound(EPhysicalSurface Surface);
 };
 

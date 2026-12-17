@@ -3,6 +3,7 @@
 
 
 #include "TP_VehicleAdvPlayerController.h"
+#include "TP_VehicleAdvGameMode.h"
 #include "TP_VehicleAdvPawn.h"
 #include "TP_VehicleAdvUI.h"
 #include "TP_ThirdPersonCharacter.h"
@@ -41,7 +42,9 @@
 #include "Construction/CountyBuildModeWidget.h"
 #include "Construction/CountyConstructionSubsystem.h"
 #include "Construction/CountyLanMultiplayerWidget.h"
+#include "Construction/CountySaveSubsystem.h"
 #include "Construction/CountyPhoneWidget.h"
+#include "Lifecycle/CountyGameMenu.h"
 #include "County/CountyCargoVanPawn.h"
 #include "County/CountyDealershipVehiclePawn.h"
 #include "Tutorial/TutorialGuide.h"
@@ -134,6 +137,12 @@ ATP_VehicleAdvPlayerController::ATP_VehicleAdvPlayerController()
 void ATP_VehicleAdvPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
+	if (const ATP_VehicleAdvGameMode* Mode = GetWorld()->GetAuthGameMode<ATP_VehicleAdvGameMode>();
+		IsLocalPlayerController() && Mode && Mode->IsCountyTitle())
+	{
+		ShowCountyMenu(ECountyMenuContext::Title);
+		return;
+	}
 	
 	// ensure we're attached to the vehicle pawn so that World Partition streaming works correctly
 	bAttachToPawn = true;
@@ -230,7 +239,12 @@ void ATP_VehicleAdvPlayerController::SetupInputComponent()
 		NextIt.KeyDelegate.BindDelegate(this, &ATP_VehicleAdvPlayerController::BuildNextItemPressed);
 		InputComponent->KeyBindings.Add(MoveTemp(NextIt));
 	}
-	InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ATP_VehicleAdvPlayerController::CloseGraphicsSettings);
+	InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ATP_VehicleAdvPlayerController::HandleMenuEscape).bExecuteWhenPaused = true;
+	for (const FKey& Shift : { EKeys::LeftShift, EKeys::RightShift })
+	{
+		InputComponent->BindKey(Shift, IE_Pressed, this, &ATP_VehicleAdvPlayerController::SprintPressed);
+		InputComponent->BindKey(Shift, IE_Released, this, &ATP_VehicleAdvPlayerController::SprintReleased);
+	}
 	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(InputComponent))
 	{
 		if (CountyInteractAction)
@@ -554,7 +568,7 @@ void ATP_VehicleAdvPlayerController::ToggleLanMenu()
 
 	CloseMenus();
 	LanWidget->RefreshNetworkInfo();
-	LanWidget->AddToViewport(65);
+	LanWidget->AddToViewport(110);
 	SetShowMouseCursor(true);
 	SetIgnoreMoveInput(true);
 	SetIgnoreLookInput(true);
@@ -567,6 +581,13 @@ void ATP_VehicleAdvPlayerController::ToggleLanMenu()
 void ATP_VehicleAdvPlayerController::CloseLanMenu()
 {
 	CloseMenus();
+	if (CountyGameMenu && CountyGameMenu->IsInViewport())
+	{
+		FInputModeUIOnly Mode;
+		Mode.SetWidgetToFocus(CountyGameMenu->TakeWidget());
+		SetInputMode(Mode);
+		SetShowMouseCursor(true);
+	}
 }
 
 void ATP_VehicleAdvPlayerController::HandleDealershipVehiclePurchase(
@@ -1433,6 +1454,10 @@ void ATP_VehicleAdvPlayerController::ReleaseIntroCamera()
 
 void ATP_VehicleAdvPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (CountyGameMenu)
+	{
+		CountyGameMenu->RemoveFromParent();
+	}
 	if (IsValid(IntroCamera))
 	{
 		IntroCamera->Destroy();
@@ -1444,6 +1469,7 @@ void ATP_VehicleAdvPlayerController::EndPlay(const EEndPlayReason::Type EndPlayR
 void ATP_VehicleAdvPlayerController::Tick(float Delta)
 {
 	Super::Tick(Delta);
+	UpdateCountyGameOver();
 	if (const ATP_VehicleAdvPawn* Driven = Cast<ATP_VehicleAdvPawn>(GetPawn());
 		HasAuthority() && Driven && Driven->VehicleInstanceId.IsValid())
 	{
@@ -1576,6 +1602,7 @@ void ATP_VehicleAdvPlayerController::OnPossess(APawn* InPawn)
 	{
 		if (CombatEquipment)
 		{
+			CombatEquipment->SetSprintingRequested(false);
 			CombatEquipment->HolsterCurrentWeapon();
 		}
 		SetOnFootMappingsActive(false);
@@ -1642,13 +1669,18 @@ void ATP_VehicleAdvPlayerController::OnPossess(APawn* InPawn)
 			}
 
 			UCountyRadioBroadcastSubsystem* Radio = GetWorld() ? GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>() : nullptr;
-			if (!GIsAutomationTesting && Radio && Radio->ShouldStartDriveInIntro() && VehiclePawn)
+			const UCountySaveSubsystem* Saves = GetGameInstance()->GetSubsystem<UCountySaveSubsystem>();
+			if (!GIsAutomationTesting && GetNetMode() == NM_Standalone && (!Saves || !Saves->HasStagedLoad()) &&
+				Radio && Radio->ShouldStartDriveInIntro() && VehiclePawn)
 			{
 				if (ATP_ThirdPersonCharacter* CustomizableCharacter = Cast<ATP_ThirdPersonCharacter>(OnFootPawn))
 				{
 					if (UCountyCharacterAppearanceComponent* Appearance = CustomizableCharacter->GetAppearanceComponent())
 					{
-						Appearance->LoadPlayerAppearance();
+						if (ATP_VehicleAdvGameMode* Mode = GetWorld()->GetAuthGameMode<ATP_VehicleAdvGameMode>())
+						{
+							Mode->ApplyStartingAppearance(Appearance);
+						}
 					}
 				}
 				if (OnFootPawn && !CountyGameplayContracts::Vehicle::TryEnter(VehiclePawn, OnFootPawn))
@@ -1699,7 +1731,11 @@ void ATP_VehicleAdvPlayerController::OnPossess(APawn* InPawn)
 		{
 			if (UCountyCharacterAppearanceComponent* Appearance = CustomizableCharacter->GetAppearanceComponent())
 			{
-				Appearance->LoadPlayerAppearance();
+				if (ATP_VehicleAdvGameMode* Mode = GetWorld()->GetAuthGameMode<ATP_VehicleAdvGameMode>();
+					Mode && IsLocalController())
+				{
+					Mode->ApplyStartingAppearance(Appearance);
+				}
 			}
 		}
 		if (VehicleUI)

@@ -6,7 +6,10 @@
 #include "CountyQuestContact.generated.h"
 
 class UAnimSequence;
+class UCountyHealthComponent;
+class UCountyCombatLifeComponent;
 class UTextRenderComponent;
+struct FCountyDamageEvent;
 
 UCLASS()
 class ACountyQuestContact : public ACharacter, public ICountyInteractable
@@ -26,6 +29,15 @@ protected:
 	virtual bool Interact_Implementation(AActor* Interactor) override;
 
 private:
+	UPROPERTY(VisibleAnywhere, Category="Health")
+	TObjectPtr<UCountyHealthComponent> HealthComponent;
+
+	UPROPERTY(VisibleAnywhere, Category="Health")
+	TObjectPtr<UCountyCombatLifeComponent> CombatLifeComponent;
+
+	UFUNCTION()
+	void HandleDeath(const FCountyDamageEvent& FatalDamageEvent);
+
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UTextRenderComponent> Nameplate;
 	UPROPERTY()

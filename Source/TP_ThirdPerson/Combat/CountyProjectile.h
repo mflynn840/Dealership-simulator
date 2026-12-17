@@ -74,6 +74,7 @@ private:
 
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastImpactEffects(FVector TraceStart, FLinearColor InTracerColor, FHitResult Hit, uint8 SurfaceTypeValue,
-		AActor* HitInstigator, int32 AppliedDamage, bool bKilledTarget);
+		AActor* ImpactActor, FVector_NetQuantize10 BonePoint, FVector_NetQuantizeNormal BoneNormal,
+		AActor* HitInstigator, int32 AppliedDamage, bool bKilledTarget, bool bShowTracer);
 };
 

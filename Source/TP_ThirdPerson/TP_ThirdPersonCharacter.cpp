@@ -15,10 +15,12 @@
 #include "InputActionValue.h"
 #include "InputCoreTypes.h"
 #include "Misc/ConfigCacheIni.h"
+#include "Net/UnrealNetwork.h"
 #include "TP_ThirdPerson.h"
 #include "Character/CountyCharacterAppearanceComponent.h"
 #include "Combat/CountyHealthComponent.h"
 #include "Combat/CountyCombatLifeComponent.h"
+#include "CountySimUI/LocalPresentationPreferences.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundWave.h"
 
@@ -103,6 +105,71 @@ void ATP_ThirdPersonCharacter::BeginPlay()
 			GGameUserSettingsIni);
 	}
 	SetFootCameraMode(bPreferredFirstPerson, false);
+	ApplyLocalCameraPreferences();
+}
+
+void ATP_ThirdPersonCharacter::PawnClientRestart()
+{
+	Super::PawnClientRestart();
+	if (IsLocallyControlled())
+	{
+		if (ULocalPresentationPreferences* Local = ULocalPresentationPreferences::Get(GetWorld()))
+		{
+			Local->OnPreferencesChanged.RemoveAll(this);
+			Local->OnPreferencesChanged.AddUObject(this, &ATP_ThirdPersonCharacter::ApplyLocalCameraPreferences);
+		}
+		ApplyLocalCameraPreferences();
+	}
+}
+
+void ATP_ThirdPersonCharacter::ApplyLocalCameraPreferences()
+{
+	if (IsLocallyControlled())
+	{
+		if (const ULocalPresentationPreferences* Local = ULocalPresentationPreferences::Get(GetWorld()))
+		{
+			const float FieldOfView = Local->GetPreferences().FieldOfViewDegrees;
+			FollowCamera->SetFieldOfView(FieldOfView);
+			FirstPersonCamera->SetFieldOfView(FieldOfView);
+		}
+	}
+}
+
+void ATP_ThirdPersonCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(ATP_ThirdPersonCharacter, bSprinting);
+}
+
+bool ATP_ThirdPersonCharacter::CanStartSprint() const
+{
+	return HealthComponent && !HealthComponent->IsDead() && !IsCrouched()
+		&& GetCharacterMovement()->IsMovingOnGround();
+}
+
+void ATP_ThirdPersonCharacter::SetSprintingAuthority(const bool bNewSprinting)
+{
+	if (HasAuthority() && bSprinting != bNewSprinting)
+	{
+		bSprinting = bNewSprinting;
+		OnRep_Sprinting();
+		ForceNetUpdate();
+	}
+}
+
+void ATP_ThirdPersonCharacter::OnRep_Sprinting()
+{
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	if (bSprinting)
+	{
+		WalkSpeedBeforeSprint = Movement->MaxWalkSpeed;
+		Movement->MaxWalkSpeed *= SprintSpeedMultiplier;
+	}
+	else if (WalkSpeedBeforeSprint > 0.0f)
+	{
+		Movement->MaxWalkSpeed = WalkSpeedBeforeSprint;
+		WalkSpeedBeforeSprint = 0.0f;
+	}
 }
 
 void ATP_ThirdPersonCharacter::Tick(const float DeltaTime)
@@ -218,7 +285,7 @@ void ATP_ThirdPersonCharacter::SetupPlayerInputComponent(UInputComponent* Player
 
 		// Moving
 		EnhancedInputComponent->BindAction(MoveAction, ETriggerEvent::Triggered, this, &ATP_ThirdPersonCharacter::Move);
-		EnhancedInputComponent->BindAction(MouseLookAction, ETriggerEvent::Triggered, this, &ATP_ThirdPersonCharacter::Look);
+		EnhancedInputComponent->BindAction(MouseLookAction, ETriggerEvent::Triggered, this, &ATP_ThirdPersonCharacter::LookWithMouse);
 
 		// Looking
 		EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &ATP_ThirdPersonCharacter::Look);
@@ -378,6 +445,21 @@ void ATP_ThirdPersonCharacter::Look(const FInputActionValue& Value)
 
 	// route the input
 	DoLook(LookAxisVector.X, LookAxisVector.Y);
+}
+
+void ATP_ThirdPersonCharacter::LookWithMouse(const FInputActionValue& Value)
+{
+	FVector2D LookAxis = Value.Get<FVector2D>();
+	if (const ULocalPresentationPreferences* Local = ULocalPresentationPreferences::Get(GetWorld()))
+	{
+		const FCountyLocalPreferences& Preferences = Local->GetPreferences();
+		LookAxis *= Preferences.MouseSensitivity;
+		if (Preferences.bInvertMouseY)
+		{
+			LookAxis.Y = -LookAxis.Y;
+		}
+	}
+	DoLook(LookAxis.X, LookAxis.Y);
 }
 
 void ATP_ThirdPersonCharacter::DoMove(float Right, float Forward)

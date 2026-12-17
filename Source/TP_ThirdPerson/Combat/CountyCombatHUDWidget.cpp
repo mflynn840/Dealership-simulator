@@ -19,6 +19,7 @@
 #include "Components/TextBlock.h"
 #include "Construction/CountyConstructionSubsystem.h"
 #include "Construction/CountyMinimapWidget.h"
+#include "Construction/CountySaveSubsystem.h"
 #include "CountyGameplayContracts/CountyVehicleInterfaces.h"
 #include "Quests/CountyQuestSubsystem.h"
 #include "Engine/LocalPlayer.h"
@@ -68,6 +69,11 @@ void UCountyCombatHUDWidget::NativeDestruct()
 void UCountyCombatHUDWidget::NativeTick(const FGeometry& MyGeometry, const float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
+	if (SavingText)
+	{
+		const UCountySaveSubsystem* Saves = GetGameInstance() ? GetGameInstance()->GetSubsystem<UCountySaveSubsystem>() : nullptr;
+		SavingText->SetVisibility(Saves && Saves->IsSaving() ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	}
 	if (HitMarkerRemainingSeconds > 0.0f)
 	{
 		HitMarkerRemainingSeconds = FMath::Max(0.0f, HitMarkerRemainingSeconds - InDeltaTime);
@@ -124,6 +130,15 @@ void UCountyCombatHUDWidget::BuildWidgetTree()
 	HealthSlot->SetAlignment(FVector2D(0.0f, 1.0f));
 	HealthSlot->SetPosition(FVector2D(32.0f, -58.0f));
 	HealthSlot->SetSize(FVector2D(260.0f, 24.0f));
+
+	SavingText = MakeText(TEXT("SavingText"), 14, HudTextColor);
+	SavingText->SetText(NSLOCTEXT("CountyCombatHUD", "Saving", "Saving…"));
+	SavingText->SetVisibility(ESlateVisibility::Collapsed);
+	UCanvasPanelSlot* SaveStatus = Root->AddChildToCanvas(SavingText);
+	SaveStatus->SetAnchors(FAnchors(0.5f, 1.0f));
+	SaveStatus->SetAlignment(FVector2D(0.5f, 1.0f));
+	SaveStatus->SetPosition(FVector2D(0.0f, -28.0f));
+	SaveStatus->SetAutoSize(true);
 
 	AmmoText = MakeText(TEXT("AmmoText"), 21, HudTextColor);
 	AmmoText->SetJustification(ETextJustify::Right);

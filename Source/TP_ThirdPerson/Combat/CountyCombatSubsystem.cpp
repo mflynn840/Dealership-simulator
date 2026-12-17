@@ -2,6 +2,7 @@
 
 #include "Combat/CountyCombatSubsystem.h"
 
+#include "Combat/CountyCombatLifeComponent.h"
 #include "Combat/CountyCombatTarget.h"
 #include "Combat/CountyEquipmentComponent.h"
 #include "Combat/CountyFirearm.h"
@@ -12,11 +13,14 @@
 #include "CountyGameplayContracts/CountyVehicleInterfaces.h"
 
 #include "Perception/AISense_Hearing.h"
+#include "Components/BillboardComponent.h"
 #include "Components/DecalComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Engine/Attenuation.h"
@@ -38,19 +42,52 @@
 
 namespace
 {
-	FLinearColor GetImpactMarkColor(const EPhysicalSurface Surface)
+	TAutoConsoleVariable<float> CVarImpactMarkLifetime(
+		TEXT("County.Combat.ImpactMarkSeconds"), 12.0f, TEXT("Lifetime of small world surface marks."));
+	TAutoConsoleVariable<float> CVarImpactSpriteLifetime(
+		TEXT("County.Combat.ImpactSpriteSeconds"), 0.10f, TEXT("Lifetime of the small impact sprite burst."));
+
+	FColor GetImpactSpriteColor(const EPhysicalSurface Surface)
 	{
 		switch (Surface)
 		{
-		case SurfaceType1: return FLinearColor(0.20f, 0.22f, 0.24f, 1.0f);
-		case SurfaceType2: return FLinearColor(0.18f, 0.17f, 0.15f, 1.0f);
-		case SurfaceType3: return FLinearColor(0.24f, 0.15f, 0.09f, 1.0f);
-		case SurfaceType4: return FLinearColor(0.23f, 0.16f, 0.11f, 1.0f);
-		case SurfaceType5: return FLinearColor(0.12f, 0.17f, 0.10f, 1.0f);
-		case SurfaceType6: return FLinearColor(0.14f, 0.23f, 0.27f, 1.0f);
-		case SurfaceType8: return FLinearColor(0.68f, 0.54f, 0.34f, 1.0f);
-		default: return FLinearColor(0.045f, 0.045f, 0.05f, 1.0f);
+		case SurfaceType1: return FColor(255, 195, 116);
+		case SurfaceType2: return FColor(180, 171, 157);
+		case SurfaceType3: return FColor(154, 119, 83);
+		case SurfaceType4: return FColor(122, 88, 56);
+		case SurfaceType5: return FColor(122, 120, 66);
+		case SurfaceType6: return FColor(189, 227, 240);
+		case SurfaceType8: return FColor(187, 32, 34);
+		case SurfaceType9: return FColor(245, 222, 163);
+		default: return FColor(175, 164, 153);
 		}
+	}
+
+	UTexture2D* MakeImpactSprite(const FColor InColor)
+	{
+		constexpr int32 Size = 16;
+		uint8 Pixels[Size * Size * 4];
+		for (int32 Y = 0; Y < Size; ++Y)
+		{
+			for (int32 X = 0; X < Size; ++X)
+			{
+				const FVector2D Offset((2.0 * X + 1.0) / Size - 1.0, (2.0 * Y + 1.0) / Size - 1.0);
+				const float Opacity = FMath::Clamp((1.0 - Offset.Size()) * 2.75, 0.0, 1.0);
+				const int32 Index = (Y * Size + X) * 4;
+				Pixels[Index] = InColor.B;
+				Pixels[Index + 1] = InColor.G;
+				Pixels[Index + 2] = InColor.R;
+				Pixels[Index + 3] = static_cast<uint8>(Opacity * 255.0f);
+			}
+		}
+		UTexture2D* Texture = UTexture2D::CreateTransient(
+			Size, Size, PF_B8G8R8A8, NAME_None, TConstArrayView64<uint8>(Pixels, UE_ARRAY_COUNT(Pixels)));
+		if (Texture)
+		{
+			Texture->NeverStream = true;
+			Texture->UpdateResource();
+		}
+		return Texture;
 	}
 }
 
@@ -83,127 +120,148 @@ void UCountyCombatSubsystem::SpawnImpactEffectsForSurface(
 	const UCountyFirearmDefinition* Definition,
 	const EPhysicalSurface Surface)
 {
-	if (!GetWorld() || !Hit.bBlockingHit)
+	UWorld* World = GetWorld();
+	if (!World || !Hit.bBlockingHit || World->GetNetMode() == NM_DedicatedServer
+		|| Hit.ImpactPoint.ContainsNaN() || Hit.ImpactNormal.IsNearlyZero())
 	{
 		return;
 	}
+
+	const bool bCharacter = Surface == SurfaceType8;
+	UPrimitiveComponent* HitComponent = Hit.GetComponent();
+	if (bCharacter && (!Cast<USkeletalMeshComponent>(HitComponent) || Hit.BoneName.IsNone()))
+	{
+		return;
+	}
+
 	const FCountySurfaceImpactEffect* Effect = Definition ? Definition->FindImpactEffect(Surface) : nullptr;
+	// An unspecified character or vehicle profile may use its local surface
+	// defaults. A generic concrete asset must not override them.
+	if (Effect && Effect->Surface.GetValue() != Surface)
+	{
+		Effect = nullptr;
+	}
 	if (Effect && Effect->Particle)
 	{
-		UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), Effect->Particle, Hit.ImpactPoint, Hit.ImpactNormal.Rotation());
-	}
-	if (Effect && Effect->Sound)
-	{
-		PlaySpatialSound(Effect->Sound, Hit.ImpactPoint, 0.8f);
-	}
-
-	if (!Hit.GetComponent() || !Hit.GetActor())
-	{
-		return;
-	}
-	while (ImpactMarks.Num() >= MaximumImpactMarks)
-	{
-		FActiveImpactMark Oldest = ImpactMarks[0];
-		if (Oldest.Component.IsValid())
+		const FRotator Orientation = Hit.ImpactNormal.Rotation();
+		if (bCharacter)
 		{
-			Oldest.Component->DestroyComponent();
+			UNiagaraFunctionLibrary::SpawnSystemAttached(Effect->Particle, HitComponent, Hit.BoneName,
+				Hit.ImpactPoint, Orientation, EAttachLocation::KeepWorldPosition, true, true, ENCPoolMethod::AutoRelease);
 		}
-		GetWorld()->GetTimerManager().ClearTimer(Oldest.ExpiryTimer);
-		ImpactMarks.RemoveAt(0, 1, EAllowShrinking::No);
-	}
-
-	USceneComponent* MarkComponent = nullptr;
-	if (Effect && Effect->ImpactMarkMaterial)
-	{
-		const float Size = FMath::Clamp(Effect->ImpactMarkSizeCm, 1.0f, 24.0f);
-		MarkComponent = UGameplayStatics::SpawnDecalAttached(
-			Effect->ImpactMarkMaterial,
-			FVector(Size, Size, 3.0f),
-			Hit.GetComponent(),
-			Hit.BoneName,
-			Hit.ImpactPoint + Hit.ImpactNormal * 0.5f,
-			Hit.ImpactNormal.Rotation(),
-			EAttachLocation::KeepWorldPosition,
-			DefaultImpactMarkLifetimeSeconds);
+		else
+		{
+			UNiagaraFunctionLibrary::SpawnSystemAtLocation(World, Effect->Particle, Hit.ImpactPoint,
+				Orientation, FVector::OneVector, true, true, ENCPoolMethod::AutoRelease);
+		}
 	}
 	else
 	{
-		static UStaticMesh* MarkMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-		static UMaterialInterface* MarkBaseMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-		UStaticMeshComponent* MeshMark = NewObject<UStaticMeshComponent>(Hit.GetActor());
-		if (MeshMark && MarkMesh)
-		{
-			const float HoleCm = Definition ? Definition->GetBulletHoleSizeCm() : 1.6f;
-			const float DiameterScale = FMath::Clamp(HoleCm / 100.0f, 0.011f, 0.028f);
-			const float DepthScale = 0.0018f;
-			const FVector WorldScale(DiameterScale, DiameterScale, DepthScale);
-			const FRotator MarkRot = FRotationMatrix::MakeFromZ(Hit.ImpactNormal).Rotator();
-			const FVector MarkLoc = Hit.ImpactPoint + Hit.ImpactNormal * 0.14f;
+		SpawnImpactSprites(Hit, Surface);
+	}
 
-			MeshMark->SetMobility(EComponentMobility::Movable);
-			MeshMark->SetStaticMesh(MarkMesh);
-			MeshMark->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			MeshMark->SetCastShadow(false);
-			MeshMark->SetReceivesDecals(false);
-			MeshMark->SetCanEverAffectNavigation(false);
-			MeshMark->SetupAttachment(Hit.GetComponent(), Hit.BoneName);
-			MeshMark->RegisterComponent();
-			// Explicitly pass WorldScale so SetWorldTransform does not reset scale to (1,1,1) (massive 1m puck bug).
-			MeshMark->SetWorldTransform(FTransform(MarkRot, MarkLoc, WorldScale));
-			if (MarkBaseMaterial)
-			{
-				if (UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(MarkBaseMaterial, MeshMark))
-				{
-					FLinearColor SpotColor(0.012f, 0.012f, 0.014f, 1.0f);
-					if (Surface == SurfaceType8)
-					{
-						SpotColor = FLinearColor(0.28f, 0.02f, 0.02f, 1.0f);
-					}
-					else if (Surface == SurfaceType1)
-					{
-						SpotColor = FLinearColor(0.06f, 0.07f, 0.08f, 1.0f);
-					}
-					Material->SetVectorParameterValue(TEXT("Color"), SpotColor);
-					MeshMark->SetMaterial(0, Material);
-				}
-			}
-			MarkComponent = MeshMark;
+	USoundBase* Sound = Effect && Effect->Sound ? Effect->Sound.Get() : GetDefaultImpactSound(Surface);
+	if (Sound)
+	{
+		const float Pitch = Surface == SurfaceType4 ? 0.73f : (Surface == SurfaceType9 ? 0.87f : 1.0f);
+		PlaySpatialSound(Sound, Hit.ImpactPoint, bCharacter ? 0.35f : 0.65f, Pitch);
+	}
+
+	UMaterialInterface* DecalMaterial = Effect ? Effect->ImpactMarkMaterial.Get() : nullptr;
+	if (!DecalMaterial && !bCharacter && HitComponent && Surface != SurfaceType5 && Surface != SurfaceType6)
+	{
+		if (!DefaultImpactDecal)
+		{
+			DefaultImpactDecal = LoadObject<UMaterialInterface>(
+				nullptr, TEXT("/Game/ModularSubwayTunnels/Materials/Decals/MI_Dirt_2.MI_Dirt_2"));
+		}
+		DecalMaterial = DefaultImpactDecal;
+	}
+	if (DecalMaterial && HitComponent && HitComponent->bReceivesDecals)
+	{
+		const float Radius = Effect && Effect->ImpactMarkMaterial
+			? FMath::Clamp(0.5f * Effect->ImpactMarkSizeCm, 0.3f, 1.5f) : 0.8f;
+		const float Life = FMath::Clamp(CVarImpactMarkLifetime.GetValueOnGameThread(), 0.1f, 60.0f);
+		UDecalComponent* Mark = UGameplayStatics::SpawnDecalAttached(DecalMaterial, FVector(0.35f, Radius, Radius),
+			HitComponent, Hit.BoneName, Hit.ImpactPoint, (-Hit.ImpactNormal).Rotation(),
+			EAttachLocation::KeepWorldPosition, 0.0f);
+		if (Mark)
+		{
+			Mark->SetUsingAbsoluteScale(true);
+			Mark->SetWorldScale3D(FVector::OneVector);
+			RegisterTransientVisual(Mark, Life);
 		}
 	}
+}
 
-	if (MarkComponent)
+void UCountyCombatSubsystem::SpawnImpactSprites(const FHitResult& Hit, const EPhysicalSurface Surface)
+{
+	// Keep the fallback to a small burst of cards with no collision. Characters
+	// use bone attachment and world surfaces use their hit component if present.
+	UWorld* World = GetWorld();
+	if (!World || !World->GetWorldSettings())
 	{
-		RegisterTransientVisual(MarkComponent, DefaultImpactMarkLifetimeSeconds);
+		return;
+	}
+	TObjectPtr<UTexture2D>& Texture = ImpactSpriteTextures.FindOrAdd(static_cast<uint8>(Surface));
+	if (!Texture)
+	{
+		Texture = MakeImpactSprite(GetImpactSpriteColor(Surface));
+	}
+	if (!Texture)
+	{
+		return;
 	}
 
-	if (!Effect || !Effect->Particle)
+	const float Life = FMath::Clamp(CVarImpactSpriteLifetime.GetValueOnGameThread(), 0.03f, 0.3f);
+	const bool bCharacter = Surface == SurfaceType8;
+	const FVector Normal = Hit.ImpactNormal.GetSafeNormal();
+	FVector Tangent, Bitangent;
+	Normal.FindBestAxisVectors(Tangent, Bitangent);
+	for (int32 Index = 0; Index < 3; ++Index)
 	{
-		static UStaticMesh* SparkMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-		static UMaterialInterface* SparkBaseMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial"));
-		if (SparkMesh && SparkBaseMaterial && GetWorld()->GetWorldSettings())
+		UBillboardComponent* Sprite = NewObject<UBillboardComponent>(World->GetWorldSettings());
+		Sprite->SetMobility(EComponentMobility::Movable);
+		Sprite->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Sprite->SetGenerateOverlapEvents(false);
+		Sprite->SetCanEverAffectNavigation(false);
+		Sprite->SetCastShadow(false);
+		Sprite->SetHiddenInGame(false);
+		Sprite->bIsScreenSizeScaled = false;
+		Sprite->SetSprite(Texture);
+		if (UPrimitiveComponent* Component = Hit.GetComponent())
 		{
-			UStaticMeshComponent* SparkComponent = NewObject<UStaticMeshComponent>(GetWorld()->GetWorldSettings());
-			if (SparkComponent)
-			{
-				SparkComponent->SetMobility(EComponentMobility::Movable);
-				SparkComponent->SetStaticMesh(SparkMesh);
-				SparkComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-				SparkComponent->SetCastShadow(false);
-				SparkComponent->SetReceivesDecals(false);
-				SparkComponent->RegisterComponent();
-				SparkComponent->SetWorldTransform(FTransform(
-					FRotator::ZeroRotator,
-					Hit.ImpactPoint + Hit.ImpactNormal * 0.8f,
-					FVector(0.018f)));
-				if (UMaterialInstanceDynamic* SparkMaterial = UMaterialInstanceDynamic::Create(SparkBaseMaterial, SparkComponent))
-				{
-					SparkMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor(12.0f, 8.0f, 2.5f, 1.0f));
-					SparkComponent->SetMaterial(0, SparkMaterial);
-				}
-				RegisterTransientVisual(SparkComponent, 0.045f);
-			}
+			Sprite->SetupAttachment(Component, Hit.BoneName);
 		}
+		Sprite->RegisterComponent();
+		const double Angle = (Index + 0.25) * 2.0 * UE_DOUBLE_PI / 3.0;
+		const FVector Lateral = Tangent * FMath::Cos(Angle) + Bitangent * FMath::Sin(Angle);
+		const FVector Point = Hit.ImpactPoint + Normal * (0.3 + Index * 0.31) + Lateral * (0.28 + Index * 0.35);
+		Sprite->SetWorldTransform(FTransform(FQuat::Identity, Point, FVector(bCharacter ? 0.042 : 0.055)));
+		RegisterTransientVisual(Sprite, Life * (0.75f + Index * 0.125f));
 	}
+}
+
+USoundBase* UCountyCombatSubsystem::GetDefaultImpactSound(const EPhysicalSurface Surface)
+{
+	const TCHAR* AssetName = nullptr;
+	switch (Surface)
+	{
+	case SurfaceType1:
+	case SurfaceType9: AssetName = TEXT("County_Impact_Metal"); break;
+	case SurfaceType3: AssetName = TEXT("County_Impact_Wood"); break;
+	case SurfaceType6: AssetName = TEXT("County_Impact_Glass"); break;
+	case SurfaceType7:
+	case SurfaceType8: AssetName = TEXT("County_Impact_Paper"); break;
+	default: AssetName = TEXT("County_Impact_Concrete"); break;
+	}
+	TObjectPtr<USoundBase>* Cached = ImpactSounds.Find(static_cast<uint8>(Surface));
+	if (!Cached)
+	{
+		const FString Path = FString::Printf(TEXT("/Game/County/Combat/Audio/%s.%s"), AssetName, AssetName);
+		Cached = &ImpactSounds.Add(static_cast<uint8>(Surface), LoadObject<USoundBase>(nullptr, *Path));
+	}
+	return Cached->Get();
 }
 
 void UCountyCombatSubsystem::SpawnBulletTracerTrail(
@@ -343,10 +401,11 @@ void UCountyCombatSubsystem::ReportInjuryIncident(
 	AActor* Victim,
 	AActor* Instigator,
 	const FVector& Location,
-	const FString& SourceEventId)
+	const FString& SourceEventId,
+	const bool bFatal)
 {
 	UWorld* World = GetWorld();
-	if (!World || !Victim)
+	if (!World || !IsValid(Victim) || !Victim->HasAuthority() || World->GetNetMode() == NM_Client)
 	{
 		return;
 	}
@@ -381,8 +440,55 @@ void UCountyCombatSubsystem::ReportInjuryIncident(
 	Incident.Victim = Victim;
 	Incident.Instigator = Instigator;
 	Incident.Location = Location;
-	Incident.Kind = TEXT("firearm_injury");
+	Incident.Kind = bFatal ? TEXT("firearm_death") : TEXT("firearm_injury");
 	OnIncidentReported.Broadcast(Incident);
+}
+
+void UCountyCombatSubsystem::RegisterPersistentNpc(const FName Id, UCountyCombatLifeComponent& Life)
+{
+	if (Id.IsNone() || !Life.GetOwner() || !Life.GetOwner()->HasAuthority())
+	{
+		return;
+	}
+	PersistentNpcs.Add(Id, &Life);
+	if (DeceasedNpcIds.Contains(Id))
+	{
+		Life.RestorePersistentNpcDeath();
+	}
+}
+
+void UCountyCombatSubsystem::RecordNpcDeath(const FName Id)
+{
+	if (!Id.IsNone() && GetWorld() && GetWorld()->GetNetMode() != NM_Client)
+	{
+		DeceasedNpcIds.Add(Id);
+	}
+}
+
+void UCountyCombatSubsystem::CaptureDeceasedNpcIds(TArray<FName>& OutIds) const
+{
+	OutIds = DeceasedNpcIds.Array();
+	OutIds.Sort(FNameLexicalLess());
+}
+
+void UCountyCombatSubsystem::RestoreDeceasedNpcIds(const TArray<FName>& Ids)
+{
+	if (!GetWorld() || GetWorld()->GetNetMode() == NM_Client)
+	{
+		return;
+	}
+	DeceasedNpcIds.Reset();
+	for (const FName Id : Ids)
+	{
+		if (!Id.IsNone())
+		{
+			DeceasedNpcIds.Add(Id);
+			if (const TWeakObjectPtr<UCountyCombatLifeComponent>* Life = PersistentNpcs.Find(Id); Life && Life->IsValid())
+			{
+				Life->Get()->RestorePersistentNpcDeath();
+			}
+		}
+	}
 }
 
 void UCountyCombatSubsystem::Deinitialize()

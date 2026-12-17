@@ -91,6 +91,7 @@ public:
 	void BeginReload();
 	int32 CompleteReload(int32 AvailableReserveAmmo);
 	void CancelReload();
+	float BeginHolster();
 	void CycleFireMode();
 	void SetEquipped(APawn* NewOwnerPawn, bool bNewEquipped);
 	void SetStored();
@@ -147,8 +148,16 @@ protected:
 	TArray<TObjectPtr<UStaticMeshComponent>> FirstPersonAttachmentMeshes;
 
 private:
-	UPROPERTY(EditInstanceOnly, ReplicatedUsing=OnRep_WeaponRuntimeState, BlueprintReadOnly, Category="Weapon", meta=(AllowPrivateAccess="true"))
+	friend class UCountyEquipmentComponent;
+
+	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category="Weapon", meta=(AllowPrivateAccess="true"))
 	TObjectPtr<UCountyFirearmDefinition> Definition;
+
+	UPROPERTY(ReplicatedUsing=OnRep_WeaponRuntimeState)
+	TObjectPtr<UCountyFirearmDefinition> AssetDefinition;
+
+	UPROPERTY(ReplicatedUsing=OnRep_WeaponRuntimeState)
+	FName CatalogDefinitionId;
 
 	UPROPERTY(EditInstanceOnly, ReplicatedUsing=OnRep_Attachments, BlueprintReadOnly, Category="Weapon|Attachments", meta=(AllowPrivateAccess="true"))
 	FCountyWeaponAttachmentLoadout Attachments;
@@ -162,20 +171,26 @@ private:
 	UPROPERTY(VisibleInstanceOnly, Replicated, BlueprintReadOnly, Category="Weapon", meta=(AllowPrivateAccess="true"))
 	int32 CurrentFireModeIndex = 0;
 
-	UPROPERTY(VisibleInstanceOnly, Replicated, BlueprintReadOnly, Category="Weapon", meta=(AllowPrivateAccess="true"))
+	UPROPERTY(VisibleInstanceOnly, ReplicatedUsing=OnRep_WeaponRuntimeState, BlueprintReadOnly, Category="Weapon", meta=(AllowPrivateAccess="true"))
 	bool bEquipped = false;
 
-	TWeakObjectPtr<APawn> EquippedPawn;
+	UPROPERTY(ReplicatedUsing=OnRep_WeaponRuntimeState)
+	bool bStored = false;
+
+	UPROPERTY(ReplicatedUsing=OnRep_WeaponRuntimeState)
+	TObjectPtr<APawn> EquippedPawn;
+	TWeakObjectPtr<APawn> PresentationPawn;
+	TWeakObjectPtr<USceneComponent> HandAttachmentMesh;
 	FTransform InitialPickupTransform = FTransform::Identity;
 	bool bMagazineInitialized = false;
 	bool bInitialPickupTransformCaptured = false;
 	bool bStartingReserveGranted = false;
 	FTimerHandle MuzzleFlashTimer;
-	FTimerHandle AimPoseResumeTimer;
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimMontage> AimPoseMontage;
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimMontage> ActionMontage;
 	TWeakObjectPtr<USkeletalMeshComponent> AimPoseMesh;
-	bool bAimPoseRequested = false;
 	float FirstPersonAimAlpha = 0.0f;
 	float RecoilKickBackCm = 0.0f;
 	float RecoilKickPitchDeg = 0.0f;
@@ -195,8 +210,11 @@ private:
 	void UpdateWeaponPoseTargets(APawn* OwnerPawn, bool bUseTargets, bool bUseAimAnimationHandRotations = false);
 	void UpdateAimPose(APawn* OwnerPawn, bool bAiming);
 	void StopAimPose();
-	void ScheduleAimPoseResume(float DelaySeconds);
-	void ResumeAimPose();
+	void StopActionPose();
+	void ClearEquippedPresentation();
+	void AttachWeaponToHand(APawn* Pawn);
+	FTransform GetHandAttachmentTransform() const;
+	void PlayActionPose(UAnimSequenceBase* Animation, float PlayRate = 1.0f);
 	void SetCollisionForWorldPickup(bool bEnablePhysics);
 	FVector GetMuzzleLocation() const;
 	FTransform GetMuzzleWorldTransform() const;
@@ -208,6 +226,9 @@ private:
 
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastPlayReloadPresentation();
+
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastPlayHolsterPresentation(float Duration);
 
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastPlayEmptyPresentation();

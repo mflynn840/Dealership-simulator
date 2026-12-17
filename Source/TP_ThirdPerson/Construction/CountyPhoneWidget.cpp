@@ -429,14 +429,6 @@ void UCountyPhoneWidget::RebuildTabContents()
 		ShowCategory(ECountyQuestJournalCategory::SideQuest, TEXT("Side quests · ? on the map"));
 		ShowCategory(ECountyQuestJournalCategory::Underworld, TEXT("Underworld"));
 
-		AddRowHeader(TEXT("WORLD PERSISTENCE"), Gold);
-		UHorizontalBox* SaveRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-		DynamicListBox->AddChildToVerticalBox(SaveRow);
-		SaveRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Save World State"), FLinearColor(0.18f, 0.56f, 0.34f, 1.0f),
-			[this, Sys]() { Sys->SaveCountyWorld(); RebuildTabContents(); }));
-		SaveRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Load World State"), FLinearColor(0.24f, 0.44f, 0.72f, 1.0f),
-			[this, Sys]() { Sys->LoadCountyWorld(); RebuildTabContents(); }));
-
 		AddRowHeader(TEXT("COUNTY CAMPAIGNS (27 INDUSTRIES & SERVICES)"), Gold);
 		for (const FCountyCampaignEntry& Camp : Quests->GetCampaignEntries())
 		{

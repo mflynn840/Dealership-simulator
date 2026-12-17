@@ -6,6 +6,7 @@
 #include "Character/CountyCharacterAppearanceComponent.h"
 #include "Combat/CountyFirearm.h"
 #include "Combat/CountyHealthComponent.h"
+#include "CountySimUI/LocalPresentationPreferences.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Net/UnrealNetwork.h"
@@ -23,8 +24,11 @@ void UCountyEquipmentComponent::BeginPlay()
 	Super::BeginPlay();
 	if (APlayerController* PlayerController = Cast<APlayerController>(GetOwner()))
 	{
+		FTimerManagerTimerParameters AimTimerParameters;
+		AimTimerParameters.bLoop = true;
+		AimTimerParameters.bMaxOncePerFrame = true;
 		PlayerController->GetWorldTimerManager().SetTimer(
-			AimRefreshTimer, this, &UCountyEquipmentComponent::UpdateAimPresentation, 0.016f, true);
+			AimRefreshTimer, this, &UCountyEquipmentComponent::UpdateAimPresentation, 0.016f, AimTimerParameters);
 	}
 }
 
@@ -36,6 +40,7 @@ void UCountyEquipmentComponent::GetLifetimeReplicatedProps(TArray<FLifetimePrope
 	DOREPLIFETIME_CONDITION(UCountyEquipmentComponent, ReserveAmmunition, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(UCountyEquipmentComponent, bAiming, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(UCountyEquipmentComponent, bWeaponObstructed, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(UCountyEquipmentComponent, SprintState, COND_OwnerOnly);
 }
 
 int32 UCountyEquipmentComponent::GetReserveAmmo(const FName AmmunitionType) const
@@ -59,7 +64,7 @@ int32 UCountyEquipmentComponent::GetCurrentWeaponReserveAmmo() const
 
 bool UCountyEquipmentComponent::PickupWeapon(ACountyFirearm* Weapon)
 {
-	if (!GetOwner() || !GetOwner()->HasAuthority() || !IsControlledCharacterAlive() || !IsValid(Weapon) || Weapon->IsEquipped()
+	if (!GetOwner() || !GetOwner()->HasAuthority() || !IsControlledCharacterAlive() || !IsValid(Weapon) || Weapon->IsEquipped() || Weapon->bStored
 		|| OwnedWeapons.Contains(Weapon) || OwnedWeapons.Num() >= MaximumWeaponCount || !Weapon->GetDefinition()
 		|| !Weapon->GetDefinition()->IsDefinitionValid())
 	{
@@ -69,7 +74,7 @@ bool UCountyEquipmentComponent::PickupWeapon(ACountyFirearm* Weapon)
 	Weapon->SetStored();
 	AddReserveAmmoAuthority(Weapon->GetDefinition()->AmmunitionType, Weapon->ClaimStartingReserveAmmo());
 	OwnedWeapons.Add(Weapon);
-	if (!CurrentWeapon)
+	if (!CurrentWeapon && !bRequireExplicitEquip && CanEquipWeapons())
 	{
 		EquipWeapon(Weapon);
 	}
@@ -130,7 +135,7 @@ void UCountyEquipmentComponent::StopFire()
 void UCountyEquipmentComponent::SetAiming(const bool bNewAiming)
 {
 	APlayerController* PC = Cast<APlayerController>(GetOwner());
-	if (!PC || !PC->IsLocalController() || PC->IsMoveInputIgnored())
+	if (!PC || !PC->IsLocalController() || (bNewAiming && (PC->IsMoveInputIgnored() || !CanUseEquippedWeapon())))
 	{
 		return;
 	}
@@ -233,17 +238,113 @@ void UCountyEquipmentComponent::DropCurrentWeapon()
 
 void UCountyEquipmentComponent::HolsterCurrentWeapon()
 {
-	if (GetOwner() && GetOwner()->HasAuthority())
+	if (!GetOwner() || !GetOwner()->HasAuthority())
 	{
-		bAiming = false;
-		ServerStopFire_Implementation();
-		if (CurrentWeapon)
-		{
-			CurrentWeapon->SetStored();
-		}
-		UpdateAimPresentation();
-		BroadcastEquipmentChanged();
+		return;
 	}
+	StopSprint();
+	StoreCurrentWeapon();
+}
+
+void UCountyEquipmentComponent::SetSprintingRequested(const bool bRequested)
+{
+	APlayerController* PC = Cast<APlayerController>(GetOwner());
+	if (PC && PC->IsLocalController() && (!bRequested || !PC->IsMoveInputIgnored()))
+	{
+		ServerSetSprintingRequested(bRequested);
+	}
+}
+
+void UCountyEquipmentComponent::ServerSetSprintingRequested_Implementation(const bool bRequested)
+{
+	if (!bRequested)
+	{
+		bSprintRequested = false;
+		if (SprintState == ECountySprintState::Sprinting)
+		{
+			StopSprint();
+		}
+		return;
+	}
+
+	APlayerController* PC = Cast<APlayerController>(GetOwner());
+	ATP_ThirdPersonCharacter* Character = PC ? Cast<ATP_ThirdPersonCharacter>(PC->GetPawn()) : nullptr;
+	if (!Character || !Character->CanStartSprint())
+	{
+		return;
+	}
+	bSprintRequested = true;
+	if (SprintState != ECountySprintState::Inactive)
+	{
+		return;
+	}
+
+	SprintCharacter = Character;
+	if (CurrentWeapon)
+	{
+		SprintState = ECountySprintState::Holstering;
+		CancelWeaponActions();
+		const float Duration = CurrentWeapon->BeginHolster();
+		GetWorld()->GetTimerManager().SetTimer(HolsterTimer, this, &UCountyEquipmentComponent::FinishSprintHolster, Duration, false);
+		return;
+	}
+	FinishSprintHolster();
+}
+
+void UCountyEquipmentComponent::FinishSprintHolster()
+{
+	StoreCurrentWeapon();
+	ATP_ThirdPersonCharacter* Character = SprintCharacter.Get();
+	const APlayerController* PC = Cast<APlayerController>(GetOwner());
+	if (!bSprintRequested || !Character || !PC || PC->GetPawn() != Character || !Character->CanStartSprint())
+	{
+		StopSprint();
+		return;
+	}
+	SprintState = ECountySprintState::Sprinting;
+	Character->SetSprintingAuthority(true);
+}
+
+void UCountyEquipmentComponent::StopSprint()
+{
+	if (GetWorld())
+	{
+		GetWorld()->GetTimerManager().ClearTimer(HolsterTimer);
+	}
+	if (ATP_ThirdPersonCharacter* Character = SprintCharacter.Get())
+	{
+		Character->SetSprintingAuthority(false);
+	}
+	SprintCharacter.Reset();
+	bSprintRequested = false;
+	SprintState = ECountySprintState::Inactive;
+}
+
+void UCountyEquipmentComponent::CancelWeaponActions()
+{
+	bAiming = false;
+	ServerStopFire_Implementation();
+	if (GetWorld())
+	{
+		GetWorld()->GetTimerManager().ClearTimer(ReloadTimer);
+	}
+	if (CurrentWeapon)
+	{
+		CurrentWeapon->CancelReload();
+	}
+}
+
+void UCountyEquipmentComponent::StoreCurrentWeapon()
+{
+	CancelWeaponActions();
+	bRequireExplicitEquip = true;
+	if (CurrentWeapon)
+	{
+		CurrentWeapon->SetStored();
+		CurrentWeapon = nullptr;
+	}
+	SetObstruction(false);
+	BroadcastEquipmentChanged();
 }
 
 void UCountyEquipmentComponent::ReplenishAllAmmunition(const int32 RoundsPerWeapon)
@@ -268,11 +369,9 @@ void UCountyEquipmentComponent::ResetForDevelopmentRange()
 	{
 		return;
 	}
-	ServerStopFire_Implementation();
-	if (GetWorld())
-	{
-		GetWorld()->GetTimerManager().ClearTimer(ReloadTimer);
-	}
+	StopSprint();
+	CancelWeaponActions();
+	bRequireExplicitEquip = false;
 	for (ACountyFirearm* Weapon : OwnedWeapons)
 	{
 		if (IsValid(Weapon))
@@ -327,7 +426,7 @@ void UCountyEquipmentComponent::ServerSetAiming_Implementation(const bool bNewAi
 
 void UCountyEquipmentComponent::ServerReloadCurrentWeapon_Implementation()
 {
-	if (!CanUseEquippedWeapon() || !CurrentWeapon || !CurrentWeapon->GetDefinition())
+	if (!CanUseEquippedWeapon() || !CurrentWeapon->GetDefinition() || CurrentWeapon->GetFirearmState() == ECountyFirearmState::Reloading)
 	{
 		return;
 	}
@@ -349,22 +448,17 @@ void UCountyEquipmentComponent::ServerReloadCurrentWeapon_Implementation()
 
 void UCountyEquipmentComponent::ServerSelectWeaponSlot_Implementation(const int32 SlotIndex)
 {
-	if (!IsControlledCharacterAlive() || !OwnedWeapons.IsValidIndex(SlotIndex) || OwnedWeapons[SlotIndex] == CurrentWeapon)
+	if (!CanEquipWeapons() || !OwnedWeapons.IsValidIndex(SlotIndex) || OwnedWeapons[SlotIndex] == CurrentWeapon)
 	{
 		return;
 	}
-	ServerStopFire_Implementation();
-	GetWorld()->GetTimerManager().ClearTimer(ReloadTimer);
-	if (CurrentWeapon)
-	{
-		CurrentWeapon->CancelReload();
-	}
+	CancelWeaponActions();
 	EquipWeapon(OwnedWeapons[SlotIndex]);
 }
 
 void UCountyEquipmentComponent::ServerCycleWeapon_Implementation()
 {
-	if (OwnedWeapons.Num() < 2)
+	if (OwnedWeapons.IsEmpty() || (CurrentWeapon && OwnedWeapons.Num() < 2))
 	{
 		return;
 	}
@@ -374,7 +468,7 @@ void UCountyEquipmentComponent::ServerCycleWeapon_Implementation()
 
 void UCountyEquipmentComponent::ServerCycleFireMode_Implementation()
 {
-	if (IsControlledCharacterAlive() && CurrentWeapon)
+	if (CanUseEquippedWeapon())
 	{
 		CurrentWeapon->CycleFireMode();
 		BroadcastEquipmentChanged();
@@ -383,7 +477,7 @@ void UCountyEquipmentComponent::ServerCycleFireMode_Implementation()
 
 void UCountyEquipmentComponent::ServerDropCurrentWeapon_Implementation()
 {
-	if (!IsControlledCharacterAlive() || !CurrentWeapon)
+	if (!CanUseEquippedWeapon())
 	{
 		return;
 	}
@@ -422,7 +516,7 @@ void UCountyEquipmentComponent::OnRep_Equipment()
 
 void UCountyEquipmentComponent::CompleteReload()
 {
-	if (!CurrentWeapon || !CurrentWeapon->GetDefinition())
+	if (!CanUseEquippedWeapon() || !CurrentWeapon->GetDefinition())
 	{
 		return;
 	}
@@ -470,18 +564,25 @@ void UCountyEquipmentComponent::UpdateAimPresentation()
 {
 	APlayerController* PC = Cast<APlayerController>(GetOwner());
 	ATP_ThirdPersonCharacter* Character = PC ? Cast<ATP_ThirdPersonCharacter>(PC->GetPawn()) : nullptr;
+	if (PC && PC->HasAuthority())
+	{
+		if ((!Character || !IsControlledCharacterAlive()) && (CurrentWeapon || SprintState != ECountySprintState::Inactive))
+		{
+			HolsterCurrentWeapon();
+		}
+		else if (SprintState != ECountySprintState::Inactive && SprintCharacter.Get() != Character)
+		{
+			HolsterCurrentWeapon();
+		}
+		else if (SprintState == ECountySprintState::Sprinting && Character->IsCrouched())
+		{
+			StopSprint();
+		}
+	}
 	if (!Character)
 	{
 		UpdateAimCharacterRotation(nullptr, false);
-		if (GetOwner() && GetOwner()->HasAuthority() && CurrentWeapon && CurrentWeapon->IsEquipped())
-		{
-			CurrentWeapon->SetStored();
-		}
 		return;
-	}
-	if (GetOwner() && GetOwner()->HasAuthority() && CurrentWeapon && !CurrentWeapon->IsEquipped())
-	{
-		CurrentWeapon->SetEquipped(Character, true);
 	}
 	if (CameraProfilePawn.Get() != Character)
 	{
@@ -491,9 +592,16 @@ void UCountyEquipmentComponent::UpdateAimPresentation()
 		DefaultBoomLength = Character->GetCameraBoom()->TargetArmLength;
 		DefaultBoomSocketOffset = Character->GetCameraBoom()->SocketOffset;
 	}
+	if (PC->IsLocalController())
+	{
+		if (const ULocalPresentationPreferences* Local = ULocalPresentationPreferences::Get(GetWorld()))
+		{
+			DefaultFollowFov = DefaultFirstPersonFov = Local->GetPreferences().FieldOfViewDegrees;
+		}
+	}
 
 	UCountyFirearmDefinition* Definition = CurrentWeapon ? CurrentWeapon->GetDefinition() : nullptr;
-	const bool bCanAim = bAiming && CurrentWeapon && CurrentWeapon->IsEquipped() && Definition
+	const bool bCanAim = bAiming && Definition && CanUseEquippedWeapon()
 		&& CurrentWeapon->GetFirearmState() != ECountyFirearmState::Reloading;
 	const bool bFirstPerson = Character->IsFirstPersonView();
 	UpdateAimCharacterRotation(Character, bCanAim);
@@ -526,10 +634,6 @@ void UCountyEquipmentComponent::UpdateAimPresentation()
 		Character->GetCameraBoom()->SocketOffset = FMath::VInterpTo(Character->GetCameraBoom()->SocketOffset, DefaultBoomSocketOffset, 0.016f, 14.0f);
 	}
 
-	if (CurrentWeapon)
-	{
-		CurrentWeapon->UpdateAimingPresentation(Character, bCanAim, bFirstPerson);
-	}
 	if (!bCanAim)
 	{
 		SetObstruction(false);
@@ -583,7 +687,7 @@ void UCountyEquipmentComponent::SetObstruction(const bool bNewObstructed)
 
 void UCountyEquipmentComponent::EquipWeapon(ACountyFirearm* Weapon)
 {
-	if (!GetOwner() || !GetOwner()->HasAuthority() || !IsValid(Weapon) || !OwnedWeapons.Contains(Weapon))
+	if (!GetOwner() || !GetOwner()->HasAuthority() || !CanEquipWeapons() || !IsValid(Weapon) || !OwnedWeapons.Contains(Weapon))
 	{
 		return;
 	}
@@ -592,6 +696,7 @@ void UCountyEquipmentComponent::EquipWeapon(ACountyFirearm* Weapon)
 		CurrentWeapon->CancelReload();
 		CurrentWeapon->SetStored();
 	}
+	bRequireExplicitEquip = false;
 	CurrentWeapon = Weapon;
 	Weapon->SetOwner(GetOwner());
 	if (APlayerController* PC = Cast<APlayerController>(GetOwner()))
@@ -649,14 +754,13 @@ void UCountyEquipmentComponent::BroadcastEquipmentChanged()
 
 bool UCountyEquipmentComponent::CanUseEquippedWeapon() const
 {
-	if (!IsControlledCharacterAlive())
-	{
-		return false;
-	}
-	const APlayerController* PC = Cast<APlayerController>(GetOwner());
-	const ATP_ThirdPersonCharacter* Character = PC ? Cast<ATP_ThirdPersonCharacter>(PC->GetPawn()) : nullptr;
-	return Character && CurrentWeapon && CurrentWeapon->IsEquipped()
-		&& Character->GetHealthComponent() && !Character->GetHealthComponent()->IsDead();
+	return CanEquipWeapons() && CurrentWeapon && CurrentWeapon->IsEquipped();
+}
+
+bool UCountyEquipmentComponent::CanEquipWeapons() const
+{
+	return SprintState == ECountySprintState::Inactive && IsControlledCharacterAlive();
+
 }
 
 bool UCountyEquipmentComponent::IsControlledCharacterAlive() const
@@ -668,7 +772,7 @@ bool UCountyEquipmentComponent::IsControlledCharacterAlive() const
 
 bool UCountyEquipmentComponent::EquipWeaponFromCatalog(const FName WeaponId, const bool bReplaceCurrentIfFull)
 {
-	if (!GetOwner() || !GetOwner()->HasAuthority() || !IsControlledCharacterAlive() || WeaponId.IsNone())
+	if (!GetOwner() || !GetOwner()->HasAuthority() || !CanEquipWeapons() || WeaponId.IsNone())
 	{
 		return false;
 	}
@@ -710,7 +814,7 @@ bool UCountyEquipmentComponent::EquipWeaponFromCatalog(const FName WeaponId, con
 
 void UCountyEquipmentComponent::CycleCurrentWeaponOptic()
 {
-	if (!GetOwner() || !GetOwner()->HasAuthority() || !CurrentWeapon) return;
+	if (!GetOwner() || !GetOwner()->HasAuthority() || !CanUseEquippedWeapon()) return;
 	FCountyWeaponAttachmentLoadout Att = CurrentWeapon->GetAttachments();
 	Att.Optic = static_cast<ECountyOpticAttachment>((static_cast<uint8>(Att.Optic) + 1) % 5);
 	CurrentWeapon->SetAttachments(Att);
@@ -719,7 +823,7 @@ void UCountyEquipmentComponent::CycleCurrentWeaponOptic()
 
 void UCountyEquipmentComponent::CycleCurrentWeaponMuzzle()
 {
-	if (!GetOwner() || !GetOwner()->HasAuthority() || !CurrentWeapon) return;
+	if (!GetOwner() || !GetOwner()->HasAuthority() || !CanUseEquippedWeapon()) return;
 	FCountyWeaponAttachmentLoadout Att = CurrentWeapon->GetAttachments();
 	Att.Muzzle = static_cast<ECountyMuzzleAttachment>((static_cast<uint8>(Att.Muzzle) + 1) % 4);
 	CurrentWeapon->SetAttachments(Att);
@@ -728,7 +832,7 @@ void UCountyEquipmentComponent::CycleCurrentWeaponMuzzle()
 
 void UCountyEquipmentComponent::CycleCurrentWeaponUnderbarrel()
 {
-	if (!GetOwner() || !GetOwner()->HasAuthority() || !CurrentWeapon) return;
+	if (!GetOwner() || !GetOwner()->HasAuthority() || !CanUseEquippedWeapon()) return;
 	FCountyWeaponAttachmentLoadout Att = CurrentWeapon->GetAttachments();
 	Att.Underbarrel = static_cast<ECountyUnderbarrelAttachment>((static_cast<uint8>(Att.Underbarrel) + 1) % 3);
 	CurrentWeapon->SetAttachments(Att);
@@ -737,7 +841,7 @@ void UCountyEquipmentComponent::CycleCurrentWeaponUnderbarrel()
 
 void UCountyEquipmentComponent::CycleCurrentWeaponMagazine()
 {
-	if (!GetOwner() || !GetOwner()->HasAuthority() || !CurrentWeapon) return;
+	if (!GetOwner() || !GetOwner()->HasAuthority() || !CanUseEquippedWeapon()) return;
 	FCountyWeaponAttachmentLoadout Att = CurrentWeapon->GetAttachments();
 	Att.Magazine = static_cast<ECountyMagazineAttachment>((static_cast<uint8>(Att.Magazine) + 1) % 3);
 	CurrentWeapon->SetAttachments(Att);

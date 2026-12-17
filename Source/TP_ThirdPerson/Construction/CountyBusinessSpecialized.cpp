@@ -6,6 +6,8 @@
 #include "Construction/CountyArcadeMinigameWidget.h"
 #include "Construction/CountyBuildActors.h"
 #include "Construction/CountyBusinessActors.h"
+#include "Construction/CountyBusinessCheckpoint.h"
+#include "Construction/CountyLedgerCheckpoint.h"
 #include "Construction/CountyWorldSaveGame.h"
 #include "CountyGameplayContracts/CountyVehicleInterfaces.h"
 #include "Engine/World.h"
@@ -27,12 +29,6 @@ namespace
 		}
 		return county::sim::EntityId::parse(TCHAR_TO_UTF8(*Guid.ToString(EGuidFormats::DigitsWithHyphensLower)))
 			.value_or(county::sim::EntityId{});
-	}
-
-	county::sim::SimTime CurrentSimTime(const UWorld* World)
-	{
-		const int64 Sec = World ? FMath::Max<int64>(0, FMath::TruncToInt64(World->GetTimeSeconds())) : 0;
-		return county::sim::SimTime::make(Sec).value_or(county::sim::SimTime{});
 	}
 
 	TOptional<ECountyMachineKind> SpecializedMachineForStep(const ECountyBusinessType Type, const int32 Step)
@@ -101,7 +97,7 @@ bool UCountyConstructionSubsystem::DepositToCompanyWallet(const FString& PlotId,
 	const auto CompanyWalletId = DomainIdForKey(TEXT("company.wallet.") + PlotId);
 	const auto CmdId = DomainIdForKey(FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphensLower));
 	const auto Res = Bank.transfer(CmdId, PlayerOwnerId, PlayerWalletId, CompanyWalletId,
-		AmountCents, "Owner capital deposit", CurrentSimTime(GetWorld()));
+		AmountCents, "Owner capital deposit", CurrentSimTime());
 	if (Res.error != county::sim::BankError::None)
 	{
 		PostBanner(TEXT("Insufficient personal funds for company deposit."));
@@ -129,7 +125,7 @@ bool UCountyConstructionSubsystem::WithdrawFromCompanyWallet(const FString& Plot
 	const auto CompanyWalletId = DomainIdForKey(TEXT("company.wallet.") + PlotId);
 	const auto CmdId = DomainIdForKey(FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphensLower));
 	const auto Res = Bank.transfer(CmdId, PlayerOwnerId, CompanyWalletId, PlayerWalletId,
-		AmountCents, "Company owner draw", CurrentSimTime(GetWorld()));
+		AmountCents, "Company owner draw", CurrentSimTime());
 	if (Res.error != county::sim::BankError::None)
 	{
 		PostBanner(TEXT("Company wallet has insufficient funds for withdrawal."));
@@ -202,7 +198,7 @@ bool UCountyConstructionSubsystem::AdvanceSpecializedBusiness(FCountyPlotState& 
 	const auto SiteId = DomainIdForKey(TEXT("business.site.") + Plot.PlotId);
 	const auto BuyerWallet = BusinessOperations->snapshot().buyer_wallet;
 	const auto SupplierWallet = BusinessOperations->snapshot().supplier_wallet;
-	const SimTime Now = CurrentSimTime(World);
+	const SimTime Now = CurrentSimTime();
 	const auto CmdId = DomainIdForKey(FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphensLower));
 	int64 StepCost = 0;
 	int64 StepReward = 0;
@@ -393,7 +389,7 @@ bool UCountyConstructionSubsystem::DeliverFuelTanker(const FString& PlotId, cons
 	const auto CmdId = DomainIdForKey(FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphensLower));
 	const int64 WholesaleCents = Liters * 90; // $0.90/L wholesale
 	const auto Err = CountyDomains->deliver_fuel(CmdId, PlayerOwnerId, SiteId,
-		BusinessOperations->snapshot().supplier_wallet, Liters, WholesaleCents, CurrentSimTime(GetWorld()));
+		BusinessOperations->snapshot().supplier_wallet, Liters, WholesaleCents, CurrentSimTime());
 	if (Err != county::sim::DomainError::None)
 	{
 		PostBanner(TEXT("Fuel tanker delivery rejected (check tank capacity or funds)."));
@@ -422,7 +418,7 @@ bool UCountyConstructionSubsystem::DispenseFuelToVehicle(const FString& PlotId, 
 	// Ensure driver entity matches buyer_wallet owner
 	const auto WalletInfo = Bank.wallet(BuyerWallet);
 	const auto DriverId = WalletInfo ? WalletInfo->owner_id : MarketOwner;
-	const county::sim::SimTime Now = CurrentSimTime(GetWorld());
+	const county::sim::SimTime Now = CurrentSimTime();
 
 	const auto StartCmd = DomainIdForKey(FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphensLower));
 	if (CountyDomains->start_pump(StartCmd, PumpId, SiteId, DriverId, BuyerWallet, VehId, RequestedLiters, Now) != county::sim::DomainError::None)
@@ -481,7 +477,7 @@ bool UCountyConstructionSubsystem::SignRentalLease(const FString& PlotId, const 
 	const auto TenantId = WalletInfo ? WalletInfo->owner_id : PlayerOwnerId;
 	const auto CmdId = DomainIdForKey(FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphensLower));
 	if (CountyDomains->sign_lease(CmdId, SiteId, LeaseId, TenantId, BuyerWallet, DomainEscrowWalletId,
-		RentCents, DepositCents, CurrentSimTime(GetWorld())) != county::sim::DomainError::None)
+		RentCents, DepositCents, CurrentSimTime()) != county::sim::DomainError::None)
 	{
 		return false;
 	}
@@ -497,7 +493,7 @@ bool UCountyConstructionSubsystem::CollectScheduledRent(const FString& PlotId, c
 	EnsurePlotDomainInitialized(*Plot);
 	const auto SiteId = DomainIdForKey(TEXT("business.site.") + PlotId);
 	const auto CmdId = DomainIdForKey(FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphensLower));
-	if (CountyDomains->collect_rent(CmdId, PlayerOwnerId, SiteId, PeriodIndex, CurrentSimTime(GetWorld())) != county::sim::DomainError::None)
+	if (CountyDomains->collect_rent(CmdId, PlayerOwnerId, SiteId, PeriodIndex, CurrentSimTime()) != county::sim::DomainError::None)
 	{
 		return false;
 	}
@@ -557,14 +553,14 @@ bool UCountyConstructionSubsystem::ClosePropertyBrokerageSale(const FString& Plo
 
 	const auto OfferCmd = DomainIdForKey(FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphensLower));
 	if (CountyDomains->submit_property_escrow(OfferCmd, SiteId, BuyerId, BuyerWallet, DomainEscrowWalletId,
-		Prop->asking_price_cents, CurrentSimTime(GetWorld())) != county::sim::DomainError::None)
+		Prop->asking_price_cents, CurrentSimTime()) != county::sim::DomainError::None)
 	{
 		return false;
 	}
 	Prop = CountyDomains->property(SiteId);
 	const auto CloseCmd = DomainIdForKey(FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphensLower));
 	if (!Prop || CountyDomains->close_property_sale(CloseCmd, PlayerOwnerId, SiteId, Prop->revision,
-		CurrentSimTime(GetWorld())) != county::sim::DomainError::None)
+		CurrentSimTime()) != county::sim::DomainError::None)
 	{
 		return false;
 	}
@@ -589,7 +585,7 @@ bool UCountyConstructionSubsystem::AcceptConstructionBid(const FString& PlotId, 
 	const auto CmdId = DomainIdForKey(FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphensLower));
 	if (CountyDomains->accept_contractor_bid(CmdId, ConId, PlayerOwnerId, PlayerWalletId, ClientId, BuyerWallet,
 		DomainEscrowWalletId, DomainIdForKey(PlotId), TCHAR_TO_UTF8(*PlanId), 20, 3, MilestonePayoutCents,
-		CurrentSimTime(GetWorld())) != county::sim::DomainError::None)
+		CurrentSimTime()) != county::sim::DomainError::None)
 	{
 		return false;
 	}
@@ -617,7 +613,7 @@ bool UCountyConstructionSubsystem::CompleteContractorMilestone(const FString& Pl
 	if (!Plot || !Plot->bOwned || !CountyDomains) return false;
 	const auto ConId = DomainIdForKey(TEXT("contract.") + PlotId);
 	const auto CmdId = DomainIdForKey(FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphensLower));
-	if (CountyDomains->settle_contract_milestone(CmdId, PlayerOwnerId, ConId, CurrentSimTime(GetWorld())) != county::sim::DomainError::None)
+	if (CountyDomains->settle_contract_milestone(CmdId, PlayerOwnerId, ConId, CurrentSimTime()) != county::sim::DomainError::None)
 	{
 		PostBanner(TEXT("Code inspection required before milestone settlement!"));
 		return false;
@@ -661,7 +657,7 @@ bool UCountyConstructionSubsystem::CompleteClinicVisit(const FString& PlotId, AA
 		return false;
 	}
 	const auto CmdId = DomainIdForKey(FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphensLower));
-	if (CountyDomains->complete_and_bill_visit(CmdId, PlayerOwnerId, ApptId, CurrentSimTime(GetWorld())) != county::sim::DomainError::None)
+	if (CountyDomains->complete_and_bill_visit(CmdId, PlayerOwnerId, ApptId, CurrentSimTime()) != county::sim::DomainError::None)
 	{
 		PostBanner(TEXT("Clinic visit failed (check medical supply kits or billing)."));
 		return false;
@@ -727,7 +723,7 @@ bool UCountyConstructionSubsystem::CreateAndCompleteVehicleRepair(const FString&
 	{
 		const auto RestockCmd = DomainIdForKey(FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphensLower));
 		(void)CountyDomains->restock_repair_parts(RestockCmd, PlayerOwnerId, ShopId,
-			BusinessOperations->snapshot().supplier_wallet, 4, 10000, CurrentSimTime(GetWorld()));
+			BusinessOperations->snapshot().supplier_wallet, 4, 10000, CurrentSimTime());
 	}
 
 	if (CountyDomains->create_repair_order(OrderId, ShopId, VehId, CustomerId, BuyerWallet,
@@ -740,7 +736,7 @@ bool UCountyConstructionSubsystem::CreateAndCompleteVehicleRepair(const FString&
 		return false;
 	}
 	const auto SettleCmd = DomainIdForKey(FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphensLower));
-	if (CountyDomains->complete_repair_and_invoice(SettleCmd, PlayerOwnerId, OrderId, CurrentSimTime(GetWorld())) != county::sim::DomainError::None)
+	if (CountyDomains->complete_repair_and_invoice(SettleCmd, PlayerOwnerId, OrderId, CurrentSimTime()) != county::sim::DomainError::None)
 	{
 		return false;
 	}
@@ -782,7 +778,7 @@ bool UCountyConstructionSubsystem::DispatchWarehouseManifest(const FString& Dest
 	const auto BuyerId = WalletInfo ? WalletInfo->owner_id : PlayerOwnerId;
 
 	if (CountyDomains->dispatch_warehouse_manifest(CmdId, PlayerOwnerId, ManId, WhId, BuyerId, BuyerWallet,
-		DomainIdForKey(DestPlotId), TCHAR_TO_UTF8(*ItemId), Quantity, 5000, CurrentSimTime(GetWorld())) != county::sim::DomainError::None)
+		DomainIdForKey(DestPlotId), TCHAR_TO_UTF8(*ItemId), Quantity, 5000, CurrentSimTime()) != county::sim::DomainError::None)
 	{
 		PostBanner(TEXT("Warehouse bin has insufficient stock for dispatch."));
 		return false;
@@ -802,7 +798,7 @@ bool UCountyConstructionSubsystem::OriginateBusinessLoan(const int64 PrincipalCe
 	const auto LoanId = DomainIdForKey(LoanGuid.ToString(EGuidFormats::DigitsWithHyphensLower));
 	const auto CmdId = DomainIdForKey(FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphensLower));
 	if (CountyDomains->originate_loan(CmdId, LoanId, PlayerOwnerId, PlayerWalletId, DomainLenderWalletId,
-		PrincipalCents, RateBps, CurrentSimTime(GetWorld())) != county::sim::DomainError::None)
+		PrincipalCents, RateBps, CurrentSimTime()) != county::sim::DomainError::None)
 	{
 		return false;
 	}
@@ -823,7 +819,7 @@ bool UCountyConstructionSubsystem::RepayBusinessLoan(const FString& LoanIdStr, c
 	if (!CountyDomains || AmountCents <= 0 || !GetWorld() || GetWorld()->GetNetMode() == NM_Client) return false;
 	const auto LoanId = DomainIdForKey(LoanIdStr);
 	const auto CmdId = DomainIdForKey(FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphensLower));
-	if (CountyDomains->repay_loan(CmdId, PlayerOwnerId, LoanId, AmountCents, CurrentSimTime(GetWorld())) != county::sim::DomainError::None)
+	if (CountyDomains->repay_loan(CmdId, PlayerOwnerId, LoanId, AmountCents, CurrentSimTime()) != county::sim::DomainError::None)
 	{
 		return false;
 	}
@@ -872,7 +868,7 @@ bool UCountyConstructionSubsystem::RunOptInScenarioAction(const bool bIsCrisisRe
 	const auto CmdId = DomainIdForKey(FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphensLower));
 	const int64 Allowance = bIsCrisisResponse ? 15000 : 12000;
 	const bool bOk = CountyDomains->complete_scenario(CmdId, SessId, PlayerOwnerId, PlayerWalletId, DomainPublicWalletId,
-		bIsCrisisResponse, bOptedIn, Allowance, CurrentSimTime(GetWorld()), 30) == county::sim::DomainError::None;
+		bIsCrisisResponse, bOptedIn, Allowance, CurrentSimTime(), 30) == county::sim::DomainError::None;
 	if (bOk)
 	{
 		PostBanner(bIsCrisisResponse ? TEXT("Crisis Responder Task Completed (+$150 allowance)") : TEXT("Opt-in Scenario Completed (+$120 reward)"));
@@ -946,11 +942,33 @@ void UCountyConstructionSubsystem::StepCustomerSimulation(const float DeltaTime)
 
 bool UCountyConstructionSubsystem::SaveCountyWorld(const FString& SlotName)
 {
-	UCountyWorldSaveGame* SaveObj = Cast<UCountyWorldSaveGame>(
-		UGameplayStatics::CreateSaveGameObject(UCountyWorldSaveGame::StaticClass()));
-	if (!SaveObj) return false;
+	UCountyWorldSaveGame* Save = NewObject<UCountyWorldSaveGame>();
+	return CaptureCountyWorld(*Save)
+		&& UGameplayStatics::SaveGameToSlot(Save, SlotName, UCountyWorldSaveGame::DefaultUserIndex);
+}
 
+bool UCountyConstructionSubsystem::CaptureCountyWorld(UCountyWorldSaveGame& Save) const
+{
+	if (!GetWorld() || GetWorld()->GetNetMode() == NM_Client)
+	{
+		return false;
+	}
+	UCountyWorldSaveGame* SaveObj = &Save;
+	SaveObj->Plots.Reset();
+	SaveObj->Employees.Reset();
+	SaveObj->Orders = Orders;
+	SaveObj->CustomBlueprints = Blueprints.FilterByPredicate([](const FCountyBuildingTemplate& Blueprint)
+	{
+		return Blueprint.TemplateId.StartsWith(TEXT("custom_"));
+	});
 	SaveObj->PlayerBalanceCents = GetPlayerBalanceCents();
+	SaveObj->SimulationSeconds = GetSimulationSeconds();
+	if (!BusinessOperations || !CountyDomains
+		|| !CountyLedgerCheckpoint::Capture(Bank, CommandCounter, SaveObj->BankLedger)
+		|| !CountyBusinessCheckpoint::Capture(BusinessOperations->snapshot(), CountyDomains->snapshot(), SaveObj->BusinessCheckpoint))
+	{
+		return false;
+	}
 	SaveObj->PlayerCatalogStock = PlayerCatalogStock;
 	SaveObj->OwnedVehicleIds = OwnedVehicleIds;
 	SaveObj->TransactionLog = TransactionLog;
@@ -1000,14 +1018,15 @@ bool UCountyConstructionSubsystem::SaveCountyWorld(const FString& SlotName)
 		{
 			if (M.IsValid())
 			{
-				Rec.Modules.Add({M->GetPieceKind(), M->GetGridX(), M->GetGridY(), M->GetFloorLevel(), M->GetRotationDeg(), M->GetFinishStyle()});
+				Rec.Modules.Add({M->GetPieceKind(), M->GetGridX(), M->GetGridY(), M->GetFloorLevel(), M->GetRotationDeg(), M->GetFinishStyle(), M->GetModuleId()});
 			}
 		}
 		for (const TWeakObjectPtr<ACountyPlacedMachine>& Mac : P.PlacedMachines)
 		{
 			if (Mac.IsValid())
 			{
-				Rec.Machines.Add({Mac->GetMachineKind(), Mac->GetActorLocation(), static_cast<float>(Mac->GetActorRotation().Yaw)});
+				Rec.Machines.Add({Mac->GetMachineKind(), Mac->GetActorLocation(), static_cast<float>(Mac->GetActorRotation().Yaw),
+					Mac->GetPersistentMachineId(), Mac->IsRunningCycle(), Mac->GetCycleProgress(), Mac->GetReadyBatches()});
 			}
 		}
 		SaveObj->Plots.Add(Rec);
@@ -1036,31 +1055,79 @@ bool UCountyConstructionSubsystem::SaveCountyWorld(const FString& SlotName)
 			SaveObj->CampaignChapterProgress, SaveObj->CampaignChoices);
 	}
 
-	const bool bSaved = UGameplayStatics::SaveGameToSlot(SaveObj, SlotName, UCountyWorldSaveGame::DefaultUserIndex);
-	if (bSaved) PostBanner(TEXT("Saved County world & business state."));
-	return bSaved;
+	return true;
 }
 
 bool UCountyConstructionSubsystem::LoadCountyWorld(const FString& SlotName)
 {
-	if (!UGameplayStatics::DoesSaveGameExist(SlotName, UCountyWorldSaveGame::DefaultUserIndex))
+	if (!GetWorld() || GetWorld()->GetNetMode() == NM_Client)
 	{
 		return false;
 	}
-	UCountyWorldSaveGame* SaveObj = Cast<UCountyWorldSaveGame>(
+	const UCountyWorldSaveGame* Save = Cast<UCountyWorldSaveGame>(
 		UGameplayStatics::LoadGameFromSlot(SlotName, UCountyWorldSaveGame::DefaultUserIndex));
-	if (!SaveObj) return false;
+	return Save && RestoreCountyWorld(*Save);
+}
 
-	// Reconcile personal bank wallet balance cleanly
-	const int64 CurBal = GetPlayerBalanceCents();
-	const int64 Diff = SaveObj->PlayerBalanceCents - CurBal;
-	if (Diff > 0)
+bool UCountyConstructionSubsystem::RestoreCountyWorld(const UCountyWorldSaveGame& Save)
+{
+	if (!GetWorld() || GetWorld()->GetNetMode() == NM_Client || !Save.IsCompatible())
 	{
-		CreditPlayerRevenue(Diff, TEXT("Restored Saved Balance"));
+		return false;
 	}
-	else if (Diff < 0)
+	const UCountyWorldSaveGame* SaveObj = &Save;
+	for (const FCountySavedPlotRecord& Plot : SaveObj->Plots)
 	{
-		DebitPlayer(-Diff, TEXT("Restored Saved Balance"));
+		if (!FindPlotById(Plot.PlotId))
+		{
+			return false;
+		}
+	}
+
+	county::sim::BusinessSnapshot LoadedBusinesses;
+	county::sim::CountyDomainsSnapshot LoadedDomains;
+	const bool bHasBusinessSnapshot = !SaveObj->BusinessCheckpoint.IsEmpty();
+	if (bHasBusinessSnapshot && !CountyBusinessCheckpoint::Restore(SaveObj->BusinessCheckpoint, LoadedBusinesses, LoadedDomains))
+	{
+		return false;
+	}
+	if (!SaveObj->BankLedger.IsEmpty())
+	{
+		county::sim::Bank LoadedBank;
+		uint64 LoadedCommandCounter = 0;
+		if (!CountyLedgerCheckpoint::Restore(SaveObj->BankLedger, LoadedBank, LoadedCommandCounter,
+			bHasBusinessSnapshot ? &LoadedBusinesses : nullptr))
+		{
+			return false;
+		}
+		const auto Wallet = LoadedBank.wallet(PlayerWalletId);
+		if (!Wallet || Wallet->balance_minor_units != SaveObj->PlayerBalanceCents)
+		{
+			return false;
+		}
+		// Domain adapters keep their reference to this Bank instance. Replace its values
+		// only after checking every saved wallet and replaying the journal successfully.
+		Bank = std::move(LoadedBank);
+		CommandCounter = LoadedCommandCounter;
+		if (bHasBusinessSnapshot)
+		{
+			BusinessOperations = std::make_unique<county::sim::BusinessOperations>(Bank, std::move(LoadedBusinesses));
+			CountyDomains = std::make_unique<county::sim::CountyDomains>(Bank, std::move(LoadedDomains));
+			SimulationOffsetSeconds = SaveObj->SimulationSeconds - GetWorld()->GetTimeSeconds();
+		}
+	}
+	else
+	{
+		// Version 1 only saved the resident balance, with no authoritative journal.
+		const int64 Difference = SaveObj->PlayerBalanceCents - GetPlayerBalanceCents();
+		if (Difference > 0)
+		{
+			CreditPlayerRevenue(Difference, TEXT("Restored Legacy Balance"));
+		}
+		else if (Difference < 0 && !DebitPlayer(-Difference, TEXT("Restored Legacy Balance")))
+		{
+			return false;
+		}
 	}
 
 	PlayerCatalogStock = SaveObj->PlayerCatalogStock;
@@ -1117,31 +1184,63 @@ bool UCountyConstructionSubsystem::LoadCountyWorld(const FString& SlotName)
 			{
 				P->PlotActor->RefreshVisualState(true, P->bDeliveryBayUpgraded, P->MaterialStock, P->MachineStock.Num());
 			}
-			// Restore physical modules & machines if none currently exist on plot
-			if (P->BuiltModules.Num() == 0 && GetWorld())
+			// These actors reconstruct committed records without replaying placement costs.
+			UWorld* World = GetWorld();
+			FActorSpawnParameters Spawn;
+			Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			if (P->BuiltModules.IsEmpty())
 			{
-				for (const FCountySavedModuleRecord& M : Rec.Modules)
+				for (const FCountySavedModuleRecord& Module : Rec.Modules)
 				{
-					FCountyMaterialCost Cost = GetPieceMaterialCost(M.Kind);
-					for (int32 i = 0; i < static_cast<int32>(ECountyMaterialType::Count); ++i)
+					const FVector Position = P->CenterWorld + FVector(Module.GridX * 200.0, Module.GridY * 200.0, Module.FloorLevel * 300.0);
+					ACountyBuildModuleActor* Actor = World->SpawnActor<ACountyBuildModuleActor>(
+						ACountyBuildModuleActor::StaticClass(), Position, FRotator(0.0, Module.RotationDeg, 0.0), Spawn);
+					if (!Actor)
 					{
-						P->MaterialStock.AddByType(static_cast<ECountyMaterialType>(i), Cost.GetByType(static_cast<ECountyMaterialType>(i)));
+						return false;
 					}
-					FString IgnReason;
-					PlaceModuleOnPlot(P->PlotId, M.Kind, M.GridX, M.GridY, M.FloorLevel, M.RotationDeg, M.Finish, IgnReason);
+					const FString Id = Module.ModuleId.IsEmpty() ? FString::Printf(TEXT("MOD-%04llu"), CommandCounter++) : Module.ModuleId;
+					Actor->BuildGeometry(Id, P->PlotId, Module.GridX, Module.GridY, Module.FloorLevel,
+						Module.Kind, Module.RotationDeg, Module.Finish, false, true);
+					P->BuiltModules.Add(Actor);
 				}
 			}
-			if (P->PlacedMachines.Num() == 0 && GetWorld())
+			if (P->PlacedMachines.IsEmpty())
 			{
-				for (const FCountySavedMachineRecord& Mac : Rec.Machines)
+				for (const FCountySavedMachineRecord& Machine : Rec.Machines)
 				{
-					P->MachineStock.FindOrAdd(Mac.Kind) += 1;
-					FString IgnReason;
-					PlaceMachineOnPlot(P->PlotId, Mac.Kind, Mac.WorldLocation, Mac.YawDeg, IgnReason);
+					ACountyPlacedMachine* Actor = World->SpawnActor<ACountyPlacedMachine>(ACountyPlacedMachine::StaticClass(),
+						Machine.WorldLocation, FRotator(0.0, Machine.YawDeg, 0.0), Spawn);
+					if (!Actor)
+					{
+						return false;
+					}
+					Actor->ConfigureMachine(P->PlotId, Machine.Kind, false, true);
+					Actor->RestoreCycle(Machine.MachineId, Machine.bCycleRunning, Machine.CycleProgress, Machine.ReadyBatches);
+					P->PlacedMachines.Add(Actor);
 				}
 			}
 		}
 	}
+
+	for (ACountyDeliveryTruck* OldTruck : ActiveTrucks)
+	{
+		if (IsValid(OldTruck))
+		{
+			OldTruck->Destroy();
+		}
+	}
+	ActiveTrucks.Reset();
+	Orders = SaveObj->Orders;
+	for (const FCountyDeliveryOrder& Order : Orders)
+	{
+		if (const FCountyPlotState* Plot = FindPlotById(Order.PlotId))
+		{
+			SpawnDeliveryTruck(Order, *Plot);
+		}
+	}
+	Blueprints.RemoveAll([](const FCountyBuildingTemplate& Blueprint) { return Blueprint.TemplateId.StartsWith(TEXT("custom_")); });
+	Blueprints.Append(SaveObj->CustomBlueprints);
 
 	// Restore employees cleanly
 	for (FCountyEmployeeRecord& Old : HiredEmployees)
@@ -1163,7 +1262,7 @@ bool UCountyConstructionSubsystem::LoadCountyWorld(const FString& SlotName)
 		R.Happiness = ER.Happiness;
 		R.bIsManager = ER.bIsManager;
 		R.MoodBanner = R.bIsManager ? TEXT("Site Manager") : TEXT("Restored");
-		if (BusinessOperations)
+		if (BusinessOperations && !bHasBusinessSnapshot)
 		{
 			const auto Role = R.bIsManager ? county::sim::CompanyRole::Manager : county::sim::CompanyRole::Employee;
 			(void)BusinessOperations->hire(DomainIdForKey(TEXT("business.worker.") + R.EmployeeId),

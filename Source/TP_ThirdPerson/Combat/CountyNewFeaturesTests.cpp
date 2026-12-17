@@ -27,6 +27,7 @@
 #include "Quests/CountyQuestSubsystem.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/AudioComponent.h"
+#include "Components/DecalComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -911,22 +912,21 @@ bool FCountyWeaponsPoliceOverhaulTest::RunTest(const FString& Parameters)
 	FakeHit.ImpactNormal = FVector(0.0f, -1.0f, 0.0f);
 	CombatSys->SpawnImpactEffects(FakeHit, PatrolRifle);
 
-	UStaticMeshComponent* FoundBulletSpot = nullptr;
-	for (UActorComponent* Comp : Wall->GetComponents())
+	UDecalComponent* FoundBulletSpot = nullptr;
+	for (USceneComponent* Comp : WallMesh->GetAttachChildren())
 	{
-		if (UStaticMeshComponent* SMC = Cast<UStaticMeshComponent>(Comp); SMC && SMC != WallMesh)
+		if (UDecalComponent* Decal = Cast<UDecalComponent>(Comp))
 		{
-			FoundBulletSpot = SMC;
+			FoundBulletSpot = Decal;
 			break;
 		}
 	}
-	TestNotNull(TEXT("Bullet impact spot spawned attached to hit mesh"), FoundBulletSpot);
+	TestNotNull(TEXT("The projected impact mark is attached to the hit component"), FoundBulletSpot);
 	if (FoundBulletSpot)
 	{
-		const FVector WorldScale = FoundBulletSpot->GetComponentScale();
-		TestTrue(FString::Printf(TEXT("Bullet impact spot is tiny (<= 0.035), not massive puck; got (%.4f, %.4f, %.4f)"),
-			WorldScale.X, WorldScale.Y, WorldScale.Z),
-			WorldScale.X <= 0.035f && WorldScale.Y <= 0.035f && WorldScale.Z <= 0.006f);
+		const FVector Extents = FoundBulletSpot->DecalSize * FoundBulletSpot->GetComponentScale().GetAbs();
+		TestTrue(TEXT("Mark projection stays under 3 cm wide on a non-uniformly scaled wall"),
+			Extents.X <= 0.36 && Extents.Y <= 1.51 && Extents.Z <= 1.51);
 	}
 
 	// 3b. Shooting NPC kills them & dispatches police

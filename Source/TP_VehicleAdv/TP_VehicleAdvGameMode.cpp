@@ -8,12 +8,100 @@
 #include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
 #include "TP_VehicleAdvPawn.h"
+#include "Character/CountyCharacterAppearanceComponent.h"
+#include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
+#include "Lifecycle/CountyLanSessionSubsystem.h"
+#include "String/LexFromString.h"
 
 ATP_VehicleAdvGameMode::ATP_VehicleAdvGameMode()
 {
 	PlayerControllerClass = ATP_VehicleAdvPlayerController::StaticClass();
 	AdditionalVehiclePawnClass = ACountyCargoVanPawn::StaticClass();
 	TutorialGuideClass = ATutorialGuideCharacter::StaticClass();
+}
+
+void ATP_VehicleAdvGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
+{
+	Super::InitGame(MapName, Options, ErrorMessage);
+	bCountyTitle = GetNetMode() == NM_Standalone && UGameplayStatics::HasOption(Options, TEXT("CountyTitle"));
+	bCountyLobby = UGameplayStatics::HasOption(Options, TEXT("CountyLobby"));
+	TArray<FString> Indices;
+	UGameplayStatics::ParseOption(Options, TEXT("CountyAppearance")).ParseIntoArray(Indices, TEXT(","), false);
+	if (Indices.Num() == 8)
+	{
+		for (const FString& Index : Indices)
+		{
+			int32 Value = 0;
+			if (!LexTryParseString(Value, *Index))
+			{
+				StartingAppearance.Reset();
+				break;
+			}
+			StartingAppearance.Add(Value);
+		}
+	}
+}
+
+void ATP_VehicleAdvGameMode::ApplyStartingAppearance(UCountyCharacterAppearanceComponent* Appearance)
+{
+	if (Appearance && StartingAppearance.Num() == 8)
+	{
+		Appearance->ApplyCustomizationIndices(StartingAppearance[0], StartingAppearance[1], StartingAppearance[2],
+			StartingAppearance[3], StartingAppearance[4], StartingAppearance[5], StartingAppearance[6], false, StartingAppearance[7]);
+		StartingAppearance.Reset();
+	}
+}
+
+void ATP_VehicleAdvGameMode::BeginPlay()
+{
+	Super::BeginPlay();
+	if (bCountyLobby && GetNetMode() == NM_ListenServer)
+	{
+		if (UCountyLanSessionSubsystem* LAN = GetGameInstance()->GetSubsystem<UCountyLanSessionSubsystem>())
+		{
+			LAN->AdvertiseLobby();
+		}
+	}
+}
+
+void ATP_VehicleAdvGameMode::HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer)
+{
+	if (bCountyTitle || bCountyLobby)
+	{
+		if (ATP_VehicleAdvPlayerController* CountyPlayer = Cast<ATP_VehicleAdvPlayerController>(NewPlayer))
+		{
+			if (bCountyLobby)
+			{
+				CountyPlayer->ClientSetCountyLobby(true);
+			}
+		}
+		return;
+	}
+	Super::HandleStartingNewPlayer_Implementation(NewPlayer);
+}
+
+bool ATP_VehicleAdvGameMode::StartCountyLobby(const ATP_VehicleAdvPlayerController* Requester)
+{
+	if (!bCountyLobby || GetNetMode() != NM_ListenServer || !Requester || !Requester->IsLocalController())
+	{
+		return false;
+	}
+	bCountyLobby = false;
+	if (UCountyLanSessionSubsystem* LAN = GetGameInstance()->GetSubsystem<UCountyLanSessionSubsystem>())
+	{
+		LAN->MarkSessionStarted();
+	}
+	EnsureCountyWorldActors();
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		if (ATP_VehicleAdvPlayerController* CountyPlayer = Cast<ATP_VehicleAdvPlayerController>(It->Get()))
+		{
+			RestartPlayer(CountyPlayer);
+			CountyPlayer->ClientSetCountyLobby(false);
+		}
+	}
+	return true;
 }
 
 APawn* ATP_VehicleAdvGameMode::SpawnDefaultPawnFor_Implementation(AController* NewPlayer, AActor* StartSpot)
@@ -40,7 +128,14 @@ APawn* ATP_VehicleAdvGameMode::SpawnDefaultPawnFor_Implementation(AController* N
 void ATP_VehicleAdvGameMode::PostLogin(APlayerController* NewPlayer)
 {
 	Super::PostLogin(NewPlayer);
+	if (!bCountyTitle && !bCountyLobby)
+	{
+		EnsureCountyWorldActors();
+	}
+}
 
+void ATP_VehicleAdvGameMode::EnsureCountyWorldActors()
+{
 	// One tutorial guide per world: Alex Morgan greets new arrivals.
 	if (!bGuideSpawned && TutorialGuideClass && GetWorld())
 	{

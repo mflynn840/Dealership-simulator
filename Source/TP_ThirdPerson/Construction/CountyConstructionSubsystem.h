@@ -24,6 +24,7 @@ class ACountyPlacedMachine;
 class ACountyTrainingRange;
 class APlayerController;
 class UCountyArcadeMinigameWidget;
+class UCountyWorldSaveGame;
 
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FCountyVehiclePurchasedDelegate, const FCountyDealershipCarSpec& /*Spec*/, const FVector& /*SpawnLoc*/, const FRotator& /*SpawnRot*/);
 
@@ -120,6 +121,9 @@ public:
 	// ---- Durable World Save & Load ----------------------------------------
 	bool SaveCountyWorld(const FString& SlotName = TEXT("CountyWorldState"));
 	bool LoadCountyWorld(const FString& SlotName = TEXT("CountyWorldState"));
+	bool CaptureCountyWorld(UCountyWorldSaveGame& Save) const;
+	bool RestoreCountyWorld(const UCountyWorldSaveGame& Save);
+	bool IsWorldPopulated() const { return bWorldPopulated; }
 
 	// ---- NPC-Run Town Businesses (Active Whenever Player Owns 0 Sites of That Type) ----
 	void SyncNpcTownFirmsWithPlayerOwnership();
@@ -262,6 +266,7 @@ private:
 		TOptional<ECountyMachineKind> AtMachine);
 	void StepCustomerSimulation(float DeltaTime);
 	void EnsurePlotDomainInitialized(FCountyPlotState& Plot);
+	void SpawnDeliveryTruck(const FCountyDeliveryOrder& Order, const FCountyPlotState& Plot);
 
 	county::sim::Bank Bank;
 	std::unique_ptr<county::sim::BusinessOperations> BusinessOperations;
@@ -275,6 +280,9 @@ private:
 	county::sim::EntityId DomainPublicWalletId;
 	county::sim::EntityId DomainLenderWalletId;
 	county::sim::EntityId DomainWarrantyWalletId;
+	double GetSimulationSeconds() const;
+	county::sim::SimTime CurrentSimTime() const;
+	double SimulationOffsetSeconds = 0.0;
 	uint64 CommandCounter = 1;
 	uint64 EmployeeCounter = 1;
 

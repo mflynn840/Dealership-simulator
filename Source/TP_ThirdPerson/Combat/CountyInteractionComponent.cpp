@@ -3,6 +3,7 @@
 #include "Combat/CountyInteractionComponent.h"
 
 #include "Combat/CountyInteractable.h"
+#include "Combat/CountyHealthComponent.h"
 #include "Combat/CountyTrainingRange.h"
 #include "Components/PrimitiveComponent.h"
 #include "CountyGameplayContracts/CountyVehicleInterfaces.h"
@@ -15,9 +16,19 @@
 
 namespace
 {
+	bool IsLivingActor(const AActor* Actor)
+	{
+		if (!IsValid(Actor))
+		{
+			return false;
+		}
+		const UCountyHealthComponent* Health = Actor->FindComponentByClass<UCountyHealthComponent>();
+		return !Health || !Health->IsDead();
+	}
+
 	bool IsInteractableTargetHit(const AActor* Actor, const UPrimitiveComponent* Component)
 	{
-		if (!IsValid(Actor) || !Actor->Implements<UCountyInteractable>())
+		if (!IsLivingActor(Actor) || !Actor->Implements<UCountyInteractable>())
 		{
 			return false;
 		}
@@ -81,13 +92,13 @@ bool UCountyInteractionComponent::TryInteract()
 
 void UCountyInteractionComponent::ServerInteract_Implementation(AActor* RequestedTarget)
 {
-	if (!IsValid(RequestedTarget) || !RequestedTarget->Implements<UCountyInteractable>())
+	if (!IsLivingActor(RequestedTarget) || !RequestedTarget->Implements<UCountyInteractable>())
 	{
 		return;
 	}
 	APlayerController* PlayerController = Cast<APlayerController>(GetOwner());
 	APawn* Interactor = PlayerController ? PlayerController->GetPawn() : nullptr;
-	if (!Interactor)
+	if (!IsLivingActor(Interactor))
 	{
 		return;
 	}
@@ -116,6 +127,10 @@ bool UCountyInteractionComponent::TraceForInteractable(AActor*& OutTarget) const
 	PlayerController->GetPlayerViewPoint(ViewLocation, ViewRotation);
 	const FVector ViewDir = ViewRotation.Vector().GetSafeNormal();
 	const APawn* Pawn = PlayerController->GetPawn();
+	if (!IsLivingActor(Pawn))
+	{
+		return false;
+	}
 	// Offset past third-person camera boom distance so InteractionRangeCm measures reach from the character.
 	const float CameraToPawnDist = Pawn ? FMath::Max(0.0f, FVector::DotProduct(Pawn->GetActorLocation() - ViewLocation, ViewDir)) : 0.0f;
 	const FVector TraceStart = ViewLocation + ViewDir * FMath::Max(0.0f, CameraToPawnDist - 40.0f);
@@ -194,7 +209,7 @@ bool UCountyInteractionComponent::FindNearbyVehicle(AActor*& OutVehicle) const
 	OutVehicle = nullptr;
 	const APlayerController* PlayerController = Cast<APlayerController>(GetOwner());
 	const APawn* CurrentPawn = PlayerController ? PlayerController->GetPawn() : nullptr;
-	if (!PlayerController || !CurrentPawn)
+	if (!PlayerController || !IsLivingActor(CurrentPawn))
 	{
 		return false;
 	}

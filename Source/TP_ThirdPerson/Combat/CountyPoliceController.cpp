@@ -27,6 +27,21 @@ void ACountyPoliceController::SetAssignedWeapon(ACountyFirearm* InWeapon)
 	AssignedWeapon = InWeapon;
 }
 
+void ACountyPoliceController::ReleaseAssignedWeapon()
+{
+	if (HasAuthority())
+	{
+		if (ACountyFirearm* Weapon = ResolveWeapon())
+		{
+			Weapon->CancelReload();
+			Weapon->StopFiring(false);
+			Weapon->DropToWorld();
+		}
+		AssignedWeapon.Reset();
+		TargetSuspect.Reset();
+	}
+}
+
 ACountyFirearm* ACountyPoliceController::ResolveWeapon()
 {
 	if (AssignedWeapon.IsValid())

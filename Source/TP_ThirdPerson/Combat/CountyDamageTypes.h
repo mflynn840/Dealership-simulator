@@ -42,7 +42,8 @@ enum class ECountyImpactSurface : uint8
 	Grass,
 	Glass,
 	Paper,
-	Character
+	Character,
+	Vehicle
 };
 
 /** Context for one authoritative health change caused by damage. */
@@ -87,6 +88,9 @@ struct TP_THIRDPERSON_API FCountyDamageEvent
 	/** Monotonic world time when available, or process time for actors without a world. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Damage")
 	double TimestampSeconds = 0.0;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Damage")
+	bool bRestoredFromSave = false;
 };
 
 USTRUCT(BlueprintType)

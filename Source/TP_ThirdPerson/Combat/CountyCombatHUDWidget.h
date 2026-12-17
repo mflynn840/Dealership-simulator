@@ -40,6 +40,9 @@ private:
 	TObjectPtr<UTextBlock> HealthText;
 
 	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> SavingText;
+
+	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> AmmoText;
 
 	UPROPERTY(Transient)

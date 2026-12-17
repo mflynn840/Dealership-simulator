@@ -33,6 +33,7 @@ public class TP_ThirdPerson : ModuleRules
 
 		PrivateDependencyModuleNames.AddRange(new string[] {
 			"AnimationCore",
+			"OnlineSubsystem",
 			"SlateCore"
 		});
 

@@ -2,6 +2,8 @@
 
 #include "Combat/CountyRadioBroadcastSubsystem.h"
 #include "Components/AudioComponent.h"
+#include "Construction/CountySaveSubsystem.h"
+#include "Engine/GameInstance.h"
 #include "Construction/CountyConstructionSubsystem.h"
 #include "Engine/World.h"
 #include "Engine/TargetPoint.h"
@@ -18,6 +20,15 @@
 
 namespace
 {
+	void RequestMissionCheckpoint(UWorld* World)
+	{
+		UGameInstance* Instance = World ? World->GetGameInstance() : nullptr;
+		if (UCountySaveSubsystem* Saves = Instance ? Instance->GetSubsystem<UCountySaveSubsystem>() : nullptr)
+		{
+			Saves->RequestAutosave(World);
+		}
+	}
+
 	using EGate = ECountyQuestBusinessGate;
 
 #include "CountyQuestStory.inl"
@@ -427,6 +438,7 @@ bool UCountyQuestSubsystem::Talk(ACountyQuestContact& Contact, AActor* Interacto
 		}
 		Speak(Beat.Line, Beat.Id);
 		QueueDialogue(Beat.FollowUp, *Pawn);
+		RequestMissionCheckpoint(GetWorld());
 		return true;
 	};
 
@@ -448,6 +460,10 @@ bool UCountyQuestSubsystem::Talk(ACountyQuestContact& Contact, AActor* Interacto
 			const FString VoiceId = FString::Printf(TEXT("%s_%d"), *Side.Id.ToString(), Progress);
 			Speak(Progress == 0 ? Side.StartLine : (Progress == 1 ? Side.MiddleLine : Side.EndLine), FName(*VoiceId));
 			QueueDialogue(Progress == 0 ? Side.StartFollowUp : (Progress == 1 ? Side.MiddleFollowUp : Side.EndFollowUp), *Pawn);
+			if (Progress == 2)
+			{
+				RequestMissionCheckpoint(GetWorld());
+			}
 			return true;
 		}
 		return false;
@@ -746,6 +762,7 @@ bool UCountyQuestSubsystem::TryAdvanceCampaign(const FName CampaignId, const int
 		ChoiceIndex == 1 ? *Active->ChoiceA : *Active->ChoiceB,
 		*Active->ConsequenceSummary));
 	++Revision;
+	RequestMissionCheckpoint(GetWorld());
 	return true;
 }
 

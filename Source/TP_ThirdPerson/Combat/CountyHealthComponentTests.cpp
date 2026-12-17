@@ -87,10 +87,14 @@ bool FCountyHealthComponentRulesTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Repeated damage cannot trigger another death transition"), Health->ApplyDamage(Event));
 	TestEqual(TEXT("Health remains clamped at zero"), Health->GetCurrentHealth(), 0);
 	TestFalse(TEXT("Healing does not revive a dead owner"), Health->ApplyHealing(100));
+	TestFalse(TEXT("Restoring a checkpoint cannot revive an existing dead actor"), Health->RestoreSavedHealth(60));
 
 	TestTrue(TEXT("Reset starts a new life"), Health->ResetHealth());
 	TestFalse(TEXT("Reset clears the dead state"), Health->IsDead());
 	TestEqual(TEXT("Reset restores maximum health"), Health->GetCurrentHealth(), 100);
+	TestTrue(TEXT("Checkpoint restores exact living health"), Health->RestoreSavedHealth(60));
+	TestEqual(TEXT("Checkpoint did not restore full health by default"), Health->GetCurrentHealth(), 60);
+	TestFalse(TEXT("Checkpoint rejects a dead snapshot"), Health->RestoreSavedHealth(0));
 
 	FWorldInitializationValues WorldInitialization;
 	WorldInitialization.AllowAudioPlayback(false).RequiresHitProxies(false).CreatePhysicsScene(true)
@@ -174,15 +178,17 @@ bool FCountyHealthComponentRulesTest::RunTest(const FString& Parameters)
 						PresentationMesh->GetCollisionResponseToChannel(ECC_GameTraceChannel1), ECR_Block);
 				}
 			}
-			TestEqual(TEXT("Living player capsules block projectiles even without a body physics asset"),
-				PlayerCapsule ? PlayerCapsule->GetCollisionResponseToChannel(ECC_GameTraceChannel1) : ECR_Ignore, ECR_Block);
+			TestEqual(TEXT("The movement capsule does not block projectiles"),
+				PlayerCapsule ? PlayerCapsule->GetCollisionResponseToChannel(ECC_GameTraceChannel1) : ECR_Block, ECR_Ignore);
 			TestNotNull(TEXT("The spawned player has its authoritative health component"), PlayerHealth);
 			TestNotNull(TEXT("The spawned player has its death presentation component"), PlayerLife);
 			if (PlayerHealth && PlayerLife)
 			{
 				PlayerLife->SetDevelopmentAutoRespawn(false);
+				USkeletalMeshComponent* Body = UCountyCombatLifeComponent::FindBodyMesh(Player);
+				const FVector Pelvis = Body ? Body->GetSocketLocation(TEXT("pelvis")) : Player->GetActorLocation();
 				ACountyProjectile* PlayerShot = TestWorld->SpawnActor<ACountyProjectile>(
-					ACountyProjectile::StaticClass(), FVector(-500.0f, 1000.0f, 50000.0f), FRotator::ZeroRotator, SpawnParameters);
+					ACountyProjectile::StaticClass(), Pelvis - FVector(300.0f, 0.0f, 0.0f), FRotator::ZeroRotator, SpawnParameters);
 				TestNotNull(TEXT("A lethal firearm projectile spawns for the player"), PlayerShot);
 				if (PlayerShot)
 				{

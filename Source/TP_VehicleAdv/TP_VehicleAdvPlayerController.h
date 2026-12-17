@@ -24,6 +24,9 @@ class UCountyBuildModeWidget;
 class UCountyCombatHUDWidget;
 class UCountyLanMultiplayerWidget;
 class UCountyPhoneWidget;
+class UCountyGameMenu;
+enum class ECountyMenuContext : uint8;
+enum class ECountyMenuCommand : uint8;
 class UCountyWeaponWheelWidget;
 struct FCountyDealershipCarSpec;
 class ACountyTrainingRange;
@@ -180,6 +183,22 @@ protected:
 	TObjectPtr<UCountyLanMultiplayerWidget> LanWidget;
 
 	UPROPERTY(Transient)
+	TObjectPtr<UCountyGameMenu> CountyGameMenu;
+
+	TWeakObjectPtr<APawn> ObservedDeadPawn;
+	double GameOverAt = 0.0;
+	bool bPausedForCountyMenu = false;
+	bool bCountyLobbyOpen = false;
+
+	void HandleMenuEscape();
+	void ShowCountyMenu(ECountyMenuContext Context);
+	void DismissCountyMenu();
+	void HandleCountyMenuCommand(ECountyMenuCommand Command);
+	void UpdateCountyGameOver();
+	void SprintPressed();
+	void SprintReleased();
+
+	UPROPERTY(Transient)
 	TObjectPtr<ACountyTrainingRange> TrainingRange;
 
 	UPROPERTY(Transient)
@@ -208,6 +227,9 @@ protected:
 
 public:
 	ATP_VehicleAdvPlayerController();
+
+	UFUNCTION(Client, Reliable)
+	void ClientSetCountyLobby(bool bInLobby);
 	const UInputMappingContext* GetVehicleDefaultMappingContext() const { return VehicleDefaultMappingContext; }
 	const UInputMappingContext* GetVehicleMouseLookMappingContext() const { return VehicleMouseLookMappingContext; }
 
@@ -218,6 +240,7 @@ protected:
 
 	/** Pawn setup */
 	virtual void OnPossess(APawn* InPawn) override;
+	virtual void AcknowledgePossession(APawn* InPawn) override;
 
 	/** Handles pawn destruction and respawning */
 	UFUNCTION()

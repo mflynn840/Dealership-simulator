@@ -19,6 +19,7 @@ public:
 
 	void SetTargetSuspect(AActor* InSuspect);
 	void SetAssignedWeapon(ACountyFirearm* InWeapon);
+	void ReleaseAssignedWeapon();
 	AActor* GetTargetSuspect() const { return TargetSuspect.Get(); }
 
 	virtual void Tick(float DeltaSeconds) override;

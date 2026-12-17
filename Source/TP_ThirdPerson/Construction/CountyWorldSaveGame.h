@@ -3,6 +3,8 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Character/CountyCharacterAppearanceComponent.h"
+#include "Combat/CountyEquipmentSaveData.h"
 #include "Construction/CountyConstructionTypes.h"
 #include "GameFramework/SaveGame.h"
 #include "CountyWorldSaveGame.generated.h"
@@ -29,6 +31,9 @@ struct FCountySavedModuleRecord
 
 	UPROPERTY()
 	ECountyBuildFinishStyle Finish = ECountyBuildFinishStyle::ClassicPlaster;
+
+	UPROPERTY()
+	FString ModuleId;
 };
 
 USTRUCT()
@@ -44,6 +49,18 @@ struct FCountySavedMachineRecord
 
 	UPROPERTY()
 	float YawDeg = 0.0f;
+
+	UPROPERTY()
+	FGuid MachineId;
+
+	UPROPERTY()
+	bool bCycleRunning = false;
+
+	UPROPERTY()
+	float CycleProgress = 0.0f;
+
+	UPROPERTY()
+	int32 ReadyBatches = 0;
 };
 
 USTRUCT()
@@ -209,17 +226,89 @@ public:
 	static constexpr const TCHAR* DefaultSlotName = TEXT("CountyWorldState");
 	static constexpr int32 DefaultUserIndex = 0;
 
+	static constexpr int32 CurrentSchemaVersion = 2;
+
+	bool IsCompatible() const;
+	bool MigrateToCurrentVersion();
+
+	UPROPERTY()
+	FDateTime SavedAtUtc;
+
+	UPROPERTY()
+	double PlaytimeSeconds = 0.0;
+
+	UPROPERTY()
+	FString CharacterName;
+
+	UPROPERTY()
+	FString Location;
+
+	UPROPERTY()
+	FString Mission;
+
+	UPROPERTY()
+	bool bHasPlayerSnapshot = false;
+
+	UPROPERTY()
+	FVector PlayerPosition = FVector::ZeroVector;
+
+	UPROPERTY()
+	FRotator PlayerRotation = FRotator::ZeroRotator;
+
+	UPROPERTY()
+	FRotator ControlRotation = FRotator::ZeroRotator;
+
+	UPROPERTY()
+	int32 PlayerHealth = 100;
+
+	UPROPERTY()
+	FCountyCharacterAppearance Appearance;
+
+	UPROPERTY()
+	FCountySavedEquipment Equipment;
+
+	UPROPERTY()
+	bool bIntroCompleted = false;
+
+	UPROPERTY()
+	bool bIntroSkipped = false;
+
+	UPROPERTY()
+	bool bResidentRegistered = false;
+
+	UPROPERTY()
+	TArray<FName> DeceasedNpcIds;
+
 	UPROPERTY()
 	int32 SchemaVersion = 1;
 
 	UPROPERTY()
 	int64 PlayerBalanceCents = 100000000;
 
+	/** Versioned wallet, journal and command receipt snapshot owned by CountySimCore. */
+	UPROPERTY()
+	TArray<uint8> BankLedger;
+
+	/** Core jobs, stock, payroll, loans, contracts, and other county service records. */
+	UPROPERTY()
+	TArray<uint8> BusinessCheckpoint;
+
+	UPROPERTY()
+	double SimulationSeconds = 0.0;
+
+
 	UPROPERTY()
 	TArray<FCountySavedPlotRecord> Plots;
 
 	UPROPERTY()
 	TArray<FCountySavedEmployeeRecord> Employees;
+
+	UPROPERTY()
+	TArray<FCountyDeliveryOrder> Orders;
+
+	UPROPERTY()
+	TArray<FCountyBuildingTemplate> CustomBlueprints;
+
 
 	UPROPERTY()
 	TMap<FString, int32> PlayerCatalogStock;

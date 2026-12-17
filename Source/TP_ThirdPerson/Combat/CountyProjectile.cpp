@@ -3,11 +3,15 @@
 #include "Combat/CountyProjectile.h"
 
 #include "Combat/CountyCombatSubsystem.h"
+#include "Combat/CountyCombatLifeComponent.h"
 #include "Combat/CountyDamageTypes.h"
+#include "Combat/CountyFirearm.h"
 #include "Combat/CountyFirearmDefinition.h"
 #include "Combat/CountyHealthComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "CountyGameplayContracts/CountyVehicleInterfaces.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/Pawn.h"
@@ -33,6 +37,7 @@ namespace
 		case SurfaceType6: return ECountyImpactSurface::Glass;
 		case SurfaceType7: return ECountyImpactSurface::Paper;
 		case SurfaceType8: return ECountyImpactSurface::Character;
+		case SurfaceType9: return ECountyImpactSurface::Vehicle;
 		default: return ECountyImpactSurface::Unknown;
 		}
 	}
@@ -157,20 +162,48 @@ void ACountyProjectile::HandleProjectileHit(
 		return;
 	}
 	bHasImpacted = true;
+	const FVector HitDirection = (Hit.TraceEnd - Hit.TraceStart).GetSafeNormal(UE_SMALL_NUMBER, GetActorForwardVector());
 	ProjectileMovement->StopMovementImmediately();
 	ProjectileMovement->Deactivate();
 	Collision->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
-	int32 AppliedDamage = 0;
-	bool bKilledTarget = false;
-	const EPhysicalSurface ImpactSurface = Hit.PhysMaterial.IsValid()
+	const UCountyCombatLifeComponent* Life = IsValid(OtherActor)
+		? OtherActor->FindComponentByClass<UCountyCombatLifeComponent>() : nullptr;
+	USkeletalMeshComponent* BodyMesh = Life ? UCountyCombatLifeComponent::FindBodyMesh(OtherActor) : nullptr;
+	const bool bCharacterHit = BodyMesh && OtherComponent == BodyMesh
+		&& BodyMesh->GetBoneIndex(Hit.BoneName) != INDEX_NONE;
+	// Only the visible body can resolve a character hit. Movement capsules and
+	// interaction bounds are not authoritative hit surfaces.
+	if (Life && !bCharacterHit)
+	{
+		Destroy();
+		return;
+	}
+
+	EPhysicalSurface ImpactSurface = Hit.PhysMaterial.IsValid()
 		? UPhysicalMaterial::DetermineSurfaceType(Hit.PhysMaterial.Get())
 		: SurfaceType_Default;
-	if (HitComponent && HitComponent->IsSimulatingPhysics())
+	if (bCharacterHit)
 	{
-		const FVector ImpulseDir = ProjectileMovement->Velocity.GetSafeNormal();
-		HitComponent->AddImpulseAtLocation(ImpulseDir * FMath::Clamp(static_cast<float>(BaseDamage) * 28.0f, 250.0f, 4500.0f), Hit.ImpactPoint);
+		ImpactSurface = SurfaceType8;
 	}
+	else if (IsValid(OtherActor) && OtherActor->Implements<UCountyVehicleInterface>())
+	{
+		ImpactSurface = SurfaceType9;
+	}
+
+	// Store the coordinate before a fatal damage callback can change the pose.
+	FVector BonePoint = FVector::ZeroVector;
+	FVector BoneNormal = FVector::ZeroVector;
+	if (bCharacterHit)
+	{
+		const FTransform Bone = BodyMesh->GetSocketTransform(Hit.BoneName);
+		BonePoint = Bone.InverseTransformPosition(Hit.ImpactPoint);
+		BoneNormal = Bone.InverseTransformVectorNoScale(Hit.ImpactNormal);
+	}
+
+	int32 AppliedDamage = 0;
+	bool bKilledTarget = false;
 	if (IsValid(OtherActor) && OtherActor != DamageInstigator.Get() && OtherActor != DamageCauser.Get())
 	{
 		if (UCountyHealthComponent* Health = OtherActor->FindComponentByClass<UCountyHealthComponent>())
@@ -181,11 +214,8 @@ void ACountyProjectile::HandleProjectileHit(
 			{
 				InstigatorPlayer = Cast<APlayerController>(InstigatorPawn->GetController());
 			}
-			const ACharacter* TargetCharacter = Cast<ACharacter>(OtherActor);
-			const APlayerController* TargetPlayer = TargetCharacter
-				? Cast<APlayerController>(TargetCharacter->GetController())
-				: nullptr;
-			const bool bBlockedByDefaultPvPPolicy = InstigatorPlayer && TargetPlayer
+			const APawn* TargetPawn = Cast<APawn>(OtherActor);
+			const bool bBlockedByDefaultPvPPolicy = InstigatorPlayer && TargetPawn && TargetPawn->IsPlayerControlled()
 				&& !Health->AllowsPlayerVersusPlayerDamage();
 			if (!bBlockedByDefaultPvPPolicy)
 			{
@@ -201,23 +231,25 @@ void ACountyProjectile::HandleProjectileHit(
 				DamageEvent.DamageInstigator = DamageInstigator.Get();
 				DamageEvent.DamageCauser = DamageCauser.Get();
 				DamageEvent.HitLocation = Hit.ImpactPoint;
-				DamageEvent.HitDirection = ProjectileMovement->Velocity.GetSafeNormal();
-				DamageEvent.HitComponent = Hit.GetComponent();
+				DamageEvent.HitDirection = HitDirection;
+				DamageEvent.HitComponent = OtherComponent;
 				DamageEvent.HitBone = Hit.BoneName;
 				DamageEvent.ImpactSurface = ToCountyImpactSurface(ImpactSurface);
 				const int32 HealthBefore = Health->GetCurrentHealth();
 				if (Health->ApplyDamage(DamageEvent))
 				{
-					AppliedDamage = FMath::Max(1, HealthBefore - Health->GetCurrentHealth());
+					AppliedDamage = HealthBefore - Health->GetCurrentHealth();
 					bKilledTarget = Health->IsDead();
 				}
 			}
 		}
 	}
 
+	const bool bShowTracer = WeaponDefinition && WeaponDefinition->ProjectilesPerShot > 1;
 	MulticastImpactEffects(SpawnLocation, TracerColor, Hit, static_cast<uint8>(ImpactSurface),
-		DamageInstigator.Get(), AppliedDamage, bKilledTarget);
-	Destroy();
+		OtherActor, BonePoint, BoneNormal, DamageInstigator.Get(), AppliedDamage, bKilledTarget, bShowTracer);
+	SetActorHiddenInGame(true);
+	SetLifeSpan(0.2f);
 }
 
 void ACountyProjectile::MulticastImpactEffects_Implementation(
@@ -225,20 +257,60 @@ void ACountyProjectile::MulticastImpactEffects_Implementation(
 	FLinearColor InTracerColor,
 	FHitResult Hit,
 	const uint8 SurfaceTypeValue,
+	AActor* ImpactActor,
+	FVector_NetQuantize10 BonePoint,
+	FVector_NetQuantizeNormal BoneNormal,
 	AActor* HitInstigator,
 	const int32 AppliedDamage,
-	const bool bKilledTarget)
+	const bool bKilledTarget,
+	const bool bShowTracer)
 {
-	if (UCountyCombatSubsystem* CombatSubsystem = GetWorld()->GetSubsystem<UCountyCombatSubsystem>())
+	if (TracerMesh)
 	{
-		if (WeaponDefinition && WeaponDefinition->ProjectilesPerShot > 1)
-		{
-			const FVector TraceEnd = Hit.bBlockingHit ? FVector(Hit.ImpactPoint) : GetActorLocation();
-			CombatSubsystem->SpawnBulletTracerTrail(TraceStart, TraceEnd, InTracerColor, 0.16f);
-		}
-		CombatSubsystem->SpawnImpactEffectsForSurface(
-			Hit, WeaponDefinition, static_cast<EPhysicalSurface>(SurfaceTypeValue));
-		CombatSubsystem->BroadcastHitFeedback(HitInstigator, AppliedDamage, bKilledTarget);
+		TracerMesh->SetVisibility(false);
 	}
+	if (!GetWorld() || GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	UCountyCombatSubsystem* CombatSubsystem = GetWorld()->GetSubsystem<UCountyCombatSubsystem>();
+	if (!CombatSubsystem)
+	{
+		return;
+	}
+	if (bShowTracer)
+	{
+		CombatSubsystem->SpawnBulletTracerTrail(TraceStart, Hit.ImpactPoint, InTracerColor, 0.09f);
+	}
+
+	const EPhysicalSurface Surface = static_cast<EPhysicalSurface>(SurfaceTypeValue);
+	bool bCanPresent = true;
+	if (Surface == SurfaceType8)
+	{
+		USkeletalMeshComponent* Mesh = UCountyCombatLifeComponent::FindBodyMesh(ImpactActor);
+		bCanPresent = AppliedDamage > 0 && Mesh && Mesh->GetBoneIndex(Hit.BoneName) != INDEX_NONE;
+		if (bCanPresent)
+		{
+			const FTransform Bone = Mesh->GetSocketTransform(Hit.BoneName);
+			Hit.Component = Mesh;
+			Hit.ImpactPoint = Bone.TransformPosition(BonePoint);
+			Hit.ImpactNormal = Bone.TransformVectorNoScale(BoneNormal).GetSafeNormal();
+			if (!bKilledTarget)
+			{
+				if (UCountyCombatLifeComponent* Life = ImpactActor->FindComponentByClass<UCountyCombatLifeComponent>())
+				{
+					Life->PresentHitReaction();
+				}
+			}
+		}
+	}
+	if (bCanPresent)
+	{
+		const ACountyFirearm* Weapon = Cast<ACountyFirearm>(GetOwner());
+		const UCountyFirearmDefinition* Definition = WeaponDefinition ? WeaponDefinition.Get()
+			: (Weapon ? Weapon->GetDefinition() : nullptr);
+		CombatSubsystem->SpawnImpactEffectsForSurface(Hit, Definition, Surface);
+	}
+	CombatSubsystem->BroadcastHitFeedback(HitInstigator, AppliedDamage, bKilledTarget);
 }
 

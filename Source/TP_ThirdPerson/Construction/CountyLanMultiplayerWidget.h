@@ -8,6 +8,7 @@
 
 class UEditableTextBox;
 class UTextBlock;
+class UComboBoxString;
 
 DECLARE_MULTICAST_DELEGATE(FCountyLanMenuClosed);
 
@@ -32,13 +33,20 @@ protected:
 
 private:
 	void BuildWidgetTree();
+	void RefreshSessions();
 
 	UFUNCTION() void OnHostLanClicked();
 	UFUNCTION() void OnJoinLanClicked();
 	UFUNCTION() void OnCopyIpHintClicked();
 	UFUNCTION() void OnCloseClicked();
+	UFUNCTION() void OnFindClicked();
+	UFUNCTION() void OnJoinSelectedClicked();
 
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> LocalIpText;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> StatusBannerText;
 	UPROPERTY(Transient) TObjectPtr<UEditableTextBox> JoinIpInput;
+	UPROPERTY(Transient) TObjectPtr<UEditableTextBox> SessionName;
+	UPROPERTY(Transient) TObjectPtr<UComboBoxString> PlayerLimit;
+	UPROPERTY(Transient) TObjectPtr<UComboBoxString> HostWorld;
+	UPROPERTY(Transient) TObjectPtr<UComboBoxString> Results;
 };

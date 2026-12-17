@@ -242,7 +242,7 @@ void UCountyPoliceDispatchSubsystem::HandleIncidentReported(const FCountyInciden
 
 	CurrentSuspect = Suspect;
 	EvasionSeconds = 0.0f;
-	const bool bFatal = IncidentEvent.IncidentKey.Contains(TEXT("homicide")) || IncidentEvent.IncidentKey.Contains(TEXT("death"));
+	const bool bFatal = IncidentEvent.Kind == TEXT("firearm_death");
 	WantedLevel = FMath::Clamp(WantedLevel + (bFatal ? 2 : 1), 1, 3);
 	BroadcastWantedState();
 

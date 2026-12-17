@@ -68,6 +68,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Health")
 	bool ResetHealth();
 
+	/** Restores checkpoint vitality on a living authority-owned actor. */
+	bool RestoreSavedHealth(int32 SavedHealth);
+	bool RestoreSavedNpcDeath();
+
+	const FCountyDamageEvent& GetLastDeathEvent() const { return LastDeathEvent; }
+
 	UFUNCTION(BlueprintCallable, Category="Health")
 	void SetInvulnerable(bool bNewInvulnerable);
 

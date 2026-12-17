@@ -390,6 +390,17 @@ void UCountyConstructionSubsystem::SpawnWorldPropsAndDoors(UWorld& InWorld)
 	}
 }
 
+double UCountyConstructionSubsystem::GetSimulationSeconds() const
+{
+	const UWorld* World = GetWorld();
+	return FMath::Max(0.0, SimulationOffsetSeconds + (World ? World->GetTimeSeconds() : 0.0));
+}
+
+county::sim::SimTime UCountyConstructionSubsystem::CurrentSimTime() const
+{
+	return county::sim::SimTime::make(FMath::TruncToInt64(GetSimulationSeconds())).value_or(county::sim::SimTime{});
+}
+
 int64 UCountyConstructionSubsystem::GetPlayerBalanceCents() const
 {
 	const auto W = Bank.wallet(PlayerWalletId);
@@ -697,20 +708,26 @@ bool UCountyConstructionSubsystem::OrderMaterialsAndEquipment(
 	Order.StatusLabel = TEXT("Truck Dispatched");
 	Orders.Insert(Order, 0);
 
-	if (GetWorld())
-	{
-		FActorSpawnParameters SP;
-		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		if (ACountyDeliveryTruck* Truck = GetWorld()->SpawnActor<ACountyDeliveryTruck>(
-			ACountyDeliveryTruck::StaticClass(), FVector(-3000.0f, -12000.0f, 585.0f), FRotator::ZeroRotator, SP))
-		{
-			Truck->DispatchOrder(Order.OrderId, Plot->DeliveryZoneWorld, Plot->bDeliveryBayUpgraded, 585.0f);
-			ActiveTrucks.Add(Truck);
-		}
-	}
+	SpawnDeliveryTruck(Order, *Plot);
 
 	PostBanner(FString::Printf(TEXT("BuildMart dispatched truck to %s (-$%lld)"), *Plot->DisplayName, TotalCost / 100));
 	return true;
+}
+
+void UCountyConstructionSubsystem::SpawnDeliveryTruck(const FCountyDeliveryOrder& Order, const FCountyPlotState& Plot)
+{
+	if (!GetWorld() || !GetWorld()->GetPhysicsScene() || Order.bCompleted)
+	{
+		return;
+	}
+	FActorSpawnParameters Spawn;
+	Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (ACountyDeliveryTruck* Truck = GetWorld()->SpawnActor<ACountyDeliveryTruck>(
+		ACountyDeliveryTruck::StaticClass(), FVector(-3000.0f, -12000.0f, 585.0f), FRotator::ZeroRotator, Spawn))
+	{
+		Truck->DispatchOrder(Order.OrderId, Plot.DeliveryZoneWorld, Plot.bDeliveryBayUpgraded, 585.0f, Order.ProgressAlpha);
+		ActiveTrucks.Add(Truck);
+	}
 }
 
 void UCountyConstructionSubsystem::UpdateDeliveryOrderProgress(const FString& OrderId, const float ProgressAlpha)

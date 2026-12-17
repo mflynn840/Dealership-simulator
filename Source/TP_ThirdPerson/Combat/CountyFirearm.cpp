@@ -11,6 +11,7 @@
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimSequenceBase.h"
+#include "Animation/Skeleton.h"
 #include "Camera/CameraComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -20,6 +21,8 @@
 #include "NiagaraSystem.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
@@ -111,17 +114,22 @@ namespace
 		ACharacter* Character = Cast<ACharacter>(Pawn);
 		USkeletalMeshComponent* CharacterMesh = Character ? Character->GetMesh() : nullptr;
 		UAnimInstance* AnimInstance = CharacterMesh ? CharacterMesh->GetAnimInstance() : nullptr;
-		if (!AnimInstance || !Animation)
+		const USkeletalMesh* SkeletalMesh = CharacterMesh ? CharacterMesh->GetSkeletalMeshAsset() : nullptr;
+		const USkeleton* Skeleton = SkeletalMesh ? SkeletalMesh->GetSkeleton() : nullptr;
+		if (!AnimInstance || !Animation || !Skeleton || !Skeleton->IsCompatibleForRuntime(Animation->GetSkeleton()))
 		{
 			return nullptr;
 		}
 		if (UAnimMontage* Montage = Cast<UAnimMontage>(Animation))
 		{
-			AnimInstance->Montage_Play(Montage, PlayRate);
-			return Montage;
+			const float StartPosition = PlayRate < 0.0f ? Montage->GetPlayLength() : 0.0f;
+			return AnimInstance->Montage_Play(Montage, PlayRate, EMontagePlayReturnType::MontageLength, StartPosition) > 0.0f
+				? Montage
+				: nullptr;
 		}
 		return AnimInstance->PlaySlotAnimationAsDynamicMontage(
-			Animation, TEXT("DefaultSlot"), 0.08f, 0.12f, PlayRate, LoopCount);
+			Animation, TEXT("DefaultSlot"), 0.08f, 0.12f, PlayRate, LoopCount, -1.0f,
+			PlayRate < 0.0f ? Animation->GetPlayLength() : 0.0f);
 	}
 }
 
@@ -144,6 +152,7 @@ ACountyFirearm::ACountyFirearm()
 	PickupCollision->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Block);
 	PickupCollision->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
 	PickupCollision->SetGenerateOverlapEvents(true);
+	PickupCollision->SetAbsolute(false, false, true);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
@@ -232,13 +241,17 @@ void ACountyFirearm::BeginPlay()
 		InitialPickupTransform = GetActorTransform();
 		bInitialPickupTransformCaptured = true;
 	}
+	if (HasAuthority() && Definition && !AssetDefinition && CatalogDefinitionId.IsNone() && Definition->IsAsset())
+	{
+		AssetDefinition = Definition;
+	}
 	ApplyDefinitionPresentation();
-	if (!bMagazineInitialized && Definition)
+	if (HasAuthority() && !bMagazineInitialized && Definition)
 	{
 		CurrentMagazineAmmo = Definition->MagazineCapacity;
 		bMagazineInitialized = true;
 	}
-	SetCollisionForWorldPickup(!bEquipped);
+	SetCollisionForWorldPickup(!bEquipped && !bStored);
 }
 
 void ACountyFirearm::Tick(const float DeltaSeconds)
@@ -261,12 +274,15 @@ void ACountyFirearm::Tick(const float DeltaSeconds)
 void ACountyFirearm::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
-	DOREPLIFETIME(ACountyFirearm, Definition);
+	DOREPLIFETIME(ACountyFirearm, AssetDefinition);
+	DOREPLIFETIME(ACountyFirearm, CatalogDefinitionId);
 	DOREPLIFETIME(ACountyFirearm, Attachments);
 	DOREPLIFETIME(ACountyFirearm, CurrentMagazineAmmo);
 	DOREPLIFETIME(ACountyFirearm, FirearmState);
 	DOREPLIFETIME(ACountyFirearm, CurrentFireModeIndex);
 	DOREPLIFETIME(ACountyFirearm, bEquipped);
+	DOREPLIFETIME(ACountyFirearm, bStored);
+	DOREPLIFETIME(ACountyFirearm, EquippedPawn);
 }
 
 int32 ACountyFirearm::GetEffectiveMagazineCapacity() const
@@ -331,6 +347,8 @@ void ACountyFirearm::SetDefinition(UCountyFirearmDefinition* NewDefinition)
 		return;
 	}
 	Definition = NewDefinition;
+	AssetDefinition = Definition && Definition->IsAsset() ? Definition.Get() : nullptr;
+	CatalogDefinitionId = Definition && !AssetDefinition ? Definition->DefinitionId : NAME_None;
 	if (Definition)
 	{
 		Attachments = Definition->DefaultAttachments;
@@ -389,7 +407,8 @@ bool ACountyFirearm::TryFireByController(
 {
 	bOutMuzzleObstructed = false;
 	if (!HasAuthority() || !FiringController || !Definition || !bEquipped
-		|| FirearmState == ECountyFirearmState::Reloading || FirearmState == ECountyFirearmState::Unequipped)
+		|| FirearmState == ECountyFirearmState::Reloading || FirearmState == ECountyFirearmState::Unequipped
+		|| FirearmState == ECountyFirearmState::Holstering)
 	{
 		return false;
 	}
@@ -473,7 +492,8 @@ bool ACountyFirearm::TryFireByController(
 void ACountyFirearm::BeginReload()
 {
 	const int32 EffectiveMag = GetEffectiveMagazineCapacity();
-	if (HasAuthority() && bEquipped && Definition && CurrentMagazineAmmo < EffectiveMag)
+	if (HasAuthority() && bEquipped && Definition && FirearmState != ECountyFirearmState::Holstering
+		&& CurrentMagazineAmmo < EffectiveMag)
 	{
 		SetFirearmState(ECountyFirearmState::Reloading);
 		MulticastPlayReloadPresentation();
@@ -515,82 +535,83 @@ void ACountyFirearm::CycleFireMode()
 
 void ACountyFirearm::SetEquipped(APawn* NewOwnerPawn, const bool bNewEquipped)
 {
-	if (bNewEquipped)
-	{
-		// A first-person view uses a camera-space scale. World and hand-socket
-		// presentation always starts from the definition's authored mesh scale.
-		SetActorScale3D(FVector::OneVector);
-	}
 	if (!HasAuthority())
 	{
-		if (!bNewEquipped || !IsValid(NewOwnerPawn))
-		{
-			return;
-		}
-		USceneComponent* PresentationMesh = nullptr;
-		if (ATP_ThirdPersonCharacter* CountyCharacter = Cast<ATP_ThirdPersonCharacter>(NewOwnerPawn))
-		{
-			PresentationMesh = CountyCharacter->GetAppearanceComponent()
-				? CountyCharacter->GetAppearanceComponent()->GetPresentationMesh()
-				: nullptr;
-			if (!PresentationMesh)
-			{
-				PresentationMesh = CountyCharacter->GetMesh();
-			}
-		}
-		if (PresentationMesh)
-		{
-			const FName HandSocket = PresentationMesh->DoesSocketExist(TEXT("hand_r"))
-				? FName(TEXT("hand_r"))
-				: NAME_None;
-			SetActorHiddenInGame(false);
-			AttachToComponent(PresentationMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, HandSocket);
-			SetActorRelativeTransform(Definition ? Definition->HandGripTransform : FTransform::Identity);
-		}
 		return;
 	}
-	EquippedPawn = NewOwnerPawn;
-	bEquipped = bNewEquipped;
-	ApplyDefinitionPresentation();
 	if (!bNewEquipped || !IsValid(NewOwnerPawn))
 	{
 		SetStored();
 		return;
 	}
+	EquippedPawn = NewOwnerPawn;
+	bEquipped = true;
+	bStored = false;
+	SetActorScale3D(FVector::OneVector);
+	SetCollisionForWorldPickup(false);
+	SetReplicateMovement(false);
+	SetActorHiddenInGame(false);
+	ApplyDefinitionPresentation();
+	AttachWeaponToHand(NewOwnerPawn);
+	SetActorTickEnabled(true);
+	PlayActionPose(Definition ? Definition->EquipAnimation : nullptr);
+	SetFirearmState(CurrentMagazineAmmo > 0 ? ECountyFirearmState::Ready : ECountyFirearmState::Empty);
+	ForceNetUpdate();
+}
 
-	USceneComponent* AttachMesh = nullptr;
-	FName HandSocket = TEXT("hand_r");
-	if (ATP_ThirdPersonCharacter* CountyCharacter = Cast<ATP_ThirdPersonCharacter>(NewOwnerPawn))
+FTransform ACountyFirearm::GetHandAttachmentTransform() const
+{
+	FTransform Grip = Definition ? Definition->HandGripTransform : FTransform::Identity;
+	if (Definition)
 	{
-		AttachMesh = CountyCharacter->GetAppearanceComponent()
-			? CountyCharacter->GetAppearanceComponent()->GetPresentationMesh()
-			: CountyCharacter->GetMesh();
-		if (!AttachMesh)
+		Grip.SetTranslation(Grip.GetTranslation() * Definition->WorldMeshScale);
+	}
+	Grip.SetScale3D(FVector::OneVector);
+	return Grip;
+}
+
+void ACountyFirearm::AttachWeaponToHand(APawn* Pawn)
+{
+	static const FName HandBone(TEXT("hand_r"));
+	ACharacter* Character = Cast<ACharacter>(Pawn);
+	USkeletalMeshComponent* Mesh = Character ? Character->GetMesh() : nullptr;
+	if (ATP_ThirdPersonCharacter* CountyCharacter = Cast<ATP_ThirdPersonCharacter>(Pawn))
+	{
+		if (UCountyCharacterAppearanceComponent* Appearance = CountyCharacter->GetAppearanceComponent())
 		{
-			AttachMesh = CountyCharacter->GetMesh();
+			if (USkeletalMeshComponent* VisibleMesh = Appearance->GetPresentationMesh())
+			{
+				Mesh = VisibleMesh;
+			}
 		}
 	}
-	if (AttachMesh)
+	if (!Mesh || !Mesh->DoesSocketExist(HandBone))
 	{
-		if (!AttachMesh->DoesSocketExist(HandSocket))
-		{
-			HandSocket = NAME_None;
-		}
-		PickupCollision->SetSimulatePhysics(false);
-		SetReplicateMovement(false);
-		SetActorEnableCollision(false);
-		SetActorHiddenInGame(false);
-		AttachToComponent(AttachMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, HandSocket);
-		SetActorRelativeTransform(Definition ? Definition->HandGripTransform : FTransform::Identity);
-		if (MainMesh)
-		{
-			MainMesh->SetHiddenInGame(false, true);
-		}
-		AddTickPrerequisiteComponent(AttachMesh);
-		SetActorTickEnabled(true);
-		PlayCharacterAnimation(NewOwnerPawn, Definition ? Definition->EquipAnimation : nullptr);
-		SetFirearmState(CurrentMagazineAmmo > 0 ? ECountyFirearmState::Ready : ECountyFirearmState::Empty);
+		return;
 	}
+	if (GetRootComponent()->GetAttachParent() != Mesh || GetRootComponent()->GetAttachSocketName() != HandBone)
+	{
+		if (USceneComponent* PreviousMesh = HandAttachmentMesh.Get())
+		{
+			RemoveTickPrerequisiteComponent(PreviousMesh);
+		}
+		AttachToComponent(Mesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, HandBone);
+		HandAttachmentMesh = Mesh;
+		AddTickPrerequisiteComponent(Mesh);
+		SetActorRelativeTransform(GetHandAttachmentTransform());
+	}
+	PresentationPawn = Pawn;
+}
+
+float ACountyFirearm::BeginHolster()
+{
+	const float Duration = Definition ? FMath::Clamp(Definition->HolsterDurationSeconds, 0.1f, 0.8f) : 0.24f;
+	if (HasAuthority() && bEquipped)
+	{
+		SetFirearmState(ECountyFirearmState::Holstering);
+		MulticastPlayHolsterPresentation(Duration);
+	}
+	return Duration;
 }
 
 void ACountyFirearm::SetStored()
@@ -600,13 +621,11 @@ void ACountyFirearm::SetStored()
 		return;
 	}
 	SetActorTickEnabled(false);
-	FirstPersonAimAlpha = 0.0f;
-	bAimPoseRequested = false;
-	GetWorld()->GetTimerManager().ClearTimer(AimPoseResumeTimer);
-	StopAimPose();
+	ClearEquippedPresentation();
 	CancelReload();
 	bEquipped = false;
-	EquippedPawn.Reset();
+	bStored = true;
+	EquippedPawn = nullptr;
 	SetActorScale3D(FVector::OneVector);
 	SetReplicateMovement(false);
 	DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
@@ -617,6 +636,7 @@ void ACountyFirearm::SetStored()
 	}
 	SetCollisionForWorldPickup(false);
 	SetFirearmState(ECountyFirearmState::Unequipped);
+	ForceNetUpdate();
 }
 
 void ACountyFirearm::DropToWorld()
@@ -626,10 +646,11 @@ void ACountyFirearm::DropToWorld()
 		return;
 	}
 	SetActorTickEnabled(false);
-	FirstPersonAimAlpha = 0.0f;
+	ClearEquippedPresentation();
 	CancelReload();
 	bEquipped = false;
-	EquippedPawn.Reset();
+	bStored = false;
+	EquippedPawn = nullptr;
 	DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
 	SetActorScale3D(FVector::OneVector);
 	ApplyDefinitionPresentation();
@@ -642,6 +663,7 @@ void ACountyFirearm::DropToWorld()
 	SetCollisionForWorldPickup(true);
 	PickupCollision->SetPhysicsLinearVelocity(FVector(0.0f, 0.0f, 40.0f));
 	SetFirearmState(CurrentMagazineAmmo > 0 ? ECountyFirearmState::Unequipped : ECountyFirearmState::Empty);
+	ForceNetUpdate();
 }
 
 void ACountyFirearm::ResetToInitialPickupState()
@@ -651,10 +673,11 @@ void ACountyFirearm::ResetToInitialPickupState()
 		return;
 	}
 	SetActorTickEnabled(false);
-	FirstPersonAimAlpha = 0.0f;
+	ClearEquippedPresentation();
 	CancelReload();
 	bEquipped = false;
-	EquippedPawn.Reset();
+	bStored = false;
+	EquippedPawn = nullptr;
 	SetOwner(nullptr);
 	DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
 	SetActorScale3D(FVector::OneVector);
@@ -697,62 +720,37 @@ void ACountyFirearm::UpdateAimingPresentation(
 
 	if (!IsValid(OwnerPawn) || !bEquipped)
 	{
-		bAimPoseRequested = false;
-		FirstPersonAimAlpha = 0.0f;
-		RecoilKickBackCm = 0.0f;
-		RecoilKickPitchDeg = 0.0f;
-		StopAimPose();
-		ClearFirstPersonViewmodel();
-		if (IsValid(OwnerPawn))
-		{
-			UpdateWeaponPoseTargets(OwnerPawn, false);
-		}
+		ClearEquippedPresentation();
 		return;
 	}
-	UpdateAimPose(OwnerPawn, bAiming);
-	if (HasAuthority() && FirearmState != ECountyFirearmState::Reloading)
+	AttachWeaponToHand(OwnerPawn);
+	const bool bHolstering = FirearmState == ECountyFirearmState::Holstering;
+	const bool bReloading = FirearmState == ECountyFirearmState::Reloading;
+	const bool bCanAim = bAiming && !bHolstering && !bReloading;
+	UpdateAimPose(OwnerPawn, bCanAim);
+	if (HasAuthority() && !bReloading && !bHolstering)
 	{
-		SetFirearmState(bAiming ? ECountyFirearmState::Aiming : (CurrentMagazineAmmo > 0 ? ECountyFirearmState::Ready : ECountyFirearmState::Empty));
+		SetFirearmState(bCanAim ? ECountyFirearmState::Aiming : (CurrentMagazineAmmo > 0 ? ECountyFirearmState::Ready : ECountyFirearmState::Empty));
 	}
-	if (!bFirstPerson)
+	if (!bFirstPerson || bHolstering)
 	{
 		FirstPersonAimAlpha = 0.0f;
 		ClearFirstPersonViewmodel();
-		SetActorScale3D(FVector::OneVector);
-		USceneComponent* DesiredHandParent = nullptr;
-		if (ATP_ThirdPersonCharacter* CountyCharacter = Cast<ATP_ThirdPersonCharacter>(OwnerPawn))
+		if (!bCanAim || !Definition)
 		{
-			DesiredHandParent = CountyCharacter->GetAppearanceComponent()
-				? CountyCharacter->GetAppearanceComponent()->GetPresentationMesh()
-				: CountyCharacter->GetMesh();
-		}
-		if (!DesiredHandParent)
-		{
-			if (ACharacter* Character = Cast<ACharacter>(OwnerPawn))
-			{
-				DesiredHandParent = Character->GetMesh();
-			}
-		}
-		if (DesiredHandParent && GetRootComponent()->GetAttachParent() != DesiredHandParent)
-		{
-			SetEquipped(OwnerPawn, true);
-		}
-		if (!bAiming || !Definition)
-		{
-			SetActorRelativeTransform(Definition ? Definition->HandGripTransform : FTransform::Identity);
-			UpdateWeaponPoseTargets(OwnerPawn, false);
+			SetActorRelativeTransform(GetHandAttachmentTransform());
+			UpdateWeaponPoseTargets(OwnerPawn, Definition && !bReloading && !bHolstering, true);
 			return;
 		}
 
 		// Align the mesh-authored grip point to the live hand socket while the weapon
 		// follows the controller's aim direction (including recoil pitch/kickback).
 		USceneComponent* HandParent = GetRootComponent() ? GetRootComponent()->GetAttachParent() : nullptr;
-		AController* AimController = OwnerPawn->GetController();
-		if (HandParent && AimController)
+		if (HandParent)
 		{
 			const FTransform HandTransform = HandParent->GetSocketTransform(
 				GetRootComponent()->GetAttachSocketName(), RTS_World);
-			FRotator AimRotation = AimController->GetControlRotation();
+			FRotator AimRotation = OwnerPawn->GetBaseAimRotation();
 			AimRotation.Pitch += RecoilKickPitchDeg;
 			const FVector GripLocalLocation = Definition->RightHandGripTransform.GetLocation()
 				* Definition->WorldMeshScale * GetActorScale3D();
@@ -761,7 +759,7 @@ void ACountyFirearm::UpdateAimingPresentation(
 				- AimRotation.RotateVector(GripLocalLocation) + KickOffset;
 			SetActorLocationAndRotation(WeaponLocation, AimRotation, false, nullptr, ETeleportType::TeleportPhysics);
 		}
-		UpdateWeaponPoseTargets(OwnerPawn, true, bAiming);
+		UpdateWeaponPoseTargets(OwnerPawn, true, true);
 		return;
 	}
 	if (ATP_ThirdPersonCharacter* CountyCharacter = Cast<ATP_ThirdPersonCharacter>(OwnerPawn))
@@ -773,8 +771,8 @@ void ACountyFirearm::UpdateAimingPresentation(
 		{
 			// The networked weapon remains attached to the hand for third-person
 			// observers. This local mesh follows the camera continuously in view space.
-			UpdateFirstPersonViewmodel(Camera, PresentationMesh, bAiming, DeltaSeconds);
-			UpdateWeaponPoseTargets(OwnerPawn, true, bAiming);
+			UpdateFirstPersonViewmodel(Camera, PresentationMesh, bCanAim, DeltaSeconds);
+			UpdateWeaponPoseTargets(OwnerPawn, !bReloading, bCanAim);
 		}
 	}
 }
@@ -817,7 +815,6 @@ void ACountyFirearm::UpdateFirstPersonViewmodel(
 	FirstPersonViewmodel->SetStaticMesh(EquippedMesh);
 	FirstPersonViewmodel->SetVisibility(EquippedMesh != nullptr, true);
 	MainMesh->SetOwnerNoSee(EquippedMesh != nullptr);
-	MainMesh->SetHiddenInGame(EquippedMesh != nullptr, true);
 
 	const float PresentationScale = FMath::Max(0.01f, Definition->WorldMeshScale * Definition->FirstPersonWeaponScale);
 	FVector SightTarget(FMath::Clamp(Definition->FirstPersonSightDistanceCm, 40.0f, 150.0f), 0.0f, 0.0f);
@@ -919,7 +916,7 @@ void ACountyFirearm::ClearFirstPersonViewmodel()
 	if (MainMesh)
 	{
 		MainMesh->SetOwnerNoSee(false);
-		MainMesh->SetHiddenInGame(!bEquipped && GetOwner() != nullptr, true);
+		MainMesh->SetHiddenInGame(bStored, true);
 	}
 }
 
@@ -939,15 +936,11 @@ void ACountyFirearm::UpdateWeaponPoseTargets(APawn* OwnerPawn, const bool bUseTa
 	FCountyWeaponPoseTargets Targets;
 	if (bUseTargets && Definition && PresentationMesh)
 	{
-		const float MeshScale = Definition->WorldMeshScale;
 		const bool bUseFirstPersonMesh = FirstPersonViewmodel && FirstPersonViewmodel->IsVisible();
 		const FTransform WeaponTransform = bUseFirstPersonMesh
 			? FirstPersonViewmodel->GetComponentTransform()
-			: GetActorTransform();
+			: MainMesh->GetComponentTransform();
 		const FTransform MeshTransform = PresentationMesh->GetComponentTransform();
-		const FVector RightGripLocation = bUseFirstPersonMesh
-			? Definition->RightHandGripTransform.GetLocation()
-			: Definition->RightHandGripTransform.GetLocation() * MeshScale;
 		Targets.bEnabled = true;
 		Targets.bUseSupportHand = Definition->bUseSupportHand;
 		// Aim montages already author a weapon-specific wrist pose. Let that pose
@@ -955,16 +948,13 @@ void ACountyFirearm::UpdateWeaponPoseTargets(APawn* OwnerPawn, const bool bUseTa
 		Targets.bOverrideLeftHandRotation = !bUseAimAnimationHandRotations;
 		Targets.bOverrideRightHandRotation = !bUseAimAnimationHandRotations;
 		Targets.RightHandTarget = MeshTransform.InverseTransformPosition(
-			WeaponTransform.TransformPosition(RightGripLocation));
+			WeaponTransform.TransformPosition(Definition->RightHandGripTransform.GetLocation()));
 		Targets.RightHandRotation = MeshTransform.InverseTransformRotation(
 			WeaponTransform.TransformRotation(Definition->RightHandGripTransform.GetRotation())).Rotator();
 		Targets.RightElbowPole = PresentationMesh->GetSocketTransform(TEXT("lowerarm_r"), RTS_Component).GetLocation();
 
-		const FVector LeftGripLocation = bUseFirstPersonMesh
-			? Definition->LeftHandGripTransform.GetLocation()
-			: Definition->LeftHandGripTransform.GetLocation() * MeshScale;
 		Targets.LeftHandTarget = MeshTransform.InverseTransformPosition(
-			WeaponTransform.TransformPosition(LeftGripLocation));
+			WeaponTransform.TransformPosition(Definition->LeftHandGripTransform.GetLocation()));
 		Targets.LeftHandRotation = MeshTransform.InverseTransformRotation(
 			WeaponTransform.TransformRotation(Definition->LeftHandGripTransform.GetRotation())).Rotator();
 		Targets.LeftElbowPole = PresentationMesh->GetSocketTransform(TEXT("lowerarm_l"), RTS_Component).GetLocation();
@@ -975,18 +965,22 @@ void ACountyFirearm::UpdateWeaponPoseTargets(APawn* OwnerPawn, const bool bUseTa
 
 void ACountyFirearm::UpdateAimPose(APawn* OwnerPawn, const bool bAiming)
 {
-	bAimPoseRequested = bAiming && Definition && Definition->AimPose;
-	if (!bAimPoseRequested)
+	ACharacter* Character = Cast<ACharacter>(OwnerPawn);
+	const bool bStationaryOnGround = Character && !Character->GetCharacterMovement()->IsFalling()
+		&& Character->GetVelocity().SizeSquared2D() < FMath::Square(20.0f);
+	if (!bAiming || !bStationaryOnGround || !Definition || !Definition->AimPose)
 	{
-		GetWorld()->GetTimerManager().ClearTimer(AimPoseResumeTimer);
 		StopAimPose();
 		return;
 	}
 
-	ACharacter* Character = Cast<ACharacter>(OwnerPawn);
 	USkeletalMeshComponent* CharacterMesh = Character ? Character->GetMesh() : nullptr;
 	UAnimInstance* AnimInstance = CharacterMesh ? CharacterMesh->GetAnimInstance() : nullptr;
 	if (!AnimInstance)
+	{
+		return;
+	}
+	if (ActionMontage && AnimInstance->Montage_IsActive(ActionMontage))
 	{
 		return;
 	}
@@ -1016,25 +1010,43 @@ void ACountyFirearm::StopAimPose()
 	AimPoseMesh.Reset();
 }
 
-void ACountyFirearm::ScheduleAimPoseResume(const float DelaySeconds)
+void ACountyFirearm::PlayActionPose(UAnimSequenceBase* Animation, const float PlayRate)
 {
-	if (!bAimPoseRequested || !GetWorld())
-	{
-		return;
-	}
-	GetWorld()->GetTimerManager().SetTimer(
-		AimPoseResumeTimer, this, &ACountyFirearm::ResumeAimPose,
-		FMath::Clamp(DelaySeconds, 0.05f, 3.0f), false);
+	StopAimPose();
+	StopActionPose();
+	ActionMontage = PlayCharacterAnimation(PresentationPawn.Get(), Animation, PlayRate);
 }
 
-void ACountyFirearm::ResumeAimPose()
+void ACountyFirearm::StopActionPose()
 {
-	if (bAimPoseRequested)
+	const ACharacter* Character = Cast<ACharacter>(PresentationPawn.Get());
+	const USkeletalMeshComponent* Mesh = Character ? Character->GetMesh() : nullptr;
+	if (UAnimInstance* Anim = Mesh ? Mesh->GetAnimInstance() : nullptr; Anim && ActionMontage)
 	{
-		UpdateAimPose(EquippedPawn.Get(), true);
+		Anim->Montage_Stop(0.08f, ActionMontage);
 	}
+	ActionMontage = nullptr;
 }
 
+void ACountyFirearm::ClearEquippedPresentation()
+{
+	FirstPersonAimAlpha = 0.0f;
+	RecoilKickBackCm = 0.0f;
+	RecoilKickPitchDeg = 0.0f;
+	StopAimPose();
+	StopActionPose();
+	ClearFirstPersonViewmodel();
+	if (APawn* Pawn = PresentationPawn.Get())
+	{
+		UpdateWeaponPoseTargets(Pawn, false);
+	}
+	PresentationPawn.Reset();
+	if (USceneComponent* PreviousMesh = HandAttachmentMesh.Get())
+	{
+		RemoveTickPrerequisiteComponent(PreviousMesh);
+	}
+	HandAttachmentMesh.Reset();
+}
 
 void ACountyFirearm::HideMuzzleFlash()
 {
@@ -1065,18 +1077,9 @@ void ACountyFirearm::MulticastPlayFiringPresentation_Implementation(
 	RecoilKickBackCm = FMath::Clamp(RecoilKickBackCm + FMath::Clamp(GetEffectiveRecoilPitch() * 1.8f, 1.2f, 4.5f), 0.0f, 6.5f);
 	RecoilKickPitchDeg = FMath::Clamp(RecoilKickPitchDeg + FMath::Clamp(GetEffectiveRecoilPitch() * 1.5f, 1.0f, 5.5f), 0.0f, 8.0f);
 
-	APawn* PresentationPawn = Cast<APawn>(GetAttachParentActor());
-	if (!PresentationPawn)
-	{
-		PresentationPawn = EquippedPawn.Get();
-	}
 	if (bPlayCharacterFireAnimation)
 	{
-		PlayCharacterAnimation(PresentationPawn, Definition->FireAnimation);
-		if (Definition->FireAnimation)
-		{
-			ScheduleAimPoseResume(FMath::Min(0.22f, Definition->FireAnimation->GetPlayLength()));
-		}
+		PlayActionPose(Definition->FireAnimation);
 	}
 	if (UCountyCombatSubsystem* CombatSubsystem = GetWorld()->GetSubsystem<UCountyCombatSubsystem>())
 	{
@@ -1089,17 +1092,19 @@ void ACountyFirearm::MulticastPlayFiringPresentation_Implementation(
 	}
 	if (Definition->MuzzleEffect)
 	{
+		const FTransform VisualMuzzle = FirstPersonViewmodel && FirstPersonViewmodel->IsVisible()
+			? Definition->MuzzleTransform * FirstPersonViewmodel->GetComponentTransform()
+			: GetMuzzleWorldTransform();
 		UNiagaraFunctionLibrary::SpawnSystemAtLocation(
-			GetWorld(), Definition->MuzzleEffect, GetMuzzleLocation(), GetActorRotation());
+			GetWorld(), Definition->MuzzleEffect, VisualMuzzle.GetLocation(), VisualMuzzle.Rotator());
 	}
 	else if (Attachments.Muzzle != ECountyMuzzleAttachment::Suppressor)
 	{
-		if (FirstPersonViewmodel && FirstPersonViewmodel->IsVisible())
-		{
-			const FVector ViewMuzzleLocation = GetMuzzleLocation();
-			MuzzleFlashMesh->SetWorldLocation(ViewMuzzleLocation);
-			MuzzleFlashLight->SetWorldLocation(ViewMuzzleLocation);
-		}
+		const FVector ViewMuzzleLocation = FirstPersonViewmodel && FirstPersonViewmodel->IsVisible()
+			? FirstPersonViewmodel->GetComponentTransform().TransformPosition(Definition->MuzzleTransform.GetLocation())
+			: GetMuzzleLocation();
+		MuzzleFlashMesh->SetWorldLocation(ViewMuzzleLocation);
+		MuzzleFlashLight->SetWorldLocation(ViewMuzzleLocation);
 		MuzzleFlashMesh->SetVisibility(true, true);
 		MuzzleFlashLight->SetVisibility(true, true);
 		GetWorld()->GetTimerManager().SetTimer(MuzzleFlashTimer, this, &ACountyFirearm::HideMuzzleFlash, 0.045f, false);
@@ -1112,22 +1117,30 @@ void ACountyFirearm::MulticastPlayReloadPresentation_Implementation()
 	{
 		return;
 	}
-	APawn* PresentationPawn = Cast<APawn>(GetAttachParentActor());
-	if (!PresentationPawn)
-	{
-		PresentationPawn = EquippedPawn.Get();
-	}
-	PlayCharacterAnimation(PresentationPawn, Definition->ReloadAnimation);
-	if (Definition->ReloadAnimation)
-	{
-		ScheduleAimPoseResume(Definition->ReloadAnimation->GetPlayLength());
-	}
+	const float ReloadPlayRate = Definition->ReloadAnimation
+		? Definition->ReloadAnimation->GetPlayLength() / GetEffectiveReloadDuration()
+		: 1.0f;
+	PlayActionPose(Definition->ReloadAnimation, ReloadPlayRate);
 	if (Definition->ReloadSound)
 	{
 		if (UCountyCombatSubsystem* CombatSubsystem = GetWorld()->GetSubsystem<UCountyCombatSubsystem>())
 		{
 			CombatSubsystem->PlaySpatialSound(Definition->ReloadSound, GetActorLocation(), 0.7f);
 		}
+	}
+}
+
+void ACountyFirearm::MulticastPlayHolsterPresentation_Implementation(const float Duration)
+{
+	if (!Definition)
+	{
+		return;
+	}
+	UAnimSequenceBase* Animation = Definition->HolsterAnimation ? Definition->HolsterAnimation.Get() : Definition->EquipAnimation.Get();
+	if (Animation)
+	{
+		const float Direction = Definition->HolsterAnimation ? 1.0f : -1.0f;
+		PlayActionPose(Animation, Direction * Animation->GetPlayLength() / FMath::Max(0.1f, Duration));
 	}
 }
 
@@ -1157,7 +1170,7 @@ FText ACountyFirearm::GetInteractionPrompt_Implementation(AActor* Interactor) co
 
 bool ACountyFirearm::Interact_Implementation(AActor* Interactor)
 {
-	if (!HasAuthority() || !IsValid(Interactor) || bEquipped || !Definition)
+	if (!HasAuthority() || !IsValid(Interactor) || bEquipped || bStored || !Definition)
 	{
 		return false;
 	}
@@ -1169,15 +1182,50 @@ bool ACountyFirearm::Interact_Implementation(AActor* Interactor)
 
 void ACountyFirearm::OnRep_WeaponRuntimeState()
 {
+	UCountyFirearmDefinition* ResolvedDefinition = AssetDefinition;
+	if (!CatalogDefinitionId.IsNone())
+	{
+		ResolvedDefinition = Definition && Definition->DefinitionId == CatalogDefinitionId
+			? Definition.Get()
+			: UCountyFirearmDefinition::CreateArsenalDefinition(this, CatalogDefinitionId);
+	}
+	if (ResolvedDefinition && Definition != ResolvedDefinition)
+	{
+		Definition = ResolvedDefinition;
+		ApplyDefinitionPresentation();
+	}
+	else if (Definition)
+	{
+		UStaticMesh* DesiredMesh = bEquipped && Definition->EquippedMesh ? Definition->EquippedMesh.Get() : Definition->WorldMesh.Get();
+		if (DesiredMesh && MainMesh->GetStaticMesh() != DesiredMesh)
+		{
+			ApplyDefinitionPresentation();
+		}
+	}
 	OnStateChanged.Broadcast(FirearmState);
 	if (Definition)
 	{
 		OnAmmoChanged.Broadcast(CurrentMagazineAmmo, GetEffectiveMagazineCapacity());
 	}
-	SetActorHiddenInGame(!bEquipped && GetOwner() != nullptr);
-	if (!bEquipped)
+	SetActorHiddenInGame(bStored);
+	const bool bIsWorldPickup = !bEquipped && !bStored;
+	if (PickupCollision->IsSimulatingPhysics() != bIsWorldPickup)
 	{
-		ClearFirstPersonViewmodel();
+		SetCollisionForWorldPickup(bIsWorldPickup);
+	}
+	SetActorTickEnabled(bEquipped && IsValid(EquippedPawn));
+	if (bEquipped && IsValid(EquippedPawn))
+	{
+		const bool bNewEquippedPawn = PresentationPawn.Get() != EquippedPawn.Get();
+		AttachWeaponToHand(EquippedPawn);
+		if (bNewEquippedPawn && Definition)
+		{
+			PlayActionPose(Definition->EquipAnimation);
+		}
+	}
+	else
+	{
+		ClearEquippedPresentation();
 	}
 	UpdateAttachmentMeshes(MainMesh, false);
 }
@@ -1368,27 +1416,8 @@ FVector ACountyFirearm::GetMuzzleLocation() const
 
 FTransform ACountyFirearm::GetMuzzleWorldTransform() const
 {
-	if (FirstPersonViewmodel && FirstPersonViewmodel->IsVisible())
-	{
-		const FTransform ViewmodelWorld = FirstPersonViewmodel->GetComponentTransform();
-		const float FirstPersonScale = Definition ? FMath::Max(0.01f, Definition->FirstPersonWeaponScale) : 1.0f;
-		const FTransform ScaledViewmodel(ViewmodelWorld.GetRotation(), ViewmodelWorld.GetLocation(), FVector(FirstPersonScale));
-		return Definition ? (Definition->MuzzleTransform * ScaledViewmodel) : ScaledViewmodel;
-	}
-	if (const ATP_ThirdPersonCharacter* CharacterOwner = Cast<ATP_ThirdPersonCharacter>(EquippedPawn.Get()))
-	{
-		if (CharacterOwner->IsFirstPersonView())
-		{
-			if (const UCameraComponent* FirstPersonCamera = CharacterOwner->GetFirstPersonCamera())
-			{
-				const FRotator CameraRotation = FirstPersonCamera->GetComponentRotation();
-				const FVector CameraMuzzle = FirstPersonCamera->GetComponentLocation()
-					+ CameraRotation.RotateVector(FVector(55.0f, 14.0f, -12.0f));
-				return FTransform(CameraRotation, CameraMuzzle);
-			}
-		}
-	}
-	return Definition ? (Definition->MuzzleTransform * GetActorTransform()) : GetActorTransform();
+	const FTransform WeaponTransform = MainMesh->GetComponentTransform();
+	return Definition ? Definition->MuzzleTransform * WeaponTransform : WeaponTransform;
 }
 
 void ACountyFirearm::TraceIntendedAim(AController* FiringController, FVector& OutTarget, bool& bOutMuzzleObstructed) const

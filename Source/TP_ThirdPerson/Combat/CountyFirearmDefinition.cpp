@@ -241,18 +241,21 @@ bool UCountyFirearmDefinition::IsDefinitionValid() const
 
 bool UCountyFirearmDefinition::HasValidPresentation() const
 {
-	if (!WorldMesh || !EquippedMesh || WorldMeshScale <= 0.0f || FirstPersonWeaponScale <= 0.0f)
+	if (!WorldMesh || !EquippedMesh || !FMath::IsFinite(WorldMeshScale) || WorldMeshScale <= 0.0f
+		|| !FMath::IsFinite(FirstPersonWeaponScale) || FirstPersonWeaponScale <= 0.0f)
 	{
 		return false;
 	}
 
-	const FBox Bounds = WorldMesh->GetBoundingBox();
-	return Bounds.IsValid
-		&& Bounds.IsInsideOrOn(MuzzleTransform.GetLocation())
-		&& Bounds.ExpandBy(FVector(0.0f, 0.0f, 3.0f)).IsInsideOrOn(SightAlignmentTransform.GetLocation())
-		&& Bounds.IsInsideOrOn(RightHandGripTransform.GetLocation())
-		&& (!bUseSupportHand || Bounds.IsInsideOrOn(LeftHandGripTransform.GetLocation()))
-		&& MuzzleTransform.GetLocation().X > 0.0f;
+	const FBox WorldBounds = WorldMesh->GetBoundingBox();
+	const FBox EquippedBounds = EquippedMesh->GetBoundingBox();
+	const float WorldLengthCm = WorldBounds.GetSize().X * WorldMeshScale;
+	return WorldBounds.IsValid && EquippedBounds.IsValid && WorldLengthCm >= 10.0f && WorldLengthCm <= 180.0f
+		&& MuzzleTransform.GetLocation().X > 0.0f
+		&& EquippedBounds.IsInsideOrOn(MuzzleTransform.GetLocation())
+		&& EquippedBounds.ExpandBy(FVector(0.0f, 0.0f, 3.0f)).IsInsideOrOn(SightAlignmentTransform.GetLocation())
+		&& EquippedBounds.IsInsideOrOn(RightHandGripTransform.GetLocation())
+		&& (!bUseSupportHand || EquippedBounds.IsInsideOrOn(LeftHandGripTransform.GetLocation()));
 }
 
 const TArray<FCountyWeaponCatalogEntry>& UCountyFirearmDefinition::GetCountyArsenalCatalog()

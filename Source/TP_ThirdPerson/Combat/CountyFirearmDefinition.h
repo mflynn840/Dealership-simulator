@@ -368,6 +368,13 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Animation")
 	TObjectPtr<UAnimSequenceBase> EquipAnimation = nullptr;
 
+	/** An authored holster clip. When empty, the equip clip is played in reverse. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Animation")
+	TObjectPtr<UAnimSequenceBase> HolsterAnimation = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Animation", meta=(ClampMin="0.1", ClampMax="0.8", Units="s"))
+	float HolsterDurationSeconds = 0.24f;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Projectile")
 	TSubclassOf<ACountyProjectile> ProjectileClass;
 

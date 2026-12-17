@@ -183,6 +183,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Character|Appearance")
 	bool LoadPlayerAppearance();
 
+	const FCountyCharacterAppearance& GetSavedAppearance() const { return Appearance; }
+	bool RestoreSavedAppearance(const FCountyCharacterAppearance& SavedAppearance) { return ApplyAppearance(SavedAppearance); }
+
 	static bool IsValidBodyPresetIndex(int32 PresetIndex);
 	static bool IsValidFacePresetIndex(int32 PresetIndex);
 	static bool IsValidHairStyleIndex(int32 StyleIndex);

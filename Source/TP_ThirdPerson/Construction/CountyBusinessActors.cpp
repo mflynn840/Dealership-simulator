@@ -2,20 +2,28 @@
 
 #include "Construction/CountyBusinessActors.h"
 
+#include "Animation/AnimSequence.h"
+#include "Animation/AnimSingleNodeInstance.h"
+#include "Combat/CountyCombatLifeComponent.h"
 #include "Combat/CountyCombatSubsystem.h"
 #include "Combat/CountyHealthComponent.h"
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Construction/CountyConstructionSubsystem.h"
 #include "CountyGameplayContracts/CountyVehicleInterfaces.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "Net/UnrealNetwork.h"
+#include "PhysicsEngine/PhysicsAsset.h"
+#include "UObject/ConstructorHelpers.h"
 #include "Sound/SoundWave.h"
 
 namespace
@@ -31,30 +39,42 @@ namespace
 		return Base;
 	}
 
-	FLinearColor GetRoleShirtColor(const ECountyEmployeeRole Role)
+	void ConfigureBusinessBody(USkeletalMeshComponent* Mesh, USceneComponent* Root,
+		TObjectPtr<UAnimSequence>& Idle, TObjectPtr<UAnimSequence>& Walk)
 	{
-		switch (Role)
-		{
-		case ECountyEmployeeRole::Salesperson:
-		case ECountyEmployeeRole::RealEstateAgent: return FLinearColor(0.14f, 0.34f, 0.68f, 1.0f);
-		case ECountyEmployeeRole::Manager:
-		case ECountyEmployeeRole::Accountant:
-		case ECountyEmployeeRole::Foreman: return FLinearColor(0.18f, 0.18f, 0.24f, 1.0f);
-		case ECountyEmployeeRole::Mechanic:
-		case ECountyEmployeeRole::Builder:
-		case ECountyEmployeeRole::MachineOperator:
-		case ECountyEmployeeRole::Assembler: return FLinearColor(0.86f, 0.42f, 0.08f, 1.0f);
-		case ECountyEmployeeRole::Cook:
-		case ECountyEmployeeRole::Clinician:
-		case ECountyEmployeeRole::Receptionist: return FLinearColor(0.92f, 0.94f, 0.96f, 1.0f);
-		case ECountyEmployeeRole::FarmWorker:
-		case ECountyEmployeeRole::LotAttendant: return FLinearColor(0.20f, 0.52f, 0.24f, 1.0f);
-		case ECountyEmployeeRole::PublicOfficer:
-		case ECountyEmployeeRole::Inspector: return FLinearColor(0.10f, 0.22f, 0.46f, 1.0f);
-		default: return FLinearColor(0.24f, 0.48f, 0.55f, 1.0f);
-		}
+		static ConstructorHelpers::FObjectFinder<USkeletalMesh> BodyAsset(
+			TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"));
+		static ConstructorHelpers::FObjectFinder<UPhysicsAsset> PhysicsAsset(
+			TEXT("/Game/Characters/Mannequins/Rigs/PA_Mannequin.PA_Mannequin"));
+		static ConstructorHelpers::FObjectFinder<UAnimSequence> IdleAsset(
+			TEXT("/Game/Characters/Mannequins/Anims/Unarmed/MM_Idle.MM_Idle"));
+		static ConstructorHelpers::FObjectFinder<UAnimSequence> WalkAsset(
+			TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Walk/MF_Unarmed_Walk_Fwd.MF_Unarmed_Walk_Fwd"));
+		Idle = IdleAsset.Object;
+		Walk = WalkAsset.Object;
+		Mesh->SetupAttachment(Root);
+		Mesh->SetSkeletalMesh(BodyAsset.Object);
+		Mesh->SetPhysicsAsset(PhysicsAsset.Object);
+		Mesh->SetRelativeRotation(FRotator(0.0f, -90.0f, 0.0f));
+		Mesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		Mesh->SetCollisionResponseToAllChannels(ECR_Ignore);
+		Mesh->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
+		Mesh->SetGenerateOverlapEvents(false);
+		Mesh->SetCanEverAffectNavigation(false);
 	}
 
+	void UpdateBusinessBody(USkeletalMeshComponent* Mesh, UAnimSequence* NewSequence)
+	{
+		if (!Mesh || !NewSequence || Mesh->bPauseAnims)
+		{
+			return;
+		}
+		const UAnimSingleNodeInstance* Anim = Mesh->GetSingleNodeInstance();
+		if (!Anim || Anim->GetAnimationAsset() != NewSequence)
+		{
+			Mesh->PlayAnimation(NewSequence, true);
+		}
+	}
 	FString GetBusinessVoiceAssetPath(const ECountyBusinessType Type)
 	{
 		switch (Type)
@@ -179,6 +199,8 @@ bool ACountyBusinessCounter::Interact_Implementation(AActor* /*Interactor*/)
 ACountyEmployeeCharacter::ACountyEmployeeCharacter()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	bReplicates = true;
+	SetReplicateMovement(true);
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("EmpRoot"));
 	SetRootComponent(Root);
 
@@ -190,7 +212,7 @@ ACountyEmployeeCharacter::ACountyEmployeeCharacter()
 	InteractBox->SetCollisionObjectType(ECC_WorldDynamic);
 	InteractBox->SetCollisionResponseToAllChannels(ECR_Ignore);
 	InteractBox->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
-	InteractBox->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
+	InteractBox->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Ignore);
 
 	OverheadLabel = CreateDefaultSubobject<UTextRenderComponent>(TEXT("EmpLabel"));
 	OverheadLabel->SetupAttachment(Root);
@@ -199,12 +221,17 @@ ACountyEmployeeCharacter::ACountyEmployeeCharacter()
 	OverheadLabel->SetWorldSize(18.0f);
 	OverheadLabel->SetTextRenderColor(FColor(240, 240, 255));
 
+	BodyMesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("BodyMesh"));
+	ConfigureBusinessBody(BodyMesh, Root, BodyIdle, BodyWalk);
 	HealthComponent = CreateDefaultSubobject<UCountyHealthComponent>(TEXT("EmployeeHealth"));
+	CombatLifeComponent = CreateDefaultSubobject<UCountyCombatLifeComponent>(TEXT("CombatLife"));
 }
 
 void ACountyEmployeeCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+	PreviousAnimatedLocation = GetActorLocation();
+	UpdateBusinessBody(BodyMesh, BodyIdle);
 	if (HealthComponent)
 	{
 		HealthComponent->OnDamageReceived.AddUniqueDynamic(this, &ACountyEmployeeCharacter::HandleShotDamage);
@@ -212,79 +239,47 @@ void ACountyEmployeeCharacter::BeginPlay()
 	}
 }
 
+void ACountyEmployeeCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(ACountyEmployeeCharacter, CachedPrompt);
+	DOREPLIFETIME(ACountyEmployeeCharacter, LabelText);
+}
+
+void ACountyEmployeeCharacter::OnRep_Presentation()
+{
+	if (!bDeceased && OverheadLabel)
+	{
+		OverheadLabel->SetText(LabelText);
+	}
+}
+
+void ACountyEmployeeCharacter::UpdateLocomotion()
+{
+	const FVector Location = GetActorLocation();
+	UpdateBusinessBody(BodyMesh, FVector::DistSquared2D(Location, PreviousAnimatedLocation) > 0.25 ? BodyWalk : BodyIdle);
+	PreviousAnimatedLocation = Location;
+}
+
 void ACountyEmployeeCharacter::HandleShotDamage(const FCountyDamageEvent& DamageEvent)
 {
-	if (bDeceased) return;
-	ShowSpeechReaction(TEXT("Help! Someone is shooting! Call Sheriff!"), 4.5f);
-	WaitTimer = 0.0f;
-	if (UWorld* World = GetWorld())
+	if (HasAuthority() && !HealthComponent->IsDead() && DamageEvent.Category == ECountyDamageCategory::Projectile)
 	{
-		if (UCountyCombatSubsystem* Combat = World->GetSubsystem<UCountyCombatSubsystem>())
-		{
-			const FString EvId = FString::Printf(TEXT("emp_assault_%u_%.2f"), GetUniqueID(), World->GetTimeSeconds());
-			Combat->ReportInjuryIncident(this, DamageEvent.DamageInstigator, GetActorLocation(), EvId);
-		}
+		ShowSpeechReaction(TEXT("Call the sheriff!"), 4.5f);
+		WaitTimer = 0.0f;
 	}
 }
 
 void ACountyEmployeeCharacter::HandleDeath(const FCountyDamageEvent& FatalDamageEvent)
 {
-	if (bDeceased) return;
 	bDeceased = true;
-	CleanupTimer = 10.0f;
-	if (InteractBox)
+	SetActorTickEnabled(false);
+	InteractBox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	OverheadLabel->SetVisibility(false);
+	if (HasAuthority())
 	{
-		InteractBox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		SetLifeSpan(45.0f);
 	}
-	SetActorRotation(FRotator(-88.0f, GetActorRotation().Yaw, 0.0f));
-	SetActorLocation(GetActorLocation() + FVector(0.0f, 0.0f, 18.0f));
-	if (OverheadLabel)
-	{
-		OverheadLabel->SetTextRenderColor(FColor(255, 75, 75));
-		OverheadLabel->SetText(FText::FromString(TEXT("EMPLOYEE DOWN — POLICE DISPATCHED")));
-	}
-	if (UWorld* World = GetWorld())
-	{
-		if (UCountyCombatSubsystem* Combat = World->GetSubsystem<UCountyCombatSubsystem>())
-		{
-			const FString EvId = FString::Printf(TEXT("emp_homicide_%u"), GetUniqueID());
-			Combat->ReportInjuryIncident(this, FatalDamageEvent.DamageInstigator, GetActorLocation(), EvId);
-		}
-	}
-}
-
-void ACountyEmployeeCharacter::OnConstruction(const FTransform& Transform)
-{
-	Super::OnConstruction(Transform);
-	BuildCharacterMesh();
-}
-
-void ACountyEmployeeCharacter::BuildCharacterMesh()
-{
-	if (Parts.Num() > 0) return;
-	// Clean humanoid block-articulated NPC figure
-	AddLimb(FVector(0.0f, -12.0f, 44.0f), FVector(0.18f, 0.18f, 0.86f), FLinearColor(0.12f, 0.14f, 0.18f, 1.0f)); // Left Leg
-	AddLimb(FVector(0.0f,  12.0f, 44.0f), FVector(0.18f, 0.18f, 0.86f), FLinearColor(0.12f, 0.14f, 0.18f, 1.0f)); // Right Leg
-	TorsoMesh = AddLimb(FVector(0.0f, 0.0f, 114.0f), FVector(0.28f, 0.46f, 0.62f), FLinearColor(0.20f, 0.45f, 0.72f, 1.0f)); // Uniform Shirt
-	AddLimb(FVector(0.0f, -29.0f, 112.0f), FVector(0.14f, 0.14f, 0.56f), FLinearColor(0.84f, 0.68f, 0.56f, 1.0f)); // Arm L
-	AddLimb(FVector(0.0f,  29.0f, 112.0f), FVector(0.14f, 0.14f, 0.56f), FLinearColor(0.84f, 0.68f, 0.56f, 1.0f)); // Arm R
-	AddLimb(FVector(0.0f,   0.0f, 158.0f), FVector(0.24f, 0.24f, 0.26f), FLinearColor(0.84f, 0.68f, 0.56f, 1.0f)); // Head
-	HatMesh = AddLimb(FVector(4.0f, 0.0f, 174.0f), FVector(0.29f, 0.27f, 0.10f), FLinearColor(0.18f, 0.22f, 0.28f, 1.0f)); // Cap
-}
-
-UStaticMeshComponent* ACountyEmployeeCharacter::AddLimb(const FVector& RelLoc, const FVector& Scale, const FLinearColor& Color)
-{
-	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-	UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this);
-	Comp->SetupAttachment(Root);
-	Comp->RegisterComponent();
-	if (Cube) Comp->SetStaticMesh(Cube);
-	Comp->SetRelativeLocation(RelLoc);
-	Comp->SetRelativeScale3D(Scale);
-	Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Comp->SetMaterial(0, MakeBizColor(Comp, TEXT("EmpMat"), Color));
-	Parts.Add(Comp);
-	return Comp;
 }
 
 void ACountyEmployeeCharacter::ConfigureEmployee(
@@ -292,27 +287,23 @@ void ACountyEmployeeCharacter::ConfigureEmployee(
 {
 	EmployeeId = Record.EmployeeId;
 	AssignedPlotId = Record.AssignedPlotId;
+	if (!EmployeeId.IsEmpty())
+	{
+		CombatLifeComponent->SetPersistentNpcId(FName(*FString::Printf(TEXT("employee.%s"), *EmployeeId)));
+	}
 	PatrolCenter = CounterWorld.IsNearlyZero() ? PlotCenterWorld : FMath::Lerp(PlotCenterWorld, CounterWorld, 0.55f);
 	TargetPoint = PatrolCenter + FVector(FMath::FRandRange(-280.0f, 280.0f), FMath::FRandRange(-280.0f, 280.0f), 0.0f);
-	BuildCharacterMesh();
 	UpdateFromRecord(Record);
 }
 
 void ACountyEmployeeCharacter::UpdateFromRecord(const FCountyEmployeeRecord& Record)
 {
+	if (bDeceased)
+	{
+		return;
+	}
 	CachedPrompt = FString::Printf(TEXT("E  Praise %s (%s)"),
 		*Record.FullName, *UCountyConstructionSubsystem::GetEmployeeRoleDisplayName(Record.Role));
-	if (TorsoMesh)
-	{
-		TorsoMesh->SetMaterial(0, MakeBizColor(TorsoMesh, TEXT("ShirtMat"), GetRoleShirtColor(Record.Role)));
-	}
-	if (HatMesh)
-	{
-		const FLinearColor RankCap = (Record.Rank >= ECountyEmployeeRank::Senior)
-			? FLinearColor(0.95f, 0.72f, 0.16f, 1.0f)
-			: FLinearColor(0.15f, 0.18f, 0.24f, 1.0f);
-		HatMesh->SetMaterial(0, MakeBizColor(HatMesh, TEXT("CapMat"), RankCap));
-	}
 	if (OverheadLabel)
 	{
 		const FColor MoodCol = (Record.Happiness >= 70) ? FColor(115, 250, 145)
@@ -320,7 +311,7 @@ void ACountyEmployeeCharacter::UpdateFromRecord(const FCountyEmployeeRecord& Rec
 		OverheadLabel->SetTextRenderColor(MoodCol);
 		const FString SayLine = (SpeechTimer > 0.0f && !SpeechLine.IsEmpty())
 			? (FString(TEXT("\n\"")) + SpeechLine + TEXT("\"")) : FString();
-		OverheadLabel->SetText(FText::FromString(FString::Printf(
+		LabelText = FText::FromString(FString::Printf(
 			TEXT("%s [%s %s]\nPay: $%lld/hr · Mood: %d%% · Skill: %d%s"),
 			*Record.FullName,
 			*UCountyConstructionSubsystem::GetEmployeeRankDisplayName(Record.Rank),
@@ -328,7 +319,8 @@ void ACountyEmployeeCharacter::UpdateFromRecord(const FCountyEmployeeRecord& Rec
 			Record.HourlyWageCents / 100,
 			Record.Happiness,
 			Record.Skill,
-			*SayLine)));
+			*SayLine));
+		OnRep_Presentation();
 	}
 }
 
@@ -343,11 +335,11 @@ void ACountyEmployeeCharacter::Tick(const float DeltaTime)
 	Super::Tick(DeltaTime);
 	if (bDeceased)
 	{
-		CleanupTimer -= DeltaTime;
-		if (CleanupTimer <= 0.0f)
-		{
-			Destroy();
-		}
+		return;
+	}
+	UpdateLocomotion();
+	if (!HasAuthority())
+	{
 		return;
 	}
 	if (SpeechTimer > 0.0f)
@@ -378,20 +370,23 @@ void ACountyEmployeeCharacter::Tick(const float DeltaTime)
 
 	const FVector Dir = ToTarget / Dist;
 	const float Step = FMath::Min(Dist, 145.0f * DeltaTime);
-	WalkPhase += DeltaTime * 7.0f;
 	FVector NextLoc = Cur + Dir * Step;
-	NextLoc.Z = PatrolCenter.Z + FMath::Abs(FMath::Sin(WalkPhase)) * 3.0f;
+	NextLoc.Z = Cur.Z;
 	SetActorLocation(NextLoc);
 	SetActorRotation(FMath::RInterpTo(GetActorRotation(), Dir.Rotation(), DeltaTime, 6.0f));
 }
 
 FText ACountyEmployeeCharacter::GetInteractionPrompt_Implementation(AActor* /*Interactor*/) const
 {
-	return FText::FromString(CachedPrompt);
+	return bDeceased ? FText::GetEmpty() : FText::FromString(CachedPrompt);
 }
 
 bool ACountyEmployeeCharacter::Interact_Implementation(AActor* /*Interactor*/)
 {
+	if (!HasAuthority() || HealthComponent->IsDead())
+	{
+		return false;
+	}
 	if (UCountyConstructionSubsystem* Sys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr)
 	{
 		return Sys->PraiseEmployee(EmployeeId);
@@ -818,6 +813,8 @@ bool ACountyDealershipShowroom::Interact_Implementation(AActor* /*Interactor*/)
 ACountyCustomerNPC::ACountyCustomerNPC()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	bReplicates = true;
+	SetReplicateMovement(true);
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("CustRoot"));
 	SetRootComponent(Root);
 
@@ -829,7 +826,7 @@ ACountyCustomerNPC::ACountyCustomerNPC()
 	InteractBox->SetCollisionObjectType(ECC_WorldDynamic);
 	InteractBox->SetCollisionResponseToAllChannels(ECR_Ignore);
 	InteractBox->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
-	InteractBox->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
+	InteractBox->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Ignore);
 
 	StatusLabel = CreateDefaultSubobject<UTextRenderComponent>(TEXT("CustLabel"));
 	StatusLabel->SetupAttachment(Root);
@@ -838,12 +835,17 @@ ACountyCustomerNPC::ACountyCustomerNPC()
 	StatusLabel->SetWorldSize(18.0f);
 	StatusLabel->SetTextRenderColor(FColor(180, 235, 255));
 
+	BodyMesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("BodyMesh"));
+	ConfigureBusinessBody(BodyMesh, Root, BodyIdle, BodyWalk);
 	HealthComponent = CreateDefaultSubobject<UCountyHealthComponent>(TEXT("CustomerHealth"));
+	CombatLifeComponent = CreateDefaultSubobject<UCountyCombatLifeComponent>(TEXT("CombatLife"));
 }
 
 void ACountyCustomerNPC::BeginPlay()
 {
 	Super::BeginPlay();
+	PreviousAnimatedLocation = GetActorLocation();
+	UpdateBusinessBody(BodyMesh, BodyIdle);
 	if (HealthComponent)
 	{
 		HealthComponent->OnDamageReceived.AddUniqueDynamic(this, &ACountyCustomerNPC::HandleShotDamage);
@@ -851,78 +853,50 @@ void ACountyCustomerNPC::BeginPlay()
 	}
 }
 
+void ACountyCustomerNPC::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(ACountyCustomerNPC, CustomerName);
+	DOREPLIFETIME(ACountyCustomerNPC, BudgetCents);
+	DOREPLIFETIME(ACountyCustomerNPC, bAtQueue);
+	DOREPLIFETIME(ACountyCustomerNPC, bLeaving);
+}
+
+void ACountyCustomerNPC::OnRep_Presentation()
+{
+	if (!bDeceased && StatusLabel)
+	{
+		const FString Status = bLeaving ? TEXT("Leaving") : (bAtQueue ? TEXT("Waiting for service [E]") : TEXT("Visiting"));
+		StatusLabel->SetText(FText::FromString(CustomerName + TEXT("\n") + Status));
+	}
+}
+
+void ACountyCustomerNPC::UpdateLocomotion()
+{
+	const FVector Location = GetActorLocation();
+	UpdateBusinessBody(BodyMesh, FVector::DistSquared2D(Location, PreviousAnimatedLocation) > 0.25 ? BodyWalk : BodyIdle);
+	PreviousAnimatedLocation = Location;
+}
+
 void ACountyCustomerNPC::HandleShotDamage(const FCountyDamageEvent& DamageEvent)
 {
-	if (bDeceased) return;
-	MarkFrustrated(TEXT("Shots fired! Run!"));
-	if (UWorld* World = GetWorld())
+	if (HasAuthority() && !HealthComponent->IsDead() && DamageEvent.Category == ECountyDamageCategory::Projectile)
 	{
-		if (UCountyCombatSubsystem* Combat = World->GetSubsystem<UCountyCombatSubsystem>())
-		{
-			const FString EvId = FString::Printf(TEXT("cust_assault_%u_%.2f"), GetUniqueID(), World->GetTimeSeconds());
-			Combat->ReportInjuryIncident(this, DamageEvent.DamageInstigator, GetActorLocation(), EvId);
-		}
+		MarkFrustrated(TEXT("Shots fired! Run!"));
 	}
 }
 
 void ACountyCustomerNPC::HandleDeath(const FCountyDamageEvent& FatalDamageEvent)
 {
-	if (bDeceased) return;
 	bDeceased = true;
 	bLeaving = true;
-	LeaveDestroyTimer = 10.0f;
-	if (InteractBox)
+	SetActorTickEnabled(false);
+	InteractBox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	StatusLabel->SetVisibility(false);
+	if (HasAuthority())
 	{
-		InteractBox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		SetLifeSpan(45.0f);
 	}
-	SetActorRotation(FRotator(-88.0f, GetActorRotation().Yaw, 0.0f));
-	SetActorLocation(GetActorLocation() + FVector(0.0f, 0.0f, 18.0f));
-	if (StatusLabel)
-	{
-		StatusLabel->SetTextRenderColor(FColor(255, 70, 70));
-		StatusLabel->SetText(FText::FromString(FString::Printf(TEXT("%s [DECEASED]"), *CustomerName)));
-	}
-	if (UWorld* World = GetWorld())
-	{
-		if (UCountyCombatSubsystem* Combat = World->GetSubsystem<UCountyCombatSubsystem>())
-		{
-			const FString EvId = FString::Printf(TEXT("cust_homicide_%u"), GetUniqueID());
-			Combat->ReportInjuryIncident(this, FatalDamageEvent.DamageInstigator, GetActorLocation(), EvId);
-		}
-	}
-}
-
-void ACountyCustomerNPC::OnConstruction(const FTransform& Transform)
-{
-	Super::OnConstruction(Transform);
-	BuildMesh();
-}
-
-void ACountyCustomerNPC::BuildMesh()
-{
-	if (Parts.Num() > 0) return;
-	const FLinearColor Jacket(FMath::FRandRange(0.18f, 0.72f), FMath::FRandRange(0.18f, 0.65f), FMath::FRandRange(0.24f, 0.75f), 1.0f);
-	AddPart(FVector(0.0f, -11.0f, 44.0f), FVector(0.17f, 0.17f, 0.86f), FLinearColor(0.14f, 0.16f, 0.22f, 1.0f));
-	AddPart(FVector(0.0f,  11.0f, 44.0f), FVector(0.17f, 0.17f, 0.86f), FLinearColor(0.14f, 0.16f, 0.22f, 1.0f));
-	AddPart(FVector(0.0f,   0.0f, 114.0f), FVector(0.26f, 0.44f, 0.62f), Jacket);
-	AddPart(FVector(0.0f, -28.0f, 112.0f), FVector(0.13f, 0.13f, 0.54f), FLinearColor(0.84f, 0.68f, 0.56f, 1.0f));
-	AddPart(FVector(0.0f,  28.0f, 112.0f), FVector(0.13f, 0.13f, 0.54f), FLinearColor(0.84f, 0.68f, 0.56f, 1.0f));
-	AddPart(FVector(0.0f,   0.0f, 158.0f), FVector(0.23f, 0.23f, 0.25f), FLinearColor(0.84f, 0.68f, 0.56f, 1.0f));
-}
-
-UStaticMeshComponent* ACountyCustomerNPC::AddPart(const FVector& RelLoc, const FVector& Scale, const FLinearColor& Color)
-{
-	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-	UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this);
-	Comp->SetupAttachment(Root);
-	Comp->RegisterComponent();
-	if (Cube) Comp->SetStaticMesh(Cube);
-	Comp->SetRelativeLocation(RelLoc);
-	Comp->SetRelativeScale3D(Scale);
-	Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Comp->SetMaterial(0, MakeBizColor(Comp, TEXT("CustMat"), Color));
-	Parts.Add(Comp);
-	return Comp;
 }
 
 void ACountyCustomerNPC::ConfigureCustomer(const FString& InCustomerName, const FString& InPlotId,
@@ -933,7 +907,6 @@ void ACountyCustomerNPC::ConfigureCustomer(const FString& InCustomerName, const 
 	EntryPoint = InEntryPoint;
 	QueuePoint = InQueuePoint;
 	BudgetCents = InBudgetCents;
-	BuildMesh();
 	if (StatusLabel)
 	{
 		StatusLabel->SetText(FText::FromString(FString::Printf(
@@ -970,11 +943,11 @@ void ACountyCustomerNPC::Tick(const float DeltaTime)
 	Super::Tick(DeltaTime);
 	if (bDeceased)
 	{
-		LeaveDestroyTimer -= DeltaTime;
-		if (LeaveDestroyTimer <= 0.0f)
-		{
-			Destroy();
-		}
+		return;
+	}
+	UpdateLocomotion();
+	if (!HasAuthority())
+	{
 		return;
 	}
 	if (bLeaving)
@@ -1015,9 +988,8 @@ void ACountyCustomerNPC::Tick(const float DeltaTime)
 		else
 		{
 			const FVector Dir = ToQueue / Dist;
-			WalkPhase += DeltaTime * 6.5f;
 			FVector NextLoc = Cur + Dir * FMath::Min(Dist, 130.0f * DeltaTime);
-			NextLoc.Z = QueuePoint.Z + FMath::Abs(FMath::Sin(WalkPhase)) * 2.5f;
+			NextLoc.Z = Cur.Z;
 			SetActorLocation(NextLoc);
 			SetActorRotation(FMath::RInterpTo(GetActorRotation(), Dir.Rotation(), DeltaTime, 6.0f));
 		}
@@ -1037,6 +1009,10 @@ void ACountyCustomerNPC::Tick(const float DeltaTime)
 
 FText ACountyCustomerNPC::GetInteractionPrompt_Implementation(AActor* /*Interactor*/) const
 {
+	if (bDeceased)
+	{
+		return FText::GetEmpty();
+	}
 	if (bLeaving)
 	{
 		return FText::FromString(FString::Printf(TEXT("%s (Leaving)"), *CustomerName));
@@ -1046,7 +1022,7 @@ FText ACountyCustomerNPC::GetInteractionPrompt_Implementation(AActor* /*Interact
 
 bool ACountyCustomerNPC::Interact_Implementation(AActor* /*Interactor*/)
 {
-	if (bLeaving) return false;
+	if (!HasAuthority() || bLeaving || HealthComponent->IsDead()) return false;
 	if (UCountyConstructionSubsystem* Sys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr)
 	{
 		if (Sys->AdvanceBusinessLoopStep(TargetPlotId, true))
