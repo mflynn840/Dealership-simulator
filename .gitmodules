@@ -1,0 +1,3 @@
+[submodule "outside_resources/cc0"]
+	path = outside_resources/cc0
+	url = ./outside_resources/cc0
