@@ -27,6 +27,8 @@ RESULT_PATH = PROJECT_ROOT / "Saved/CountyWorld/civic_foliage_import_result.json
 EXPECTED_LEVEL = "/Game/County/Maps/Lvl_CountyDrivingSandbox"
 GENERATED_TAG = "CountyWorldDecorV1"
 OPTIMIZED_FOLIAGE_FOLDER = "/Game/County/Environment/Meshes/OptimizedFoliage"
+COUNTY_TREE_SOURCE_IDS = ("02", "04", "07", "09", "10", "11", "16", "19", "21", "23")
+COUNTY_TREE_MATERIAL_FOLDER = "/Game/County/Environment/Materials/CountyTrees"
 HISM_CELL_SIZE_CM = 50_000.0
 GENERATED_DESCRIPTOR_PREFIXES = (
     "CivicV1_",
@@ -1173,24 +1175,19 @@ def _add_civic_approach_connections(
     return {"route_count": len(routes), "routes": routes, "detail_actor_count": detail_count}
 
 
-def _optimized_tree_mesh(source_path: str, index: int) -> unreal.StaticMesh:
-    destination_path = f"{OPTIMIZED_FOLIAGE_FOLDER}/SM_CountyTree_{index + 1:02d}"
-    if not unreal.EditorAssetLibrary.does_asset_exist(destination_path):
-        for folder in (
-            "/Game/County/Environment",
-            "/Game/County/Environment/Meshes",
-            OPTIMIZED_FOLIAGE_FOLDER,
-        ):
-            _ensure_content_directory(folder)
-        duplicate = unreal.EditorAssetLibrary.duplicate_asset(source_path, destination_path)
-        if duplicate is None:
-            raise RuntimeError(f"Could not make project-owned optimized copy of {source_path}")
-        if not unreal.EditorAssetLibrary.save_asset(duplicate.get_path_name()):
-            raise RuntimeError(f"Could not save optimized tree copy {destination_path}")
-    mesh = unreal.load_asset(destination_path)
-    if mesh is None:
-        raise RuntimeError(f"Could not load optimized tree mesh {destination_path}")
+def _county_tree_mesh(index: int) -> unreal.StaticMesh:
+    if not 0 <= index < len(COUNTY_TREE_SOURCE_IDS):
+        raise RuntimeError(f"County tree index is outside the ten authored variants: {index}")
+    asset_path = f"{OPTIMIZED_FOLIAGE_FOLDER}/SM_CountyTree_{index + 1:02d}"
+    mesh = _load_asset(asset_path, f"green County tree variant {index + 1}")
     return mesh
+
+
+def _county_tree_material(index: int) -> unreal.MaterialInterface:
+    if not 0 <= index < len(COUNTY_TREE_SOURCE_IDS):
+        raise RuntimeError(f"County tree material index is outside the ten authored variants: {index}")
+    asset_path = f"{COUNTY_TREE_MATERIAL_FOLDER}/M_CountyTree_{index + 1:02d}"
+    return _load_asset(asset_path, f"green County tree material {index + 1}")
 
 
 def _tree_transform(
@@ -1316,7 +1313,6 @@ def _create_foliage(
     counts: dict[str, int] = {}
     for (kind, mesh_index), instances in sorted(grouped.items()):
         if kind == "tree":
-            path = f"/Game/Desktop_Trees_60/Meshes/SM_Trees60_{mesh_index + 1}"
             name = f"FT_CountyTree_{mesh_index + 1:02d}"
             min_cull, max_cull = 18_000, 42_000
         elif kind == "grass":
@@ -1327,9 +1323,10 @@ def _create_foliage(
             path = f"/Game/Foliage_Vol01/Meshs/SM_Bush_Flower{mesh_index + 1}"
             name = f"FT_CountyShrub_{mesh_index + 1:02d}"
             min_cull, max_cull = 11_000, 21_000
-        mesh = _load_asset(path, f"{kind} mesh")
         if kind == "tree":
-            mesh = _optimized_tree_mesh(path, mesh_index)
+            mesh = _county_tree_mesh(mesh_index)
+        else:
+            mesh = _load_asset(path, f"{kind} mesh")
         unreal.log(
             f"Preparing partitioned HISM group {name}: {len(instances)} instances on {mesh.get_path_name()}"
         )
@@ -1351,7 +1348,10 @@ def _create_foliage(
             if kind == "tree":
                 _tree_transform(mesh, transform, instance.yaw_degrees)
             transforms.append(transform)
-        _spawn_hism_clusters(actor_subsystem, mesh, transforms, name, min_cull, max_cull)
+        tree_material = _county_tree_material(mesh_index) if kind == "tree" else None
+        _spawn_hism_clusters(
+            actor_subsystem, mesh, transforms, name, min_cull, max_cull, tree_material
+        )
         counts[name] = len(transforms)
     return counts
 
@@ -1710,14 +1710,21 @@ def _add_civic_garden_trees(
 
     result: dict[str, int] = {}
     for mesh_index, placements in sorted(groups.items()):
-        source_path = f"/Game/Desktop_Trees_60/Meshes/SM_Trees60_{mesh_index + 1}"
-        mesh = _optimized_tree_mesh(source_path, mesh_index)
+        mesh = _county_tree_mesh(mesh_index)
         name = f"CountyCivicTree_{mesh_index + 1:02d}"
         transforms = []
         for transform, tree_yaw in placements:
             _tree_transform(mesh, transform, tree_yaw)
             transforms.append(transform)
-        _spawn_hism_clusters(actor_subsystem, mesh, transforms, name, 0, 42_000)
+        _spawn_hism_clusters(
+            actor_subsystem,
+            mesh,
+            transforms,
+            name,
+            0,
+            42_000,
+            _county_tree_material(mesh_index),
+        )
         result[name] = len(transforms)
     return result
 
