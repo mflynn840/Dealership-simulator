@@ -134,10 +134,35 @@ bool UCountyRadioBroadcastSubsystem::ShouldStartDriveInIntro() const
 
 void UCountyRadioBroadcastSubsystem::BeginDriveInIntro(APawn* VehicleHost)
 {
+	StartDriveInIntro(VehicleHost, false);
+}
+
+void UCountyRadioBroadcastSubsystem::BeginPlayerDrivenIntro(APawn* VehicleHost)
+{
+	StartDriveInIntro(VehicleHost, true);
+}
+
+FTransform UCountyRadioBroadcastSubsystem::GetDriveInStartTransform()
+{
+	return FTransform(IntroStartRotation, IntroStartLocation);
+}
+
+void UCountyRadioBroadcastSubsystem::SetArrivalDocumentState(bool bWaiting, bool bIssued)
+{
+	bAwaitingArrivalDocument = bWaiting;
+	bArrivalDocumentIssued = bIssued;
+}
+
+void UCountyRadioBroadcastSubsystem::StartDriveInIntro(APawn* VehicleHost, bool bPlayerDriven)
+{
 	EnsureRadioAssetsLoaded();
+	bPlayerDrivenIntro = bPlayerDriven;
 	if (VehicleHost)
 	{
-		VehicleHost->SetActorLocationAndRotation(IntroStartLocation, IntroStartRotation, false, nullptr, ETeleportType::TeleportPhysics);
+		if (!bPlayerDriven)
+		{
+			VehicleHost->SetActorLocationAndRotation(IntroStartLocation, IntroStartRotation, false, nullptr, ETeleportType::TeleportPhysics);
+		}
 		if (UPrimitiveComponent* RootPrim = Cast<UPrimitiveComponent>(VehicleHost->GetRootComponent()))
 		{
 			RootPrim->SetPhysicsLinearVelocity(FVector::ZeroVector);
@@ -146,7 +171,8 @@ void UCountyRadioBroadcastSubsystem::BeginDriveInIntro(APawn* VehicleHost)
 		EnsureAudioComponentAttached(VehicleHost);
 	}
 
-	bAutoCruiseActive = true;
+	bAutoCruiseActive = !bPlayerDriven;
+	bAwaitingArrivalDocument = false;
 	CurrentCruiseWaypointIndex = 0;
 	IntroPlayTime = 0.0f;
 
@@ -668,7 +694,7 @@ void UCountyRadioBroadcastSubsystem::Tick(const float DeltaTime)
 	switch (BroadcastState)
 	{
 	case ECountyIntroBroadcastState::PendingBoundary:
-		if (PlayerPawn && HasCrossedCountyBoundary(PlayerLoc))
+		if (!bAwaitingArrivalDocument && PlayerPawn && HasCrossedCountyBoundary(PlayerLoc))
 		{
 			StartSegment(0);
 		}
@@ -677,7 +703,8 @@ void UCountyRadioBroadcastSubsystem::Tick(const float DeltaTime)
 	case ECountyIntroBroadcastState::PlayingSegments:
 		IntroPlayTime += DeltaTime;
 		CurrentSegmentElapsed += DeltaTime;
-		if (PlayerPawn && CurrentCruiseWaypointIndex >= 7 && IsNearTownHallArrival(PlayerLoc) && IntroPlayTime >= MinHostIntroBeforeArrivalSyncSeconds)
+		if (PlayerPawn && (bPlayerDrivenIntro || CurrentCruiseWaypointIndex >= 7) &&
+			IsNearTownHallArrival(PlayerLoc) && (bPlayerDrivenIntro || IntroPlayTime >= MinHostIntroBeforeArrivalSyncSeconds))
 		{
 			// Synchronize the final arrival segment as the player approaches Town Hall.
 			StartSegment(5);
@@ -730,7 +757,21 @@ void UCountyRadioBroadcastSubsystem::GetHUDDisplayState(
 {
 	bOutShowTitleCard = bTitleSequenceStarted && TitleOpacity > 0.01f;
 	OutTitleOpacity = FMath::Clamp(TitleOpacity, 0.0f, 1.0f);
-	bOutCinematicBars = IsCinematicIntroActive() || bOutShowTitleCard;
+	bOutCinematicBars = OwnsDrivingControls() || bOutShowTitleCard;
+
+	if (bAwaitingArrivalDocument)
+	{
+		OutObjectiveText = bArrivalDocumentIssued
+			? NSLOCTEXT("CountyArrival", "EnterCar", "Walk to the parked car and press E to enter.")
+			: NSLOCTEXT("CountyArrival", "CollectDocument", "Walk up to the arrival attendant and press E to collect your ID.");
+		return;
+	}
+	if (bPlayerDrivenIntro && IsCinematicIntroActive())
+	{
+		OutObjectiveText = NSLOCTEXT("CountyArrival", "DriveToHall", "Drive to Town Hall and park.");
+		OutRadioStatusText = NSLOCTEXT("CountyArrival", "Radio", "EC 98.7 FM · The Voice of Enterprise County");
+		return;
+	}
 
 	// Objective stays hidden until the broadcast concludes or is skipped.
 	if (BroadcastState == ECountyIntroBroadcastState::CompletedMusic

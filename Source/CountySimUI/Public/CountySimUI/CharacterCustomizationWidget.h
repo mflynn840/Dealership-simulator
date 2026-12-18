@@ -10,6 +10,12 @@
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_EightParams(FCountyCharacterPresetApplyRequested, int32, BodyIndex, int32, FaceIndex, int32, HairIndex, int32, ShirtIndex, int32, PantsIndex, int32, ShoesIndex, int32, HatIndex, int32, OutfitIndex);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FCountyCharacterCustomizationCloseRequested);
 
+class UCanvasPanelSlot;
+class UImage;
+class USizeBox;
+class UTextBlock;
+class UTextureRenderTarget2D;
+
 /** Local body, face and hair selection; the appearance component owns and saves the profile. */
 UCLASS()
 class COUNTYSIMUI_API UCharacterCustomizationWidget : public UUserWidget
@@ -18,9 +24,16 @@ class COUNTYSIMUI_API UCharacterCustomizationWidget : public UUserWidget
 
 public:
 	virtual void NativeOnInitialized() override;
+	virtual void NativeDestruct() override;
 
 	void SetSelection(int32 BodyIndex, int32 FaceIndex, int32 HairIndex, int32 ShirtIndex, int32 PantsIndex, int32 ShoesIndex, int32 HatIndex, int32 OutfitIndex);
 	void SetStatus(const FText& Status, bool bIsError = false);
+	void SetCreationMode();
+	void SetPreviewTexture(UTextureRenderTarget2D* Texture);
+	void PublishPreviewSelection();
+
+	FCountyCharacterPresetApplyRequested OnPreviewSelection;
+	FSimpleMulticastDelegate OnPreviewClosed;
 
 	UPROPERTY(BlueprintAssignable, Category="Character")
 	FCountyCharacterPresetApplyRequested OnApplyRequested;
@@ -29,6 +42,8 @@ public:
 	FCountyCharacterCustomizationCloseRequested OnCloseRequested;
 
 protected:
+	virtual FReply NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
+
 	UFUNCTION() void SelectPreviousBody();
 	UFUNCTION() void SelectNextBody();
 	UFUNCTION() void SelectPreviousFace();
@@ -61,6 +76,13 @@ private:
 	int32 SelectedShoesIndex = 0;
 	int32 SelectedHatIndex = 0;
 	int32 SelectedOutfitIndex = 0;
+	TObjectPtr<UCanvasPanelSlot> CardSlot;
+	TObjectPtr<USizeBox> CardSize;
+	TObjectPtr<UImage> PreviewImage;
+	TObjectPtr<UWidget> CreationBackdrop;
+	TObjectPtr<UTextBlock> TitleLabel;
+	TObjectPtr<UTextBlock> DescriptionLabel;
+	TObjectPtr<UTextBlock> ApplyLabel;
 	TObjectPtr<class UTextBlock> BodySelectionLabel;
 	TObjectPtr<class UTextBlock> FaceSelectionLabel;
 	TObjectPtr<class UTextBlock> HairSelectionLabel;

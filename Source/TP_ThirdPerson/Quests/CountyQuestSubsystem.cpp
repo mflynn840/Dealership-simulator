@@ -1,4 +1,5 @@
 #include "Quests/CountyQuestSubsystem.h"
+#include "Quests/CountyCampaignCatalog.h"
 
 #include "Combat/CountyRadioBroadcastSubsystem.h"
 #include "Components/AudioComponent.h"
@@ -131,6 +132,10 @@ bool UCountyQuestSubsystem::DoesSupportWorldType(EWorldType::Type WorldType) con
 void UCountyQuestSubsystem::OnWorldBeginPlay(UWorld& World)
 {
 	Super::OnWorldBeginPlay(World);
+	if (World.GetNetMode() != NM_Client)
+	{
+		LoadCampaignCatalog();
+	}
 	// Construction currently owns one shared local business portfolio.
 	if (World.GetNetMode() == NM_Client || !World.GetMapName().Contains(TEXT("Lvl_CountyDrivingSandbox")))
 	{
@@ -683,10 +688,38 @@ namespace
 	}
 }
 
+void UCountyQuestSubsystem::LoadCampaignCatalog()
+{
+	if (bCampaignCatalogLoaded)
+	{
+		return;
+	}
+	bCampaignCatalogLoaded = true;
+	CampaignCatalog = LoadObject<UCountyCampaignCatalog>(nullptr,
+		TEXT("/Game/County/Quests/DA_CountyCampaignCatalog.DA_CountyCampaignCatalog"), nullptr, LOAD_NoWarn);
+	if (CampaignCatalog)
+	{
+		const TArray<FText> Errors = CampaignCatalog->Validate();
+		for (const FText& Error : Errors)
+		{
+			UE_LOG(LogTemp, Error, TEXT("County campaign catalog: %s"), *Error.ToString());
+		}
+		if (!Errors.IsEmpty())
+		{
+			CampaignCatalog = nullptr;
+		}
+	}
+}
+
+const TArray<FCountyCampaignChapterDef>& UCountyQuestSubsystem::GetCampaignChapters() const
+{
+	return CampaignCatalog ? CampaignCatalog->Chapters : GetCountyCampaignChapters();
+}
+
 TArray<FCountyCampaignEntry> UCountyQuestSubsystem::GetCampaignEntries() const
 {
 	const UCountyConstructionSubsystem* Biz = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr;
-	const TArray<FCountyCampaignChapterDef>& AllChapters = GetCountyCampaignChapters();
+	const TArray<FCountyCampaignChapterDef>& AllChapters = GetCampaignChapters();
 
 	TArray<FName> CampaignOrder;
 	TMap<FName, TArray<const FCountyCampaignChapterDef*>> Grouped;
@@ -718,6 +751,7 @@ TArray<FCountyCampaignEntry> UCountyQuestSubsystem::GetCampaignEntries() const
 		Entry.ChoiceA = Active->ChoiceA;
 		Entry.ChoiceB = Active->ChoiceB;
 		Entry.ConsequenceSummary = Active->ConsequenceSummary;
+		Entry.Dialogue = Active->Dialogue;
 		Entry.ChapterIndex = Step;
 		Entry.TotalChapters = List.Num();
 		Entry.SelectedChoice = CampaignChoices.FindRef(Active->ChapterId);
@@ -728,13 +762,14 @@ TArray<FCountyCampaignEntry> UCountyQuestSubsystem::GetCampaignEntries() const
 	return Out;
 }
 
-bool UCountyQuestSubsystem::TryAdvanceCampaign(const FName CampaignId, const int32 ChoiceIndex)
+bool UCountyQuestSubsystem::TryAdvanceCampaign(const FName CampaignId, const FName ExpectedChapterId, const int32 ChoiceIndex)
 {
-	if ((ChoiceIndex != 1 && ChoiceIndex != 2) || !GetWorld() || GetWorld()->GetNetMode() == NM_Client)
+	if (ExpectedChapterId.IsNone() || (ChoiceIndex != 1 && ChoiceIndex != 2)
+		|| !GetWorld() || GetWorld()->GetNetMode() == NM_Client)
 	{
 		return false;
 	}
-	const TArray<FCountyCampaignChapterDef>& AllChapters = GetCountyCampaignChapters();
+	const TArray<FCountyCampaignChapterDef>& AllChapters = GetCampaignChapters();
 	TArray<const FCountyCampaignChapterDef*> List;
 	for (const FCountyCampaignChapterDef& Ch : AllChapters)
 	{
@@ -743,17 +778,17 @@ bool UCountyQuestSubsystem::TryAdvanceCampaign(const FName CampaignId, const int
 	if (List.IsEmpty()) return false;
 
 	const int32 Step = CampaignProgress.FindRef(CampaignId);
-	if (Step >= List.Num()) return false;
+	if (!List.IsValidIndex(Step)) return false;
 
 	const FCountyCampaignChapterDef* Active = List[Step];
+	if (Active->ChapterId != ExpectedChapterId || CampaignChoices.Contains(ExpectedChapterId))
+	{
+		return false;
+	}
 	const UCountyConstructionSubsystem* Biz = GetWorld()->GetSubsystem<UCountyConstructionSubsystem>();
 	if (!IsCampaignChapterReady(Biz, *Active))
 	{
 		return false;
-	}
-	if (CampaignChoices.Contains(Active->ChapterId))
-	{
-		return false; // Idempotent: already completed this chapter
 	}
 	CampaignChoices.Add(Active->ChapterId, ChoiceIndex);
 	CampaignProgress.Add(CampaignId, Step + 1);

@@ -37,6 +37,7 @@ public:
 	void ConfigureRetargetSource(USkeletalMeshComponent* SourceMesh, UIKRetargeter* Retargeter);
 	void SetVehicleSeatPoseTargets(const FCountyVehicleSeatPoseTargets& Targets);
 	void SetWeaponPoseTargets(const FCountyWeaponPoseTargets& Targets);
+	void SetPhonePoseTargets(const FCountyWeaponPoseTargets& Targets);
 
 protected:
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;

@@ -16,6 +16,7 @@ class UInputAction;
 class UCountyCharacterAppearanceComponent;
 class UCountyHealthComponent;
 class UCountyCombatLifeComponent;
+class UCountyPhonePresentationComponent;
 struct FInputActionValue;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
@@ -101,6 +102,7 @@ protected:
 	UInputAction* MouseLookAction;
 
 public:
+	void SetPhoneRequested(bool bRequested);
 
 	/** Constructor */
 	ATP_ThirdPersonCharacter();	

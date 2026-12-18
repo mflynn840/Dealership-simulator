@@ -229,7 +229,7 @@ bool UCountySaveSubsystem::CanSave(const APlayerController* Player) const
 	const UCountyConstructionSubsystem* Construction = World->GetSubsystem<UCountyConstructionSubsystem>();
 	const UCountyRadioBroadcastSubsystem* Radio = World->GetSubsystem<UCountyRadioBroadcastSubsystem>();
 	return Construction && Construction->IsWorldPopulated() && !Construction->IsBuildModeActive()
-		&& (!Radio || !Radio->IsCinematicIntroActive());
+		&& (!Radio || (!Radio->IsCinematicIntroActive() && !Radio->IsArrivalHandoffActive()));
 }
 
 bool UCountySaveSubsystem::RequestManualSave(APlayerController* Player, ECountySaveSlot Slot)

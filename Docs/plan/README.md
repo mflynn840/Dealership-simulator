@@ -37,6 +37,7 @@ Status: implementation design pack v0.3. The v0.2 master remains the intent sour
 | [PLAYER_LIFE_DESIGN.md](PLAYER_LIFE_DESIGN.md) | Avatar, interactions, health, equipment, progression | Core, items |
 | [LAW_AND_CRIME.md](LAW_AND_CRIME.md) | Fictional crime, police, FBI, IRS, justice | Core, economy |
 | [UI_UX_DESIGN.md](UI_UX_DESIGN.md) | Screens, workflows, controls, accessibility | All gameplay |
+| [Smartphone and marketplace overhaul](SMARTPHONE_MARKETPLACE_OVERHAUL.md) | Phone device, apps, product catalogs, checkout, fulfillment and verification queue | UI, items, economy, logistics, persistence |
 | [MULTIPLAYER_ARCHITECTURE.md](MULTIPLAYER_ARCHITECTURE.md) | Authority, networking, host, LAN, online | Core |
 | [PERSISTENCE_DESIGN.md](PERSISTENCE_DESIGN.md) | DB, transactions, migrations, backup | Core |
 | [ART_DIRECTION.md](ART_DIRECTION.md) | Visual quality, asset workflow, audio | World, items |

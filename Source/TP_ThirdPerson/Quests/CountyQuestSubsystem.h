@@ -6,6 +6,8 @@
 #include "CountyQuestSubsystem.generated.h"
 
 class ACountyQuestContact;
+class UCountyCampaignCatalog;
+struct FCountyCampaignChapterDef;
 class UAudioComponent;
 
 enum class ECountyQuestJournalCategory : uint8
@@ -42,6 +44,7 @@ struct FCountyCampaignEntry
 	FString ChoiceA;
 	FString ChoiceB;
 	FString ConsequenceSummary;
+	TArray<FCountyQuestLine> Dialogue;
 	int32 ChapterIndex = 0;
 	int32 TotalChapters = 3;
 	int32 SelectedChoice = 0; // 0 = undecided, 1 = A, 2 = B
@@ -74,7 +77,7 @@ public:
 
 	// ---- 27 Business/Service/Scenario Campaigns & Persistence -------------
 	TArray<FCountyCampaignEntry> GetCampaignEntries() const;
-	bool TryAdvanceCampaign(FName CampaignId, int32 ChoiceIndex);
+	bool TryAdvanceCampaign(FName CampaignId, FName ExpectedChapterId, int32 ChoiceIndex);
 	void ExportPersistenceState(int32& OutMainStep, int32& OutUnderworldStep, FName& OutTracked,
 		TMap<FName, int32>& OutSideProgress, TMap<FName, int32>& OutCampaignProgress,
 		TMap<FName, int32>& OutCampaignChoices) const;
@@ -83,6 +86,13 @@ public:
 		const TMap<FName, int32>& InCampaignChoices);
 
 private:
+	const TArray<FCountyCampaignChapterDef>& GetCampaignChapters() const;
+	void LoadCampaignCatalog();
+
+	UPROPERTY()
+	TObjectPtr<UCountyCampaignCatalog> CampaignCatalog;
+	bool bCampaignCatalogLoaded = false;
+
 	void PlayDialogueLine(const FCountyQuestLine& Line, AActor* Source, bool bRecord);
 	void ContinueDialogue();
 	void QueueDialogue(const TArray<FCountyQuestLine>& FollowUp, APawn& PlayerPawn);

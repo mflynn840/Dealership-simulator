@@ -9,6 +9,7 @@
 #include "CountySimCore/CountyDomains.h"
 #include "CountySimCore/Dealership.h"
 #include "Construction/CountyConstructionTypes.h"
+#include "Construction/CountyMarketplaceTypes.h"
 #include "Subsystems/WorldSubsystem.h"
 #include <memory>
 #include "CountyConstructionSubsystem.generated.h"
@@ -46,6 +47,7 @@ public:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 
 	// ---- Bank / Economy ($1,000,000 Start, $10,000 Plots) ----------------
+	double GetSimulationSeconds() const;
 	int64 GetPlayerBalanceCents() const;
 	FString GetFormattedBalance() const;
 	bool DebitPlayer(int64 AmountCents, const FString& Reason);
@@ -168,6 +170,13 @@ public:
 	bool PurchaseCatalogItem(const FString& ItemId, int32 Quantity, const FString& OptionalPlotId = FString());
 	FVector GetDealershipDeliveryPadLocation() const;
 
+	FCountyMarketplaceQuote QuoteMarketplacePurchase(const APlayerController* Requester,
+		const FCountyMarketplaceRequest& Request) const;
+	FCountyMarketplaceReceipt CheckoutMarketplacePurchase(APlayerController* Requester,
+		const FCountyMarketplaceRequest& Request, int64 ExpectedTotalCents, FGuid CheckoutId);
+	const TMap<FGuid, FCountyMarketplaceCompletedOrder>& GetMarketplaceOrderHistory() const { return MarketplaceOrders; }
+	static bool IsMarketplaceDeliveryMaterial(const FString& ItemId);
+
 	// ---- BuildMart Phone Store & Truck Dispatch ---------------------------
 	static int64 GetMaterialUnitPriceCents(ECountyMaterialType Type);
 	static FString GetMaterialDisplayName(ECountyMaterialType Type);
@@ -266,6 +275,10 @@ private:
 		TOptional<ECountyMachineKind> AtMachine);
 	void StepCustomerSimulation(float DeltaTime);
 	void EnsurePlotDomainInitialized(FCountyPlotState& Plot);
+	bool CanUseMarketplace(const APlayerController* Requester) const;
+	bool ValidateBuildMartOrder(const FString& PlotId, const FCountyMaterialCost& Materials,
+		const TArray<ECountyMachineKind>& Machines, int64& OutTotal, FString& OutError) const;
+	bool ValidateCatalogStockPurchase(const FCountyCatalogItemSpec& Item, int32 Quantity, FString& OutError) const;
 	void SpawnDeliveryTruck(const FCountyDeliveryOrder& Order, const FCountyPlotState& Plot);
 
 	county::sim::Bank Bank;
@@ -280,7 +293,6 @@ private:
 	county::sim::EntityId DomainPublicWalletId;
 	county::sim::EntityId DomainLenderWalletId;
 	county::sim::EntityId DomainWarrantyWalletId;
-	double GetSimulationSeconds() const;
 	county::sim::SimTime CurrentSimTime() const;
 	double SimulationOffsetSeconds = 0.0;
 	uint64 CommandCounter = 1;
@@ -288,6 +300,7 @@ private:
 
 	TArray<FCountyPlotState> Plots;
 	TArray<FCountyDeliveryOrder> Orders;
+	TMap<FGuid, FCountyMarketplaceCompletedOrder> MarketplaceOrders;
 	TArray<FCountyBuildingTemplate> Blueprints;
 	TArray<FCountyEmployeeRecord> CandidatePool;
 	TArray<FCountyEmployeeRecord> HiredEmployees;

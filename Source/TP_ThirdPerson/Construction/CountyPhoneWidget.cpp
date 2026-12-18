@@ -3,11 +3,21 @@
 #include "Construction/CountyPhoneWidget.h"
 #include "Quests/CountyQuestSubsystem.h"
 
+#include "Algo/Count.h"
+#include "Algo/Find.h"
 #include "Blueprint/WidgetTree.h"
+#include "Brushes/SlateColorBrush.h"
+#include "Brushes/SlateNoResource.h"
+#include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
+#include "Components/EditableTextBox.h"
+#include "Components/SizeBox.h"
+#include "Components/UniformGridPanel.h"
+#include "Components/UniformGridSlot.h"
+#include "Components/WrapBox.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/ScrollBox.h"
@@ -16,26 +26,79 @@
 #include "Components/VerticalBoxSlot.h"
 #include "Construction/CountyBuildActors.h"
 #include "Construction/CountyConstructionSubsystem.h"
+#include "Construction/CountyMarketplaceTypes.h"
 #include "Construction/CountyPhoneActionHelper.h"
 #include "Engine/World.h"
+#include "InputCoreTypes.h"
 #include "Styling/CoreStyle.h"
+
+namespace
+{
+	const FLinearColor PhoneInk(0.89f, 0.94f, 0.97f);
+	const FLinearColor PhoneMuted(0.49f, 0.61f, 0.70f);
+	const FLinearColor PhonePanel(0.016f, 0.026f, 0.045f);
+	const FLinearColor PhoneButton(0.065f, 0.110f, 0.170f);
+	constexpr float DeviceWidth = 396.0f;
+	constexpr float DeviceHeight = 736.0f;
+
+	UTextBlock* MakePhoneText(UWidgetTree& Tree, const FText& Text, int32 Size, const FLinearColor& Color, bool bBold = false)
+	{
+		UTextBlock* Label = Tree.ConstructWidget<UTextBlock>();
+		Label->SetText(Text);
+		Label->SetFont(FCoreStyle::GetDefaultFontStyle(bBold ? "Bold" : "Regular", Size));
+		Label->SetColorAndOpacity(Color);
+		Label->SetAutoWrapText(true);
+		return Label;
+	}
+
+	void StylePhoneButton(UButton& Button, const FLinearColor& Color, const FMargin& Padding)
+	{
+		const FLinearColor Hover = FMath::Lerp(Color, FLinearColor::White, 0.17f);
+		FButtonStyle Style;
+		Style.SetNormal(FSlateRoundedBoxBrush(Color, 9.0f));
+		Style.SetHovered(FSlateRoundedBoxBrush(Hover, 9.0f, FLinearColor(0.42f, 0.61f, 0.72f), 1.0f));
+		Style.SetPressed(FSlateRoundedBoxBrush(FLinearColor(Color.R * 0.70f, Color.G * 0.70f, Color.B * 0.70f), 9.0f));
+		Style.SetNormalPadding(Padding).SetPressedPadding(Padding);
+		Button.SetStyle(Style);
+	}
+}
 
 void UCountyPhoneWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
+	SetIsFocusable(true);
 	BuildWidgetTree();
 	RefreshUI();
+}
+
+void UCountyPhoneWidget::NativeConstruct()
+{
+	Super::NativeConstruct();
+	bClosing = false;
+	RaiseProgress = bDeviceScreenMode ? 1.0f : 0.0f;
+	SetIsEnabled(true);
+	if (PhoneBezel)
+	{
+		PhoneBezel->SetRenderTranslation(FVector2D(0.0f, bDeviceScreenMode ? 0.0f : 96.0f));
+		PhoneBezel->SetRenderOpacity(RaiseProgress);
+	}
+	RebuildTabContents();
 }
 
 void UCountyPhoneWidget::NativeTick(const FGeometry& MyGeometry, const float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
+	RefreshShell(MyGeometry, InDeltaTime);
+	if (bClosing)
+	{
+		return;
+	}
 	RefreshAccum += InDeltaTime;
 	if (RefreshAccum >= 0.35f)
 	{
 		RefreshAccum = 0.0f;
 		RefreshUI();
-		if (CurrentTab == EPhoneTab::Quests)
+		if (CurrentTab == EPhoneTab::Quests && GetWorld())
 		{
 			const UCountyQuestSubsystem* Quests = GetWorld()->GetSubsystem<UCountyQuestSubsystem>();
 			if (Quests && (Quests->GetRevision() != JournalRevision
@@ -47,9 +110,175 @@ void UCountyPhoneWidget::NativeTick(const FGeometry& MyGeometry, const float InD
 	}
 }
 
-void UCountyPhoneWidget::OnCloseClicked()
+void UCountyPhoneWidget::RefreshShell(const FGeometry& Geometry, float DeltaSeconds)
 {
-	OnClosed.Broadcast();
+	if (bDeviceScreenMode || !PhoneBezel || !BezelSlot)
+	{
+		return;
+	}
+	const FVector2D Available = Geometry.GetLocalSize();
+	if (Available.X > 0.0 && Available.Y > 0.0)
+	{
+		const FVector2D DesiredSize(FMath::Min<double>(DeviceWidth, Available.X - 44.0),
+			FMath::Min<double>(DeviceHeight, Available.Y - 36.0));
+		if (DesiredSize.X > 0.0 && DesiredSize.Y > 0.0 && !DesiredSize.Equals(BezelSlot->GetSize(), .1))
+		{
+			BezelSlot->SetSize(DesiredSize);
+		}
+	}
+	const float Target = bClosing ? 0.0f : 1.0f;
+	if (!FMath::IsNearlyEqual(RaiseProgress, Target))
+	{
+		RaiseProgress = FMath::FInterpConstantTo(RaiseProgress, Target, DeltaSeconds, bClosing ? 7.5f : 5.5f);
+		const float Ease = 1.0f - FMath::Square(1.0f - RaiseProgress);
+		PhoneBezel->SetRenderTranslation(FVector2D(0.0f, (1.0f - Ease) * 96.0f));
+		PhoneBezel->SetRenderOpacity(Ease);
+	}
+	if (bClosing && RaiseProgress <= KINDA_SMALL_NUMBER)
+	{
+		bClosing = false;
+		OnClosed.Broadcast();
+	}
+}
+
+void UCountyPhoneWidget::RequestClose()
+{
+	if (bDeviceScreenMode)
+	{
+		OnClosed.Broadcast();
+		return;
+	}
+	bClosing = true;
+}
+
+void UCountyPhoneWidget::SetDeviceScreenMode(bool bEnabled)
+{
+	if (bDeviceScreenMode != bEnabled)
+	{
+		bDeviceScreenMode = bEnabled;
+		ApplyDeviceScreenMode();
+	}
+}
+
+void UCountyPhoneWidget::ApplyDeviceScreenMode()
+{
+	if (!PhoneBezel || !DeviceSurface || !BezelSlot)
+	{
+		return;
+	}
+	if (bDeviceScreenMode)
+	{
+		PhoneBezel->SetBrush(FSlateNoResource());
+		PhoneBezel->SetPadding(FMargin(0.0f));
+		PhoneBezel->SetRenderTranslation(FVector2D::ZeroVector);
+		PhoneBezel->SetRenderOpacity(1.0f);
+		DeviceSurface->SetBrush(FSlateColorBrush(PhonePanel));
+		BezelSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
+		BezelSlot->SetAlignment(FVector2D::ZeroVector);
+		BezelSlot->SetOffsets(FMargin(0.0f));
+	}
+	else
+	{
+		PhoneBezel->SetBrush(FSlateRoundedBoxBrush(FLinearColor(0.009f, 0.011f, 0.017f), 36.0f,
+			FLinearColor(0.25f, 0.32f, 0.37f), 2.0f));
+		PhoneBezel->SetPadding(FMargin(10.0f));
+		DeviceSurface->SetBrush(FSlateRoundedBoxBrush(PhonePanel, 28.0f));
+		BezelSlot->SetAnchors(FAnchors(1.0f, 1.0f));
+		BezelSlot->SetAlignment(FVector2D(1.0f, 1.0f));
+		BezelSlot->SetPosition(FVector2D(-26.0f, -18.0f));
+		BezelSlot->SetSize(FVector2D(DeviceWidth, DeviceHeight));
+	}
+}
+
+FReply UCountyPhoneWidget::NativeOnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
+{
+	if (Event.GetKey() == EKeys::Escape || Event.GetKey() == EKeys::Gamepad_FaceButton_Right)
+	{
+		if (PendingCheckout)
+		{
+			CancelConfirmation();
+		}
+		else if (CurrentTab == EPhoneTab::Home)
+		{
+			RequestClose();
+		}
+		else
+		{
+			OnHomeClicked();
+		}
+		return FReply::Handled();
+	}
+	return Super::NativeOnKeyDown(Geometry, Event);
+}
+
+void UCountyPhoneWidget::OnHomeClicked()
+{
+	if (PendingCheckout)
+	{
+		CancelConfirmation();
+		return;
+	}
+	OpenApp(EPhoneTab::Home);
+}
+
+bool UCountyPhoneWidget::IsSearchable() const
+{
+	return CurrentTab == EPhoneTab::Catalog || CurrentTab == EPhoneTab::Dealership || CurrentTab == EPhoneTab::Plots;
+}
+
+bool UCountyPhoneWidget::MatchesSearch(const FString& Text) const
+{
+	const FString* Search = SearchByApp.Find(CurrentTab);
+	return !Search || Search->IsEmpty() || Text.Contains(*Search, ESearchCase::IgnoreCase);
+}
+
+void UCountyPhoneWidget::OnSearchChanged(const FText& Text)
+{
+	if (bSwitchingApp || !IsSearchable())
+	{
+		return;
+	}
+	SearchByApp.FindOrAdd(CurrentTab) = Text.ToString().TrimStartAndEnd().Left(96);
+	RebuildTabContents();
+	if (ContentScroll)
+	{
+		ContentScroll->ScrollToStart();
+	}
+}
+
+void UCountyPhoneWidget::OpenApp(EPhoneTab App)
+{
+	if (bClosing || CurrentTab == App)
+	{
+		return;
+	}
+	if (ContentScroll)
+	{
+		ScrollByApp.FindOrAdd(CurrentTab) = ContentScroll->GetScrollOffset();
+	}
+	PendingCheckout = nullptr;
+	SetFeedback(FText::GetEmpty(), true);
+	CurrentTab = App;
+	{
+		TGuardValue<bool> SwitchingApp(bSwitchingApp, true);
+		if (SearchBox)
+		{
+			SearchBox->SetText(FText::FromString(SearchByApp.FindRef(CurrentTab)));
+		}
+	}
+	RebuildTabContents();
+	if (ContentScroll)
+	{
+		ContentScroll->SetScrollOffset(ScrollByApp.FindRef(CurrentTab));
+	}
+	if (HomeButton && CurrentTab != EPhoneTab::Home && GetOwningPlayer())
+	{
+		HomeButton->SetUserFocus(GetOwningPlayer());
+	}
+	else if (GetOwningPlayer())
+	{
+		SetUserFocus(GetOwningPlayer());
+	}
 }
 
 void UCountyPhoneWidget::OnPrevPlotClicked()
@@ -93,267 +322,426 @@ void UCountyPhoneWidget::OnClearCart()
 	RebuildTabContents();
 }
 
+int64 UCountyPhoneWidget::CalculateCartTotal() const
+{
+	int64 CartCents = 0;
+	for (int32 Index = 0; Index < static_cast<int32>(ECountyMaterialType::Count); ++Index)
+	{
+		const ECountyMaterialType Material = static_cast<ECountyMaterialType>(Index);
+		CartCents += static_cast<int64>(CartMaterials.GetByType(Material)) * UCountyConstructionSubsystem::GetMaterialUnitPriceCents(Material);
+	}
+	for (const ECountyMachineKind Machine : CartMachines)
+	{
+		CartCents += ACountyPlacedMachine::GetMachinePriceCents(Machine);
+	}
+	return CartCents;
+}
+
+void UCountyPhoneWidget::SetFeedback(const FText& Message, bool bSuccess)
+{
+	if (FeedbackText)
+	{
+		FeedbackText->SetColorAndOpacity(bSuccess ? PhoneInk : FLinearColor(0.99f, 0.49f, 0.39f));
+		FeedbackText->SetText(Message);
+	}
+}
+
+void UCountyPhoneWidget::BeginConfirmation(const FText& Title, const FText& Details, TFunction<bool(FText&)> Commit)
+{
+	if (PendingCheckout || bClosing)
+	{
+		return;
+	}
+	ScrollByApp.FindOrAdd(CurrentTab) = ContentScroll->GetScrollOffset();
+	CheckoutTitle = Title;
+	CheckoutDetails = Details;
+	PendingCheckout = MoveTemp(Commit);
+	RebuildTabContents();
+	ContentScroll->ScrollToStart();
+}
+
+void UCountyPhoneWidget::CancelConfirmation()
+{
+	PendingCheckout = nullptr;
+	RebuildTabContents();
+	ContentScroll->SetScrollOffset(ScrollByApp.FindRef(CurrentTab));
+}
+
+void UCountyPhoneWidget::CommitConfirmation()
+{
+	if (!PendingCheckout || bClosing)
+	{
+		return;
+	}
+	TFunction<bool(FText&)> Commit = MoveTemp(PendingCheckout);
+	PendingCheckout = nullptr;
+	FText Message;
+	const bool bPurchased = Commit(Message);
+	SetFeedback(Message, bPurchased);
+	RebuildTabContents();
+	ContentScroll->SetScrollOffset(ScrollByApp.FindRef(CurrentTab));
+}
+
+void UCountyPhoneWidget::ReviewMarketplacePurchase(FCountyMarketplaceRequest Request)
+{
+	const UCountyConstructionSubsystem* Construction = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr;
+	if (!Construction)
+	{
+		return;
+	}
+	const FCountyMarketplaceQuote Quote = Construction->QuoteMarketplacePurchase(GetOwningPlayer(), Request);
+	if (!Quote.bAvailable)
+	{
+		SetFeedback(FText::FromString(Quote.Error), false);
+		return;
+	}
+	BeginConfirmation(FText::FromString(Quote.Title),
+		FText::Format(NSLOCTEXT("CountyPhone", "CheckoutQuote", "Quantity {0}\n{1}\nTotal {2}"),
+			FText::AsNumber(Quote.Quantity), FText::FromString(Quote.DestinationLabel),
+			FText::AsCurrencyBase(Quote.TotalCents, TEXT("USD"))),
+		[this, Request = MoveTemp(Request), Expected = Quote.TotalCents, CheckoutId = FGuid::NewGuid()](FText& Message)
+		{
+			UCountyConstructionSubsystem* Sys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr;
+			if (!Sys)
+			{
+				Message = NSLOCTEXT("CountyPhone", "CheckoutUnavailable", "Checkout is unavailable here.");
+				return false;
+			}
+			const FCountyMarketplaceReceipt Receipt = Sys->CheckoutMarketplacePurchase(GetOwningPlayer(), Request, Expected, CheckoutId);
+			Message = FText::FromString(Receipt.Message);
+			return Receipt.bCommitted;
+		});
+}
+
 void UCountyPhoneWidget::OnPlaceBuildMartOrder()
 {
-	UCountyConstructionSubsystem* Sys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr;
-	if (!Sys || Sys->GetPlots().Num() == 0) return;
+	const UCountyConstructionSubsystem* Construction = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr;
+	if (!Construction || Construction->GetPlots().IsEmpty())
+	{
+		return;
+	}
 
-	const FCountyPlotState& Plot = Sys->GetPlots()[SelectedPlotIndex % Sys->GetPlots().Num()];
-	if (Sys->OrderMaterialsAndEquipment(Plot.PlotId, CartMaterials, CartMachines))
+	if (CartMaterials.TotalUnits() == 0 && CartMachines.IsEmpty())
 	{
-		if (FeedbackText)
+		SetFeedback(NSLOCTEXT("CountyPhone", "EmptyCart", "Add materials or equipment to your cart first."), false);
+		return;
+	}
+
+	const FCountyPlotState& Plot = Construction->GetPlots()[SelectedPlotIndex % Construction->GetPlots().Num()];
+	const FString PlotId = Plot.PlotId;
+	const FString DisplayName = Plot.DisplayName;
+	BeginConfirmation(NSLOCTEXT("CountyPhone", "BuildMartCheckout", "Review BuildMart order"),
+		FText::Format(NSLOCTEXT("CountyPhone", "DeliveryQuote", "{0} material units and {1} machines\nDeliver to {2}\nTotal {3}"),
+			FText::AsNumber(CartMaterials.TotalUnits()), FText::AsNumber(CartMachines.Num()), FText::FromString(DisplayName),
+			FText::AsCurrencyBase(CalculateCartTotal(), TEXT("USD"))),
+		[this, PlotId, DisplayName](FText& Message)
 		{
-			FeedbackText->SetColorAndOpacity(FSlateColor(FLinearColor(0.25f, 0.95f, 0.45f, 1.0f)));
-			FeedbackText->SetText(FText::FromString(FString::Printf(
-				TEXT("BuildMart Truck Dispatched to %s!"), *Plot.DisplayName)));
-		}
-		OnClearCart();
-	}
-	else if (FeedbackText)
-	{
-		FeedbackText->SetColorAndOpacity(FSlateColor(FLinearColor(1.0f, 0.35f, 0.25f, 1.0f)));
-		FeedbackText->SetText(FText::FromString(Sys->GetLastStatusBanner()));
-	}
+			UCountyConstructionSubsystem* Sys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr;
+			if (!Sys)
+			{
+				Message = NSLOCTEXT("CountyPhone", "DeliveryUnavailable", "Deliveries are unavailable here.");
+				return false;
+			}
+			if (!Sys->OrderMaterialsAndEquipment(PlotId, CartMaterials, CartMachines))
+			{
+				Message = FText::FromString(Sys->GetLastStatusBanner());
+				return false;
+			}
+			CartMaterials = FCountyMaterialCost();
+			CartMachines.Reset();
+			Message = FText::Format(NSLOCTEXT("CountyPhone", "OrderDispatched", "Order dispatched to {0}."), FText::FromString(DisplayName));
+			return true;
+		});
 }
 
 void UCountyPhoneWidget::RefreshUI()
 {
-	const UCountyConstructionSubsystem* Sys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr;
-	if (!Sys) return;
+	const UWorld* World = GetWorld();
+	const UCountyConstructionSubsystem* Sys = World ? World->GetSubsystem<UCountyConstructionSubsystem>() : nullptr;
+	if (StatusBarText)
+	{
+		// County simulation advances ten seconds per real second at its default rate.
+		const double Seconds = Sys ? Sys->GetSimulationSeconds() * 10.0 : 0.0;
+		const int64 Minutes = FMath::Max<int64>(0, FMath::TruncToInt64(Seconds / 60.0));
+		StatusBarText->SetText(FText::FromString(FString::Printf(TEXT("%02lld:%02lld   ·   Day %lld   ·   %s"),
+			(Minutes / 60) % 24, Minutes % 60, Minutes / (60 * 24) + 1,
+			World && World->GetNetMode() != NM_Standalone ? TEXT("LAN") : TEXT("Local"))));
+	}
+	if (!Sys)
+	{
+		return;
+	}
 
 	if (BalanceHeaderText)
 	{
-		BalanceHeaderText->SetText(FText::FromString(FString::Printf(
-			TEXT("ENTERPRISE OS   ·   CASH: %s"), *Sys->GetFormattedBalance())));
+		BalanceHeaderText->SetText(FText::Format(NSLOCTEXT("CountyPhone", "WalletAmount", "Cash {0}"),
+			FText::FromString(Sys->GetFormattedBalance())));
 	}
-
-	if (Sys->GetPlots().Num() > 0 && PlotSelectorText)
+	if (OrdersBadge)
+	{
+		const int32 Pending = Algo::CountIf(Sys->GetActiveAndRecentOrders(), [](const FCountyDeliveryOrder& Order)
+		{
+			return !Order.bCompleted;
+		});
+		OrdersBadge->SetText(Pending == 0 ? FText::GetEmpty() :
+			FText::Format(NSLOCTEXT("CountyPhone", "DeliveriesBadge", "{0} active"), FText::AsNumber(Pending)));
+		OrdersBadge->SetVisibility(Pending == 0 ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+	}
+	if (DeliveryStatusText)
+	{
+		TArray<FString> Rows;
+		for (const FCountyDeliveryOrder& Order : Sys->GetActiveAndRecentOrders())
+		{
+			const FString Progress = Order.bCompleted ? FString() :
+				FString::Printf(TEXT("  ·  %d%%"), FMath::Clamp(FMath::RoundToInt(Order.ProgressAlpha * 100.0f), 0, 100));
+			Rows.Add(FString::Printf(TEXT("%s  ·  %s\n%s%s"), *Order.OrderId, *Order.PlotDisplayName,
+				*Order.StatusLabel, *Progress));
+		}
+		DeliveryStatusText->SetText(Rows.IsEmpty()
+			? NSLOCTEXT("CountyPhone", "NoDeliveries", "No deliveries yet.")
+			: FText::FromString(FString::Join(Rows, TEXT("\n\n"))));
+	}
+	if (!Sys->GetPlots().IsEmpty() && PlotSelectorText)
 	{
 		const FCountyPlotState& Plot = Sys->GetPlots()[SelectedPlotIndex % Sys->GetPlots().Num()];
-		PlotSelectorText->SetText(FText::FromString(FString::Printf(
-			TEXT("Active Plot: %s [%s]"),
-			*Plot.DisplayName, Plot.bOwned ? TEXT("OWNED") : *FString::Printf(TEXT("FOR SALE $%lld"), Plot.PriceCents / 100))));
+		PlotSelectorText->SetText(FText::FromString(FString::Printf(TEXT("%s\n%s"),
+			*Plot.DisplayName, Plot.bOwned ? TEXT("Owned") : *FText::AsCurrencyBase(Plot.PriceCents, TEXT("USD")).ToString())));
 	}
 }
 
 void UCountyPhoneWidget::BuildWidgetTree()
 {
-	if (!WidgetTree) return;
+	if (!WidgetTree)
+	{
+		return;
+	}
+
 	UCanvasPanel* Root = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("PhoneRoot"));
+	Root->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 	WidgetTree->RootWidget = Root;
 
-	// Centered sleek smartphone chassis (680x790)
-	UBorder* Bezel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("PhoneBezel"));
-	Bezel->SetBrushColor(FLinearColor(0.06f, 0.08f, 0.12f, 0.97f));
-	Bezel->SetPadding(FMargin(16.0f));
-	UCanvasPanelSlot* BezelSlot = Root->AddChildToCanvas(Bezel);
-	BezelSlot->SetAnchors(FAnchors(0.5f, 0.5f));
-	BezelSlot->SetAlignment(FVector2D(0.5f, 0.5f));
-	BezelSlot->SetSize(FVector2D(680.0f, 790.0f));
+	PhoneBezel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("PhoneBezel"));
+	BezelSlot = Root->AddChildToCanvas(PhoneBezel);
+
+	DeviceSurface = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("PhoneScreen"));
+	DeviceSurface->SetPadding(FMargin(16.0f, 12.0f));
+	PhoneBezel->SetContent(DeviceSurface);
+	ApplyDeviceScreenMode();
 
 	UVerticalBox* Shell = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("PhoneShell"));
-	Bezel->SetContent(Shell);
+	DeviceSurface->SetContent(Shell);
 
-	auto MakeBtn = [&](const FString& Label, const FLinearColor BgCol) -> UButton*
+	auto MakeButton = [this](const FText& Label, const FLinearColor& Color) -> UButton*
 	{
-		UButton* B = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
-		B->SetBackgroundColor(BgCol);
-		UTextBlock* T = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		T->SetText(FText::FromString(Label));
-		T->SetFont(FCoreStyle::GetDefaultFontStyle("Bold", 11));
-		T->SetColorAndOpacity(FSlateColor(FLinearColor::White));
-		T->SetJustification(ETextJustify::Center);
-		B->AddChild(T);
-		return B;
+		UButton* Button = WidgetTree->ConstructWidget<UButton>();
+		StylePhoneButton(*Button, Color, FMargin(10.0f, 6.0f));
+		UTextBlock* ButtonLabel = MakePhoneText(*WidgetTree, Label, 12, PhoneInk, true);
+		ButtonLabel->SetJustification(ETextJustify::Center);
+		Button->AddChild(ButtonLabel);
+		return Button;
 	};
 
-	// Header bar
-	UHorizontalBox* TopBar = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-	Shell->AddChildToVerticalBox(TopBar);
-	BalanceHeaderText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-	BalanceHeaderText->SetFont(FCoreStyle::GetDefaultFontStyle("Bold", 13));
-	BalanceHeaderText->SetColorAndOpacity(FSlateColor(FLinearColor(0.32f, 0.95f, 0.50f, 1.0f)));
-	if (UHorizontalBoxSlot* S = TopBar->AddChildToHorizontalBox(BalanceHeaderText))
-	{
-		S->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-		S->SetVerticalAlignment(VAlign_Center);
-	}
-	UButton* CloseBtn = MakeBtn(TEXT(" X "), FLinearColor(0.68f, 0.16f, 0.16f, 1.0f));
-	CloseBtn->OnClicked.AddDynamic(this, &UCountyPhoneWidget::OnCloseClicked);
-	TopBar->AddChildToHorizontalBox(CloseBtn);
+	UHorizontalBox* StatusBar = WidgetTree->ConstructWidget<UHorizontalBox>();
+	Shell->AddChildToVerticalBox(StatusBar)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 12.0f));
+	StatusBarText = MakePhoneText(*WidgetTree, FText::GetEmpty(), 11, PhoneMuted, true);
+	UHorizontalBoxSlot* StatusTextSlot = StatusBar->AddChildToHorizontalBox(StatusBarText);
+	StatusTextSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	StatusTextSlot->SetVerticalAlignment(VAlign_Center);
+	UButton* CloseButton = MakeButton(NSLOCTEXT("CountyPhone", "Close", "Close"), PhoneButton);
+	CloseButton->OnClicked.AddDynamic(this, &UCountyPhoneWidget::OnCloseClicked);
+	StatusBar->AddChildToHorizontalBox(CloseButton);
 
-	// Tab Navigation Grid (2 sleek app rows)
-	UHorizontalBox* Tabs = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-	if (UVerticalBoxSlot* TS = Shell->AddChildToVerticalBox(Tabs))
-	{
-		TS->SetPadding(FMargin(0.0f, 6.0f, 0.0f, 3.0f));
-	}
-	UHorizontalBox* Tabs2 = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-	if (UVerticalBoxSlot* TS2 = Shell->AddChildToVerticalBox(Tabs2))
-	{
-		TS2->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 6.0f));
-	}
-	auto AddTabToRow = [&](UHorizontalBox* Row, UButton* B)
-	{
-		if (UHorizontalBoxSlot* S = Row->AddChildToHorizontalBox(B))
-		{
-			S->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-			S->SetPadding(FMargin(2.0f, 0.0f));
-		}
-	};
+	ScreenTitleText = MakePhoneText(*WidgetTree, FText::GetEmpty(), 27, PhoneInk, true);
+	Shell->AddChildToVerticalBox(ScreenTitleText)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 3.0f));
+	BalanceHeaderText = MakePhoneText(*WidgetTree, FText::GetEmpty(), 13, PhoneMuted);
+	Shell->AddChildToVerticalBox(BalanceHeaderText)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 11.0f));
 
-	UButton* TabQuests = MakeBtn(TEXT("Quests"), FLinearColor(0.57f, 0.36f, 0.16f, 1.0f));
-	TabQuests->OnClicked.AddDynamic(this, &UCountyPhoneWidget::OnTabQuests);
-	AddTabToRow(Tabs, TabQuests);
+	SearchBox = WidgetTree->ConstructWidget<UEditableTextBox>();
+	SearchBox->SetHintText(NSLOCTEXT("CountyPhone", "SearchHint", "Search listings"));
+	SearchBox->OnTextChanged.AddDynamic(this, &UCountyPhoneWidget::OnSearchChanged);
+	Shell->AddChildToVerticalBox(SearchBox)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 10.0f));
 
-	UButton* TabBM = MakeBtn(TEXT("BuildMart"), FLinearColor(0.92f, 0.42f, 0.05f, 1.0f));
-	TabBM->OnClicked.AddDynamic(this, &UCountyPhoneWidget::OnTabBuildMart);
-	AddTabToRow(Tabs, TabBM);
-
-	UButton* TabBiz = MakeBtn(TEXT("Businesses"), FLinearColor(0.14f, 0.56f, 0.78f, 1.0f));
-	TabBiz->OnClicked.AddDynamic(this, &UCountyPhoneWidget::OnTabBusinesses);
-	AddTabToRow(Tabs, TabBiz);
-
-	UButton* TabEmp = MakeBtn(TEXT("Employees (HR)"), FLinearColor(0.56f, 0.24f, 0.76f, 1.0f));
-	TabEmp->OnClicked.AddDynamic(this, &UCountyPhoneWidget::OnTabEmployees);
-	AddTabToRow(Tabs, TabEmp);
-
-	UButton* TabDl = MakeBtn(TEXT("Dealership (10)"), FLinearColor(0.12f, 0.62f, 0.38f, 1.0f));
-	TabDl->OnClicked.AddDynamic(this, &UCountyPhoneWidget::OnTabDealership);
-	AddTabToRow(Tabs, TabDl);
-
-	UButton* TabCat = MakeBtn(TEXT("Catalog (24)"), FLinearColor(0.75f, 0.52f, 0.12f, 1.0f));
-	TabCat->OnClicked.AddDynamic(this, &UCountyPhoneWidget::OnTabCatalog);
-	AddTabToRow(Tabs2, TabCat);
-
-	UButton* TabPl = MakeBtn(TEXT("Plots $10k"), FLinearColor(0.16f, 0.55f, 0.34f, 1.0f));
-	TabPl->OnClicked.AddDynamic(this, &UCountyPhoneWidget::OnTabPlots);
-	AddTabToRow(Tabs2, TabPl);
-
-	UButton* TabBp = MakeBtn(TEXT("Blueprints"), FLinearColor(0.24f, 0.42f, 0.68f, 1.0f));
-	TabBp->OnClicked.AddDynamic(this, &UCountyPhoneWidget::OnTabBlueprints);
-	AddTabToRow(Tabs2, TabBp);
-
-	UButton* TabLan = MakeBtn(TEXT("LAN Co-op [F4]"), FLinearColor(0.15f, 0.46f, 0.68f, 1.0f));
-	TabLan->OnClicked.AddDynamic(this, &UCountyPhoneWidget::OnOpenLanClicked);
-	AddTabToRow(Tabs2, TabLan);
-
-	UButton* TabOr = MakeBtn(TEXT("Ledger"), FLinearColor(0.32f, 0.34f, 0.42f, 1.0f));
-	TabOr->OnClicked.AddDynamic(this, &UCountyPhoneWidget::OnTabOrders);
-	AddTabToRow(Tabs2, TabOr);
-
-	// Plot selector strip
-	UHorizontalBox* PlotStrip = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-	Shell->AddChildToVerticalBox(PlotStrip);
-	UButton* PrevBtn = MakeBtn(TEXT(" < "), FLinearColor(0.20f, 0.24f, 0.30f, 1.0f));
-	PrevBtn->OnClicked.AddDynamic(this, &UCountyPhoneWidget::OnPrevPlotClicked);
-	PlotStrip->AddChildToHorizontalBox(PrevBtn);
-
-	PlotSelectorText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-	PlotSelectorText->SetFont(FCoreStyle::GetDefaultFontStyle("Bold", 11));
-	PlotSelectorText->SetColorAndOpacity(FSlateColor(FLinearColor(0.95f, 0.90f, 0.65f, 1.0f)));
+	PlotSelectorStrip = WidgetTree->ConstructWidget<UHorizontalBox>();
+	Shell->AddChildToVerticalBox(PlotSelectorStrip)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 8.0f));
+	UButton* PrevButton = MakeButton(NSLOCTEXT("CountyPhone", "PreviousPlot", "‹"), PhoneButton);
+	PrevButton->OnClicked.AddDynamic(this, &UCountyPhoneWidget::OnPrevPlotClicked);
+	PlotSelectorStrip->AddChildToHorizontalBox(PrevButton);
+	PlotSelectorText = MakePhoneText(*WidgetTree, FText::GetEmpty(), 12, PhoneInk, true);
 	PlotSelectorText->SetJustification(ETextJustify::Center);
-	if (UHorizontalBoxSlot* PS = PlotStrip->AddChildToHorizontalBox(PlotSelectorText))
-	{
-		PS->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-		PS->SetVerticalAlignment(VAlign_Center);
-	}
-	UButton* NextBtn = MakeBtn(TEXT(" > "), FLinearColor(0.20f, 0.24f, 0.30f, 1.0f));
-	NextBtn->OnClicked.AddDynamic(this, &UCountyPhoneWidget::OnNextPlotClicked);
-	PlotStrip->AddChildToHorizontalBox(NextBtn);
+	UHorizontalBoxSlot* PlotLabelSlot = PlotSelectorStrip->AddChildToHorizontalBox(PlotSelectorText);
+	PlotLabelSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	PlotLabelSlot->SetVerticalAlignment(VAlign_Center);
+	UButton* NextButton = MakeButton(NSLOCTEXT("CountyPhone", "NextPlot", "›"), PhoneButton);
+	NextButton->OnClicked.AddDynamic(this, &UCountyPhoneWidget::OnNextPlotClicked);
+	PlotSelectorStrip->AddChildToHorizontalBox(NextButton);
 
-	// Feedback / Toast strip
-	FeedbackText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-	FeedbackText->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 11));
-	FeedbackText->SetColorAndOpacity(FSlateColor(FLinearColor(0.75f, 0.88f, 1.0f, 1.0f)));
-	FeedbackText->SetText(FText::FromString(TEXT("Select a plot to buy land or order BuildMart truck deliveries.")));
-	if (UVerticalBoxSlot* FS = Shell->AddChildToVerticalBox(FeedbackText))
-	{
-		FS->SetPadding(FMargin(0.0f, 6.0f));
-	}
+	FeedbackText = MakePhoneText(*WidgetTree, FText::GetEmpty(), 12, PhoneMuted);
+	Shell->AddChildToVerticalBox(FeedbackText)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 8.0f));
 
-	// Scrollable Dynamic List
-	UScrollBox* Scroll = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass());
-	if (UVerticalBoxSlot* SS = Shell->AddChildToVerticalBox(Scroll))
-	{
-		SS->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-	}
-	DynamicListBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	Scroll->AddChild(DynamicListBox);
+	ContentScroll = WidgetTree->ConstructWidget<UScrollBox>();
+	ContentScroll->SetConsumeMouseWheel(EConsumeMouseWheel::WhenScrollingPossible);
+	ContentScroll->SetScrollWhenFocusChanges(EScrollWhenFocusChanges::InstantScroll);
+	ContentScroll->SetAllowOverscroll(false);
+	Shell->AddChildToVerticalBox(ContentScroll)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	DynamicListBox = WidgetTree->ConstructWidget<UVerticalBox>();
+	ContentScroll->AddChild(DynamicListBox);
 
-	// Cart Footer (visible in BuildMart)
-	UHorizontalBox* Footer = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-	if (UVerticalBoxSlot* FTS = Shell->AddChildToVerticalBox(Footer))
-	{
-		FTS->SetPadding(FMargin(0.0f, 8.0f, 0.0f, 0.0f));
-	}
-	CartSummaryText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-	CartSummaryText->SetFont(FCoreStyle::GetDefaultFontStyle("Bold", 11));
-	CartSummaryText->SetColorAndOpacity(FSlateColor(FLinearColor(0.98f, 0.80f, 0.35f, 1.0f)));
-	if (UHorizontalBoxSlot* CS = Footer->AddChildToHorizontalBox(CartSummaryText))
-	{
-		CS->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-		CS->SetVerticalAlignment(VAlign_Center);
-	}
-	UButton* ClearBtn = MakeBtn(TEXT("Clear"), FLinearColor(0.32f, 0.20f, 0.20f, 1.0f));
-	ClearBtn->OnClicked.AddDynamic(this, &UCountyPhoneWidget::OnClearCart);
-	Footer->AddChildToHorizontalBox(ClearBtn);
+	CartPanel = WidgetTree->ConstructWidget<UVerticalBox>();
+	Shell->AddChildToVerticalBox(CartPanel)->SetPadding(FMargin(0.0f, 8.0f, 0.0f, 0.0f));
+	CartSummaryText = MakePhoneText(*WidgetTree, FText::GetEmpty(), 12, FLinearColor(0.91f, 0.71f, 0.40f), true);
+	CartPanel->AddChildToVerticalBox(CartSummaryText)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 6.0f));
+	CartFooter = WidgetTree->ConstructWidget<UHorizontalBox>();
+	CartPanel->AddChildToVerticalBox(CartFooter);
+	UButton* ClearButton = MakeButton(NSLOCTEXT("CountyPhone", "ClearCart", "Clear cart"), PhoneButton);
+	ClearButton->OnClicked.AddDynamic(this, &UCountyPhoneWidget::OnClearCart);
+	CartFooter->AddChildToHorizontalBox(ClearButton)->SetPadding(FMargin(0.0f, 0.0f, 6.0f, 0.0f));
+	UButton* OrderButton = MakeButton(NSLOCTEXT("CountyPhone", "ReviewOrder", "Review order"), FLinearColor(0.23f, 0.12f, 0.05f));
+	OrderButton->OnClicked.AddDynamic(this, &UCountyPhoneWidget::OnPlaceBuildMartOrder);
+	CartFooter->AddChildToHorizontalBox(OrderButton)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 
-	UButton* OrderBtn = MakeBtn(TEXT(" DISPATCH TRUCK "), FLinearColor(0.92f, 0.42f, 0.05f, 1.0f));
-	OrderBtn->OnClicked.AddDynamic(this, &UCountyPhoneWidget::OnPlaceBuildMartOrder);
-	if (UHorizontalBoxSlot* OS = Footer->AddChildToHorizontalBox(OrderBtn))
-	{
-		OS->SetPadding(FMargin(6.0f, 0.0f, 0.0f, 0.0f));
-	}
-
-	CartFooter = Footer;
-	PlotSelectorStrip = PlotStrip;
-	RebuildTabContents();
+	HomeButton = MakeButton(NSLOCTEXT("CountyPhone", "Home", "Home"), PhoneButton);
+	HomeButton->OnClicked.AddDynamic(this, &UCountyPhoneWidget::OnHomeClicked);
+	Shell->AddChildToVerticalBox(HomeButton)->SetPadding(FMargin(0.0f, 8.0f, 0.0f, 0.0f));
 }
 
 void UCountyPhoneWidget::RebuildTabContents()
 {
-	const ESlateVisibility AppChrome = CurrentTab == EPhoneTab::Quests ? ESlateVisibility::Collapsed : ESlateVisibility::Visible;
-	if (CartFooter) CartFooter->SetVisibility(AppChrome);
-	if (PlotSelectorStrip) PlotSelectorStrip->SetVisibility(AppChrome);
-	if (FeedbackText) FeedbackText->SetVisibility(AppChrome);
-	RefreshUI();
-	if (!DynamicListBox || !WidgetTree) return;
+	if (!DynamicListBox || !WidgetTree)
+	{
+		return;
+	}
 	DynamicListBox->ClearChildren();
 	ActionRefs.Reset();
+	OrdersBadge = nullptr;
+	DeliveryStatusText = nullptr;
+
+	struct FPhoneApp
+	{
+		EPhoneTab App;
+		FText Name;
+		const TCHAR* Mark;
+		FLinearColor Color;
+	};
+	const FPhoneApp Apps[] = {
+		{ EPhoneTab::BuildMart, NSLOCTEXT("CountyPhone", "AppBuildMart", "BuildMart"), TEXT("BM"), FLinearColor(0.25f, 0.13f, 0.055f) },
+		{ EPhoneTab::Plots, NSLOCTEXT("CountyPhone", "AppRealty", "County Realty"), TEXT("CR"), FLinearColor(0.055f, 0.18f, 0.13f) },
+		{ EPhoneTab::Dealership, NSLOCTEXT("CountyPhone", "AppAuto", "AutoMarket"), TEXT("AM"), FLinearColor(0.065f, 0.15f, 0.22f) },
+		{ EPhoneTab::Catalog, NSLOCTEXT("CountyPhone", "AppMarket", "Marketplace"), TEXT("MK"), FLinearColor(0.20f, 0.10f, 0.19f) },
+		{ EPhoneTab::Businesses, NSLOCTEXT("CountyPhone", "AppBusiness", "Business Manager"), TEXT("BS"), FLinearColor(0.04f, 0.14f, 0.18f) },
+		{ EPhoneTab::Employees, NSLOCTEXT("CountyPhone", "AppStaff", "Staff"), TEXT("HR"), FLinearColor(0.13f, 0.091f, 0.22f) },
+		{ EPhoneTab::Blueprints, NSLOCTEXT("CountyPhone", "AppBlueprints", "Blueprints"), TEXT("BP"), FLinearColor(0.09f, 0.15f, 0.29f) },
+		{ EPhoneTab::Orders, NSLOCTEXT("CountyPhone", "AppOrders", "Orders & Ledger"), TEXT("OR"), FLinearColor(0.22f, 0.15f, 0.07f) },
+		{ EPhoneTab::Quests, NSLOCTEXT("CountyPhone", "AppMissions", "Missions"), TEXT("MS"), FLinearColor(0.22f, 0.09f, 0.10f) }
+	};
+
+	const bool bHome = CurrentTab == EPhoneTab::Home;
+	const bool bReviewing = static_cast<bool>(PendingCheckout);
+	const bool bShowPlot = !bReviewing && (CurrentTab == EPhoneTab::BuildMart || CurrentTab == EPhoneTab::Businesses ||
+		CurrentTab == EPhoneTab::Employees || CurrentTab == EPhoneTab::Blueprints || CurrentTab == EPhoneTab::Catalog);
+	const FPhoneApp* ActiveApp = Algo::FindByPredicate(Apps, [this](const FPhoneApp& App) { return App.App == CurrentTab; });
+	ScreenTitleText->SetText(ActiveApp ? ActiveApp->Name : NSLOCTEXT("CountyPhone", "LauncherTitle", "County Phone"));
+	ScreenTitleText->SetColorAndOpacity(ActiveApp ? FMath::Lerp(ActiveApp->Color, PhoneInk, 0.82f) : PhoneInk);
+	CartPanel->SetVisibility(CurrentTab == EPhoneTab::BuildMart && !bReviewing ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	PlotSelectorStrip->SetVisibility(bShowPlot ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	SearchBox->SetVisibility(!bReviewing && IsSearchable() ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	FeedbackText->SetVisibility(bHome ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
+	HomeButton->SetVisibility(bHome ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
+
+	auto Bind = [this](UButton& Button, TFunction<void()> Action)
+	{
+		UCountyUiClickAction* Link = NewObject<UCountyUiClickAction>(this);
+		Link->OnAction = MoveTemp(Action);
+		ActionRefs.Add(Link);
+		Button.OnClicked.AddDynamic(Link, &UCountyUiClickAction::Invoke);
+	};
+	auto MakeDynamicButton = [&](const FString& Label, const FLinearColor Bg, TFunction<void()> Action) -> UButton*
+	{
+		UButton* Button = WidgetTree->ConstructWidget<UButton>();
+		StylePhoneButton(*Button, FMath::Lerp(PhoneButton, Bg, 0.35f), FMargin(9.0f, 5.0f));
+		UTextBlock* Text = MakePhoneText(*WidgetTree, FText::FromString(Label), 12, PhoneInk, true);
+		Button->AddChild(Text);
+		Bind(*Button, MoveTemp(Action));
+		return Button;
+	};
+	auto AddRowHeader = [&](const FString& Title, const FLinearColor Color)
+	{
+		UTextBlock* Label = MakePhoneText(*WidgetTree, FText::FromString(Title), 14, Color, true);
+		DynamicListBox->AddChildToVerticalBox(Label)->SetPadding(FMargin(0.0f, 10.0f, 0.0f, 6.0f));
+	};
+
+	if (bHome)
+	{
+		UUniformGridPanel* Launcher = WidgetTree->ConstructWidget<UUniformGridPanel>();
+		Launcher->SetSlotPadding(FMargin(3.0f));
+		DynamicListBox->AddChildToVerticalBox(Launcher);
+		const auto AddTile = [&](int32 Index, const FText& Label, const TCHAR* Mark, const FLinearColor& Tone, TFunction<void()> Action)
+		{
+			UButton* Tile = WidgetTree->ConstructWidget<UButton>();
+			StylePhoneButton(*Tile, Tone, FMargin(10.0f));
+			Bind(*Tile, MoveTemp(Action));
+			UVerticalBox* TileContent = WidgetTree->ConstructWidget<UVerticalBox>();
+			Tile->AddChild(TileContent);
+			TileContent->AddChildToVerticalBox(MakePhoneText(*WidgetTree, FText::FromString(Mark), 19, PhoneInk, true))
+				->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 5.0f));
+			TileContent->AddChildToVerticalBox(MakePhoneText(*WidgetTree, Label, 12, PhoneInk, true));
+			Launcher->AddChildToUniformGrid(Tile, Index / 3, Index % 3)->SetHorizontalAlignment(HAlign_Fill);
+			return TileContent;
+		};
+
+		for (int32 Index = 0; Index < UE_ARRAY_COUNT(Apps); ++Index)
+		{
+			const FPhoneApp& App = Apps[Index];
+			UVerticalBox* Tile = AddTile(Index, App.Name, App.Mark, App.Color, [this, Id = App.App]() { OpenApp(Id); });
+			if (App.App == EPhoneTab::Orders)
+			{
+				OrdersBadge = MakePhoneText(*WidgetTree, FText::GetEmpty(), 10, FLinearColor(0.97f, 0.81f, 0.44f), true);
+				Tile->AddChildToVerticalBox(OrdersBadge);
+			}
+		}
+		AddTile(UE_ARRAY_COUNT(Apps), NSLOCTEXT("CountyPhone", "AppLAN", "Play LAN"), TEXT("LN"), PhoneButton,
+			[this]() { OnLanRequested.Broadcast(); });
+		RefreshUI();
+		return;
+	}
+
+	RefreshUI();
+	if (bReviewing)
+	{
+		DynamicListBox->AddChildToVerticalBox(MakePhoneText(*WidgetTree, CheckoutTitle, 20, PhoneInk, true))
+			->SetPadding(FMargin(0.0f, 6.0f));
+		DynamicListBox->AddChildToVerticalBox(MakePhoneText(*WidgetTree, CheckoutDetails, 14, PhoneMuted))
+			->SetPadding(FMargin(0.0f, 6.0f, 0.0f, 14.0f));
+		UButton* Cancel = MakeDynamicButton(TEXT("Cancel"), PhoneButton, [this]() { CancelConfirmation(); });
+		DynamicListBox->AddChildToVerticalBox(Cancel)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 7.0f));
+		DynamicListBox->AddChildToVerticalBox(MakeDynamicButton(TEXT("Confirm purchase"),
+			FLinearColor(0.17f, 0.45f, 0.28f), [this]() { CommitConfirmation(); }));
+		if (GetOwningPlayer())
+		{
+			Cancel->SetUserFocus(GetOwningPlayer());
+		}
+		return;
+	}
 
 	UCountyConstructionSubsystem* Sys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr;
-	if (!Sys || Sys->GetPlots().Num() == 0) return;
-
-	const FCountyPlotState& ActivePlot = Sys->GetPlots()[SelectedPlotIndex % Sys->GetPlots().Num()];
-
-	auto MakeDynamicButton = [&](const FString& Text, const FLinearColor Bg, TFunction<void()> Fn) -> UButton*
+	const bool bHasPlot = Sys && !Sys->GetPlots().IsEmpty();
+	if (!bHasPlot && CurrentTab != EPhoneTab::Quests)
 	{
-		UButton* B = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
-		B->SetBackgroundColor(Bg);
-		UTextBlock* T = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		T->SetText(FText::FromString(Text));
-		T->SetFont(FCoreStyle::GetDefaultFontStyle("Bold", 10));
-		T->SetColorAndOpacity(FSlateColor(FLinearColor::White));
-		B->AddChild(T);
-		UCountyUiClickAction* Action = NewObject<UCountyUiClickAction>(this);
-		Action->OnAction = MoveTemp(Fn);
-		ActionRefs.Add(Action);
-		B->OnClicked.AddDynamic(Action, &UCountyUiClickAction::Invoke);
-		return B;
-	};
-
-	auto AddRowHeader = [&](const FString& Title, const FLinearColor Col)
+		DynamicListBox->AddChildToVerticalBox(MakePhoneText(*WidgetTree,
+			NSLOCTEXT("CountyPhone", "AppUnavailable", "This app is unavailable in this world."), 14, PhoneMuted));
+		return;
+	}
+	const FCountyPlotState EmptyPlot;
+	const FCountyPlotState& ActivePlot = bHasPlot ? Sys->GetPlots()[SelectedPlotIndex % Sys->GetPlots().Num()] : EmptyPlot;
+	const auto ReviewButton = [&](const FString& Label, FCountyMarketplaceRequest Request) -> UButton*
 	{
-		UTextBlock* H = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		H->SetText(FText::FromString(Title));
-		H->SetFont(FCoreStyle::GetDefaultFontStyle("Bold", 12));
-		H->SetColorAndOpacity(FSlateColor(Col));
-		if (UVerticalBoxSlot* S = DynamicListBox->AddChildToVerticalBox(H))
-		{
-			S->SetPadding(FMargin(0.0f, 6.0f, 0.0f, 4.0f));
-		}
+		const FCountyMarketplaceQuote Quote = Sys->QuoteMarketplacePurchase(GetOwningPlayer(), Request);
+		UButton* Button = MakeDynamicButton(Label, FLinearColor(0.17f, 0.45f, 0.28f),
+			[this, Request = MoveTemp(Request)]() { ReviewMarketplacePurchase(Request); });
+		// The action is a quote review. It explains current funds, capacity or access failures without submitting a purchase.
+		Button->SetToolTipText(Quote.bAvailable ? FText::AsCurrencyBase(Quote.TotalCents, TEXT("USD")) : FText::FromString(Quote.Error));
+		return Button;
 	};
+	int32 MatchingListings = 0;
 
 	if (CurrentTab == EPhoneTab::Quests)
 	{
@@ -438,14 +826,15 @@ void UCountyPhoneWidget::RebuildTabContents()
 			if (!Camp.bCompleted && Camp.bDomainReady)
 			{
 				const FName CId = Camp.CampaignId;
-				UHorizontalBox* ChoiceRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+				UWrapBox* ChoiceRow = WidgetTree->ConstructWidget<UWrapBox>();
+			ChoiceRow->SetInnerSlotPadding(FVector2D(4.0f, 4.0f));
 				DynamicListBox->AddChildToVerticalBox(ChoiceRow);
-				ChoiceRow->AddChildToHorizontalBox(MakeDynamicButton(
+				ChoiceRow->AddChildToWrapBox(MakeDynamicButton(
 					FString::Printf(TEXT("A: %s"), *Camp.ChoiceA), FLinearColor(0.18f, 0.56f, 0.42f, 1.0f),
-					[this, Quests, CId]() { Quests->TryAdvanceCampaign(CId, 1); RebuildTabContents(); }));
-				ChoiceRow->AddChildToHorizontalBox(MakeDynamicButton(
+					[this, Quests, CId, ChapterId = Camp.ActiveChapterId]() { Quests->TryAdvanceCampaign(CId, ChapterId, 1); RebuildTabContents(); }));
+				ChoiceRow->AddChildToWrapBox(MakeDynamicButton(
 					FString::Printf(TEXT("B: %s"), *Camp.ChoiceB), FLinearColor(0.26f, 0.44f, 0.70f, 1.0f),
-					[this, Quests, CId]() { Quests->TryAdvanceCampaign(CId, 2); RebuildTabContents(); }));
+					[this, Quests, CId, ChapterId = Camp.ActiveChapterId]() { Quests->TryAdvanceCampaign(CId, ChapterId, 2); RebuildTabContents(); }));
 			}
 		}
 	}
@@ -468,7 +857,8 @@ void UCountyPhoneWidget::RebuildTabContents()
 			Txt->SetText(FText::FromString(FString::Printf(
 				TEXT("%s ($%lld)  ·  Plot Stock: %d   [Cart: %d]"),
 				*UCountyConstructionSubsystem::GetMaterialDisplayName(T), Price, OnPlot, InCart)));
-			Txt->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 10));
+			Txt->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 12));
+			Txt->SetAutoWrapText(true);
 			Txt->SetColorAndOpacity(FSlateColor(FLinearColor::White));
 			if (UHorizontalBoxSlot* TS = Row->AddChildToHorizontalBox(Txt))
 			{
@@ -499,7 +889,8 @@ void UCountyPhoneWidget::RebuildTabContents()
 			Txt->SetText(FText::FromString(FString::Printf(
 				TEXT("%s ($%lld)  ·  Plot Credit:%d  [Cart:%d]"),
 				*ACountyPlacedMachine::GetMachineDisplayName(MK), Price, OnPlot, InCart)));
-			Txt->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 10));
+			Txt->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 12));
+			Txt->SetAutoWrapText(true);
 			Txt->SetColorAndOpacity(FSlateColor(MK >= ECountyMachineKind::BotanicalPlanter
 				? FLinearColor(0.95f, 0.65f, 0.98f, 1.0f)
 				: FLinearColor(0.90f, 0.95f, 1.0f, 1.0f)));
@@ -523,19 +914,18 @@ void UCountyPhoneWidget::RebuildTabContents()
 		{
 			UTextBlock* BuyMsg = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 			BuyMsg->SetText(FText::FromString(FString::Printf(
-				TEXT("Unowned Plot ($10,000) · Selected Business Type: %s\nPick a Business Type below, then Buy Plot to launch!"),
-				*UCountyConstructionSubsystem::GetBusinessDisplayName(CurType))));
-			BuyMsg->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 10));
+				TEXT("Available at %s\nSelected business: %s"),
+				*FText::AsCurrencyBase(ActivePlot.PriceCents, TEXT("USD")).ToString(), *UCountyConstructionSubsystem::GetBusinessDisplayName(CurType))));
+			BuyMsg->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 12));
+			BuyMsg->SetAutoWrapText(true);
 			BuyMsg->SetColorAndOpacity(FSlateColor(FLinearColor(1.0f, 0.85f, 0.40f)));
 			DynamicListBox->AddChildToVerticalBox(BuyMsg);
 
-			DynamicListBox->AddChildToVerticalBox(MakeDynamicButton(
-				FString::Printf(TEXT("BUY PLOT FOR $10,000 AS %s"), *UCountyConstructionSubsystem::GetBusinessDisplayName(CurType)),
-				FLinearColor(0.16f, 0.65f, 0.32f, 1.0f),
-				[this, Sys, PlotId, CurType]() {
-					Sys->PurchasePlotAsBusiness(PlotId, CurType);
-					RebuildTabContents();
-				}));
+			FCountyMarketplaceRequest Request;
+			Request.Kind = ECountyMarketplaceListingKind::DevelopmentPlot;
+			Request.ListingId = PlotId;
+			Request.BusinessType = CurType;
+			DynamicListBox->AddChildToVerticalBox(ReviewButton(TEXT("Review plot purchase"), MoveTemp(Request)));
 		}
 		else
 		{
@@ -567,93 +957,98 @@ void UCountyPhoneWidget::RebuildTabContents()
 			{
 				Stats->SetText(FText::FromString(Stats->GetText().ToString() + TEXT("\n") + Order));
 			}
-			Stats->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 10));
+			Stats->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 12));
+			Stats->SetAutoWrapText(true);
 			Stats->SetColorAndOpacity(FSlateColor(FLinearColor(0.88f, 0.96f, 1.0f)));
 			DynamicListBox->AddChildToVerticalBox(Stats);
 
-			UHorizontalBox* Actions = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+			UWrapBox* Actions = WidgetTree->ConstructWidget<UWrapBox>();
+			Actions->SetInnerSlotPadding(FVector2D(4.0f, 4.0f));
 			DynamicListBox->AddChildToVerticalBox(Actions);
-			Actions->AddChildToHorizontalBox(MakeDynamicButton(
+			Actions->AddChildToWrapBox(MakeDynamicButton(
 				ActivePlot.Business.bIsOpen ? TEXT("CLOSE SHOP") : TEXT("OPEN BUSINESS"),
 				ActivePlot.Business.bIsOpen ? FLinearColor(0.75f, 0.25f, 0.20f, 1.0f) : FLinearColor(0.16f, 0.65f, 0.34f, 1.0f),
 				[this, Sys, PlotId]() { Sys->ToggleBusinessOpen(PlotId); RebuildTabContents(); }));
-			Actions->AddChildToHorizontalBox(MakeDynamicButton(
+			Actions->AddChildToWrapBox(MakeDynamicButton(
 				TEXT("RUN LOOP STEP"), FLinearColor(0.92f, 0.45f, 0.08f, 1.0f),
 				[this, Sys, PlotId]() { Sys->AdvanceBusinessLoopStep(PlotId, true); RebuildTabContents(); }));
-			Actions->AddChildToHorizontalBox(MakeDynamicButton(
+			Actions->AddChildToWrapBox(MakeDynamicButton(
 				TEXT("SUMMON MENTOR"), FLinearColor(0.16f, 0.56f, 0.62f, 1.0f),
 				[this, Sys, PlotId]() {
 					Sys->SummonBusinessMentor(PlotId, true);
 					if (FeedbackText) FeedbackText->SetText(FText::FromString(TEXT("Coach Jordan is walking you through the plot! Follow & listen!")));
 				}));
 
-			UHorizontalBox* UpgradeRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+			UWrapBox* UpgradeRow = WidgetTree->ConstructWidget<UWrapBox>();
+			UpgradeRow->SetInnerSlotPadding(FVector2D(4.0f, 4.0f));
 			DynamicListBox->AddChildToVerticalBox(UpgradeRow);
-			UpgradeRow->AddChildToHorizontalBox(MakeDynamicButton(
+			UpgradeRow->AddChildToWrapBox(MakeDynamicButton(
 				ActivePlot.Business.UpgradeTier >= 3 ? TEXT("MAX TIER (3)")
 					: FString::Printf(TEXT("Upgrade Tier %d ($%s)"), ActivePlot.Business.UpgradeTier + 1, ActivePlot.Business.UpgradeTier == 1 ? TEXT("2,500") : TEXT("5,000")),
 				FLinearColor(0.18f, 0.46f, 0.84f, 1.0f),
 				[this, Sys, PlotId]() { Sys->UpgradeBusinessTier(PlotId); RebuildTabContents(); }));
-			UpgradeRow->AddChildToHorizontalBox(MakeDynamicButton(
+			UpgradeRow->AddChildToWrapBox(MakeDynamicButton(
 				TEXT("EC 98.7 FM Ad ($500)"), FLinearColor(0.68f, 0.34f, 0.82f, 1.0f),
 				[this, Sys, PlotId]() { Sys->RunBusinessMarketingCampaign(PlotId); RebuildTabContents(); }));
-			UpgradeRow->AddChildToHorizontalBox(MakeDynamicButton(
+			UpgradeRow->AddChildToWrapBox(MakeDynamicButton(
 				ActivePlot.Business.bAutoRestock ? TEXT("Auto-Restock: ON") : TEXT("Auto-Restock: OFF"),
 				FLinearColor(0.28f, 0.44f, 0.34f, 1.0f),
 				[this, Sys, PlotId]() { Sys->ToggleBusinessAutoRestock(PlotId); RebuildTabContents(); }));
 
-			UHorizontalBox* PriceRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+			UWrapBox* PriceRow = WidgetTree->ConstructWidget<UWrapBox>();
+			PriceRow->SetInnerSlotPadding(FVector2D(4.0f, 4.0f));
 			DynamicListBox->AddChildToVerticalBox(PriceRow);
-			PriceRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Price -10%"), FLinearColor(0.28f, 0.30f, 0.36f, 1.0f),
+			PriceRow->AddChildToWrapBox(MakeDynamicButton(TEXT("Price -10%"), FLinearColor(0.28f, 0.30f, 0.36f, 1.0f),
 				[this, Sys, PlotId]() { Sys->AdjustBusinessPriceMultiplier(PlotId, -0.10f); RebuildTabContents(); }));
-			PriceRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Price +10%"), FLinearColor(0.28f, 0.30f, 0.36f, 1.0f),
+			PriceRow->AddChildToWrapBox(MakeDynamicButton(TEXT("Price +10%"), FLinearColor(0.28f, 0.30f, 0.36f, 1.0f),
 				[this, Sys, PlotId]() { Sys->AdjustBusinessPriceMultiplier(PlotId, 0.10f); RebuildTabContents(); }));
-			PriceRow->AddChildToHorizontalBox(MakeDynamicButton(
+			PriceRow->AddChildToWrapBox(MakeDynamicButton(
 				FString::Printf(TEXT("Co. Wallet $%lld (+1k)"), ActivePlot.Business.CompanyWalletCents / 100),
 				FLinearColor(0.18f, 0.50f, 0.42f, 1.0f),
 				[this, Sys, PlotId]() { Sys->DepositToCompanyWallet(PlotId, 100000); RebuildTabContents(); }));
-			PriceRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Draw -$1k"), FLinearColor(0.45f, 0.34f, 0.22f, 1.0f),
+			PriceRow->AddChildToWrapBox(MakeDynamicButton(TEXT("Draw -$1k"), FLinearColor(0.45f, 0.34f, 0.22f, 1.0f),
 				[this, Sys, PlotId]() { Sys->WithdrawFromCompanyWallet(PlotId, 100000, true); RebuildTabContents(); }));
 
 			// Specialized industry actions
-			UHorizontalBox* SpecRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+			UWrapBox* SpecRow = WidgetTree->ConstructWidget<UWrapBox>();
+			SpecRow->SetInnerSlotPadding(FVector2D(4.0f, 4.0f));
 			DynamicListBox->AddChildToVerticalBox(SpecRow);
 			switch (ActivePlot.Business.BusinessType)
 			{
 			case ECountyBusinessType::GasStation:
-				SpecRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Tanker +200L"), FLinearColor(0.84f, 0.36f, 0.12f, 1.0f),
+				SpecRow->AddChildToWrapBox(MakeDynamicButton(TEXT("Tanker +200L"), FLinearColor(0.84f, 0.36f, 0.12f, 1.0f),
 					[this, Sys, PlotId]() { Sys->DeliverFuelTanker(PlotId, 200); RebuildTabContents(); }));
-				SpecRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Pump 40L"), FLinearColor(0.20f, 0.56f, 0.36f, 1.0f),
+				SpecRow->AddChildToWrapBox(MakeDynamicButton(TEXT("Pump 40L"), FLinearColor(0.20f, 0.56f, 0.36f, 1.0f),
 					[this, Sys, PlotId]() { Sys->DispenseFuelToVehicle(PlotId, 40, false); RebuildTabContents(); }));
 				break;
 			case ECountyBusinessType::CarDealership:
-				SpecRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Bay Repair / Warranty ($220)"), FLinearColor(0.20f, 0.48f, 0.72f, 1.0f),
+				SpecRow->AddChildToWrapBox(MakeDynamicButton(TEXT("Bay Repair / Warranty ($220)"), FLinearColor(0.20f, 0.48f, 0.72f, 1.0f),
 					[this, Sys, PlotId]() { Sys->CreateAndCompleteVehicleRepair(PlotId, TEXT("Brake & Safety Inspection"), true); RebuildTabContents(); }));
 				break;
 			case ECountyBusinessType::Landlord:
-				SpecRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Sign Lease"), FLinearColor(0.18f, 0.56f, 0.36f, 1.0f),
+				SpecRow->AddChildToWrapBox(MakeDynamicButton(TEXT("Sign Lease"), FLinearColor(0.18f, 0.56f, 0.36f, 1.0f),
 					[this, Sys, PlotId]() { Sys->SignRentalLease(PlotId, TEXT("Cedar Household"), 52000, 52000); RebuildTabContents(); }));
-				SpecRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Collect Rent"), FLinearColor(0.22f, 0.48f, 0.72f, 1.0f),
+				SpecRow->AddChildToWrapBox(MakeDynamicButton(TEXT("Collect Rent"), FLinearColor(0.22f, 0.48f, 0.72f, 1.0f),
 					[this, Sys, PlotId, Per = ActivePlot.Business.RentPeriodsCollected + 1]() { Sys->CollectScheduledRent(PlotId, Per); RebuildTabContents(); }));
 				break;
 			case ECountyBusinessType::RealEstateBrokerage:
-				SpecRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("List Property"), FLinearColor(0.18f, 0.56f, 0.36f, 1.0f),
+				SpecRow->AddChildToWrapBox(MakeDynamicButton(TEXT("List Property"), FLinearColor(0.18f, 0.56f, 0.36f, 1.0f),
 					[this, Sys, PlotId]() { Sys->ListPropertyOnBrokerage(PlotId, 2900000, 500); RebuildTabContents(); }));
-				SpecRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Close Escrow"), FLinearColor(0.22f, 0.48f, 0.72f, 1.0f),
+				SpecRow->AddChildToWrapBox(MakeDynamicButton(TEXT("Close Escrow"), FLinearColor(0.22f, 0.48f, 0.72f, 1.0f),
 					[this, Sys, PlotId]() { Sys->ClosePropertyBrokerageSale(PlotId, TEXT("County Buyer")); RebuildTabContents(); }));
 				break;
 			case ECountyBusinessType::ContractorBuilder:
-				SpecRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Accept Bid"), FLinearColor(0.75f, 0.45f, 0.14f, 1.0f),
+				SpecRow->AddChildToWrapBox(MakeDynamicButton(TEXT("Accept Bid"), FLinearColor(0.75f, 0.45f, 0.14f, 1.0f),
 					[this, Sys, PlotId]() { Sys->AcceptConstructionBid(PlotId, TEXT("TPL_RetailStore"), 120000); RebuildTabContents(); }));
-				SpecRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Pass Inspection"), FLinearColor(0.20f, 0.58f, 0.36f, 1.0f),
+				SpecRow->AddChildToWrapBox(MakeDynamicButton(TEXT("Pass Inspection"), FLinearColor(0.20f, 0.58f, 0.36f, 1.0f),
 					[this, Sys, PlotId]() { Sys->RunContractorCodeInspection(PlotId, true); RebuildTabContents(); }));
 				break;
 			case ECountyBusinessType::DoctorsOffice:
-				SpecRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Treat Patient (Consent +30 HP)"), FLinearColor(0.18f, 0.60f, 0.52f, 1.0f),
+				SpecRow->AddChildToWrapBox(MakeDynamicButton(TEXT("Treat Patient (Consent +30 HP)"), FLinearColor(0.18f, 0.60f, 0.52f, 1.0f),
 					[this, Sys, PlotId]() { Sys->CompleteClinicVisit(PlotId, GetOwningPlayerPawn(), true, true); RebuildTabContents(); }));
 				break;
 			case ECountyBusinessType::Arcade:
-				SpecRow->AddChildToHorizontalBox(MakeDynamicButton(
+				SpecRow->AddChildToWrapBox(MakeDynamicButton(
 					FString::Printf(TEXT("Play Arcade Cabinet (Hi:%d)"), ActivePlot.Business.ArcadeHighScore),
 					FLinearColor(0.46f, 0.22f, 0.76f, 1.0f),
 					[this, Sys, PlotId]() { Sys->OpenArcadeCabinetGame(PlotId, GetOwningPlayer()); }));
@@ -664,24 +1059,26 @@ void UCountyPhoneWidget::RebuildTabContents()
 		}
 
 		AddRowHeader(TEXT("COUNTY SUPPORT OPERATORS · BANK, WAREHOUSE, CIVIC & POLICY"), FLinearColor(0.86f, 0.72f, 1.0f, 1.0f));
-		UHorizontalBox* SupportRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+		UWrapBox* SupportRow = WidgetTree->ConstructWidget<UWrapBox>();
+		SupportRow->SetInnerSlotPadding(FVector2D(4.0f, 4.0f));
 		DynamicListBox->AddChildToVerticalBox(SupportRow);
-		SupportRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Bank Loan $5k"), FLinearColor(0.18f, 0.50f, 0.32f, 1.0f),
+		SupportRow->AddChildToWrapBox(MakeDynamicButton(TEXT("Bank Loan $5k"), FLinearColor(0.18f, 0.50f, 0.32f, 1.0f),
 			[this, Sys]() { Sys->OriginateBusinessLoan(500000, 500); RebuildTabContents(); }));
-		SupportRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("WH Receive +10"), FLinearColor(0.24f, 0.44f, 0.68f, 1.0f),
+		SupportRow->AddChildToWrapBox(MakeDynamicButton(TEXT("WH Receive +10"), FLinearColor(0.24f, 0.44f, 0.68f, 1.0f),
 			[this, Sys]() { Sys->ReceiveWarehouseStock(TEXT("item.lumber"), 10); RebuildTabContents(); }));
-		SupportRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("WH Dispatch"), FLinearColor(0.75f, 0.42f, 0.14f, 1.0f),
+		SupportRow->AddChildToWrapBox(MakeDynamicButton(TEXT("WH Dispatch"), FLinearColor(0.75f, 0.42f, 0.14f, 1.0f),
 			[this, Sys, PlotId]() { Sys->DispatchWarehouseManifest(PlotId, TEXT("item.lumber"), 5); RebuildTabContents(); }));
 
-		UHorizontalBox* CivicRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+		UWrapBox* CivicRow = WidgetTree->ConstructWidget<UWrapBox>();
+		CivicRow->SetInnerSlotPadding(FVector2D(4.0f, 4.0f));
 		DynamicListBox->AddChildToVerticalBox(CivicRow);
-		CivicRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Police Case"), FLinearColor(0.14f, 0.32f, 0.62f, 1.0f),
+		CivicRow->AddChildToWrapBox(MakeDynamicButton(TEXT("Police Case"), FLinearColor(0.14f, 0.32f, 0.62f, 1.0f),
 			[this, Sys, PlotId]() { Sys->RunPublicServiceAction(TEXT("Police"), PlotId, true); RebuildTabContents(); }));
-		CivicRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("FBI Referral"), FLinearColor(0.18f, 0.24f, 0.52f, 1.0f),
+		CivicRow->AddChildToWrapBox(MakeDynamicButton(TEXT("FBI Referral"), FLinearColor(0.18f, 0.24f, 0.52f, 1.0f),
 			[this, Sys, PlotId]() { Sys->RunPublicServiceAction(TEXT("FBI"), PlotId, true); RebuildTabContents(); }));
-		CivicRow->AddChildToHorizontalBox(MakeDynamicButton(TEXT("IRS Audit"), FLinearColor(0.32f, 0.34f, 0.48f, 1.0f),
+		CivicRow->AddChildToWrapBox(MakeDynamicButton(TEXT("IRS Audit"), FLinearColor(0.32f, 0.34f, 0.48f, 1.0f),
 			[this, Sys, PlotId]() { Sys->RunPublicServiceAction(TEXT("IRS"), PlotId, true); RebuildTabContents(); }));
-		CivicRow->AddChildToHorizontalBox(MakeDynamicButton(
+		CivicRow->AddChildToWrapBox(MakeDynamicButton(
 			Sys->GetWorldPolicy().bAllowRestrictedLab ? TEXT("Lab Policy: ON") : TEXT("Lab Policy: LAWFUL"),
 			Sys->GetWorldPolicy().bAllowRestrictedLab ? FLinearColor(0.68f, 0.22f, 0.52f, 1.0f) : FLinearColor(0.28f, 0.32f, 0.36f, 1.0f),
 			[this, Sys]() {
@@ -712,7 +1109,8 @@ void UCountyPhoneWidget::RebuildTabContents()
 				Firm.DailyCustomersServed,
 				Firm.DailyRevenueCents / 100,
 				*Firm.SpecialtySummary)));
-			FT->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 9));
+			FT->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 12));
+			FT->SetAutoWrapText(true);
 			FT->SetColorAndOpacity(FSlateColor(Firm.bNpcActivelyRunning ? FLinearColor(0.84f, 0.96f, 0.88f) : FLinearColor(0.55f, 0.78f, 1.0f)));
 			if (UHorizontalBoxSlot* TS = FRow->AddChildToHorizontalBox(FT))
 			{
@@ -744,7 +1142,8 @@ void UCountyPhoneWidget::RebuildTabContents()
 				TEXT("%s [%s]"),
 				*UCountyConstructionSubsystem::GetBusinessDisplayName(BT),
 				*UCountyConstructionSubsystem::GetBusinessCategoryName(BT))));
-			T->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 10));
+			T->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 12));
+			T->SetAutoWrapText(true);
 			T->SetColorAndOpacity(FSlateColor(bSelected ? FLinearColor(0.35f, 1.0f, 0.55f) : FLinearColor::White));
 			if (UHorizontalBoxSlot* TS = Row->AddChildToHorizontalBox(T))
 			{
@@ -771,7 +1170,8 @@ void UCountyPhoneWidget::RebuildTabContents()
 		{
 			UTextBlock* EmptyMsg = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 			EmptyMsg->SetText(FText::FromString(TEXT("No employees hired yet. Buy a Plot ($10k) and hire any of the 24 roles below!")));
-			EmptyMsg->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 10));
+			EmptyMsg->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 12));
+			EmptyMsg->SetAutoWrapText(true);
 			EmptyMsg->SetColorAndOpacity(FSlateColor(FLinearColor(0.80f, 0.85f, 0.90f)));
 			DynamicListBox->AddChildToVerticalBox(EmptyMsg);
 		}
@@ -797,32 +1197,34 @@ void UCountyPhoneWidget::RebuildTabContents()
 				Emp.Skill,
 				Emp.Happiness,
 				*Emp.MoodBanner)));
-			Info->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 10));
+			Info->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 12));
+			Info->SetAutoWrapText(true);
 			Info->SetColorAndOpacity(FSlateColor(
 				Emp.Happiness <= 25 ? FLinearColor(1.0f, 0.32f, 0.28f)
 				: (Emp.Happiness >= 70 ? FLinearColor(0.45f, 0.96f, 0.55f) : FLinearColor(1.0f, 0.84f, 0.35f))));
 			DynamicListBox->AddChildToVerticalBox(Info);
 
-			UHorizontalBox* Controls = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+			UWrapBox* Controls = WidgetTree->ConstructWidget<UWrapBox>();
+			Controls->SetInnerSlotPadding(FVector2D(4.0f, 4.0f));
 			if (UVerticalBoxSlot* CS = DynamicListBox->AddChildToVerticalBox(Controls))
 			{
 				CS->SetPadding(FMargin(0.0f, 2.0f, 0.0f, 8.0f));
 			}
-			Controls->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Praise"), FLinearColor(0.20f, 0.62f, 0.34f, 1.0f),
+			Controls->AddChildToWrapBox(MakeDynamicButton(TEXT("Praise"), FLinearColor(0.20f, 0.62f, 0.34f, 1.0f),
 				[this, Sys, EmpId]() { Sys->PraiseEmployee(EmpId); RebuildTabContents(); }));
-			Controls->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Promote"), FLinearColor(0.18f, 0.48f, 0.82f, 1.0f),
+			Controls->AddChildToWrapBox(MakeDynamicButton(TEXT("Promote"), FLinearColor(0.18f, 0.48f, 0.82f, 1.0f),
 				[this, Sys, EmpId]() { Sys->PromoteEmployee(EmpId); RebuildTabContents(); }));
-			Controls->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Demote"), FLinearColor(0.66f, 0.38f, 0.14f, 1.0f),
+			Controls->AddChildToWrapBox(MakeDynamicButton(TEXT("Demote"), FLinearColor(0.66f, 0.38f, 0.14f, 1.0f),
 				[this, Sys, EmpId]() { Sys->DemoteEmployee(EmpId); RebuildTabContents(); }));
-			Controls->AddChildToHorizontalBox(MakeDynamicButton(TEXT("-$2/h"), FLinearColor(0.44f, 0.26f, 0.26f, 1.0f),
+			Controls->AddChildToWrapBox(MakeDynamicButton(TEXT("-$2/h"), FLinearColor(0.44f, 0.26f, 0.26f, 1.0f),
 				[this, Sys, EmpId]() { Sys->AdjustEmployeeWage(EmpId, -200); RebuildTabContents(); }));
-			Controls->AddChildToHorizontalBox(MakeDynamicButton(TEXT("+$2/h"), FLinearColor(0.24f, 0.48f, 0.28f, 1.0f),
+			Controls->AddChildToWrapBox(MakeDynamicButton(TEXT("+$2/h"), FLinearColor(0.24f, 0.48f, 0.28f, 1.0f),
 				[this, Sys, EmpId]() { Sys->AdjustEmployeeWage(EmpId, 200); RebuildTabContents(); }));
-			Controls->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Fair Pay"), FLinearColor(0.28f, 0.44f, 0.56f, 1.0f),
+			Controls->AddChildToWrapBox(MakeDynamicButton(TEXT("Fair Pay"), FLinearColor(0.28f, 0.44f, 0.56f, 1.0f),
 				[this, Sys, EmpId]() { Sys->MatchEmployeeFairWage(EmpId); RebuildTabContents(); }));
-			Controls->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Mgr"), FLinearColor(0.42f, 0.32f, 0.68f, 1.0f),
+			Controls->AddChildToWrapBox(MakeDynamicButton(TEXT("Mgr"), FLinearColor(0.42f, 0.32f, 0.68f, 1.0f),
 				[this, Sys, EmpId]() { Sys->PromoteEmployeeToManager(EmpId); RebuildTabContents(); }));
-			Controls->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Fire"), FLinearColor(0.75f, 0.16f, 0.16f, 1.0f),
+			Controls->AddChildToWrapBox(MakeDynamicButton(TEXT("Fire"), FLinearColor(0.75f, 0.16f, 0.16f, 1.0f),
 				[this, Sys, EmpId]() { Sys->FireEmployee(EmpId); RebuildTabContents(); }));
 		}
 
@@ -841,7 +1243,8 @@ void UCountyPhoneWidget::RebuildTabContents()
 				*UCountyConstructionSubsystem::GetEmployeeRoleDisplayName(Cand.Role),
 				Cand.Skill,
 				Cand.ExpectedWageCents / 100)));
-			Txt->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 10));
+			Txt->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 12));
+			Txt->SetAutoWrapText(true);
 			Txt->SetColorAndOpacity(FSlateColor(FLinearColor::White));
 			if (UHorizontalBoxSlot* TS = Row->AddChildToHorizontalBox(Txt))
 			{
@@ -857,120 +1260,116 @@ void UCountyPhoneWidget::RebuildTabContents()
 	}
 	else if (CurrentTab == EPhoneTab::Dealership)
 	{
-		AddRowHeader(FString::Printf(TEXT("ENTERPRISE AUTO DEALERSHIP · %d MODELS (DELIVERED TO LOT PAD)"), Sys->GetDealershipCatalog().Num()),
-			FLinearColor(0.35f, 0.96f, 0.60f, 1.0f));
+		AddRowHeader(TEXT("Available vehicles"), FLinearColor(0.48f, 0.81f, 0.96f));
 		for (const FCountyDealershipCarSpec& Car : Sys->GetDealershipCatalog())
 		{
-			UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-			if (UVerticalBoxSlot* RS = DynamicListBox->AddChildToVerticalBox(Row))
+			if (!MatchesSearch(Car.DisplayName + TEXT(" ") + Car.Category))
 			{
-				RS->SetPadding(FMargin(0.0f, 3.0f));
+				continue;
 			}
+			++MatchingListings;
 			const bool bOwned = Sys->GetOwnedVehicleIds().Contains(Car.CarId);
-			UTextBlock* T = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-			T->SetText(FText::FromString(FString::Printf(
-				TEXT("%s (%s · %d HP)  ·  $%lld %s"),
-				*Car.DisplayName, *Car.Category, Car.Horsepower, Car.PriceCents / 100,
-				bOwned ? TEXT("[OWNED]") : TEXT(""))));
-			T->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 10));
-			T->SetColorAndOpacity(FSlateColor(bOwned ? FLinearColor(0.55f, 0.96f, 0.65f) : FLinearColor::White));
-			if (UHorizontalBoxSlot* TS = Row->AddChildToHorizontalBox(T))
-			{
-				TS->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-				TS->SetVerticalAlignment(VAlign_Center);
-			}
-			const FString CarId = Car.CarId;
-			Row->AddChildToHorizontalBox(MakeDynamicButton(
-				FString::Printf(TEXT("Buy $%lld"), Car.PriceCents / 100),
-				FLinearColor(0.14f, 0.62f, 0.36f, 1.0f),
-				[this, Sys, CarId]() {
-					Sys->PurchaseDealershipVehicle(CarId);
-					if (FeedbackText) FeedbackText->SetText(FText::FromString(Sys->GetLastStatusBanner()));
-					RebuildTabContents();
-				}));
+			DynamicListBox->AddChildToVerticalBox(MakePhoneText(*WidgetTree, FText::FromString(Car.DisplayName), 15, PhoneInk, true))
+				->SetPadding(FMargin(0.0f, 12.0f, 0.0f, 3.0f));
+			DynamicListBox->AddChildToVerticalBox(MakePhoneText(*WidgetTree, FText::Format(
+				NSLOCTEXT("CountyPhone", "VehicleListing", "{0}  ·  {1} hp  ·  {2}{3}"), FText::FromString(Car.Category),
+				FText::AsNumber(Car.Horsepower), FText::AsCurrencyBase(Car.PriceCents, TEXT("USD")),
+				bOwned ? NSLOCTEXT("CountyPhone", "VehicleOwned", "  ·  Owned") : FText::GetEmpty()), 12, PhoneMuted));
+			FCountyMarketplaceRequest Request;
+			Request.Kind = ECountyMarketplaceListingKind::Vehicle;
+			Request.ListingId = Car.CarId;
+			DynamicListBox->AddChildToVerticalBox(ReviewButton(TEXT("Review purchase"), MoveTemp(Request)))
+				->SetPadding(FMargin(0.0f, 6.0f, 0.0f, 5.0f));
 		}
 	}
 	else if (CurrentTab == EPhoneTab::Catalog)
 	{
-		const FString PlotId = ActivePlot.PlotId;
-		AddRowHeader(TEXT("FULL COUNTY PRODUCT CATALOG (ITEM_CATALOG.md · ALL 24 ITEMS)"), FLinearColor(1.0f, 0.78f, 0.25f, 1.0f));
+		AddRowHeader(TEXT("County goods"), FLinearColor(0.91f, 0.71f, 0.84f));
 		for (const FCountyCatalogItemSpec& Item : Sys->GetFullProductCatalog())
 		{
-			UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-			if (UVerticalBoxSlot* RS = DynamicListBox->AddChildToVerticalBox(Row))
+			if (!MatchesSearch(Item.DisplayName + TEXT(" ") + Item.Category + TEXT(" ") + Item.Tags))
 			{
-				RS->SetPadding(FMargin(0.0f, 2.0f));
+				continue;
 			}
-			const int32* OwnedPtr = Sys->GetOwnedCatalogInventory().Find(Item.ItemId);
-			const int32 OwnedQty = OwnedPtr ? *OwnedPtr : 0;
-			UTextBlock* T = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-			T->SetText(FText::FromString(FString::Printf(
-				TEXT("%s [%s · $%lld/%s] · Stock: %d\n%s"),
-				*Item.DisplayName, *Item.Category, Item.UnitPriceCents / 100, *Item.TradeUnit, OwnedQty, *Item.Tags)));
-			T->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 9));
-			T->SetColorAndOpacity(FSlateColor(FLinearColor::White));
-			if (UHorizontalBoxSlot* TS = Row->AddChildToHorizontalBox(T))
+			++MatchingListings;
+			const int32 OwnedQuantity = Sys->GetOwnedCatalogInventory().FindRef(Item.ItemId);
+			DynamicListBox->AddChildToVerticalBox(MakePhoneText(*WidgetTree, FText::FromString(Item.DisplayName), 15, PhoneInk, true))
+				->SetPadding(FMargin(0.0f, 12.0f, 0.0f, 3.0f));
+			DynamicListBox->AddChildToVerticalBox(MakePhoneText(*WidgetTree, FText::Format(
+				NSLOCTEXT("CountyPhone", "CatalogListing", "{0}  ·  {1} / {2}  ·  Owned {3}\n{4}"), FText::FromString(Item.Category),
+				FText::AsCurrencyBase(Item.UnitPriceCents, TEXT("USD")), FText::FromString(Item.TradeUnit),
+				FText::AsNumber(OwnedQuantity), FText::FromString(Item.Tags)), 12, PhoneMuted));
+
+			FCountyMarketplaceRequest Request;
+			Request.Kind = ECountyMarketplaceListingKind::CatalogItem;
+			Request.ListingId = Item.ItemId;
+			UWrapBox* PurchaseOptions = WidgetTree->ConstructWidget<UWrapBox>();
+			PurchaseOptions->SetInnerSlotPadding(FVector2D(4.0f));
+			DynamicListBox->AddChildToVerticalBox(PurchaseOptions)->SetPadding(FMargin(0.0f, 6.0f, 0.0f, 5.0f));
+			PurchaseOptions->AddChildToWrapBox(ReviewButton(TEXT("Review ×1"), Request));
+			Request.Quantity = 10;
+			PurchaseOptions->AddChildToWrapBox(ReviewButton(TEXT("Review ×10"), Request));
+			if (ActivePlot.bOwned && UCountyConstructionSubsystem::IsMarketplaceDeliveryMaterial(Item.ItemId))
 			{
-				TS->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-				TS->SetVerticalAlignment(VAlign_Center);
+				Request.DestinationPlotId = ActivePlot.PlotId;
+				PurchaseOptions->AddChildToWrapBox(ReviewButton(TEXT("Deliver ×10"), MoveTemp(Request)));
 			}
-			const FString IId = Item.ItemId;
-			Row->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Buy x1"), FLinearColor(0.24f, 0.48f, 0.28f, 1.0f),
-				[this, Sys, IId, PlotId]() { Sys->PurchaseCatalogItem(IId, 1, PlotId); RebuildTabContents(); }));
-			Row->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Buy x10"), FLinearColor(0.88f, 0.44f, 0.08f, 1.0f),
-				[this, Sys, IId, PlotId]() { Sys->PurchaseCatalogItem(IId, 10, PlotId); RebuildTabContents(); }));
 		}
 	}
 	else if (CurrentTab == EPhoneTab::Plots)
 	{
-		AddRowHeader(TEXT("COUNTY REAL ESTATE & DELIVERY BAY UPGRADES"), FLinearColor(0.32f, 0.92f, 0.50f, 1.0f));
-		for (int32 i = 0; i < Sys->GetPlots().Num(); ++i)
+		AddRowHeader(TEXT("County development plots"), FLinearColor(0.48f, 0.88f, 0.65f));
+		for (int32 Index = 0; Index < Sys->GetPlots().Num(); ++Index)
 		{
-			const FCountyPlotState& P = Sys->GetPlots()[i];
-			UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-			if (UVerticalBoxSlot* RS = DynamicListBox->AddChildToVerticalBox(Row))
+			const FCountyPlotState& Plot = Sys->GetPlots()[Index];
+			const ECountyBusinessType Business = Plot.bOwned ? Plot.Business.BusinessType : Plot.PendingBusinessType;
+			const FString BusinessName = UCountyConstructionSubsystem::GetBusinessDisplayName(Business);
+			if (!MatchesSearch(Plot.DisplayName + TEXT(" ") + Plot.ZoneType + TEXT(" ") + BusinessName))
 			{
-				RS->SetPadding(FMargin(0.0f, 4.0f));
+				continue;
 			}
-			UTextBlock* Info = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-			const FString BizName = UCountyConstructionSubsystem::GetBusinessDisplayName(
-				P.bOwned ? P.Business.BusinessType : P.PendingBusinessType);
-			Info->SetText(FText::FromString(FString::Printf(
-				TEXT("%s (%s · %.0fx%.0fm)\nType: %s · %s · Stock:%d"),
-				*P.DisplayName, *P.ZoneType, P.SizeCm.X / 100.0f, P.SizeCm.Y / 100.0f,
-				*BizName,
-				P.bOwned ? (P.bDeliveryBayUpgraded ? TEXT("Covered Bay") : TEXT("Basic Pad")) : *FString::Printf(TEXT("FOR SALE ($%lld)"), P.PriceCents / 100),
-				P.MaterialStock.TotalUnits())));
-			Info->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 10));
-			Info->SetColorAndOpacity(FSlateColor(FLinearColor::White));
-			if (UHorizontalBoxSlot* TS = Row->AddChildToHorizontalBox(Info))
+			++MatchingListings;
+			DynamicListBox->AddChildToVerticalBox(MakePhoneText(*WidgetTree, FText::FromString(Plot.DisplayName), 15, PhoneInk, true))
+				->SetPadding(FMargin(0.0f, 12.0f, 0.0f, 3.0f));
+			const FText PriceOrStatus = Plot.bOwned
+				? (Plot.bDeliveryBayUpgraded ? NSLOCTEXT("CountyPhone", "CoveredBay", "Owned · Covered delivery bay")
+					: NSLOCTEXT("CountyPhone", "BasicBay", "Owned · Basic delivery pad"))
+				: FText::AsCurrencyBase(Plot.PriceCents, TEXT("USD"));
+			DynamicListBox->AddChildToVerticalBox(MakePhoneText(*WidgetTree, FText::Format(
+				NSLOCTEXT("CountyPhone", "PlotListing", "{0}  ·  {1} m × {2} m\n{3}  ·  {4}\nStored materials {5}"),
+				FText::FromString(Plot.ZoneType), FText::AsNumber(FMath::RoundToInt(Plot.SizeCm.X / 100.0)),
+				FText::AsNumber(FMath::RoundToInt(Plot.SizeCm.Y / 100.0)), FText::FromString(BusinessName),
+				PriceOrStatus, FText::AsNumber(Plot.MaterialStock.TotalUnits())), 12, PhoneMuted));
+			UWrapBox* PlotActions = WidgetTree->ConstructWidget<UWrapBox>();
+			PlotActions->SetInnerSlotPadding(FVector2D(4.0f));
+			DynamicListBox->AddChildToVerticalBox(PlotActions)->SetPadding(FMargin(0.0f, 6.0f, 0.0f, 5.0f));
+
+			const FString PlotId = Plot.PlotId;
+			if (!Plot.bOwned)
 			{
-				TS->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-			}
-			const FString PId = P.PlotId;
-			if (!P.bOwned)
-			{
-				const ECountyBusinessType CurPending = P.PendingBusinessType;
-				Row->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Type >"), FLinearColor(0.22f, 0.42f, 0.68f, 1.0f), [this, Sys, PId, CurPending, i]() {
-					SelectedPlotIndex = i;
-					const int32 NextB = (static_cast<int32>(CurPending) + 1) % static_cast<int32>(ECountyBusinessType::Count);
-					Sys->SetPlotPendingBusinessType(PId, static_cast<ECountyBusinessType>(NextB));
+				PlotActions->AddChildToWrapBox(MakeDynamicButton(TEXT("Change business"), PhoneButton, [this, Sys, PlotId, Business, Index]()
+				{
+					SelectedPlotIndex = Index;
+					const int32 Next = (static_cast<int32>(Business) + 1) % static_cast<int32>(ECountyBusinessType::Count);
+					Sys->SetPlotPendingBusinessType(PlotId, static_cast<ECountyBusinessType>(Next));
 					RebuildTabContents();
 				}));
-				Row->AddChildToHorizontalBox(MakeDynamicButton(
-					FString::Printf(TEXT("Buy $%lldk"), P.PriceCents / 100000), FLinearColor(0.16f, 0.62f, 0.30f, 1.0f), [this, Sys, PId, CurPending, i]() {
-					SelectedPlotIndex = i;
-					Sys->PurchasePlotAsBusiness(PId, CurPending);
-					RebuildTabContents();
-				}));
+				FCountyMarketplaceRequest Request;
+				Request.Kind = ECountyMarketplaceListingKind::DevelopmentPlot;
+				Request.ListingId = PlotId;
+				Request.BusinessType = Business;
+				PlotActions->AddChildToWrapBox(ReviewButton(TEXT("Review purchase"), MoveTemp(Request)));
 			}
-			else if (!P.bDeliveryBayUpgraded)
+			else if (!Plot.bDeliveryBayUpgraded)
 			{
-				Row->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Bay $5,000"), FLinearColor(0.88f, 0.45f, 0.10f, 1.0f), [this, Sys, PId, i]() {
-					SelectedPlotIndex = i;
-					Sys->UpgradeDeliveryBay(PId);
-					RebuildTabContents();
-				}));
+				PlotActions->AddChildToWrapBox(MakeDynamicButton(TEXT("Upgrade bay · $5,000"), FLinearColor(0.88f, 0.45f, 0.10f, 1.0f),
+					[this, Sys, PlotId, Index]()
+					{
+						SelectedPlotIndex = Index;
+						const bool bUpdated = Sys->UpgradeDeliveryBay(PlotId);
+						SetFeedback(FText::FromString(Sys->GetLastStatusBanner()), bUpdated);
+						RebuildTabContents();
+					}));
 			}
 		}
 	}
@@ -999,7 +1398,8 @@ void UCountyPhoneWidget::RebuildTabContents()
 				TEXT("%s (%s · %d modules, %d machines)\nBOM: Conc %d · Lum %d · Fast %d · Glass %d · Clad %d"),
 				*BP.DisplayName, *BP.Category, BP.Modules.Num(), BP.Machines.Num(),
 				BOM.Concrete, BOM.Lumber, BOM.Fasteners, BOM.Glass, BOM.Cladding)));
-			Txt->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 10));
+			Txt->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 12));
+			Txt->SetAutoWrapText(true);
 			Txt->SetColorAndOpacity(FSlateColor(FLinearColor::White));
 			if (UHorizontalBoxSlot* TS = Row->AddChildToHorizontalBox(Txt))
 			{
@@ -1010,9 +1410,8 @@ void UCountyPhoneWidget::RebuildTabContents()
 				CartMaterials = BOM;
 				CartMachines.Reset();
 				for (const FCountyTemplateMachineSpec& M : BP.Machines) CartMachines.Add(M.MachineKind);
-				CurrentTab = EPhoneTab::BuildMart;
-				if (FeedbackText) FeedbackText->SetText(FText::FromString(TEXT("Loaded Blueprint BOM into BuildMart cart! Click DISPATCH TRUCK below.")));
-				RebuildTabContents();
+				OpenApp(EPhoneTab::BuildMart);
+				SetFeedback(NSLOCTEXT("CountyPhone", "BlueprintCart", "Blueprint materials added to your BuildMart cart."), true);
 			}));
 			Row->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Build Now"), FLinearColor(0.18f, 0.62f, 0.34f, 1.0f), [this, Sys, PlotId, TId]() {
 				FString Reason;
@@ -1024,39 +1423,55 @@ void UCountyPhoneWidget::RebuildTabContents()
 	}
 	else // Orders & Wallet Ledger
 	{
-		AddRowHeader(TEXT("ACTIVE DELIVERIES & TRUCK DISPATCH TRACKER"), FLinearColor(0.98f, 0.72f, 0.25f, 1.0f));
-		for (const FCountyDeliveryOrder& O : Sys->GetActiveAndRecentOrders())
+		AddRowHeader(TEXT("Deliveries"), FLinearColor(0.98f, 0.72f, 0.25f, 1.0f));
+		DeliveryStatusText = MakePhoneText(*WidgetTree, FText::GetEmpty(), 12, PhoneInk);
+		DynamicListBox->AddChildToVerticalBox(DeliveryStatusText);
+		RefreshUI();
+
+		AddRowHeader(TEXT("Marketplace orders"), FLinearColor(0.98f, 0.72f, 0.25f, 1.0f));
+		TArray<FText> ConfirmedOrders;
+		for (const TPair<FGuid, FCountyMarketplaceCompletedOrder>& Entry : Sys->GetMarketplaceOrderHistory())
 		{
-			UTextBlock* T = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-			T->SetText(FText::FromString(FString::Printf(
-				TEXT("%s · %s · $%lld · [%s]"), *O.OrderId, *O.PlotDisplayName, O.TotalCostCents / 100, *O.StatusLabel)));
-			T->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 10));
-			T->SetColorAndOpacity(FSlateColor(O.bCompleted ? FLinearColor(0.45f, 0.95f, 0.55f) : FLinearColor(1.0f, 0.80f, 0.25f)));
-			DynamicListBox->AddChildToVerticalBox(T);
+			const FCountyMarketplaceCompletedOrder& Order = Entry.Value;
+			if (Order.TotalCents > 0)
+			{
+				ConfirmedOrders.Add(FText::Format(NSLOCTEXT("CountyPhone", "OrderHistory", "{0} ×{1}  ·  {2}\n{3}"),
+					FText::FromString(Order.Title), FText::AsNumber(Order.Request.Quantity),
+					FText::AsCurrencyBase(Order.TotalCents, TEXT("USD")), FText::FromString(Order.DestinationLabel)));
+			}
 		}
-		AddRowHeader(TEXT("BANK LEDGER"), FLinearColor(0.65f, 0.88f, 1.0f, 1.0f));
+		ConfirmedOrders.Sort([](const FText& Left, const FText& Right) { return Left.CompareTo(Right) < 0; });
+		for (const FText& OrderText : ConfirmedOrders)
+		{
+			DynamicListBox->AddChildToVerticalBox(MakePhoneText(*WidgetTree, OrderText, 12, PhoneInk))
+				->SetPadding(FMargin(0.0f, 3.0f));
+		}
+		if (ConfirmedOrders.IsEmpty())
+		{
+			DynamicListBox->AddChildToVerticalBox(MakePhoneText(*WidgetTree,
+				NSLOCTEXT("CountyPhone", "NoOrders", "No marketplace purchases yet."), 12, PhoneMuted));
+		}
+		AddRowHeader(TEXT("Transaction ledger"), FLinearColor(0.65f, 0.88f, 1.0f, 1.0f));
 		for (const FString& Entry : Sys->GetTransactionLog())
 		{
 			UTextBlock* T = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 			T->SetText(FText::FromString(Entry));
-			T->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 10));
+			T->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 12));
+			T->SetAutoWrapText(true);
 			T->SetColorAndOpacity(FSlateColor(FLinearColor(0.85f, 0.90f, 0.95f)));
 			DynamicListBox->AddChildToVerticalBox(T);
 		}
 	}
 
-	// Update Cart Footer
+	if (IsSearchable() && MatchingListings == 0)
+	{
+		DynamicListBox->AddChildToVerticalBox(MakePhoneText(*WidgetTree,
+			NSLOCTEXT("CountyPhone", "NoResults", "No matching listings."), 14, PhoneMuted));
+	}
 	if (CartSummaryText)
 	{
-		int64 CartCents = 0;
-		for (int32 i = 0; i < static_cast<int32>(ECountyMaterialType::Count); ++i)
-		{
-			const ECountyMaterialType T = static_cast<ECountyMaterialType>(i);
-			CartCents += static_cast<int64>(CartMaterials.GetByType(T)) * UCountyConstructionSubsystem::GetMaterialUnitPriceCents(T);
-		}
-		for (const ECountyMachineKind M : CartMachines) CartCents += ACountyPlacedMachine::GetMachinePriceCents(M);
-		CartSummaryText->SetText(FText::FromString(FString::Printf(
-			TEXT("Cart: %d mats, %d machines  ·  Total: $%lld"),
-			CartMaterials.TotalUnits(), CartMachines.Num(), CartCents / 100)));
+		CartSummaryText->SetText(FText::Format(NSLOCTEXT("CountyPhone", "CartSummary", "{0} units  ·  {1} machines  ·  {2}"),
+			FText::AsNumber(CartMaterials.TotalUnits()), FText::AsNumber(CartMachines.Num()),
+			FText::AsCurrencyBase(CalculateCartTotal(), TEXT("USD"))));
 	}
 }

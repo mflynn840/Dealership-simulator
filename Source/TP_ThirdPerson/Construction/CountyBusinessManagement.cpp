@@ -1770,34 +1770,60 @@ bool UCountyConstructionSubsystem::PurchaseDealershipVehicle(const FString& CarI
 bool UCountyConstructionSubsystem::PurchaseCatalogItem(
 	const FString& ItemId, const int32 Quantity, const FString& OptionalPlotId)
 {
-	if (Quantity <= 0) return false;
+	if (!GetWorld() || GetWorld()->GetNetMode() == NM_Client)
+	{
+		return false;
+	}
 	const FCountyCatalogItemSpec* Item = ProductCatalog.FindByPredicate(
-		[&](const FCountyCatalogItemSpec& I) { return I.ItemId == ItemId; });
-	if (!Item) return false;
+		[&](const FCountyCatalogItemSpec& Spec) { return Spec.ItemId == ItemId; });
+	if (!Item)
+	{
+		PostBanner(TEXT("This item is no longer available."));
+		return false;
+	}
+	FString Error;
+	if (!ValidateCatalogStockPurchase(*Item, Quantity, Error))
+	{
+		PostBanner(Error);
+		return false;
+	}
+
+	// Older callers can still request immediate material placement at a specific plot.
+	// The storefront uses the existing BuildMart route when it quotes delivery.
+	TOptional<ECountyMaterialType> Material;
+	if (ItemId == TEXT("item.concrete")) Material = ECountyMaterialType::Concrete;
+	else if (ItemId == TEXT("item.lumber")) Material = ECountyMaterialType::Lumber;
+	else if (ItemId == TEXT("item.steel")) Material = ECountyMaterialType::Steel;
+	else if (ItemId == TEXT("item.fasteners")) Material = ECountyMaterialType::Fasteners;
+	else if (ItemId == TEXT("item.glass")) Material = ECountyMaterialType::Glass;
+	else if (ItemId == TEXT("item.salvage")) Material = ECountyMaterialType::Cladding;
+
+	FCountyPlotState* Plot = !OptionalPlotId.IsEmpty() && Material.IsSet() ? FindPlotMutable(OptionalPlotId) : nullptr;
+	if (!OptionalPlotId.IsEmpty() && Material.IsSet()
+		&& (!Plot || !Plot->bOwned || Plot->MaterialStock.GetByType(*Material) > MAX_int32 - Quantity))
+	{
+		PostBanner(TEXT("That plot cannot receive the requested quantity."));
+		return false;
+	}
 
 	const int64 TotalCost = Item->UnitPriceCents * static_cast<int64>(Quantity);
 	if (!DebitPlayer(TotalCost, FString::Printf(TEXT("Catalog Buy: %dx %s"), Quantity, *Item->DisplayName)))
 	{
-		PostBanner(TEXT("Insufficient funds for Catalog purchase!"));
+		PostBanner(TEXT("Your account has insufficient funds."));
 		return false;
 	}
 
-	PlayerCatalogStock.FindOrAdd(Item->ItemId) += Quantity;
-
-	// If buying Construction materials directly for an owned plot, deposit straight into that plot stockpile too!
-	const FString TargetPlotId = OptionalPlotId.IsEmpty() ? GetFirstOwnedPlotId() : OptionalPlotId;
-	if (FCountyPlotState* Plot = FindPlotMutable(TargetPlotId); Plot && Plot->bOwned)
+	if (Plot)
 	{
-		if (ItemId == TEXT("item.concrete")) Plot->MaterialStock.Concrete += Quantity;
-		else if (ItemId == TEXT("item.lumber")) Plot->MaterialStock.Lumber += Quantity;
-		else if (ItemId == TEXT("item.steel")) Plot->MaterialStock.Steel += Quantity;
-		else if (ItemId == TEXT("item.fasteners")) Plot->MaterialStock.Fasteners += Quantity;
-		else if (ItemId == TEXT("item.glass")) Plot->MaterialStock.Glass += Quantity;
-		else if (ItemId == TEXT("item.salvage")) Plot->MaterialStock.Cladding += Quantity;
+		Plot->MaterialStock.AddByType(*Material, Quantity);
 		if (Plot->PlotActor.IsValid())
 		{
 			Plot->PlotActor->RefreshVisualState(Plot->bOwned, Plot->bDeliveryBayUpgraded, Plot->MaterialStock, Plot->MachineStock.Num());
 		}
+	}
+	else
+	{
+		PlayerCatalogStock.FindOrAdd(Item->ItemId) += Quantity;
 	}
 
 	PlayCountySFX(GetWorld(), TEXT("/Game/County/Audio/SFX/SFX_CashRegister.SFX_CashRegister"), FVector::ZeroVector, 0.55f);

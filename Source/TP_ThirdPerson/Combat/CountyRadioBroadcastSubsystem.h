@@ -45,6 +45,11 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category="EnterpriseCounty|Radio")
 	void BeginDriveInIntro(APawn* VehicleHost);
+	void BeginPlayerDrivenIntro(APawn* VehicleHost);
+	void SetArrivalDocumentState(bool bWaiting, bool bIssued);
+	bool OwnsDrivingControls() const { return IsCinematicIntroActive() && !bPlayerDrivenIntro; }
+	bool IsArrivalHandoffActive() const { return bAwaitingArrivalDocument; }
+	static FTransform GetDriveInStartTransform();
 
 	UFUNCTION(BlueprintCallable, Category="EnterpriseCounty|Radio")
 	void SkipIntroBroadcast();
@@ -100,6 +105,7 @@ public:
 	static FVector GetCountyBoundaryGateLocation();
 
 private:
+	void StartDriveInIntro(APawn* VehicleHost, bool bPlayerDriven);
 	void EnsureRadioAssetsLoaded();
 	void EnsureTownHallDeskSpawned();
 	void LoadPersistentIntroState();
@@ -144,5 +150,8 @@ private:
 	float RegistrationToastTimer = 0.0f;
 
 	bool bAutoCruiseActive = false;
+	bool bPlayerDrivenIntro = false;
+	bool bAwaitingArrivalDocument = false;
+	bool bArrivalDocumentIssued = false;
 	int32 CurrentCruiseWaypointIndex = 0;
 };

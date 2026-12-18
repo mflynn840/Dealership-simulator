@@ -10,18 +10,18 @@
 class UCountyUiClickAction;
 class UBorder;
 class UButton;
+class UCanvasPanelSlot;
+class UEditableTextBox;
+class UScrollBox;
 class UTextBlock;
 class UHorizontalBox;
 class UVerticalBox;
+struct FCountyMarketplaceRequest;
 
 DECLARE_MULTICAST_DELEGATE(FCountyPhoneClosed);
 DECLARE_MULTICAST_DELEGATE(FCountyPhoneLanRequested);
 
-/**
- * Player Smartphone UI ([P]) housing BuildMart (fake Home Depot delivery app),
- * Real Estate ($10k Buyable Plots + Delivery Bay Upgrades), Blueprints,
- * Dealership (10 Vehicles), Full Product Catalog, Business Manager, Employees HR & LAN Co-op.
- */
+/** Local phone launcher and applications. Purchases and other world changes belong to their gameplay owners. */
 UCLASS()
 class TP_THIRDPERSON_API UCountyPhoneWidget : public UUserWidget
 {
@@ -31,14 +31,20 @@ public:
 	FCountyPhoneClosed OnClosed;
 	FCountyPhoneLanRequested OnLanRequested;
 	void RefreshUI();
+	void RequestClose();
+	/** Draw just the app surface when this instance is hosted on the phone's physical screen. */
+	void SetDeviceScreenMode(bool bEnabled);
 
 protected:
 	virtual void NativeOnInitialized() override;
+	virtual void NativeConstruct() override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
+	virtual FReply NativeOnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event) override;
 
 private:
 	enum class EPhoneTab : uint8
 	{
+		Home,
 		BuildMart,
 		Businesses,
 		Employees,
@@ -52,18 +58,21 @@ private:
 
 	void BuildWidgetTree();
 	void RebuildTabContents();
+	void OpenApp(EPhoneTab App);
+	void RefreshShell(const FGeometry& Geometry, float DeltaSeconds);
+	void ApplyDeviceScreenMode();
+	bool IsSearchable() const;
+	bool MatchesSearch(const FString& Text) const;
+	void ReviewMarketplacePurchase(FCountyMarketplaceRequest Request);
+	void BeginConfirmation(const FText& Title, const FText& Details, TFunction<bool(FText&)> Commit);
+	void CancelConfirmation();
+	void CommitConfirmation();
+	int64 CalculateCartTotal() const;
+	void SetFeedback(const FText& Message, bool bSuccess);
 
-	UFUNCTION() void OnTabBuildMart() { CurrentTab = EPhoneTab::BuildMart; RebuildTabContents(); }
-	UFUNCTION() void OnTabBusinesses() { CurrentTab = EPhoneTab::Businesses; RebuildTabContents(); }
-	UFUNCTION() void OnTabEmployees() { CurrentTab = EPhoneTab::Employees; RebuildTabContents(); }
-	UFUNCTION() void OnTabDealership() { CurrentTab = EPhoneTab::Dealership; RebuildTabContents(); }
-	UFUNCTION() void OnTabCatalog() { CurrentTab = EPhoneTab::Catalog; RebuildTabContents(); }
-	UFUNCTION() void OnTabPlots() { CurrentTab = EPhoneTab::Plots; RebuildTabContents(); }
-	UFUNCTION() void OnTabBlueprints() { CurrentTab = EPhoneTab::Blueprints; RebuildTabContents(); }
-	UFUNCTION() void OnTabQuests() { CurrentTab = EPhoneTab::Quests; RebuildTabContents(); }
-	UFUNCTION() void OnTabOrders() { CurrentTab = EPhoneTab::Orders; RebuildTabContents(); }
-	UFUNCTION() void OnOpenLanClicked() { OnLanRequested.Broadcast(); }
-	UFUNCTION() void OnCloseClicked();
+	UFUNCTION() void OnHomeClicked();
+	UFUNCTION() void OnSearchChanged(const FText& Text);
+	UFUNCTION() void OnCloseClicked() { RequestClose(); }
 	UFUNCTION() void OnPrevPlotClicked();
 	UFUNCTION() void OnNextPlotClicked();
 	UFUNCTION() void OnPlaceBuildMartOrder();
@@ -74,7 +83,18 @@ private:
 	void ToggleMachineCart(ECountyMachineKind Kind);
 
 	UPROPERTY(Transient) TObjectPtr<UHorizontalBox> CartFooter;
+	UPROPERTY(Transient) TObjectPtr<UVerticalBox> CartPanel;
 	UPROPERTY(Transient) TObjectPtr<UHorizontalBox> PlotSelectorStrip;
+	UPROPERTY(Transient) TObjectPtr<UBorder> PhoneBezel;
+	UPROPERTY(Transient) TObjectPtr<UBorder> DeviceSurface;
+	UPROPERTY(Transient) TObjectPtr<UCanvasPanelSlot> BezelSlot;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> StatusBarText;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> ScreenTitleText;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> OrdersBadge;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> DeliveryStatusText;
+	UPROPERTY(Transient) TObjectPtr<UButton> HomeButton;
+	UPROPERTY(Transient) TObjectPtr<UEditableTextBox> SearchBox;
+	UPROPERTY(Transient) TObjectPtr<UScrollBox> ContentScroll;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> BalanceHeaderText;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> PlotSelectorText;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> CartSummaryText;
@@ -82,7 +102,16 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UVerticalBox> DynamicListBox;
 	UPROPERTY(Transient) TArray<TObjectPtr<UCountyUiClickAction>> ActionRefs;
 
-	EPhoneTab CurrentTab = EPhoneTab::BuildMart;
+	EPhoneTab CurrentTab = EPhoneTab::Home;
+	TMap<EPhoneTab, FString> SearchByApp;
+	TMap<EPhoneTab, float> ScrollByApp;
+	TFunction<bool(FText&)> PendingCheckout;
+	FText CheckoutTitle;
+	FText CheckoutDetails;
+	bool bSwitchingApp = false;
+	bool bClosing = false;
+	bool bDeviceScreenMode = false;
+	float RaiseProgress = 0.0f;
 	int32 SelectedPlotIndex = 0;
 	FCountyMaterialCost CartMaterials;
 	TArray<ECountyMachineKind> CartMachines;

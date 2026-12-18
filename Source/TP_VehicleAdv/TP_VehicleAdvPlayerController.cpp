@@ -447,7 +447,7 @@ void ATP_VehicleAdvPlayerController::ToggleIntroAutoCruise()
 	}
 	if (UCountyRadioBroadcastSubsystem* Radio = GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>())
 	{
-		if (!GIsAutomationTesting && Radio->IsCinematicIntroActive())
+		if (!GIsAutomationTesting && Radio->OwnsDrivingControls())
 		{
 			return;
 		}
@@ -515,9 +515,13 @@ void ATP_VehicleAdvPlayerController::TogglePhone()
 			if (Radio->IsCinematicIntroActive()) return;
 		}
 	}
-	if (PhoneWidget && PhoneWidget->IsInViewport())
+	if (IsPhoneOpen())
 	{
-		CloseMenus();
+		PhoneWidget->RequestClose();
+		return;
+	}
+	if (!GetPawn())
+	{
 		return;
 	}
 	if (!PhoneWidget)
@@ -532,15 +536,16 @@ void ATP_VehicleAdvPlayerController::TogglePhone()
 	if (!PhoneWidget) return;
 
 	CloseMenus();
+	if (ATP_ThirdPersonCharacter* PlayerCharacter = Cast<ATP_ThirdPersonCharacter>(GetPawn()))
+	{
+		PlayerCharacter->SetPhoneRequested(true);
+	}
 	PhoneWidget->RefreshUI();
-	PhoneWidget->AddToViewport(55);
+	const ATP_ThirdPersonCharacter* PlayerCharacter = Cast<ATP_ThirdPersonCharacter>(GetPawn());
+	SetPhoneSurface(PlayerCharacter && PlayerCharacter->IsFirstPersonView());
 	SetShowMouseCursor(true);
-	SetIgnoreMoveInput(true);
+	SetIgnoreMoveInput(PlayerCharacter == nullptr);
 	SetIgnoreLookInput(true);
-	FInputModeGameAndUI InputMode;
-	InputMode.SetWidgetToFocus(PhoneWidget->TakeWidget());
-	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-	SetInputMode(InputMode);
 }
 
 void ATP_VehicleAdvPlayerController::ClosePhone()
@@ -704,7 +709,7 @@ void ATP_VehicleAdvPlayerController::BuildPlacePressed()
 {
 	if (UCountyConstructionSubsystem* ConSys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr)
 	{
-		if (ConSys->IsBuildModeActive() && !(PhoneWidget && PhoneWidget->IsInViewport()))
+		if (ConSys->IsBuildModeActive() && !(IsPhoneOpen()))
 		{
 			ConSys->TryPlaceAtGhost(this);
 		}
@@ -763,7 +768,7 @@ void ATP_VehicleAdvPlayerController::ToggleBuildCursorPressed()
 {
 	if (const UCountyConstructionSubsystem* ConSys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr)
 	{
-		if (!ConSys->IsBuildModeActive() || (PhoneWidget && PhoneWidget->IsInViewport()))
+		if (!ConSys->IsBuildModeActive() || (IsPhoneOpen()))
 		{
 			return;
 		}
@@ -990,9 +995,13 @@ void ATP_VehicleAdvPlayerController::CloseMenus()
 	{
 		WeaponWheelWidget->RemoveFromParent();
 	}
-	if (PhoneWidget && PhoneWidget->IsInViewport())
+	if (IsPhoneOpen())
 	{
-		PhoneWidget->RemoveFromParent();
+		if (ATP_ThirdPersonCharacter* PlayerCharacter = Cast<ATP_ThirdPersonCharacter>(GetPawn()))
+		{
+			PlayerCharacter->SetPhoneRequested(false);
+		}
+		ClosePhoneSurface();
 	}
 	if (LanWidget && LanWidget->IsInViewport())
 	{
@@ -1016,7 +1025,7 @@ void ATP_VehicleAdvPlayerController::ToggleVehicleSeat()
 	{
 		if (const UCountyRadioBroadcastSubsystem* Radio = GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>())
 		{
-			if (Radio->IsCinematicIntroActive())
+			if (Radio->OwnsDrivingControls())
 			{
 				return;
 			}
@@ -1070,7 +1079,7 @@ void ATP_VehicleAdvPlayerController::ToggleVehicleSeat()
 	for (AActor* Actor : VehicleActors)
 	{
 		if (!IsValid(Actor) || !Cast<APawn>(Actor)
-			|| !CountyGameplayContracts::Vehicle::CanAcceptDriver(Actor, OnFootCharacter))
+			|| !CanEnterArrivalVehicle(Actor) || !CountyGameplayContracts::Vehicle::CanAcceptDriver(Actor, OnFootCharacter))
 		{
 			continue;
 		}
@@ -1085,6 +1094,10 @@ void ATP_VehicleAdvPlayerController::ToggleVehicleSeat()
 
 	if (IsValid(NearestFreeVehicle) && CountyGameplayContracts::Vehicle::TryEnter(NearestFreeVehicle, OnFootCharacter))
 	{
+		if (IsPhoneOpen())
+		{
+			CloseMenus();
+		}
 		VehiclePawn = Cast<ATP_VehicleAdvPawn>(NearestFreeVehicle);
 		Possess(Cast<APawn>(NearestFreeVehicle));
 	}
@@ -1138,6 +1151,7 @@ void ATP_VehicleAdvPlayerController::ToggleVehicleCamera()
 
 void ATP_VehicleAdvPlayerController::FirePressed()
 {
+	if (IsPhoneOpen()) return;
 	if (const UCountyConstructionSubsystem* ConSys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr)
 	{
 		if (ConSys->IsBuildModeActive()) return;
@@ -1470,6 +1484,7 @@ void ATP_VehicleAdvPlayerController::Tick(float Delta)
 {
 	Super::Tick(Delta);
 	UpdateCountyGameOver();
+	UpdatePhoneSurface();
 	if (const ATP_VehicleAdvPawn* Driven = Cast<ATP_VehicleAdvPawn>(GetPawn());
 		HasAuthority() && Driven && Driven->VehicleInstanceId.IsValid())
 	{
@@ -1504,7 +1519,7 @@ void ATP_VehicleAdvPlayerController::Tick(float Delta)
 	{
 		if (UCountyRadioBroadcastSubsystem* Radio = GetWorld() ? GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>() : nullptr)
 		{
-			if (!GIsAutomationTesting && Radio->IsCinematicIntroActive())
+			if (!GIsAutomationTesting && Radio->OwnsDrivingControls())
 			{
 				SetVehicleMappingsActive(false);
 				SetVehicleMouseLookMappingActive(false);
@@ -1668,49 +1683,22 @@ void ATP_VehicleAdvPlayerController::OnPossess(APawn* InPawn)
 					SpawnParameters);
 			}
 
-			UCountyRadioBroadcastSubsystem* Radio = GetWorld() ? GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>() : nullptr;
+			UCountyRadioBroadcastSubsystem* Radio = GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>();
 			const UCountySaveSubsystem* Saves = GetGameInstance()->GetSubsystem<UCountySaveSubsystem>();
-			if (!GIsAutomationTesting && GetNetMode() == NM_Standalone && (!Saves || !Saves->HasStagedLoad()) &&
-				Radio && Radio->ShouldStartDriveInIntro() && VehiclePawn)
+			if (OnFootPawn)
 			{
-				if (ATP_ThirdPersonCharacter* CustomizableCharacter = Cast<ATP_ThirdPersonCharacter>(OnFootPawn))
+				if (!GIsAutomationTesting && GetNetMode() == NM_Standalone && (!Saves || !Saves->HasStagedLoad()) &&
+					Radio && Radio->ShouldStartDriveInIntro() && VehiclePawn)
 				{
-					if (UCountyCharacterAppearanceComponent* Appearance = CustomizableCharacter->GetAppearanceComponent())
-					{
-						if (ATP_VehicleAdvGameMode* Mode = GetWorld()->GetAuthGameMode<ATP_VehicleAdvGameMode>())
-						{
-							Mode->ApplyStartingAppearance(Appearance);
-						}
-					}
+					StageCountyArrival(OnFootPawn, VehiclePawn);
 				}
-				if (OnFootPawn && !CountyGameplayContracts::Vehicle::TryEnter(VehiclePawn, OnFootPawn))
-				{
-					OnFootPawn->SetActorHiddenInGame(true);
-					OnFootPawn->SetActorEnableCollision(false);
-				}
-				// Do NOT call EnsureTrainingRange here at PlayerStart before BeginDriveInIntro teleports VehiclePawn
-				// (UCountyConstructionSubsystem places the clean Town Hall Armory off Main Ave on Town Hall Plaza)
-				if (UChaosWheeledVehicleMovementComponent* Movement = VehiclePawn->GetChaosVehicleMovement())
-				{
-					Movement->SetSleeping(false);
-					Movement->SetParked(false);
-					Movement->SetHandbrakeInput(false);
-					Movement->SetBrakeInput(0.0f);
-				}
-				SetVehicleMappingsActive(false);
-				SetVehicleMouseLookMappingActive(false);
-				if (VehicleUI)
-				{
-					VehicleUI->SetVisibility(ESlateVisibility::Collapsed);
-				}
-				Radio->BeginDriveInIntro(VehiclePawn);
-				SetControlRotation(FRotator(-8.0f, 180.0f, 0.0f));
-			}
-			else if (OnFootPawn)
-			{
 				SetControlRotation(OnFootPawn->GetActorRotation());
 				Possess(OnFootPawn);
 			}
+		}
+		else
+		{
+			StartArrivalDriveIfReady(VehiclePawn);
 		}
 		return;
 	}

@@ -15,12 +15,14 @@
 #include "CountySimUI/CharacterCustomizationWidget.h"
 #include "CountySimUI/ControlsMenuWidget.h"
 #include "CountySimUI/GraphicsSettingsWidget.h"
+#include "CountySimUI/LocalSettingsWidget.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
+#include "Lifecycle/CountyCharacterPreview.h"
 #include "Lifecycle/CountyLanSessionSubsystem.h"
 #include "Styling/CoreStyle.h"
 
@@ -257,6 +259,17 @@ void UCountyGameMenu::Render()
 				Graphics->SetUserFocus(GetOwningPlayer());
 			}
 		}));
+		AddAction(LOCTEXT("LocalSettings", "Camera and Audio"), FSimpleDelegate::CreateWeakLambda(this, [this]
+		{
+			if (ULocalSettingsWidget* Settings = CreateWidget<ULocalSettingsWidget>(GetOwningPlayer()))
+			{
+				ChildMenu = Settings;
+				Settings->OnCloseRequested.AddUniqueDynamic(this, &UCountyGameMenu::CloseChild);
+				SetVisibility(ESlateVisibility::Collapsed);
+				Settings->AddToViewport(120);
+				Settings->SetUserFocus(GetOwningPlayer());
+			}
+		}));
 		break;
 	}
 	case ECountyMenuPage::Credits:
@@ -285,6 +298,7 @@ void UCountyGameMenu::Render()
 				Character->OnApplyRequested.AddUniqueDynamic(this, &UCountyGameMenu::AcceptAppearance);
 				Character->OnCloseRequested.AddUniqueDynamic(this, &UCountyGameMenu::CloseChild);
 				Character->SetStatus(LOCTEXT("ConfirmAppearance", "Apply to start your new game."));
+				ACountyCharacterPreview::CreateFor(Character);
 				SetVisibility(ESlateVisibility::Collapsed);
 				Character->AddToViewport(120);
 				Character->SetUserFocus(GetOwningPlayer());

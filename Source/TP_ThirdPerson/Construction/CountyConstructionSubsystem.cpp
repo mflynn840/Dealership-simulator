@@ -523,6 +523,10 @@ bool UCountyConstructionSubsystem::PurchasePlot(const FString& PlotId)
 
 bool UCountyConstructionSubsystem::PurchasePlotAsBusiness(const FString& PlotId, const ECountyBusinessType BusinessType)
 {
+	if (!GetWorld() || GetWorld()->GetNetMode() == NM_Client || BusinessType >= ECountyBusinessType::Count)
+	{
+		return false;
+	}
 	FCountyPlotState* P = FindPlotMutable(PlotId);
 	if (!P || P->bOwned)
 	{
@@ -670,27 +674,18 @@ bool UCountyConstructionSubsystem::OrderMaterialsAndEquipment(
 	const FCountyMaterialCost& Materials,
 	const TArray<ECountyMachineKind>& Machines)
 {
-	const FCountyPlotState* Plot = FindPlotById(PlotId);
-	if (!Plot || !Plot->bOwned)
-	{
-		PostBanner(TEXT("Buy the plot before ordering a BuildMart delivery!"));
-		return false;
-	}
-	if (Materials.TotalUnits() <= 0 && Machines.Num() == 0)
+	if (!GetWorld() || GetWorld()->GetNetMode() == NM_Client)
 	{
 		return false;
 	}
-
 	int64 TotalCost = 0;
-	for (int32 i = 0; i < static_cast<int32>(ECountyMaterialType::Count); ++i)
+	FString Error;
+	if (!ValidateBuildMartOrder(PlotId, Materials, Machines, TotalCost, Error))
 	{
-		const ECountyMaterialType T = static_cast<ECountyMaterialType>(i);
-		TotalCost += static_cast<int64>(Materials.GetByType(T)) * GetMaterialUnitPriceCents(T);
+		PostBanner(Error);
+		return false;
 	}
-	for (const ECountyMachineKind M : Machines)
-	{
-		TotalCost += ACountyPlacedMachine::GetMachinePriceCents(M);
-	}
+	const FCountyPlotState* Plot = FindPlotById(PlotId);
 
 	if (!DebitPlayer(TotalCost, FString::Printf(TEXT("BuildMart Order -> %s"), *Plot->DisplayName)))
 	{

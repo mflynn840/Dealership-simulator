@@ -10,10 +10,15 @@
 #include "Components/CanvasPanelSlot.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
+#include "Components/Image.h"
+#include "Components/ScaleBox.h"
+#include "Components/ScrollBox.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "InputCoreTypes.h"
 #include "Styling/CoreStyle.h"
 
 namespace CharacterCustomizationUI
@@ -56,6 +61,61 @@ void UCharacterCustomizationWidget::NativeOnInitialized()
 	RefreshSelectionLabels();
 }
 
+void UCharacterCustomizationWidget::NativeDestruct()
+{
+	OnPreviewClosed.Broadcast();
+	SetPreviewTexture(nullptr);
+	Super::NativeDestruct();
+}
+
+FReply UCharacterCustomizationWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
+{
+	if (InKeyEvent.GetKey() == EKeys::Escape || InKeyEvent.GetKey() == EKeys::Gamepad_FaceButton_Right)
+	{
+		CloseMenu();
+		return FReply::Handled();
+	}
+	return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
+}
+
+void UCharacterCustomizationWidget::SetCreationMode()
+{
+	if (!CardSlot || !CardSize || !CreationBackdrop || !TitleLabel || !DescriptionLabel || !ApplyLabel)
+	{
+		return;
+	}
+
+	CreationBackdrop->SetVisibility(ESlateVisibility::HitTestInvisible);
+	CardSize->ClearWidthOverride();
+	CardSize->ClearHeightOverride();
+	CardSlot->SetAnchors(FAnchors(0.045f, 0.065f, 0.54f, 0.935f));
+	CardSlot->SetAlignment(FVector2D::ZeroVector);
+	CardSlot->SetOffsets(FMargin(0.0f));
+	TitleLabel->SetText(NSLOCTEXT("CountyCharacterCustomization", "CreationTitle", "Create Character"));
+	DescriptionLabel->SetText(NSLOCTEXT("CountyCharacterCustomization", "CreationDescription", "Choose your appearance before arriving in Enterprise County."));
+	ApplyLabel->SetText(NSLOCTEXT("CountyCharacterCustomization", "CreationApply", "Start New Game"));
+}
+
+void UCharacterCustomizationWidget::SetPreviewTexture(UTextureRenderTarget2D* Texture)
+{
+	if (!PreviewImage)
+	{
+		return;
+	}
+	PreviewImage->SetBrushResourceObject(Texture);
+	if (Texture)
+	{
+		PreviewImage->SetDesiredSizeOverride(FVector2D(Texture->SizeX, Texture->SizeY));
+	}
+	PreviewImage->SetVisibility(Texture ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+}
+
+void UCharacterCustomizationWidget::PublishPreviewSelection()
+{
+	OnPreviewSelection.Broadcast(SelectedBodyIndex, SelectedFaceIndex, SelectedHairIndex,
+		SelectedShirtIndex, SelectedPantsIndex, SelectedShoesIndex, SelectedHatIndex, SelectedOutfitIndex);
+}
+
 int32 UCharacterCustomizationWidget::WrapIndex(const int32 Value, const int32 Count)
 {
 	return Count > 0 ? ((Value % Count) + Count) % Count : 0;
@@ -94,10 +154,28 @@ void UCharacterCustomizationWidget::BuildMenu()
 
 	UCanvasPanel* Root = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("CharacterCustomizationRoot"));
 	WidgetTree->RootWidget = Root;
-	USizeBox* CardSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("CharacterCustomizationCardSize"));
+	UBorder* Backdrop = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("CharacterCreationBackdrop"));
+	Backdrop->SetBrushColor(FLinearColor(0.017f, 0.023f, 0.027f));
+	Backdrop->SetVisibility(ESlateVisibility::Collapsed);
+	CreationBackdrop = Backdrop;
+	UCanvasPanelSlot* BackdropSlot = Root->AddChildToCanvas(Backdrop);
+	BackdropSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
+	BackdropSlot->SetOffsets(FMargin(0.0f));
+
+	UScaleBox* PreviewScale = WidgetTree->ConstructWidget<UScaleBox>(UScaleBox::StaticClass(), TEXT("CharacterPreviewScale"));
+	PreviewScale->SetStretch(EStretch::ScaleToFit);
+	PreviewScale->SetVisibility(ESlateVisibility::HitTestInvisible);
+	UCanvasPanelSlot* PreviewSlot = Root->AddChildToCanvas(PreviewScale);
+	PreviewSlot->SetAnchors(FAnchors(0.555f, 0.065f, 0.955f, 0.935f));
+	PreviewSlot->SetOffsets(FMargin(0.0f));
+	PreviewImage = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("CharacterPreviewImage"));
+	PreviewImage->SetVisibility(ESlateVisibility::Collapsed);
+	PreviewScale->SetContent(PreviewImage);
+
+	CardSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("CharacterCustomizationCardSize"));
 	CardSize->SetWidthOverride(660.0f);
 	CardSize->SetHeightOverride(660.0f);
-	UCanvasPanelSlot* CardSlot = Root->AddChildToCanvas(CardSize);
+	CardSlot = Root->AddChildToCanvas(CardSize);
 	CardSlot->SetAnchors(FAnchors(0.0f, 0.5f));
 	CardSlot->SetAlignment(FVector2D(0.0f, 0.5f));
 	CardSlot->SetPosition(FVector2D(36.0f, 0.0f));
@@ -108,7 +186,9 @@ void UCharacterCustomizationWidget::BuildMenu()
 	Card->SetPadding(FMargin(30.0f, 26.0f));
 	CardSize->SetContent(Card);
 	UVerticalBox* Content = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("CharacterCustomizationContent"));
-	Card->SetContent(Content);
+	UScrollBox* Scroll = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass(), TEXT("CharacterCustomizationScroll"));
+	Card->SetContent(Scroll);
+	Scroll->AddChild(Content);
 
 	auto MakeText = [this](const FName Name, const FText& Value, const int32 Size, const FLinearColor Color)
 	{
@@ -119,14 +199,17 @@ void UCharacterCustomizationWidget::BuildMenu()
 		return Text;
 	};
 
-	UVerticalBoxSlot* TitleSlot = Content->AddChildToVerticalBox(MakeText(
+	TitleLabel = MakeText(
 		TEXT("CharacterCustomizationTitle"), FText::FromString(TEXT("Change Character")), 28,
-		CharacterCustomizationUI::PrimaryTextColor));
+		CharacterCustomizationUI::PrimaryTextColor);
+	UVerticalBoxSlot* TitleSlot = Content->AddChildToVerticalBox(TitleLabel);
 	TitleSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 5.0f));
-	UVerticalBoxSlot* DescriptionSlot = Content->AddChildToVerticalBox(MakeText(
+	DescriptionLabel = MakeText(
 		TEXT("CharacterCustomizationDescription"),
 		FText::FromString(TEXT("Choose your look; edits save to this profile.")),
-		14, CharacterCustomizationUI::SecondaryTextColor));
+		14, CharacterCustomizationUI::SecondaryTextColor);
+	DescriptionLabel->SetAutoWrapText(true);
+	UVerticalBoxSlot* DescriptionSlot = Content->AddChildToVerticalBox(DescriptionLabel);
 	DescriptionSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 20.0f));
 
 	auto AddSelectorRow = [this, Content, &MakeText](const FName Name, const FText& Category)
@@ -224,8 +307,10 @@ void UCharacterCustomizationWidget::BuildMenu()
 		return Button;
 	};
 
-	AddActionButton(TEXT("ApplyCharacterPresetButton"), FText::FromString(TEXT("Apply and Save")), CharacterCustomizationUI::AccentColor)
-		->OnClicked.AddDynamic(this, &UCharacterCustomizationWidget::ApplySelection);
+	UButton* ApplyButton = AddActionButton(TEXT("ApplyCharacterPresetButton"),
+		FText::FromString(TEXT("Apply and Save")), CharacterCustomizationUI::AccentColor);
+	ApplyLabel = Cast<UTextBlock>(ApplyButton->GetContent());
+	ApplyButton->OnClicked.AddDynamic(this, &UCharacterCustomizationWidget::ApplySelection);
 	AddActionButton(TEXT("CloseCharacterCustomizationButton"), FText::FromString(TEXT("Close  [Esc]")),
 		FLinearColor(0.12f, 0.16f, 0.22f, 1.0f))->OnClicked.AddDynamic(this, &UCharacterCustomizationWidget::CloseMenu);
 }
@@ -257,6 +342,7 @@ void UCharacterCustomizationWidget::RefreshSelectionLabels()
 	if (ShoesSelectionLabel) ShoesSelectionLabel->SetText(FText::FromString(CharacterCustomizationUI::ShoesNames[SelectedShoesIndex]));
 	if (HatSelectionLabel) HatSelectionLabel->SetText(FText::FromString(CharacterCustomizationUI::HatNames[SelectedHatIndex]));
 	if (OutfitSelectionLabel) OutfitSelectionLabel->SetText(FText::FromString(CharacterCustomizationUI::OutfitNames[SelectedOutfitIndex]));
+	PublishPreviewSelection();
 }
 
 void UCharacterCustomizationWidget::SelectPreviousBody() { SelectedBodyIndex = WrapIndex(SelectedBodyIndex - 1, CharacterCustomizationUI::BodyCount); RefreshSelectionLabels(); SetStatus(FText::GetEmpty()); }

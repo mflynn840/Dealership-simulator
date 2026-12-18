@@ -135,6 +135,11 @@ namespace
 					WeaponPoseTargets.RightElbowPole, WeaponPoseTargets.RightHandTarget,
 						WeaponPoseTargets.RightHandRotation, WeaponPoseTargets.bOverrideRightHandRotation);
 			}
+			else if (PhonePoseTargets.bEnabled)
+			{
+				SolvePoseLimb(Output, TEXT("upperarm_r"), TEXT("lowerarm_r"), TEXT("hand_r"),
+					PhonePoseTargets.RightElbowPole, PhonePoseTargets.RightHandTarget, PhonePoseTargets.RightHandRotation, false);
+			}
 			return true;
 		}
 
@@ -184,6 +189,11 @@ namespace
 			WeaponPoseTargets = Targets;
 		}
 
+		void SetPhonePoseTargets(const FCountyWeaponPoseTargets& Targets)
+		{
+			PhonePoseTargets = Targets;
+		}
+
 	private:
 		static void LevelSeatedHead(FPoseContext& Output)
 		{
@@ -215,6 +225,7 @@ namespace
 		FAnimNode_RetargetPoseFromMesh* Node = nullptr;
 		FCountyVehicleSeatPoseTargets SeatPoseTargets;
 		FCountyWeaponPoseTargets WeaponPoseTargets;
+		FCountyWeaponPoseTargets PhonePoseTargets;
 	};
 }
 
@@ -233,6 +244,11 @@ void UCountyCharacterRetargetAnimInstance::SetVehicleSeatPoseTargets(const FCoun
 void UCountyCharacterRetargetAnimInstance::SetWeaponPoseTargets(const FCountyWeaponPoseTargets& Targets)
 {
 	GetProxyOnGameThread<FCountyCharacterRetargetAnimInstanceProxy>().SetWeaponPoseTargets(Targets);
+}
+
+void UCountyCharacterRetargetAnimInstance::SetPhonePoseTargets(const FCountyWeaponPoseTargets& Targets)
+{
+	GetProxyOnGameThread<FCountyCharacterRetargetAnimInstanceProxy>().SetPhonePoseTargets(Targets);
 }
 
 FAnimInstanceProxy* UCountyCharacterRetargetAnimInstance::CreateAnimInstanceProxy()

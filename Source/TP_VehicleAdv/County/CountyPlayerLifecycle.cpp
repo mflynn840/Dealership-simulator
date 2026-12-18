@@ -7,6 +7,7 @@
 #include "Combat/CountyCombatLifeComponent.h"
 #include "Combat/CountyEquipmentComponent.h"
 #include "Combat/CountyHealthComponent.h"
+#include "Combat/CountyRadioBroadcastSubsystem.h"
 #include "Combat/CountyWeaponWheelWidget.h"
 #include "Construction/CountyConstructionSubsystem.h"
 #include "Construction/CountyLanMultiplayerWidget.h"
@@ -20,9 +21,13 @@
 #include "Kismet/KismetSystemLibrary.h"
 #include "Lifecycle/CountyGameMenu.h"
 #include "Lifecycle/CountyLanSessionSubsystem.h"
+#include "Phone/CountyPhoneScreenComponent.h"
 #include "TP_ThirdPersonCharacter.h"
 #include "TP_VehicleAdvGameMode.h"
 #include "TP_VehicleAdvPawn.h"
+#include "TP_VehicleAdvUI.h"
+#include "TP_VehicleAdv.h"
+#include "Tutorial/CountyArrivalAttendant.h"
 
 void ATP_VehicleAdvPlayerController::AcknowledgePossession(APawn* InPawn)
 {
@@ -44,6 +49,10 @@ void ATP_VehicleAdvPlayerController::AcknowledgePossession(APawn* InPawn)
 
 void ATP_VehicleAdvPlayerController::SprintPressed()
 {
+	if (IsPhoneOpen())
+	{
+		CloseMenus();
+	}
 	if (CombatEquipment)
 	{
 		CombatEquipment->SetSprintingRequested(true);
@@ -68,7 +77,7 @@ void ATP_VehicleAdvPlayerController::HandleMenuEscape()
 		(ControlsMenuWidget && ControlsMenuWidget->IsInViewport()) ||
 		(CharacterCustomizationWidget && CharacterCustomizationWidget->IsInViewport()) ||
 		(WeaponWheelWidget && WeaponWheelWidget->IsInViewport()) ||
-		(PhoneWidget && PhoneWidget->IsInViewport()) ||
+		(IsPhoneOpen()) ||
 		(LanWidget && LanWidget->IsInViewport()))
 	{
 		CloseMenus();
@@ -102,6 +111,17 @@ void ATP_VehicleAdvPlayerController::ShowCountyMenu(ECountyMenuContext Context)
 		return;
 	}
 	CloseMenus();
+	if (Context == ECountyMenuContext::Title || Context == ECountyMenuContext::Lobby)
+	{
+		if (CombatHUD)
+		{
+			CombatHUD->SetVisibility(ESlateVisibility::Collapsed);
+		}
+		if (VehicleUI)
+		{
+			VehicleUI->SetVisibility(ESlateVisibility::Collapsed);
+		}
+	}
 	if (CombatEquipment)
 	{
 		CombatEquipment->SetSprintingRequested(false);
@@ -221,5 +241,147 @@ void ATP_VehicleAdvPlayerController::UpdateCountyGameOver()
 	{
 		GameOverAt = 0.0;
 		ShowCountyMenu(ECountyMenuContext::GameOver);
+	}
+}
+
+bool ATP_VehicleAdvPlayerController::StageCountyArrival(APawn* Visitor, ATP_VehicleAdvPawn* Car)
+{
+	if (!Visitor || !Car || !HasAuthority())
+	{
+		return false;
+	}
+	const FTransform RouteStart = UCountyRadioBroadcastSubsystem::GetDriveInStartTransform();
+	const FVector Stop = RouteStart.TransformPosition(FVector(0.f, -275.f, 0.f));
+	const FVector AttendantBase = RouteStart.TransformPosition(FVector(-110.f, -665.f, 0.f));
+	const FVector VisitorBase = RouteStart.TransformPosition(FVector(-540.f, -665.f, 0.f));
+
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(CountyArrivalGround), false);
+	Query.AddIgnoredActor(Car);
+	Query.AddIgnoredActor(Visitor);
+	const auto FloorPosition = [this, &Query](const FVector& Position, float CapsuleHeight)
+	{
+		FHitResult Ground;
+		const FVector Up(0.f, 0.f, 950.f);
+		const bool bGround = GetWorld()->LineTraceSingleByChannel(Ground, Position + Up, Position - Up, ECC_WorldStatic, Query);
+		FVector Result = Position;
+		Result.Z = (bGround ? Ground.ImpactPoint.Z : Position.Z - 23.f) + CapsuleHeight;
+		return Result;
+	};
+
+	const FVector AttendantPosition = FloorPosition(AttendantBase, 98.f);
+	const FVector VisitorPosition = FloorPosition(VisitorBase, 98.f);
+	const FRotator AttendantFacing = (VisitorPosition - AttendantPosition).GetSafeNormal2D().Rotation();
+	FActorSpawnParameters Spawn;
+	Spawn.Owner = this;
+	Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	ACountyArrivalAttendant* Attendant = GetWorld()->SpawnActor<ACountyArrivalAttendant>(AttendantPosition, AttendantFacing, Spawn);
+	if (!Attendant)
+	{
+		return false;
+	}
+	ArrivalAttendant = Attendant;
+	ArrivalCar = Car;
+	Attendant->AssignVisitor(Visitor);
+	Car->SetActorLocationAndRotation(FloorPosition(Stop, 34.f), RouteStart.Rotator(), false, nullptr, ETeleportType::TeleportPhysics);
+	ParkVehicleSafely(Car);
+	const FRotator VisitorFacing = (AttendantPosition - VisitorPosition).GetSafeNormal2D().Rotation();
+	Visitor->SetActorLocationAndRotation(VisitorPosition, VisitorFacing, false, nullptr, ETeleportType::TeleportPhysics);
+	if (UCountyRadioBroadcastSubsystem* Radio = GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>())
+	{
+		Radio->SetArrivalDocumentState(true, false);
+	}
+	UE_LOG(LogTP_VehicleAdv, Display, TEXT("County arrival: staged attendant, visitor on foot, and parked car."));
+	return true;
+}
+
+bool ATP_VehicleAdvPlayerController::CanEnterArrivalVehicle(AActor* Vehicle) const
+{
+	const ACountyArrivalAttendant* Attendant = ArrivalAttendant.Get();
+	return !Attendant || (Attendant->HasIssuedDocument() && Vehicle == ArrivalCar.Get());
+}
+
+void ATP_VehicleAdvPlayerController::StartArrivalDriveIfReady(ATP_VehicleAdvPawn* Car)
+{
+	const ACountyArrivalAttendant* Attendant = ArrivalAttendant.Get();
+	if (!Car || Car != ArrivalCar.Get() || !Attendant || !Attendant->HasIssuedDocument())
+	{
+		return;
+	}
+	ArrivalAttendant.Reset();
+	ArrivalCar.Reset();
+	if (UCountyRadioBroadcastSubsystem* Radio = GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>())
+	{
+		Radio->BeginPlayerDrivenIntro(Car);
+	}
+	UE_LOG(LogTP_VehicleAdv, Display, TEXT("County arrival: player entered the parked car and started the drive."));
+}
+
+bool ATP_VehicleAdvPlayerController::IsPhoneOpen() const
+{
+	return PhoneWidget && (PhoneWidget->IsInViewport() || IsValid(PhoneScreen));
+}
+
+void ATP_VehicleAdvPlayerController::SetPhoneSurface(bool bPhysicalScreen)
+{
+	if (!PhoneWidget)
+	{
+		return;
+	}
+	ClosePhoneSurface();
+	PhoneWidget->SetDeviceScreenMode(bPhysicalScreen);
+	if (bPhysicalScreen)
+	{
+		if (ATP_ThirdPersonCharacter* PlayerCharacter = Cast<ATP_ThirdPersonCharacter>(GetPawn()))
+		{
+			PhoneScreen = NewObject<UCountyPhoneScreenComponent>(PlayerCharacter, TEXT("LocalPhoneDisplay"));
+			PhoneScreen->SetWorldTransform(UCountyPhoneScreenComponent::GetDisplayTransform(*PlayerCharacter));
+			PhoneScreen->SetWidget(PhoneWidget);
+			PhoneScreen->RegisterComponent();
+		}
+	}
+	if (!PhoneScreen)
+	{
+		PhoneWidget->SetDeviceScreenMode(false);
+		PhoneWidget->AddToViewport(55);
+	}
+	FInputModeGameAndUI Mode;
+	if (!PhoneScreen)
+	{
+		Mode.SetWidgetToFocus(PhoneWidget->TakeWidget());
+	}
+	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	Mode.SetHideCursorDuringCapture(false);
+	SetInputMode(Mode);
+}
+
+void ATP_VehicleAdvPlayerController::UpdatePhoneSurface()
+{
+	if (!IsLocalController() || !IsPhoneOpen())
+	{
+		return;
+	}
+	const ATP_ThirdPersonCharacter* PlayerCharacter = Cast<ATP_ThirdPersonCharacter>(GetPawn());
+	const bool bPhysicalScreen = PlayerCharacter && PlayerCharacter->IsFirstPersonView();
+	if (bPhysicalScreen != IsValid(PhoneScreen))
+	{
+		SetPhoneSurface(bPhysicalScreen);
+	}
+	else if (PhoneScreen && PlayerCharacter)
+	{
+		PhoneScreen->SetWorldTransform(UCountyPhoneScreenComponent::GetDisplayTransform(*PlayerCharacter));
+	}
+}
+
+void ATP_VehicleAdvPlayerController::ClosePhoneSurface()
+{
+	if (PhoneScreen)
+	{
+		PhoneScreen->SetWidget(nullptr);
+		PhoneScreen->DestroyComponent();
+		PhoneScreen = nullptr;
+	}
+	if (PhoneWidget && PhoneWidget->IsInViewport())
+	{
+		PhoneWidget->RemoveFromParent();
 	}
 }

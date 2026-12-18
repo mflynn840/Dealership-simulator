@@ -6,6 +6,7 @@
 #include "Character/CountyCharacterAppearanceComponent.h"
 #include "Combat/CountyEquipmentSaveData.h"
 #include "Construction/CountyConstructionTypes.h"
+#include "Construction/CountyMarketplaceTypes.h"
 #include "GameFramework/SaveGame.h"
 #include "CountyWorldSaveGame.generated.h"
 
@@ -305,6 +306,9 @@ public:
 
 	UPROPERTY()
 	TArray<FCountyDeliveryOrder> Orders;
+
+	UPROPERTY()
+	TMap<FGuid, FCountyMarketplaceCompletedOrder> MarketplaceOrderHistory;
 
 	UPROPERTY()
 	TArray<FCountyBuildingTemplate> CustomBlueprints;

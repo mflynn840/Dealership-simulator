@@ -116,7 +116,8 @@ namespace
 		UAnimInstance* AnimInstance = CharacterMesh ? CharacterMesh->GetAnimInstance() : nullptr;
 		const USkeletalMesh* SkeletalMesh = CharacterMesh ? CharacterMesh->GetSkeletalMeshAsset() : nullptr;
 		const USkeleton* Skeleton = SkeletalMesh ? SkeletalMesh->GetSkeleton() : nullptr;
-		if (!AnimInstance || !Animation || !Skeleton || !Skeleton->IsCompatibleForRuntime(Animation->GetSkeleton()))
+		const USkeleton* AnimSkeleton = Animation ? Animation->GetSkeleton() : nullptr;
+		if (!AnimInstance || !Animation || !Skeleton || !AnimSkeleton || !Skeleton->IsCompatibleForRuntime(AnimSkeleton))
 		{
 			return nullptr;
 		}

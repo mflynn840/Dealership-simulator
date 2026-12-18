@@ -70,6 +70,16 @@ bool UCountyWorldSaveGame::IsCompatible() const
 		}
 		OrderIds.Add(Order.OrderId);
 	}
+	for (const auto& [CheckoutId, Purchase] : MarketplaceOrderHistory)
+	{
+		if (!CheckoutId.IsValid() || Purchase.TotalCents <= 0 || Purchase.Title.IsEmpty()
+			|| Purchase.Request.Kind > ECountyMarketplaceListingKind::CatalogItem
+			|| Purchase.Request.ListingId.IsEmpty() || Purchase.Request.Quantity <= 0
+			|| (!Purchase.DeliveryOrderId.IsEmpty() && !OrderIds.Contains(Purchase.DeliveryOrderId)))
+		{
+			return false;
+		}
+	}
 	TSet<FString> EmployeeIds;
 	for (const FCountySavedEmployeeRecord& Employee : Employees)
 	{

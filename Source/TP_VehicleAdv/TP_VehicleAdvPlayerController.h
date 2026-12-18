@@ -24,7 +24,9 @@ class UCountyBuildModeWidget;
 class UCountyCombatHUDWidget;
 class UCountyLanMultiplayerWidget;
 class UCountyPhoneWidget;
+class UCountyPhoneScreenComponent;
 class UCountyGameMenu;
+class ACountyArrivalAttendant;
 enum class ECountyMenuContext : uint8;
 enum class ECountyMenuCommand : uint8;
 class UCountyWeaponWheelWidget;
@@ -176,6 +178,14 @@ protected:
 	UPROPERTY()
 	TObjectPtr<UCountyPhoneWidget> PhoneWidget;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UCountyPhoneScreenComponent> PhoneScreen;
+
+	bool IsPhoneOpen() const;
+	void SetPhoneSurface(bool bPhysicalScreen);
+	void UpdatePhoneSurface();
+	void ClosePhoneSurface();
+
 	UPROPERTY()
 	TObjectPtr<UCountyBuildModeWidget> BuildModeWidget;
 
@@ -186,6 +196,8 @@ protected:
 	TObjectPtr<UCountyGameMenu> CountyGameMenu;
 
 	TWeakObjectPtr<APawn> ObservedDeadPawn;
+	TWeakObjectPtr<ACountyArrivalAttendant> ArrivalAttendant;
+	TWeakObjectPtr<ATP_VehicleAdvPawn> ArrivalCar;
 	double GameOverAt = 0.0;
 	bool bPausedForCountyMenu = false;
 	bool bCountyLobbyOpen = false;
@@ -197,6 +209,9 @@ protected:
 	void UpdateCountyGameOver();
 	void SprintPressed();
 	void SprintReleased();
+	bool StageCountyArrival(APawn* Visitor, ATP_VehicleAdvPawn* Car);
+	bool CanEnterArrivalVehicle(AActor* Vehicle) const;
+	void StartArrivalDriveIfReady(ATP_VehicleAdvPawn* Car);
 
 	UPROPERTY(Transient)
 	TObjectPtr<ACountyTrainingRange> TrainingRange;

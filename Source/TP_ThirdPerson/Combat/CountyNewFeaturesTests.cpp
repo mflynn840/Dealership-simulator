@@ -773,8 +773,12 @@ bool FCountyAllBusinessesAndPersistenceTest::RunTest(const FString& Parameters)
 	// 10. All 27 campaigns exposed and domain-gated advancement works
 	const TArray<FCountyCampaignEntry> Campaigns = Quests->GetCampaignEntries();
 	TestEqual(TEXT("All 27 authored campaigns registered"), Campaigns.Num(), 27);
-	TestTrue(TEXT("Gas station campaign ready after fuel delivery"), Quests->TryAdvanceCampaign(TEXT("gas_station"), 1));
-	TestFalse(TEXT("Gas station ch 2 blocked until loop/dispense completes or idempotent check"), Quests->TryAdvanceCampaign(TEXT("farm"), 1));
+	TestTrue(TEXT("Gas station campaign ready after fuel delivery"),
+		Quests->TryAdvanceCampaign(TEXT("gas_station"), TEXT("gas_station-01-the-first-delivery"), 1));
+	TestFalse(TEXT("A completed chapter choice cannot advance the next chapter"),
+		Quests->TryAdvanceCampaign(TEXT("gas_station"), TEXT("gas_station-01-the-first-delivery"), 1));
+	TestFalse(TEXT("Farm chapter stays blocked until the harvest"),
+		Quests->TryAdvanceCampaign(TEXT("farm"), TEXT("farm-01-the-season-ledger"), 1));
 
 	// 11. Lakefront Estate endgame purchase + custom home blueprint
 	const FString LakePlot = TEXT("Plot_LakefrontEstate");

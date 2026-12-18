@@ -22,6 +22,7 @@
 #include "Combat/CountyCombatLifeComponent.h"
 #include "CountySimUI/LocalPresentationPreferences.h"
 #include "Kismet/GameplayStatics.h"
+#include "Phone/CountyPhonePresentationComponent.h"
 #include "Sound/SoundWave.h"
 
 ATP_ThirdPersonCharacter::ATP_ThirdPersonCharacter()
@@ -80,9 +81,18 @@ ATP_ThirdPersonCharacter::ATP_ThirdPersonCharacter()
 	AppearanceComponent = CreateDefaultSubobject<UCountyCharacterAppearanceComponent>(TEXT("CharacterAppearance"));
 	HealthComponent = CreateDefaultSubobject<UCountyHealthComponent>(TEXT("CharacterHealth"));
 	CombatLifeComponent = CreateDefaultSubobject<UCountyCombatLifeComponent>(TEXT("CombatLife"));
+	CreateDefaultSubobject<UCountyPhonePresentationComponent>(TEXT("PhonePresentation"));
 
 	// Note: The skeletal mesh and anim blueprint references on the Mesh component (inherited from Character) 
 	// are set in the derived blueprint asset named ThirdPersonCharacter (to avoid direct content references in C++)
+}
+
+void ATP_ThirdPersonCharacter::SetPhoneRequested(bool bRequested)
+{
+	if (UCountyPhonePresentationComponent* Phone = FindComponentByClass<UCountyPhonePresentationComponent>())
+	{
+		Phone->SetPhoneRequested(bRequested);
+	}
 }
 
 void ATP_ThirdPersonCharacter::BeginPlay()

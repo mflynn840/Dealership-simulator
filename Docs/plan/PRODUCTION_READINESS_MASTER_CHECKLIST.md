@@ -26,6 +26,10 @@ tags: []
 | Review rule | No player-facing system ships without automated actual-input gameplay footage, reviewed video frames, authoritative assertions, and designated human art and audio review. Agents may prepare evidence and perform preliminary analysis, but cannot substitute for or self-approve the required human visual/audio sign-off. |
 | Delivery rule | There is no schedule-based early stop. Continue from the polished vertical slice through the complete county and all 19 roles until the release definition of done is objectively demonstrated. |
 
+### Current overhaul workstreams
+
+The [Smartphone and marketplace overhaul](SMARTPHONE_MARKETPLACE_OVERHAUL.md) tracks the expanded phone scope against E012, E013, K003, the existing economy and logistics packages, and rendered acceptance. Its content targets and evidence requirements remain open. The [tutorial opening](tutorial/introductory_script.md) covers the pre-drive ID handoff and player-controlled arrival alongside the earlier combat, checkpoint and menu workstreams.
+
 ### Mandatory Quality Coverage Registers
 
 Maintain four versioned, queryable registers and block a feature from closing if its entry is incomplete: (1) an **action-to-animation register** mapping every player/NPC-visible verb, state transition, vehicle action, weapon action, construction action, business task, interruption, failure, and recovery to its animation, rig, blend, camera constraints, sound, VFX, fallback, and visual-review evidence; (2) a **world-detail register** mapping every district, road, property, business, interior, landmark, lakefront parcel, prop family, lighting condition, ambient soundscape, navigation route, and performance budget to its source assets and review evidence; (3) a **mechanics coverage register** mapping every promised loop to authoritative commands, UI, interaction, data, persistence, multiplayer, automated playthrough, and acceptance video; and (4) a **voice coverage register** mapping every spoken line to approved script, speaker identity/consent record, model and license record, synthesis settings, audio QC, subtitle/localization key, playback fallback, and reviewer verdict.

@@ -12,6 +12,10 @@ The opening should feel like arriving in a living American county, not being lec
 
 **Structure:** Full route approximately 15-25 minutes depending on movement and questions, short route approximately 5-8 minutes. These are design goals, not measured durations. The player can stop at any time. Each spoken paragraph is a separate subtitle/audio segment, with space for questions. Never continue over a player speaking. Bracketed directions are not spoken. Optional preview dialogue must be clearly differentiated from features actually available in the current build.
 
+### Before Town Hall | Arrival services
+
+A new solo game opens on foot at a county roadside arrival point. The attendant issues a fictional county ID through the normal **E** interaction. The player then walks to the parked vehicle and uses **E** to enter. Entering starts the EC 98.7 broadcast with the player in control of the vehicle. The player drives to Town Hall, where the existing registration and guided tour continue. Loading a checkpoint or joining LAN bypasses the one-time handoff. The initial checkpoint waits for the safe on-foot portion of play.
+
 ### Opening | Arrival (`arrival`)
 
 [Fade in at a safe public arrival point near the town hall. A delivery vehicle passes, pedestrians walk past, and a storefront opens if supported. Alex notices the player, approaches at walking pace and stops a comfortable distance away. Wave briefly.]

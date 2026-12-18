@@ -957,6 +957,7 @@ bool UCountyConstructionSubsystem::CaptureCountyWorld(UCountyWorldSaveGame& Save
 	SaveObj->Plots.Reset();
 	SaveObj->Employees.Reset();
 	SaveObj->Orders = Orders;
+	SaveObj->MarketplaceOrderHistory = MarketplaceOrders;
 	SaveObj->CustomBlueprints = Blueprints.FilterByPredicate([](const FCountyBuildingTemplate& Blueprint)
 	{
 		return Blueprint.TemplateId.StartsWith(TEXT("custom_"));
@@ -1130,6 +1131,7 @@ bool UCountyConstructionSubsystem::RestoreCountyWorld(const UCountyWorldSaveGame
 		}
 	}
 
+	MarketplaceOrders = SaveObj->MarketplaceOrderHistory;
 	PlayerCatalogStock = SaveObj->PlayerCatalogStock;
 	OwnedVehicleIds = SaveObj->OwnedVehicleIds;
 	TransactionLog = SaveObj->TransactionLog;

@@ -1,44 +1,6 @@
 // All 27 authored Enterprise County campaigns (81 chapters) from Docs/quests/QUEST_IMPLEMENTATION_TRACKER.md.
 // Each chapter binds to an authoritative domain gate (business loop, service ticket, agency case, loan, or scenario).
 
-enum class ECountyCampaignDomain : uint8
-{
-	BusinessCycle,
-	FuelStation,
-	Landlord,
-	RealEstate,
-	Contractor,
-	Clinic,
-	RepairShop,
-	WarehouseFreight,
-	BankLoan,
-	AgencyPolice,
-	AgencyFBI,
-	AgencyIRS,
-	ScenarioCrisis,
-	ScenarioTheft,
-	RestrictedBotanical,
-	RestrictedLab,
-	CivicPolicy
-};
-
-struct FCountyCampaignChapterDef
-{
-	FName ChapterId;
-	FName CampaignId;
-	FString CampaignTitle;
-	FString ChapterTitle;
-	FString ContactName;
-	FString Location;
-	FString Objective;
-	FString ChoiceA;
-	FString ChoiceB;
-	FString ConsequenceSummary;
-	ECountyCampaignDomain Domain = ECountyCampaignDomain::BusinessCycle;
-	ECountyBusinessType BusinessType = ECountyBusinessType::RetailStore;
-	int32 RequiredLoops = 1;
-};
-
 inline const TArray<FCountyCampaignChapterDef>& GetCountyCampaignChapters()
 {
 	static const TArray<FCountyCampaignChapterDef> Chapters = {
