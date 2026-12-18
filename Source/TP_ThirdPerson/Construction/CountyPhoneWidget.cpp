@@ -820,9 +820,35 @@ void UCountyPhoneWidget::RebuildTabContents()
 		AddRowHeader(TEXT("COUNTY CAMPAIGNS (27 INDUSTRIES & SERVICES)"), Gold);
 		for (const FCountyCampaignEntry& Camp : Quests->GetCampaignEntries())
 		{
-			AddDescription(FString::Printf(TEXT("%s [%d/%d] · %s (%s)\nObjective: %s"),
-				*Camp.CampaignTitle, Camp.ChapterIndex, Camp.TotalChapters,
-				*Camp.ChapterTitle, *Camp.ContactName, *Camp.Objective));
+			AddDescription(Camp.CampaignTitle);
+			for (const FCountyCampaignChapterEntry& Chapter : Camp.Chapters)
+			{
+				const FName CId = Camp.CampaignId;
+				const FName ChapterId = Chapter.ChapterId;
+				const TCHAR* Status = Chapter.bCompleted ? TEXT("Complete")
+					: Chapter.bCurrent ? TEXT("Current mission") : TEXT("Upcoming mission");
+				AddDescription(FString::Printf(TEXT("%d/%d · %s · %s\nContact: %s\nObjective: %s"),
+					Chapter.ChapterIndex, Camp.TotalChapters, Status, *Chapter.ChapterTitle,
+					*Chapter.ContactName, *Chapter.Objective));
+				if (Chapter.Dialogue.IsEmpty())
+				{
+					AddDescription(TEXT("Dialogue recording is not available for this mission."));
+					continue;
+				}
+				const bool bDialoguePlaying = Quests->CanSkipDialogue(GetOwningPlayer());
+				const TCHAR* ButtonLabel = bDialoguePlaying ? TEXT("Mission dialogue playing")
+					: Chapter.bCurrent ? TEXT("Play mission dialogue")
+					: Chapter.bCompleted ? TEXT("Replay mission dialogue") : TEXT("Preview mission dialogue");
+				UButton* PlayButton = MakeDynamicButton(
+					ButtonLabel,
+					ButtonColor,
+					[this, Quests, CId, ChapterId]()
+					{
+						Quests->PlayCampaignDialogue(CId, ChapterId, GetOwningPlayer());
+						RebuildTabContents();
+					});
+				PlayButton->SetIsEnabled(!bDialoguePlaying);
+			}
 			if (!Camp.bCompleted && Camp.bDomainReady)
 			{
 				const FName CId = Camp.CampaignId;

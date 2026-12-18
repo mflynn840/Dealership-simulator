@@ -2,12 +2,12 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "Quests/CountyCampaignCatalog.h"
 #include "Quests/CountyQuestCatalog.h"
 #include "CountyQuestSubsystem.generated.h"
 
 class ACountyQuestContact;
-class UCountyCampaignCatalog;
-struct FCountyCampaignChapterDef;
+class APlayerController;
 class UAudioComponent;
 
 enum class ECountyQuestJournalCategory : uint8
@@ -32,6 +32,20 @@ struct FCountyQuestMarker
 	bool bDiscovery = false;
 };
 
+struct FCountyCampaignChapterEntry
+{
+	FName ChapterId;
+	FString ChapterTitle;
+	FString ContactName;
+	FString Objective;
+	TArray<FCountyQuestLine> Dialogue;
+	int32 ChapterIndex = 0;
+	bool bUnlocked = false;
+	bool bCurrent = false;
+	bool bCompleted = false;
+	bool bDomainReady = false;
+};
+
 struct FCountyCampaignEntry
 {
 	FName CampaignId;
@@ -45,6 +59,7 @@ struct FCountyCampaignEntry
 	FString ChoiceB;
 	FString ConsequenceSummary;
 	TArray<FCountyQuestLine> Dialogue;
+	TArray<FCountyCampaignChapterEntry> Chapters;
 	int32 ChapterIndex = 0;
 	int32 TotalChapters = 3;
 	int32 SelectedChoice = 0; // 0 = undecided, 1 = A, 2 = B
@@ -77,6 +92,8 @@ public:
 
 	// ---- 27 Business/Service/Scenario Campaigns & Persistence -------------
 	TArray<FCountyCampaignEntry> GetCampaignEntries() const;
+	/** Play a chapter's authored conversation without changing campaign progression. */
+	bool PlayCampaignDialogue(FName CampaignId, FName ExpectedChapterId, APlayerController* Player);
 	bool TryAdvanceCampaign(FName CampaignId, FName ExpectedChapterId, int32 ChoiceIndex);
 	void ExportPersistenceState(int32& OutMainStep, int32& OutUnderworldStep, FName& OutTracked,
 		TMap<FName, int32>& OutSideProgress, TMap<FName, int32>& OutCampaignProgress,

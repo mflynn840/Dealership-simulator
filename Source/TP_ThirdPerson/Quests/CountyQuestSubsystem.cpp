@@ -73,6 +73,23 @@ namespace
 		return TEXT("Mayor Evelyn Ward");
 	}
 
+	FString GetDialogueSpeakerName(FName Id)
+	{
+		for (const FContactSite& Site : Sites)
+		{
+			if (Site.Id == Id)
+			{
+				return Site.Name;
+			}
+		}
+		FString Name = Id.ToString().Replace(TEXT("_"), TEXT(" "));
+		if (!Name.IsEmpty())
+		{
+			Name[0] = FChar::ToUpper(Name[0]);
+		}
+		return Name;
+	}
+
 	bool MeetsGate(const UCountyConstructionSubsystem* Business, EGate Gate)
 	{
 		if (Gate == EGate::Talk)
@@ -534,20 +551,30 @@ void UCountyQuestSubsystem::SkipDialogue(const APlayerController* Player)
 
 void UCountyQuestSubsystem::PlayDialogueLine(const FCountyQuestLine& Line, AActor* Source, bool bRecord)
 {
-	const TCHAR* DisplayName = Line.Speaker == TEXT("player") ? TEXT("You") : GetContactDisplayName(Line.Speaker);
-	Subtitle = FString::Printf(TEXT("%s: %s"), DisplayName, *Line.Text);
+	const FString DisplayName = Line.Speaker == TEXT("player") ? TEXT("You") : GetDialogueSpeakerName(Line.Speaker);
+	Subtitle = FString::Printf(TEXT("%s: %s"), *DisplayName, *Line.Text);
 	double Duration = FMath::Clamp(Subtitle.Len() / 17.0, 3.0, 13.0);
 	if (bRecord)
 	{
 		const FString AssetName = TEXT("VO_") + Line.VoiceId.ToString().ToLower().Replace(TEXT("-"), TEXT("_"));
 		const FString Path = FString::Printf(TEXT("/Game/County/Audio/QuestVoice/%s.%s"), *AssetName, *AssetName);
-		if (Source && Source->GetRootComponent())
+		if (USoundWave* Voice = LoadObject<USoundWave>(nullptr, *Path, nullptr, LOAD_NoWarn))
 		{
-			if (USoundWave* Voice = LoadObject<USoundWave>(nullptr, *Path, nullptr, LOAD_NoWarn))
+			if (Source && Source->GetRootComponent())
 			{
 				DialogueAudio = UGameplayStatics::SpawnSoundAttached(Voice, Source->GetRootComponent());
-				Duration = FMath::Max(Duration, static_cast<double>(Voice->GetDuration()));
 			}
+			else
+			{
+				// Phone and campaign dialogue has no world actor to attach to. Keep all authored lines audible.
+				DialogueAudio = UGameplayStatics::SpawnSound2D(GetWorld(), Voice);
+			}
+			Duration = FMath::Max(Duration, static_cast<double>(Voice->GetDuration()));
+		}
+		else
+		{
+			UE_LOG(LogTemp, Warning, TEXT("Missing quest voice asset for line %s (%s)."),
+				*Line.VoiceId.ToString(), *Path);
 		}
 		ConversationLog.Add(Subtitle);
 		++Revision;
@@ -569,7 +596,8 @@ void UCountyQuestSubsystem::QueueDialogue(const TArray<FCountyQuestLine>& Follow
 void UCountyQuestSubsystem::ContinueDialogue()
 {
 	APawn* Pawn = DialoguePawn.Get();
-	if (!Pawn || !Pawn->IsPlayerControlled() || PendingDialogue.IsEmpty())
+	const AController* Controller = Pawn ? Pawn->GetController() : nullptr;
+	if (!Pawn || !Controller || !Controller->IsA<APlayerController>() || PendingDialogue.IsEmpty())
 	{
 		PendingDialogue.Reset();
 		return;
@@ -752,14 +780,57 @@ TArray<FCountyCampaignEntry> UCountyQuestSubsystem::GetCampaignEntries() const
 		Entry.ChoiceB = Active->ChoiceB;
 		Entry.ConsequenceSummary = Active->ConsequenceSummary;
 		Entry.Dialogue = Active->Dialogue;
-		Entry.ChapterIndex = Step;
+		Entry.ChapterIndex = FMath::Min(Step + 1, List.Num());
 		Entry.TotalChapters = List.Num();
 		Entry.SelectedChoice = CampaignChoices.FindRef(Active->ChapterId);
 		Entry.bCompleted = bDone;
 		Entry.bDomainReady = !bDone && IsCampaignChapterReady(Biz, *Active);
+		for (int32 ChapterIndex = 0; ChapterIndex < List.Num(); ++ChapterIndex)
+		{
+			const FCountyCampaignChapterDef& Chapter = *List[ChapterIndex];
+			FCountyCampaignChapterEntry ChapterEntry;
+			ChapterEntry.ChapterId = Chapter.ChapterId;
+			ChapterEntry.ChapterTitle = Chapter.ChapterTitle;
+			ChapterEntry.ContactName = Chapter.ContactName;
+			ChapterEntry.Objective = Chapter.Objective;
+			ChapterEntry.Dialogue = Chapter.Dialogue;
+			ChapterEntry.ChapterIndex = ChapterIndex + 1;
+			ChapterEntry.bUnlocked = ChapterIndex <= Step;
+			ChapterEntry.bCurrent = !bDone && ChapterIndex == Step;
+			ChapterEntry.bCompleted = ChapterIndex < Step;
+			ChapterEntry.bDomainReady = ChapterEntry.bCurrent && IsCampaignChapterReady(Biz, Chapter);
+			Entry.Chapters.Add(MoveTemp(ChapterEntry));
+		}
 		Out.Add(Entry);
 	}
 	return Out;
+}
+
+bool UCountyQuestSubsystem::PlayCampaignDialogue(const FName CampaignId, const FName ExpectedChapterId,
+	APlayerController* Player)
+{
+	if (!Player || !Player->HasAuthority() || !GetWorld() || GetWorld()->GetNetMode() == NM_Client
+		|| CanSkipDialogue(Player) || ExpectedChapterId.IsNone())
+	{
+		return false;
+	}
+	APawn* Pawn = Player->GetPawn();
+	if (!Pawn || Pawn->GetController() != Player)
+	{
+		return false;
+	}
+
+	for (const FCountyCampaignChapterDef& Chapter : GetCampaignChapters())
+	{
+		if (Chapter.CampaignId == CampaignId && Chapter.ChapterId == ExpectedChapterId && !Chapter.Dialogue.IsEmpty())
+		{
+			PendingDialogue = Chapter.Dialogue;
+			DialoguePawn = Pawn;
+			ContinueDialogue();
+			return true;
+		}
+	}
+	return false;
 }
 
 bool UCountyQuestSubsystem::TryAdvanceCampaign(const FName CampaignId, const FName ExpectedChapterId, const int32 ChoiceIndex)

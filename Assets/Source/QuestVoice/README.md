@@ -4,8 +4,6 @@ tags: []
 
 ---
 
-# Enterprise County quest voice source
+# Retired Flite quest recordings
 
-These 61 mono PCM WAV files use the same CMU Flite 2.2 Kal16 synthetic voice for every character. The lines are original dialogue from `CountyQuestStory.inl`. These takes are temporary voice performances. Their IDs match the Unreal Sound Wave import names.
-
-The Ubuntu `libflite1` package version `2.2-6build3` generated the takes offline. No speech engine binaries, voices, or speech service ship with the game. The source notice is included in `FLITE-NOTICE.txt`. [Flite upstream license](https://github.com/festvox/flite/blob/master/COPYING)
+The 61 temporary CMU Flite 2.2 Kal16 quest WAVs formerly stored here have been removed after their runtime asset IDs were regenerated with Qwen3-TTS. Current source WAVs and manifests are kept only in [`Assets/Source/GameAudio`](../GameAudio/README.md). The retained `FLITE-NOTICE.txt` documents the retired generator's license provenance; no Flite executable, voice binary, or WAV recording is shipped from this folder.

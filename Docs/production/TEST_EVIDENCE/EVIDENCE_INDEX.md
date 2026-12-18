@@ -6,12 +6,12 @@ tags: []
 
 # Enterprise County — Evidence Index (A014)
 
-Date: 2026-12-16 | Package: A014 of `Docs/plan/PRODUCTION_READINESS_MASTER_CHECKLIST.md`
-Method: static reconciliation only. This index maps every recorded test result, visual
-capture, and documented open gate to its evidence artifact, its blocker, and the
-verification method required to close it. No Unreal Editor launch, build, PIE session, or
-packaged run was performed here; unavailable editor work is recorded as `NOT RUN` with a
-concrete blocker per `AGENTS.md` and `Docs/engineering/GAMEPLAY_EVIDENCE_PROTOCOL.md`.
+Date: 2026-12-18 | Package: A014 of `Docs/plan/PRODUCTION_READINESS_MASTER_CHECKLIST.md`
+Method: the A014 readiness review remains a static reconciliation. This index also
+records the later audio source/import verification in Section 8. No game-project build,
+PIE session, or packaged run was performed; unavailable work is recorded as `NOT RUN`
+with its concrete blocker per `AGENTS.md` and
+`Docs/engineering/GAMEPLAY_EVIDENCE_PROTOCOL.md`.
 
 Companion artifact: `Docs/production/HANDOFFS/A014_report.md` (per-microtask ledger).
 
@@ -50,7 +50,7 @@ Automation test files inventoried for the index (16 `IMPLEMENT_*_AUTOMATION_TEST
 | `Saved/CombatReview/` | 266 | local (git-ignored) | frame-review standard | Local review only |
 | `Saved/VehicleReview/` | 2498 | local (git-ignored) | frame-review standard | Local review only |
 | `Saved/CombatFrameworkBaseline/` | 12 | local (git-ignored) | baseline capture | Local reference |
-| `Assets/Source/GameAudio/SFX/Combat/` | 14 | project source folder | Stable Audio 3 Medium combat SFX replacement set | Review draft; editor import and playback review pending |
+| `Assets/Source/GameAudio/` | 724 WAVs | project source folder with manifests | 672 Qwen3-TTS voices + 52 Stable Audio 3 Medium SFX | Hash/format checks pass; 724 UE SoundWaves imported; human listening review pending |
 | `Saved/McpEvidence/` | 5 | local (git-ignored) | MCP-observed state | Local reference for A001 diagnostics |
 
 Note: `Saved/` captures are git-ignored local artifacts. Per the protocol, only metadata,
@@ -172,3 +172,11 @@ been performed and its artifact indexed here. New evidence runs should be added 
 Section 2/3 with source revision, Windows-copy revision, fixture/seed, clients, commands,
 logs, video path, frame verdict, and reviewer identity per the Required Run Manifest in
 `Docs/engineering/GAMEPLAY_EVIDENCE_PROTOCOL.md`.
+
+## 8. Audio generation and import evidence (2026-12-18)
+
+- `Assets/Source/GameAudio/Voice/recording_manifest.json`: 672 unique dialogue WAVs, Qwen3-TTS, 24 kHz mono PCM16; manifest hashes and file formats verified.
+- `Assets/Source/GameAudio/SFX/sfx_manifest.json`: 52 WAVs, Stable Audio 3 Medium, 44.1 kHz stereo PCM16; manifest hashes and file formats verified.
+- `Saved/AudioGeneration/quest-voice.log`: completed recording run (`208 rendered, 464 existing WAVs skipped`).
+- `Saved/AudioGeneration/unreal-audio-import.log`: Windows UE 5.9 Python commandlet successfully imported 724 SoundWaves in an engine-only scratch project; assets were copied into the WSL project's matching Content folders. Direct import into the configured Windows game checkout was blocked because its `CountySimCore` module binary is missing.
+- Audio integrity check: 724/724 manifest hashes match; no silent, undersized, or full-scale-clipped files. All 61 legacy quest IDs and 14 legacy combat filenames have replacements. Human listening, game-project build, PIE, and runtime playback are **NOT RUN**.
