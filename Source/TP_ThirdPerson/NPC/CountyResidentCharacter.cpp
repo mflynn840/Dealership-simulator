@@ -32,15 +32,15 @@ ACountyResidentCharacter::ACountyResidentCharacter()
 	GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -96.f));
 	GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
 
-	static ConstructorHelpers::FObjectFinder<USkeletalMesh> Mesh(
+	static ConstructorHelpers::FObjectFinder<USkeletalMesh> ResidentMeshAsset(
 		TEXT("/Game/Characters/Mannequins/Meshes/SKM_Quinn_Simple.SKM_Quinn_Simple"));
 	static ConstructorHelpers::FObjectFinder<UPhysicsAsset> Physics(
 		TEXT("/Game/Characters/Mannequins/Rigs/PA_Mannequin.PA_Mannequin"));
 	static ConstructorHelpers::FClassFinder<UAnimInstance> Locomotion(
 		TEXT("/Game/Characters/Mannequins/Anims/Unarmed/ABP_Unarmed"));
-	if (Mesh.Succeeded())
+	if (ResidentMeshAsset.Succeeded())
 	{
-		GetMesh()->SetSkeletalMesh(Mesh.Object);
+		GetMesh()->SetSkeletalMesh(ResidentMeshAsset.Object);
 	}
 	if (Physics.Succeeded())
 	{

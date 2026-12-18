@@ -11,6 +11,7 @@
 #include "Construction/CountyCheckpointFiles.h"
 #include "Construction/CountyConstructionSubsystem.h"
 #include "Construction/CountyWorldSaveGame.h"
+#include "NPC/CountyPopulationSubsystem.h"
 #include "Containers/Ticker.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -366,6 +367,10 @@ bool UCountySaveSubsystem::BeginSave(APlayerController* Player, ECountySaveSlot 
 	{
 		Combat->CaptureDeceasedNpcIds(Save->DeceasedNpcIds);
 	}
+	if (const UCountyPopulationSubsystem* Population = World->GetSubsystem<UCountyPopulationSubsystem>())
+	{
+		Population->CaptureCheckpoint(Save->PopulationCheckpoint);
+	}
 
 	TArray<uint8> Bytes;
 	if (!Save->IsCompatible() || !UGameplayStatics::SaveGameToMemory(Save, Bytes))
@@ -440,6 +445,14 @@ bool UCountySaveSubsystem::ApplyPendingLoad(APlayerController& Player, UCountyWo
 	if (UCountyCombatSubsystem* Combat = GetWorld()->GetSubsystem<UCountyCombatSubsystem>())
 	{
 		Combat->RestoreDeceasedNpcIds(Save.DeceasedNpcIds);
+	}
+	if (!Save.PopulationCheckpoint.IsEmpty())
+	{
+		UCountyPopulationSubsystem* Population = GetWorld()->GetSubsystem<UCountyPopulationSubsystem>();
+		if (!Population || !Population->RestoreCheckpoint(Save.PopulationCheckpoint))
+		{
+			return false;
+		}
 	}
 	PlaytimeSeconds = Save.PlaytimeSeconds;
 	return true;

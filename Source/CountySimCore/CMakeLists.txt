@@ -7,6 +7,7 @@ add_library(CountySimCore STATIC
     Private/Bank.cpp
     Private/BusinessOperations.cpp
     Private/CountyDomains.cpp
+    Private/CountyPopulation.cpp
     Private/Dealership.cpp
     Private/TutorialGraph.cpp
     Private/Construction.cpp

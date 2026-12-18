@@ -7,6 +7,7 @@ bool UCountyWorldSaveGame::IsCompatible() const
 	if (SchemaVersion < 1 || SchemaVersion > CurrentSchemaVersion || PlayerBalanceCents < 0
 		|| !FMath::IsFinite(PlaytimeSeconds) || PlaytimeSeconds < 0.0
 		|| !FMath::IsFinite(SimulationSeconds) || SimulationSeconds < 0.0 || SimulationSeconds > 1.0e12
+		|| PopulationCheckpoint.Num() > 2 * 1024 * 1024
 		|| QuestMainStep < 0 || QuestUnderworldStep < 0
 		|| (!BusinessCheckpoint.IsEmpty() && BankLedger.IsEmpty()))
 	{

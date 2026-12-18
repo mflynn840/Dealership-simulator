@@ -1,5 +1,6 @@
 #include "CountySimCore/Bank.h"
 #include "CountySimCore/Construction.h"
+#include "CountySimCore/CountyPopulation.h"
 #include "CountySimCore/Dealership.h"
 #include "CountySimCore/TutorialGraph.h"
 #include "CountySimCore/Types.h"
@@ -36,6 +37,43 @@ void test_checked_values_and_ids() {
     EXPECT(!EntityId::parse("not-a-uuid"));
     EXPECT(DefinitionId::parse("item.lumber").has_value());
     EXPECT(!DefinitionId::parse("Item.lumber"));
+}
+
+void test_population_is_bounded_deterministic_and_persistent() {
+    PopulationConfig config;
+    config.seed = 42;
+    config.limit = 5;
+    config.homes = {{id("a0000000-0000-4000-8000-000000000001"), 4},
+                    {id("a0000000-0000-4000-8000-000000000002"), 4}};
+    config.workplaces = {{id("b0000000-0000-4000-8000-000000000001"), 2, 480, 480, 0x1f}};
+    config.shopping_sites = {id("c0000000-0000-4000-8000-000000000001")};
+
+    CountyPopulation first;
+    CountyPopulation second;
+    EXPECT(first.generate(config, 420));
+    EXPECT(second.generate(config, 420));
+    EXPECT(first.capture() == second.capture());
+    EXPECT(first.residents().size() == 5);
+    EXPECT(first.advance_to(540));
+    EXPECT(first.residents() != second.residents());
+
+    const EntityId resident = first.residents().front().id;
+    EXPECT(first.set_health(resident, 67));
+    EXPECT(!first.set_health(resident, 101));
+    EXPECT(first.mark_dead(resident));
+    EXPECT(!first.set_health(resident, 100));
+
+    const auto checkpoint = first.encode_checkpoint();
+    CountyPopulation restored;
+    EXPECT(restored.restore_checkpoint(checkpoint));
+    EXPECT(restored.capture() == first.capture());
+    auto corrupted = checkpoint;
+    if (!corrupted.empty()) corrupted.front() ^= 0x40;
+    const auto before_bad_restore = restored.capture();
+    EXPECT(!restored.restore_checkpoint(corrupted));
+    EXPECT(restored.capture() == before_bad_restore);
+
+    EXPECT(!first.generate(PopulationConfig{.limit = CountyPopulation::max_residents + 1}, 0));
 }
 
 void test_bank_authority_and_idempotency() {
@@ -478,6 +516,7 @@ void test_specialized_county_domains_and_restore() {
 
 int main() {
     test_checked_values_and_ids();
+    test_population_is_bounded_deterministic_and_persistent();
     test_bank_authority_and_idempotency();
     test_dealership_settles_each_vehicle_once();
     test_tutorial_route_evidence_is_idempotent();
@@ -490,6 +529,6 @@ int main() {
         std::cerr << failures << " assertion(s) failed\n";
         return 1;
     }
-    std::cout << "CountySimCore: 9 test groups passed\n";
+    std::cout << "CountySimCore: 10 test groups passed\n";
     return 0;
 }

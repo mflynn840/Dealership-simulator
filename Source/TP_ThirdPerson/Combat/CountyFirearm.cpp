@@ -105,6 +105,34 @@ namespace
 		return OutMinimumDistance <= OutMaximumDistance;
 	}
 
+	bool IsSkeletonCompatibleForRuntime(const USkeleton* CharacterSkeleton, const USkeleton* AnimationSkeleton)
+	{
+		if (!CharacterSkeleton || !AnimationSkeleton)
+		{
+			return false;
+		}
+		if (CharacterSkeleton == AnimationSkeleton)
+		{
+			return true;
+		}
+
+		const FSoftObjectPath AnimationPath(AnimationSkeleton);
+		const FSoftObjectPath CharacterPath(CharacterSkeleton);
+		auto ListsAsCompatible = [](const USkeleton& Owner, const FSoftObjectPath& CandidatePath)
+		{
+			for (const TSoftObjectPtr<USkeleton>& Compatible : Owner.GetCompatibleSkeletons())
+			{
+				if (Compatible.ToSoftObjectPath() == CandidatePath)
+				{
+					return true;
+				}
+			}
+			return false;
+		};
+		return ListsAsCompatible(*CharacterSkeleton, AnimationPath)
+			|| ListsAsCompatible(*AnimationSkeleton, CharacterPath);
+	}
+
 	UAnimMontage* PlayCharacterAnimation(
 		APawn* Pawn,
 		UAnimSequenceBase* Animation,
@@ -117,7 +145,7 @@ namespace
 		const USkeletalMesh* SkeletalMesh = CharacterMesh ? CharacterMesh->GetSkeletalMeshAsset() : nullptr;
 		const USkeleton* Skeleton = SkeletalMesh ? SkeletalMesh->GetSkeleton() : nullptr;
 		const USkeleton* AnimSkeleton = Animation ? Animation->GetSkeleton() : nullptr;
-		if (!AnimInstance || !Animation || !Skeleton || !AnimSkeleton || !Skeleton->IsCompatibleForRuntime(AnimSkeleton))
+		if (!AnimInstance || !Animation || !Skeleton || !AnimSkeleton || !IsSkeletonCompatibleForRuntime(Skeleton, AnimSkeleton))
 		{
 			return nullptr;
 		}

@@ -6,6 +6,13 @@ tags: []
 
 # Dependency changelog
 
+## 2026-12-18 — Add bounded NPC population runtime bridge
+
+- Added `CountySimCore::CountyPopulation` to the existing pure C++ module and connected it to the existing Engine/AI modules through `UCountyPopulationSubsystem`, authored population anchors and the existing resident character/combat/appearance owners. Population checkpoints are included in schema 3 world saves, with schema 1/2 migration retained.
+- Reused existing UE 5.9 `Engine`, `AIModule`, Navigation and `CountySimCore`; no plugin, external library, runtime module or target dependency was added or enabled.
+- Verification 2026-12-18: `cmake -S Source/CountySimCore -B build/CountySimCore -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON && cmake --build build/CountySimCore --parallel 2 && ctest --test-dir build/CountySimCore --output-on-failure` passed 1/1; Python tooling passed 74/74; `python3 Scripts/audit_dependencies.py --metadata-only` passed for 20 plugins and 5 modules; the synchronized Win64 UE 5.9 Editor Development build passed; and 19/19 focused UE Automation tests passed in `C:\EnterpriseCountyBuild\Saved\CountyOverhaul\automation-phase2-final.log` with report `C:\EnterpriseCountyBuild\Saved\CountyOverhaul\Automation-Phase2ReportFinal\index.json`.
+- One first-pass test fixture failed because it attempted to order a policy-gated SynthesisStation without enabling the matching test-world policy. The fixture now sets that policy explicitly and the full focused suite passes. These checks do not establish map-anchor placement or NPC gameplay acceptance; see the NPC implementation checkpoint.
+
 ## 2026-12-17 — Town Hall restroom assets
 
 - Added two CC BY 4.0 mesh derivatives from the already available Retro3D source bundle. Unreal Interchange and native static meshes own the import and placement. The packaged environment credits include Elbolillo and describe the edits. No plugin, library, or module was enabled.

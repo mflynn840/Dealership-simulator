@@ -4613,6 +4613,8 @@ This section is intentionally first. It corrects documented-versus-real-state dr
 
 #### G001 — Implement logical population registry, households, demographics, budgets, and privacy policy
 
+**Implementation checkpoint, 2026-12-18:** a bounded deterministic schedule/checkpoint core and authority-side UE resident projection now exist in `CountySimCore::CountyPopulation` and `UCountyPopulationSubsystem`. This does not close G001: the county map has no reviewed anchor placement, and household budgets, complete persistence/multiplayer behavior, rendered gameplay evidence, and the 100-household acceptance suite remain open. See [NPC simulation](NPC_SIMULATION.md#current-implementation-checkpoint--2026-12-18).
+
 - [ ] G001.01 Record current baseline evidence, assumptions, risks, and explicitly missing verification.
 - [ ] G001.02 Trace this deliverable to governing GDD, plan, engineering, and acceptance requirements.
 - [ ] G001.03 Name accountable owner, backup owner, approver, dependencies, and implementation sequence.

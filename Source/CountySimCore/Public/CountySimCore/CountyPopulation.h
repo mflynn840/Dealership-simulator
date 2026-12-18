@@ -94,6 +94,7 @@ public:
     bool generate(const PopulationConfig& config, std::int64_t initial_minute);
     /** Returns whether all complete intervals through absolute_minute were processed. */
     bool advance_to(std::int64_t absolute_minute, std::uint32_t max_steps = default_step_budget);
+    bool set_health(EntityId id, std::uint8_t health);
     bool mark_dead(EntityId id);
     /** Completes a meal already paid for or withdrawn through the authoritative inventory owner. */
     bool acknowledge_meal(EntityId id, std::uint64_t committed_sequence);

@@ -227,7 +227,7 @@ public:
 	static constexpr const TCHAR* DefaultSlotName = TEXT("CountyWorldState");
 	static constexpr int32 DefaultUserIndex = 0;
 
-	static constexpr int32 CurrentSchemaVersion = 2;
+	static constexpr int32 CurrentSchemaVersion = 3;
 
 	bool IsCompatible() const;
 	bool MigrateToCurrentVersion();
@@ -293,6 +293,10 @@ public:
 	/** Core jobs, stock, payroll, loans, contracts, and other county service records. */
 	UPROPERTY()
 	TArray<uint8> BusinessCheckpoint;
+
+	/** Deterministic resident schedules, needs, identity, and health from CountySimCore. */
+	UPROPERTY()
+	TArray<uint8> PopulationCheckpoint;
 
 	UPROPERTY()
 	double SimulationSeconds = 0.0;

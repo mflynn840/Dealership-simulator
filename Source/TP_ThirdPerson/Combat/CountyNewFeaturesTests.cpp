@@ -267,6 +267,10 @@ bool FCountyEconomyConstructionPart2Test::RunTest(const FString& Parameters)
 			ECountyMachineKind::CuringRack,
 			ECountyMachineKind::AirScrubber
 		};
+		// The SynthesisStation is policy-gated; make the test world explicitly permit it.
+		FCountyWorldPolicyState TestPolicy = ConSys->GetWorldPolicy();
+		TestPolicy.bAllowRestrictedLab = true;
+		ConSys->SetWorldPolicy(TestPolicy);
 		TestTrue(TEXT("Order materials and equipment from BuildMart"),
 			ConSys->OrderMaterialsAndEquipment(PlotId, OrderMats, OrderMachines));
 		TestTrue(TEXT("Balance debited on BuildMart order"), ConSys->GetPlayerBalanceCents() < 98500000LL);

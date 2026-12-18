@@ -329,11 +329,19 @@ bool CountyPopulation::advance_to(std::int64_t absolute_minute, std::uint32_t ma
 }
 
 bool CountyPopulation::mark_dead(EntityId id) {
+    return set_health(id, 0);
+}
+
+bool CountyPopulation::set_health(EntityId id, std::uint8_t health) {
+    if (health > 100) return false;
     auto resident = std::ranges::find(state_.residents, id, &ResidentState::id);
     if (resident == state_.residents.end()) return false;
-    resident->health = 0;
-    resident->activity = ResidentActivity::Dead;
-    resident->destination = {};
+    if (health > 0 && resident->activity == ResidentActivity::Dead) return false;
+    resident->health = health;
+    if (health == 0) {
+        resident->activity = ResidentActivity::Dead;
+        resident->destination = {};
+    }
     return true;
 }
 
