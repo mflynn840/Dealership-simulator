@@ -1598,12 +1598,13 @@ void UCountyConstructionSubsystem::InitDealershipAndProductCatalog()
 {
 	DealershipCars.Reset();
 	auto AddCar = [this](const TCHAR* Id, const TCHAR* Name, const TCHAR* Cat, const int64 PriceCents,
-		const int32 HP, const int32 VarIdx, const FLinearColor Col, const TCHAR* Hint)
+		const int32 HP, const int32 VarIdx, const FLinearColor Col, const TCHAR* Hint, const bool bSpecialOrder)
 	{
 		FCountyDealershipCarSpec C;
 		C.CarId = Id;
 		C.DisplayName = Name;
 		C.Category = Cat;
+		C.bSpecialOrder = bSpecialOrder;
 		C.PriceCents = PriceCents;
 		C.Horsepower = HP;
 		C.VariantIndex = VarIdx;
@@ -1612,16 +1613,29 @@ void UCountyConstructionSubsystem::InitDealershipAndProductCatalog()
 		DealershipCars.Add(C);
 	};
 
-	AddCar(TEXT("car_trail_buggy"),     TEXT("County Trail Buggy"),        TEXT("Offroad"),    1250000, 195, 0, FLinearColor(0.54f, 0.48f, 0.30f, 1.0f), TEXT("OffroadBuggy"));
-	AddCar(TEXT("car_apex_coupe"),      TEXT("Apex GT Sports Coupe"),      TEXT("Sports"),     4200000, 440, 1, FLinearColor(0.78f, 0.08f, 0.08f, 1.0f), TEXT("SportsCar"));
-	AddCar(TEXT("car_midnight_gt"),     TEXT("Midnight Track GT"),         TEXT("Super"),      5800000, 560, 2, FLinearColor(0.08f, 0.09f, 0.11f, 1.0f), TEXT("SportsCar"));
-	AddCar(TEXT("car_gold_roadster"),   TEXT("Gold Coast Roadster"),       TEXT("Luxury"),     4950000, 465, 3, FLinearColor(0.84f, 0.64f, 0.18f, 1.0f), TEXT("SportsCar"));
-	AddCar(TEXT("car_cargo_van"),       TEXT("Enterprise High-Roof Van"),  TEXT("Commercial"), 2850000, 275, 4, FLinearColor(0.92f, 0.93f, 0.95f, 1.0f), TEXT("CargoVan"));
-	AddCar(TEXT("car_buildmart_van"),   TEXT("BuildMart Utility Van"),     TEXT("Fleet"),      3100000, 290, 5, FLinearColor(0.92f, 0.40f, 0.06f, 1.0f), TEXT("CargoVan"));
-	AddCar(TEXT("car_civic_sedan"),     TEXT("Civic Commuter Sedan"),      TEXT("Sedan"),      1850000, 205, 6, FLinearColor(0.68f, 0.72f, 0.77f, 1.0f), TEXT("Sedan"));
-	AddCar(TEXT("car_rancher_pickup"),  TEXT("Rancher 4x4 Pickup"),        TEXT("Truck"),      3400000, 345, 7, FLinearColor(0.14f, 0.42f, 0.22f, 1.0f), TEXT("Pickup"));
-	AddCar(TEXT("car_overland_suv"),    TEXT("Overland Family SUV"),       TEXT("SUV"),        3650000, 320, 8, FLinearColor(0.12f, 0.24f, 0.56f, 1.0f), TEXT("SUV"));
-	AddCar(TEXT("car_interceptor"),     TEXT("County Interceptor Cruiser"),TEXT("Cruiser"),    4400000, 480, 9, FLinearColor(0.10f, 0.12f, 0.16f, 1.0f), TEXT("Cruiser"));
+	// Public sports and utility showroom: 8 sport models and 9 useful personal/work vehicles.
+	AddCar(TEXT("car_trail_buggy"),       TEXT("County Trail 4x4"),             TEXT("Utility"),     1250000, 195,  0, FLinearColor(0.54f, 0.48f, 0.30f, 1.0f), TEXT("OffroadBuggy"), false);
+	AddCar(TEXT("car_apex_coupe"),        TEXT("Apex GT Sports Coupe"),         TEXT("Sport"),       4200000, 440,  1, FLinearColor(0.78f, 0.08f, 0.08f, 1.0f), TEXT("SportsCar"), false);
+	AddCar(TEXT("car_midnight_gt"),       TEXT("Midnight Track GT"),            TEXT("Sport"),       5800000, 560,  2, FLinearColor(0.08f, 0.09f, 0.11f, 1.0f), TEXT("CitySport05"), false);
+	AddCar(TEXT("car_gold_roadster"),     TEXT("Gold Coast Touring Coupe"),     TEXT("Sport"),       4950000, 465,  3, FLinearColor(0.84f, 0.64f, 0.18f, 1.0f), TEXT("CitySport07"), false);
+	AddCar(TEXT("car_cargo_van"),         TEXT("Enterprise High-Roof Van"),    TEXT("Utility"),     2850000, 275,  4, FLinearColor(0.92f, 0.93f, 0.95f, 1.0f), TEXT("CargoVan"), false);
+	AddCar(TEXT("car_buildmart_van"),     TEXT("BuildMart Utility Van"),       TEXT("Utility"),     3100000, 290,  5, FLinearColor(0.92f, 0.40f, 0.06f, 1.0f), TEXT("CityVan01"), false);
+	AddCar(TEXT("car_civic_sedan"),       TEXT("Civic Commuter Sport Sedan"),  TEXT("Sport"),       1850000, 205,  6, FLinearColor(0.68f, 0.72f, 0.77f, 1.0f), TEXT("CitySport02"), false);
+	AddCar(TEXT("car_rancher_pickup"),    TEXT("Rancher Work Truck"),           TEXT("Utility"),     3400000, 345,  7, FLinearColor(0.14f, 0.42f, 0.22f, 1.0f), TEXT("CityTruck04"), false);
+	AddCar(TEXT("car_overland_suv"),      TEXT("Overland Family SUV"),          TEXT("Utility"),     3650000, 320,  8, FLinearColor(0.12f, 0.24f, 0.56f, 1.0f), TEXT("FabSUV"), false);
+	AddCar(TEXT("car_interceptor"),       TEXT("Pinnacle Sport Sedan"),          TEXT("Sport"),       4400000, 480,  9, FLinearColor(0.10f, 0.12f, 0.16f, 1.0f), TEXT("CitySport03"), false);
+	AddCar(TEXT("car_townline_hatch"),    TEXT("Townline Sport Hatch"),         TEXT("Sport"),       2390000, 205, 10, FLinearColor(0.18f, 0.42f, 0.78f, 1.0f), TEXT("FabHatchback"), false);
+	AddCar(TEXT("car_roadline_sport"),    TEXT("Roadline Performance Coupe"),   TEXT("Sport"),       4680000, 425, 11, FLinearColor(0.78f, 0.12f, 0.08f, 1.0f), TEXT("FabSportsCar"), false);
+	AddCar(TEXT("car_workhorse_pickup"),  TEXT("Workhorse 4x4 Pickup"),          TEXT("Utility"),     3280000, 310, 12, FLinearColor(0.20f, 0.38f, 0.22f, 1.0f), TEXT("FabPickup"), false);
+	AddCar(TEXT("car_enterprise_box"),    TEXT("Enterprise Box Truck"),         TEXT("Utility"),     4250000, 250, 13, FLinearColor(0.82f, 0.84f, 0.86f, 1.0f), TEXT("FabBoxTruck"), false);
+	AddCar(TEXT("car_enterprise_flatbed"),TEXT("Enterprise Flatbed"),           TEXT("Utility"),     3980000, 285, 14, FLinearColor(0.36f, 0.40f, 0.34f, 1.0f), TEXT("FabFlatbed"), false);
+	AddCar(TEXT("car_track_special"),     TEXT("County Apex Track Special"),    TEXT("Sport"),       5350000, 515, 15, FLinearColor(0.50f, 0.10f, 0.72f, 1.0f), TEXT("CitySport06"), false);
+	AddCar(TEXT("car_metro_van"),         TEXT("Metro Delivery Van"),           TEXT("Utility"),     3250000, 300, 16, FLinearColor(0.84f, 0.88f, 0.92f, 1.0f), TEXT("CityVan09"), false);
+
+	// Heavy county fleet bodies remain contract special orders, outside the retail display pads.
+	AddCar(TEXT("fleet_county_semi"),     TEXT("County Freight Semi"),          TEXT("County Fleet"), 14500000, 450, 17, FLinearColor(0.24f, 0.30f, 0.38f, 1.0f), TEXT("CitySemi08"), true);
+	AddCar(TEXT("fleet_county_bus"),      TEXT("County Transit Bus"),            TEXT("County Fleet"), 11800000, 320, 18, FLinearColor(0.20f, 0.38f, 0.72f, 1.0f), TEXT("CityBus10"), true);
+	AddCar(TEXT("fleet_county_refuse"),   TEXT("County Refuse Truck"),           TEXT("County Fleet"), 13200000, 360, 19, FLinearColor(0.18f, 0.42f, 0.22f, 1.0f), TEXT("CityRefuse11"), true);
 
 	// Seed ALL 24 Starter Product Catalog items from Docs/plan/ITEM_CATALOG.md (CAT-02)
 	ProductCatalog.Reset();

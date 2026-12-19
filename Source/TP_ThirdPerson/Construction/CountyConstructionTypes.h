@@ -504,6 +504,10 @@ struct TP_THIRDPERSON_API FCountyDealershipCarSpec
 	UPROPERTY(BlueprintReadOnly)
 	FString Category;
 
+	/** Fleet or heavy commercial vehicle that is ordered by contract instead of displayed as retail stock. */
+	UPROPERTY(BlueprintReadOnly)
+	bool bSpecialOrder = false;
+
 	UPROPERTY(BlueprintReadOnly)
 	int64 PriceCents = 2500000;
 
@@ -517,7 +521,7 @@ struct TP_THIRDPERSON_API FCountyDealershipCarSpec
 	FLinearColor PaintColor = FLinearColor(0.75f, 0.12f, 0.10f, 1.0f);
 
 	UPROPERTY(BlueprintReadOnly)
-	FString ChassisHint; // "SportsCar", "OffroadBuggy", "CargoVan", "Sedan", "Pickup", "SUV", "Cruiser"
+	FString ChassisHint; // County chassis families and optional locally licensed Fab vehicle bodies
 };
 
 USTRUCT(BlueprintType)

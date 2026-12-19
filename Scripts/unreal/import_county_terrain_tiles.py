@@ -55,14 +55,29 @@ def _configure_landscape_paint(
     source_landscape: unreal.Landscape,
     landscape_subsystem: unreal.LandscapeEditorSubsystem,
     vertex_count: int,
-) -> dict[str, dict[str, float]]:
+) -> dict[str, object]:
     """Copy the source landscape's paint layers and initialize the terrain as Ground."""
     source_layers = {
         str(layer_name): source_landscape.get_target_layer_info(layer_name)
         for layer_name in source_landscape.get_target_layer_names()
     }
     target_names = [str(layer_name) for layer_name in landscape.get_target_layer_names()]
-    if not target_names or not any(name.casefold() == "ground" for name in target_names):
+    # M_CountyLandscape currently shades the whole landscape directly and does
+    # not contain LandscapeLayerBlend/LayerSample nodes. UE therefore exposes
+    # no paint targets on the newly created outer tiles. The material itself
+    # still renders correctly without weight maps; do not fail world generation
+    # or create a fake layer that the material cannot consume.
+    if not target_names:
+        unreal.log_warning(
+            f"County terrain {landscape.get_actor_label()}: material has no paint targets; "
+            "keeping the direct grass material without weight maps."
+        )
+        return {
+            "status": "material_has_no_paint_targets",
+            "material": LANDSCAPE_MATERIAL,
+            "ground_weightmap": "not applicable; material has no Landscape paint nodes",
+        }
+    if not any(name.casefold() == "ground" for name in target_names):
         raise RuntimeError(f"Landscape {landscape.get_actor_label()} has no Ground target layer: {target_names}")
 
     for layer_name in target_names:
@@ -263,7 +278,7 @@ def main() -> None:
     _import_smoothed_core_if_needed(source_landscape, landscape_subsystem)
     created: list[str] = []
     reused: list[str] = []
-    paint_diagnostics: dict[str, dict[str, dict[str, float]]] = {}
+    paint_diagnostics: dict[str, dict[str, object]] = {}
     for tile in manifest:
         tile_id = tile["tile_id"]
         if tile_id in existing:

@@ -26,6 +26,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Animation/AnimInstance.h"
 #include "Animation/AnimSingleNodeInstance.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "InputMappingContext.h"
@@ -34,11 +35,13 @@
 #include "ChaosVehicleWheel.h"
 #include "TransmissionSystem.h"
 #include "Engine/SkeletalMesh.h"
+#include "PhysicsEngine/PhysicsAsset.h"
 #include "GameFramework/GameUserSettings.h"
 #include "InputAction.h"
 #include "CountySimUI/GraphicsSettingsWidget.h"
 #include "Construction/CountyBusinessActors.h"
 #include "CountyGameplayContracts/CountyVehicleInterfaces.h"
+#include "CountyGameplayContracts/DealershipVehicleAssets.h"
 
 namespace
 {
@@ -439,6 +442,112 @@ bool FEnterpriseCountyDealershipVariantChassisTest::RunTest(const FString& Param
 		TestNotNull(TEXT("The physics chassis retains its wheel collision asset"), PhysicsChassis->GetPhysicsAsset());
 	}
 	TestNotNull(TEXT("The dealership vehicle owns a Chaos wheeled movement component"), Vehicle->GetChaosVehicleMovement().Get());
+	Vehicle->Destroy();
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FEnterpriseCountyDealershipLicensedVehicleAssetsTest,
+	"EnterpriseCounty.Vehicle.DealershipLicensedVehicleAssets",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEnterpriseCountyDealershipLicensedVehicleAssetsTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	if (!TestNotNull(TEXT("The editor world is available"), World))
+	{
+		return false;
+	}
+
+	const TArray<FCountyDealershipVehicleAssetDefinition>& Definitions = GetCountyDealershipVehicleAssetDefinitions();
+	TestEqual(TEXT("Six Vehicle Variety Pack and eleven City Sample bodies are mapped"), Definitions.Num(), 17);
+	TSet<FName> UniqueHints;
+	FActorSpawnParameters SpawnParameters;
+	SpawnParameters.ObjectFlags |= RF_Transient;
+	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	ACountyDealershipVehiclePawn* Vehicle = World->SpawnActor<ACountyDealershipVehiclePawn>(
+		ACountyDealershipVehiclePawn::StaticClass(), FVector(0.0f, 0.0f, 250.0f), FRotator::ZeroRotator, SpawnParameters);
+	if (!TestNotNull(TEXT("A temporary dealership vehicle is available for source setup checks"), Vehicle))
+	{
+		return false;
+	}
+
+	for (const FCountyDealershipVehicleAssetDefinition& Definition : Definitions)
+	{
+		TestTrue(FString::Printf(TEXT("Chassis hint %s is unique"), *Definition.ChassisHint.ToString()),
+			!UniqueHints.Contains(Definition.ChassisHint));
+		UniqueHints.Add(Definition.ChassisHint);
+
+		USkeletalMesh* SourceMesh = Cast<USkeletalMesh>(Definition.SkeletalMesh.TryLoad());
+		UPhysicsAsset* SourcePhysics = Cast<UPhysicsAsset>(Definition.PhysicsAsset.TryLoad());
+		UClass* SourceAnimation = Definition.bUsePoseableSkeletalVisual
+			? nullptr
+			: LoadClass<UAnimInstance>(nullptr, *Definition.AnimationClass.ToString());
+		TestNotNull(FString::Printf(TEXT("%s skeletal chassis loads"), *Definition.ChassisHint.ToString()), SourceMesh);
+		TestNotNull(FString::Printf(TEXT("%s physics asset loads"), *Definition.ChassisHint.ToString()), SourcePhysics);
+		if (!Definition.bUsePoseableSkeletalVisual)
+		{
+			TestNotNull(FString::Printf(TEXT("%s vehicle animation loads"), *Definition.ChassisHint.ToString()), SourceAnimation);
+		}
+		if (!SourceMesh || !SourcePhysics || (!Definition.bUsePoseableSkeletalVisual && !SourceAnimation))
+		{
+			continue;
+		}
+
+		TestTrue(FString::Printf(TEXT("%s configures four or six wheels"), *Definition.ChassisHint.ToString()),
+			Definition.Wheels.Num() == 4 || Definition.Wheels.Num() == 6);
+		for (const FCountyDealershipWheelAssetDefinition& Wheel : Definition.Wheels)
+		{
+			TestTrue(FString::Printf(TEXT("%s has physics wheel bone %s"), *Definition.ChassisHint.ToString(), *Wheel.PhysicsBone.ToString()),
+				SourceMesh->GetRefSkeleton().FindBoneIndex(Wheel.PhysicsBone) != INDEX_NONE);
+			TestNotNull(FString::Printf(TEXT("%s wheel class %s loads"), *Definition.ChassisHint.ToString(), *Wheel.WheelClass.ToString()),
+				LoadClass<UChaosVehicleWheel>(nullptr, *Wheel.WheelClass.ToString()));
+			if (Wheel.VisualMesh.IsValid())
+			{
+				TestNotNull(FString::Printf(TEXT("%s wheel visual %s loads"), *Definition.ChassisHint.ToString(), *Wheel.VisualMesh.ToString()),
+					Cast<UStaticMesh>(Wheel.VisualMesh.TryLoad()));
+				TestTrue(FString::Printf(TEXT("%s visual wheel bone %s exists"), *Definition.ChassisHint.ToString(), *Wheel.VisualBone.ToString()),
+					SourceMesh->GetRefSkeleton().FindBoneIndex(Wheel.VisualBone) != INDEX_NONE);
+			}
+		}
+		if (Definition.StaticBodyMesh.IsValid())
+		{
+			TestNotNull(FString::Printf(TEXT("%s static body visual loads"), *Definition.ChassisHint.ToString()),
+				Cast<UStaticMesh>(Definition.StaticBodyMesh.TryLoad()));
+		}
+
+		Vehicle->ConfigureModelVariant(Definition.ChassisHint.ToString(), Definition.ChassisHint.ToString(), FLinearColor::White, 330);
+		TestTrue(FString::Printf(TEXT("%s applies the expected Chaos mesh"), *Definition.ChassisHint.ToString()),
+			Vehicle->GetMesh()->GetSkeletalMeshAsset() == SourceMesh);
+		if (Definition.bUsePoseableSkeletalVisual)
+		{
+			UPoseableMeshComponent* PoseableVisual = Vehicle->GetPoseableVehicleVisual();
+			TestNotNull(FString::Printf(TEXT("%s creates a poseable body visual"), *Definition.ChassisHint.ToString()), PoseableVisual);
+			if (PoseableVisual)
+			{
+				TestTrue(FString::Printf(TEXT("%s poseable visual uses its licensed mesh"), *Definition.ChassisHint.ToString()),
+					PoseableVisual->GetSkinnedAsset() == SourceMesh);
+				TestTrue(FString::Printf(TEXT("%s poseable visual is rendered"), *Definition.ChassisHint.ToString()), PoseableVisual->IsVisible());
+			}
+		}
+		else
+		{
+			TestTrue(FString::Printf(TEXT("%s creates its compatible runtime animation instance"), *Definition.ChassisHint.ToString()),
+				Vehicle->GetMesh()->GetAnimInstance() && Vehicle->GetMesh()->GetAnimInstance()->GetClass() == SourceAnimation);
+		}
+		TestTrue(FString::Printf(TEXT("%s applies the source mass"), *Definition.ChassisHint.ToString()),
+			FMath::IsNearlyEqual(Vehicle->GetChaosVehicleMovement()->Mass, Definition.MassKg));
+		TestEqual(FString::Printf(TEXT("%s applies every source wheel"), *Definition.ChassisHint.ToString()),
+			Vehicle->GetChaosVehicleMovement()->WheelSetups.Num(), Definition.Wheels.Num());
+		TestEqual(FString::Printf(TEXT("%s applies the source collision asset"), *Definition.ChassisHint.ToString()),
+			Vehicle->GetMesh()->GetPhysicsAsset(), SourcePhysics);
+		if (!Definition.bRenderSkeletalMesh)
+		{
+			TestTrue(FString::Printf(TEXT("%s advances hidden wheel bones for its static visual meshes"), *Definition.ChassisHint.ToString()),
+				Vehicle->GetMesh()->VisibilityBasedAnimTickOption == EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones);
+		}
+	}
+
 	Vehicle->Destroy();
 	return true;
 }

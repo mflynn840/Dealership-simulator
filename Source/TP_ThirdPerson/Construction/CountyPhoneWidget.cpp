@@ -1298,9 +1298,10 @@ void UCountyPhoneWidget::RebuildTabContents()
 			DynamicListBox->AddChildToVerticalBox(MakePhoneText(*WidgetTree, FText::FromString(Car.DisplayName), 15, PhoneInk, true))
 				->SetPadding(FMargin(0.0f, 12.0f, 0.0f, 3.0f));
 			DynamicListBox->AddChildToVerticalBox(MakePhoneText(*WidgetTree, FText::Format(
-				NSLOCTEXT("CountyPhone", "VehicleListing", "{0}  ·  {1} hp  ·  {2}{3}"), FText::FromString(Car.Category),
+				NSLOCTEXT("CountyPhone", "VehicleListing", "{0}  ·  {1} hp  ·  {2}{3}{4}"), FText::FromString(Car.Category),
 				FText::AsNumber(Car.Horsepower), FText::AsCurrencyBase(Car.PriceCents, TEXT("USD")),
-				bOwned ? NSLOCTEXT("CountyPhone", "VehicleOwned", "  ·  Owned") : FText::GetEmpty()), 12, PhoneMuted));
+				bOwned ? NSLOCTEXT("CountyPhone", "VehicleOwned", "  ·  Owned") : FText::GetEmpty(),
+				Car.bSpecialOrder ? NSLOCTEXT("CountyPhone", "VehicleSpecialOrder", "  ·  County fleet contract order") : FText::GetEmpty()), 12, PhoneMuted));
 			FCountyMarketplaceRequest Request;
 			Request.Kind = ECountyMarketplaceListingKind::Vehicle;
 			Request.ListingId = Car.CarId;

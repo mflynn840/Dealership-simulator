@@ -3,9 +3,11 @@ param(
 	[ValidateSet("Development", "Shipping")]
 	[string]$Configuration = "Shipping",
 	[string]$EngineRoot = $env:UE_WINDOWS_ROOT,
+	[string]$FabVehicleSourceProjectRoot = 'C:\EnterpriseCountyBuild',
 	[string]$WorkspaceRoot = (Join-Path $env:LOCALAPPDATA "EnterpriseCounty\WindowsBuild\PackageStage"),
 	[string]$ArchiveRoot = (Join-Path $env:LOCALAPPDATA "EnterpriseCounty\Builds\Windows"),
 	[string]$EditorBuildCacheRoot,
+	[switch]$StageOnly,
 	[switch]$SkipBuildEditor,
 	[switch]$Launch
 )
@@ -52,7 +54,8 @@ New-Item -ItemType Directory -Force -Path $ProjectRoot, $ArchiveDirectory | Out-
 # than a project mounted from the WSL UNC share. Keep source files and assets in sync.
 $ExcludedDirectories = @(
 	".git", "Binaries", "Intermediate", "Saved", "DerivedDataCache",
-	"Artifacts", "build", "Docs", "Tests", "Scripts", ".github", ".vscode"
+	"Artifacts", "build", "Docs", "Tests", "Scripts", ".github", ".vscode", "outside_resources",
+	".venv", "node_modules", ".pytest_cache"
 ) | ForEach-Object { Join-Path $SourceRoot $_ }
 $RobocopyArguments = @($SourceRoot, $ProjectRoot, "/MIR", "/R:2", "/W:1", "/COPY:DAT", "/DCOPY:DAT", "/NFL", "/NDL", "/NP", "/XD") + $ExcludedDirectories
 
@@ -87,6 +90,20 @@ try {
 
 if (-not (Test-Path $ProjectFile)) {
 	throw "Project staging completed without $ProjectFile."
+}
+
+# Fab Standard License source assets stay out of public Git. The trusted local
+# Windows release runner stages the user's licensed source into this disposable
+# package workspace and cooks it into the game product.
+$FabAssetStager = Join-Path $PSScriptRoot 'stage_local_fab_vehicle_assets.ps1'
+if (-not (Test-Path -LiteralPath $FabAssetStager -PathType Leaf)) {
+	throw "Fab vehicle staging script is missing: $FabAssetStager"
+}
+& $FabAssetStager -SourceProjectRoot $FabVehicleSourceProjectRoot -DestinationProjectRoot $ProjectRoot
+
+if ($StageOnly) {
+	Write-Host "Windows project synchronized and licensed Fab assets staged: $ProjectRoot"
+	return
 }
 
 if ($SkipBuildEditor -and -not $EditorBuildCacheRoot) {

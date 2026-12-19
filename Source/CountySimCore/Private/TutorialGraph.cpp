@@ -1,6 +1,7 @@
 #include "CountySimCore/TutorialGraph.h"
 
 #include <algorithm>
+#include <iterator>
 #include <sstream>
 #include <utility>
 
@@ -59,6 +60,20 @@ std::vector<TutorialStopDef> short_route_stops() {
     return stops;
 }
 
+std::vector<TutorialStopDef> full_route_stops() {
+    auto stops = short_route_stops();
+    const auto transport = std::find_if(stops.begin(), stops.end(), [](const TutorialStopDef& stop) {
+        return stop.stop == TutorialStopId::Transport;
+    });
+    if (transport != stops.end()) {
+        stops.insert(std::next(transport), {TutorialStopId::Fuel, "Fuel and payments",
+            DefinitionId::parse("anchor.fuel_pump").value(), true,
+            TutorialObjective::FuelIncreaseAndApprovedTransaction,
+            "Cars don't run forever. Keep an eye on your fuel gauge, especially if you're heading out into the countryside."});
+    }
+    return stops;
+}
+
 } // namespace
 
 TutorialRoute TutorialRoute::short_route() noexcept {
@@ -68,10 +83,9 @@ TutorialRoute TutorialRoute::short_route() noexcept {
 }
 
 TutorialRoute TutorialRoute::full_route() noexcept {
-    // The full route is authored when fuel, industry, housing, law and medical
-    // anchors exist in the production map. Until then it degrades to the short
-    // route so completion never depends on unimplemented systems.
-    return short_route();
+    TutorialRoute route;
+    route.stops_ = full_route_stops();
+    return route;
 }
 
 std::optional<TutorialStopDef> TutorialRoute::find(TutorialStopId stop) const noexcept {

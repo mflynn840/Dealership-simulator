@@ -7,6 +7,9 @@
 #include "TP_VehicleAdv.h"
 
 #include <cstdint>
+#include <algorithm>
+#include <cstddef>
+#include <iterator>
 
 #include "Blueprint/UserWidget.h"
 #include "Components/CapsuleComponent.h"
@@ -75,12 +78,13 @@ void ATutorialGuideCharacter::ConfirmGuidelineStop(FName StopAnchor)
     if (!TourController || bTourPaused) return;
 
     const int32 StopIndex = StopAnchors.IndexOfByKey(StopAnchor);
-    if (StopIndex == INDEX_NONE) return;
+    const auto& RouteStops = TourController->route().stops();
+    if (StopIndex == INDEX_NONE || RouteStops.empty() ||
+        static_cast<size_t>(StopIndex) >= RouteStops.size()) return;
 
-    // Map the anchor to the matching sim stop and acknowledge it.
-    static_assert(static_cast<int32>(county::sim::TutorialStopId::Departure) == 7,
-        "anchor table must match the sim route order");
-    const auto Stop = static_cast<county::sim::TutorialStopId>(StopIndex);
+    // Anchor order follows the selected route; enum IDs stay stable even when
+    // the extended route inserts a stop between existing short-route stops.
+    const county::sim::TutorialStopId Stop = RouteStops[static_cast<size_t>(StopIndex)].stop;
 
     const auto Definition = TourController->route().find(Stop);
     if (!Definition) return;
@@ -130,8 +134,14 @@ FText ATutorialGuideCharacter::GetGuidelineSummary() const
 
 FName ATutorialGuideCharacter::GetActiveStopAnchor() const
 {
-    const int32 ActiveIndex = TourController
-        ? static_cast<int32>(TourController->active_stop()) : INDEX_NONE;
+    if (!TourController) return FName();
+    const auto& RouteStops = TourController->route().stops();
+    const auto It = std::find_if(RouteStops.begin(), RouteStops.end(), [this](const auto& Stop)
+    {
+        return Stop.stop == TourController->active_stop();
+    });
+    if (It == RouteStops.end()) return FName();
+    const int32 ActiveIndex = static_cast<int32>(std::distance(RouteStops.begin(), It));
     return StopAnchors.IsValidIndex(ActiveIndex) ? StopAnchors[ActiveIndex] : FName();
 }
 
@@ -145,7 +155,13 @@ bool ATutorialGuideCharacter::Interact_Implementation(AActor* Interactor)
     if (!TourController) return false;
     const county::sim::TutorialStopId Active = TourController->active_stop();
 
-    const int32 ActiveIndex = static_cast<int32>(Active);
+    const auto& RouteStops = TourController->route().stops();
+    const auto It = std::find_if(RouteStops.begin(), RouteStops.end(), [Active](const auto& Stop)
+    {
+        return Stop.stop == Active;
+    });
+    if (It == RouteStops.end()) return false;
+    const int32 ActiveIndex = static_cast<int32>(std::distance(RouteStops.begin(), It));
     if (!StopAnchors.IsValidIndex(ActiveIndex)) return false;
 
     PublishStopLine(ActiveIndex);
@@ -173,11 +189,11 @@ void ATutorialGuideCharacter::PublishStopLine(int32 StopIndex)
 {
     if (!TourController || !StopAnchors.IsValidIndex(StopIndex)) return;
 
-    const auto Stop = static_cast<county::sim::TutorialStopId>(StopIndex);
-    const auto Definition = TourController->route().find(Stop);
-    if (!Definition) return;
+    const auto& RouteStops = TourController->route().stops();
+    if (static_cast<size_t>(StopIndex) >= RouteStops.size()) return;
+    const auto& Definition = RouteStops[static_cast<size_t>(StopIndex)];
 
-    const FText Line = FText::FromString(UTF8_TO_TCHAR(Definition->authored_line.c_str()));
+    const FText Line = FText::FromString(UTF8_TO_TCHAR(Definition.authored_line.c_str()));
     if (PromptWidget)
     {
         PromptWidget->ShowGuideLine(Line);

@@ -53,6 +53,7 @@ from county_world_setdressing import (  # noqa: E402
     tree_orientation_and_base,
 )
 from county_world_terrain import height_at_world_cm, read_core_heightmap  # noqa: E402
+from county_world_instancing import spawn_hism_clusters  # noqa: E402
 
 
 CIVIC_SITES = (
@@ -1219,85 +1220,19 @@ def _spawn_hism_clusters(
     material: unreal.MaterialInterface | None = None,
 ) -> int:
     """Create persisted HISM components in 500 m World Partition cells."""
-    subobject_subsystem = unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem)
-    casts_shadow = name.startswith(("FT_CountyTree_", "CountyTree_"))
-    groups: dict[tuple[int, int], list[unreal.Transform]] = defaultdict(list)
-    actor_centres: dict[tuple[int, int], tuple[float, float, float]] = {}
-    for transform in transforms:
-        world_position = transform.translation
-        local_x = world_position.x - _ANCHOR[0]
-        local_y = world_position.y - _ANCHOR[1]
-        cell = (math.floor(local_x / HISM_CELL_SIZE_CM), math.floor(local_y / HISM_CELL_SIZE_CM))
-        centre_x = _ANCHOR[0] + (cell[0] + 0.5) * HISM_CELL_SIZE_CM
-        centre_y = _ANCHOR[1] + (cell[1] + 0.5) * HISM_CELL_SIZE_CM
-        centre_z = height_at_world_cm(_CORE, centre_x, centre_y)
-        actor_centres[cell] = (centre_x, centre_y, centre_z)
-        local_transform = unreal.Transform()
-        local_transform.translation = unreal.Vector(
-            world_position.x - centre_x,
-            world_position.y - centre_y,
-            world_position.z - centre_z,
-        )
-        local_transform.rotation = transform.rotation
-        local_transform.scale3d = transform.scale3d
-        groups[cell].append(local_transform)
-
-    for cell, cell_transforms in sorted(groups.items()):
-        centre = actor_centres[cell]
-        location = unreal.Vector(*centre)
-        rotation = unreal.Rotator()
-        actor = actor_subsystem.spawn_actor_from_class(unreal.StaticMeshActor, location, rotation)
-        if actor is None:
-            raise RuntimeError(f"Could not spawn HISM cluster {name} at cell {cell}")
-        label = f"CountyWorldHISM_{name}_Cell_{cell[0]:+03d}_{cell[1]:+03d}"
-        actor.set_actor_label(label)
-        _tag(actor, label, ("CountyWorldHISM",))
-        root = actor.get_component_by_class(unreal.StaticMeshComponent)
-        if root is None:
-            raise RuntimeError(f"Generated HISM host {label} has no root mesh component")
-        root.set_editor_property("static_mesh", None)
-        root.set_visibility(False, True)
-        root.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
-        root.set_editor_property("can_ever_affect_navigation", False)
-
-        handles = subobject_subsystem.k2_gather_subobject_data_for_instance(actor)
-        if not handles:
-            raise RuntimeError(f"Could not gather subobjects for HISM host {label}")
-        params = unreal.AddNewSubobjectParams(
-            parent_handle=handles[0],
-            new_class=unreal.HierarchicalInstancedStaticMeshComponent,
-            blueprint_context=None,
-        )
-        component_handle, fail_reason = subobject_subsystem.add_new_subobject(params)
-        component_data = unreal.SubobjectDataBlueprintFunctionLibrary.get_data(component_handle)
-        component = unreal.SubobjectDataBlueprintFunctionLibrary.get_object(component_data)
-        if component is None:
-            raise RuntimeError(f"Could not add HISM component to {label}: {fail_reason}")
-        component.set_editor_property("static_mesh", mesh)
-        if material is not None:
-            for slot in range(component.get_num_materials()):
-                component.set_material(slot, material)
-        component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
-        component.set_editor_property("can_ever_affect_navigation", False)
-        component.set_editor_property("instance_start_cull_distance", min_cull)
-        component.set_editor_property("instance_end_cull_distance", max_cull)
-        component.set_editor_property("cast_shadow", casts_shadow)
-        component.set_editor_property("cast_dynamic_shadow", False)
-        component.set_editor_property("cast_static_shadow", casts_shadow)
-        try:
-            component.set_editor_property("mobility", unreal.ComponentMobility.STATIC)
-        except (AttributeError, TypeError, ValueError):
-            pass
-
-        for transform in cell_transforms:
-            if component.add_instance(transform, False) < 0:
-                raise RuntimeError(f"HISM component rejected an instance for {label}")
-        actual_count = component.get_instance_count()
-        if actual_count != len(cell_transforms):
-            raise RuntimeError(
-                f"HISM cluster {label} has {actual_count} instances; expected {len(cell_transforms)}"
-            )
-    return len(transforms)
+    return spawn_hism_clusters(
+        actor_subsystem,
+        mesh,
+        transforms,
+        name,
+        min_cull,
+        max_cull,
+        anchor_cm=_ANCHOR,
+        core=_CORE,
+        height_at_world_cm=height_at_world_cm,
+        cell_size_cm=HISM_CELL_SIZE_CM,
+        material=material,
+    )
 
 
 def _create_foliage(

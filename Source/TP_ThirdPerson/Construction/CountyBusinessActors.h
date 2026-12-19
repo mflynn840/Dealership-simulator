@@ -17,6 +17,7 @@ class UCountyCombatLifeComponent;
 class USkeletalMeshComponent;
 class USceneComponent;
 class UStaticMeshComponent;
+class USkeletalMeshComponent;
 class UTextRenderComponent;
 
 /** Interactive physical operations counter on an owned business plot ([E] executes next gameplay loop step). */
@@ -199,8 +200,8 @@ private:
 };
 
 /**
- * Physical Car Dealership Showroom Lot displaying all 10 purchasable vehicle models
- * with interactive Sales Counter ([E] cycles & purchases cars or opens Dealership Phone App).
+ * Physical dealership lot grouping public sport and utility stock into labeled sections,
+ * with county fleet bodies kept as contract special orders.
  */
 UCLASS()
 class TP_THIRDPERSON_API ACountyDealershipShowroom : public AActor, public ICountyInteractable
@@ -233,7 +234,11 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> Parts;
 
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<USkeletalMeshComponent>> SkeletalDisplayParts;
+
 	TArray<FCountyDealershipCarSpec> CachedCars;
+	int32 SpecialOrderCount = 0;
 	int32 SelectedIndex = 0;
 };
 

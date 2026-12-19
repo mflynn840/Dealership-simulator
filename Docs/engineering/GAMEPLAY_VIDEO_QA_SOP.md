@@ -14,6 +14,19 @@ Use LocalLLM's `gameplay-video-mcp` for Qwen 4-assisted review of real gameplay 
 2. Run the scenario in a disposable test world/save. Use actual player input and production gameplay code. Save the exact seed, input/replay, assertions, test log, engine/build, map, and current commit.
 3. Record the rendered session to MP4 with timestamps. Split long sessions into named clips: intro, door interactions, each weapon category, vehicle driving/entry/exit, and combined smoke flow. Preserve failures as well as passes. Do not use editor viewport stills or synthetic footage as gameplay proof.
 
+### Local capture fallback when Windows desktop recording is unavailable
+
+Use `Scripts/mcp_gameplay_video.py` only while a real PIE session is running. It samples the live game viewport through Epic's loopback Unreal MCP, retains each captured PNG for direct review, and encodes those rendered frames into an MP4 with the locally installed FFmpeg. Run it alongside the real-input gameplay scenario so the video covers the same authoritative run:
+
+```bash
+python3 Scripts/mcp_gameplay_video.py \
+  --port 8001 \
+  --output Saved/GameplayVideoQA/<run-id> \
+  --fps 5 --resolution 1280
+```
+
+The recorder waits for PIE, stops when PIE closes, and writes `gameplay.mp4`, `capture_manifest.json`, and every source frame under `frames/`. Use `gameplay_video_evidence.py prepare` with the resulting MP4, assertion report, log, and telemetry before Qwen review. The manifest records the sampled frame times and explicitly states that the MCP fallback contains **no audio**. This path supports visual review and Qwen triage; it cannot satisfy audio/voice acceptance or replace a continuous Windows desktop recording when UI/audio behavior is under review. Confirm rapid transitions against the retained PNGs and test telemetry because sampled frames may omit brief events.
+
 ## Analyze with LocalLLM/Qwen 4
 
 1. Use `gameplay-video-mcp.analyze_gameplay` with the recording's shared video path (or registered `video_id`), project ID `EnterpriseCounty`, current commit, scenario ID as `workflow_id`, and the scenario test/telemetry report path.

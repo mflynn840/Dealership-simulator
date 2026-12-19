@@ -165,7 +165,20 @@ void test_dealership_settles_each_vehicle_once() {
 }
 
 void test_tutorial_route_evidence_is_idempotent() {
-    TutorialTourController tour(TutorialRoute::short_route());
+    const auto short_route = TutorialRoute::short_route();
+    const auto full_route = TutorialRoute::full_route();
+    EXPECT(static_cast<std::uint8_t>(TutorialStopId::Retail) == 4);
+    EXPECT(static_cast<std::uint8_t>(TutorialStopId::Departure) == 6);
+    EXPECT(static_cast<std::uint8_t>(TutorialStopId::Fuel) == 7);
+    EXPECT(short_route.stops().size() == 7);
+    EXPECT(full_route.stops().size() == 8);
+    EXPECT(full_route.stops()[3].stop == TutorialStopId::Transport);
+    EXPECT(full_route.stops()[4].stop == TutorialStopId::Fuel);
+    EXPECT(full_route.stops()[4].interactive);
+    EXPECT(full_route.stops()[4].objective == TutorialObjective::FuelIncreaseAndApprovedTransaction);
+    EXPECT(full_route.find(TutorialStopId::Fuel)->anchor == DefinitionId::parse("anchor.fuel_pump").value());
+
+    TutorialTourController tour(short_route);
     EXPECT(!tour.is_completed());
     const auto evidence = id("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
     EXPECT(tour.complete_stop(TutorialStopId::Arrival, evidence, 1));

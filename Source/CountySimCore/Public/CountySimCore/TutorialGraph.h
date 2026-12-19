@@ -17,14 +17,14 @@ namespace county::sim {
  * evidence; information-only stops complete on the player's acknowledgement. */
 enum class TutorialStopId : std::uint8_t {
     Arrival = 0,
-    Controls,
-    TownHall,
-    Transport,
-    Fuel,
-    Retail,
-    Employment,
-    Departure,
-    Count
+    Controls = 1,
+    TownHall = 2,
+    Transport = 3,
+    Retail = 4,
+    Employment = 5,
+    Departure = 6,
+    Fuel = 7,
+    Count = 8
 };
 
 [[nodiscard]] std::string_view to_string(TutorialStopId stop) noexcept;

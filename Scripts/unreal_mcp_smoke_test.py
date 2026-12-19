@@ -26,19 +26,9 @@ def main() -> int:
 
     mcp = UnrealMCP(args.port)
     mcp.initialize()
-    listed, _ = mcp._post({
-        "jsonrpc": "2.0", "id": 2, "method": "tools/call",
-        "params": {"name": "call_tool", "arguments": {
-            "tool_name": "list_toolsets", "arguments": {},
-        }},
-    })
-    listing = "\n".join(
-        item.get("text", "") for item in listed.get("result", {}).get("content", [])
-        if item.get("type") == "text"
-    )
-    if "EditorToolset" not in listing:
-        raise RuntimeError("Connected MCP did not list Epic EditorToolset.")
-
+    # UE 5.9 may expose toolsets through the search meta-tools without putting
+    # every name in the default listing. Verify the intended editor capability
+    # by making a safe read call directly instead of treating that list as a gate.
     level = UnrealMCP.value(mcp.call("EditorToolset.LevelToolset.GetCurrentLevel"))
     if not isinstance(level, str) or not level.strip():
         raise RuntimeError(f"Editor returned no current level: {level!r}")
@@ -55,7 +45,7 @@ def main() -> int:
         "status": "passed",
         "gameplay_started": False,
         "mcp_url": f"http://127.0.0.1:{args.port}/mcp",
-        "editor_toolset_discovered": True,
+        "editor_toolset_call_succeeded": True,
         "current_level": level,
         "editor_image": str(image_path),
         "created_utc": datetime.now(timezone.utc).isoformat(),

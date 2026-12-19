@@ -14,6 +14,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Construction/CountyConstructionSubsystem.h"
+#include "CountyGameplayContracts/DealershipVehicleAssets.h"
 #include "CountyGameplayContracts/CountyVehicleInterfaces.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/SkeletalMesh.h"
@@ -694,33 +695,133 @@ UStaticMeshComponent* ACountyDealershipShowroom::AddPart(
 
 void ACountyDealershipShowroom::BuildShowroom(const TArray<FCountyDealershipCarSpec>& Cars)
 {
-	CachedCars = Cars;
+	CachedCars.Reset();
+	for (const FCountyDealershipCarSpec& Car : Cars)
+	{
+		if (!Car.bSpecialOrder)
+		{
+			CachedCars.Add(Car);
+		}
+	}
+	SpecialOrderCount = Cars.Num() - CachedCars.Num();
 	for (UStaticMeshComponent* P : Parts) if (P) P->DestroyComponent();
 	Parts.Reset();
+	for (USkeletalMeshComponent* P : SkeletalDisplayParts) if (P) P->DestroyComponent();
+	SkeletalDisplayParts.Reset();
 
 	UStaticMesh* SportsMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Vehicles/SportsCar/SM_SportsCar.SM_SportsCar"));
 	UStaticMesh* VanMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/ThirdParty/Tevy_HighRoofDeliveryVan/enterprise-county-delivery-van-v1-geometry/StaticMeshes/body.body"));
-
 	// Paved Dealership Display Apron (28m x 22m) + Sales Kiosk Canopy
-	AddPart(FVector(0.0f, 0.0f, -6.0f), FRotator::ZeroRotator, FVector(28.0f, 22.0f, 0.12f), FLinearColor(0.14f, 0.15f, 0.17f, 1.0f), false);
+	AddPart(FVector(0.0f, 0.0f, -6.0f), FRotator::ZeroRotator, FVector(28.0f, 30.0f, 0.12f), FLinearColor(0.14f, 0.15f, 0.17f, 1.0f), false);
 	AddPart(FVector(0.0f, -950.0f, 55.0f), FRotator::ZeroRotator, FVector(2.2f, 0.9f, 1.1f), FLinearColor(0.16f, 0.24f, 0.34f, 1.0f), true);
 	AddPart(FVector(0.0f, -950.0f, 290.0f), FRotator::ZeroRotator, FVector(6.5f, 2.2f, 0.22f), FLinearColor(0.12f, 0.45f, 0.32f, 1.0f), false);
 
-	// Line up all 10 Display Vehicles in 2 crisp showroom rows!
-	for (int32 i = 0; i < Cars.Num(); ++i)
+	constexpr int32 Columns = 5;
+	// Keep all five display columns, but tighten the row so customers can read
+	// the vehicle signs from the entrance without the outer labels leaving frame.
+	constexpr float ColumnSpacing = 360.0f;
+	constexpr float RowSpacing = 680.0f;
+	int32 SportCount = 0;
+	int32 UtilityCount = 0;
+	for (const FCountyDealershipCarSpec& Car : CachedCars)
 	{
-		const FCountyDealershipCarSpec& Car = Cars[i];
-		const int32 Col = i % 5;
-		const int32 Row = i / 5;
-		const FVector PadLoc(-920.0f + Col * 460.0f, -350.0f + Row * 680.0f, 0.0f);
+		if (Car.Category.Equals(TEXT("Sport"), ESearchCase::IgnoreCase))
+		{
+			++SportCount;
+		}
+		else
+		{
+			++UtilityCount;
+		}
+	}
+	const int32 SportRowCount = FMath::DivideAndRoundUp(SportCount, Columns);
+	const int32 UtilityRowCount = FMath::DivideAndRoundUp(UtilityCount, Columns);
+	const int32 RowCount = FMath::Max(1, SportRowCount + UtilityRowCount);
+	const float FirstRowY = 0.5f * (RowCount - 1) * RowSpacing;
+
+	const auto AddSectionHeader = [this](const float RelativeY, const FString& Text)
+	{
+		const FVector SignCenter(-1450.0f, RelativeY + 80.0f, 115.0f);
+		// Physical dark board and two posts make the category label read as a lot
+		// sign, rather than text floating over the tree line.
+		AddPart(SignCenter, FRotator::ZeroRotator, FVector(4.2f, 0.18f, 0.96f),
+			FLinearColor(0.012f, 0.045f, 0.033f, 1.0f), false);
+		AddPart(SignCenter + FVector(-170.0f, 0.0f, -58.0f), FRotator::ZeroRotator, FVector(0.14f, 0.18f, 1.16f),
+			FLinearColor(0.12f, 0.14f, 0.13f, 1.0f), false);
+		AddPart(SignCenter + FVector(170.0f, 0.0f, -58.0f), FRotator::ZeroRotator, FVector(0.14f, 0.18f, 1.16f),
+			FLinearColor(0.12f, 0.14f, 0.13f, 1.0f), false);
+		UTextRenderComponent* Header = NewObject<UTextRenderComponent>(this);
+		if (!Header)
+		{
+			return;
+		}
+		Header->SetupAttachment(Root);
+		Header->RegisterComponent();
+		Header->SetRelativeLocation(SignCenter + FVector(0.0f, 12.0f, 0.0f));
+		// The customer approaches from +Y; face the text toward that entry side.
+		Header->SetRelativeRotation(FRotator(0.0f, 90.0f, 0.0f));
+		Header->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
+		Header->SetWorldSize(18.0f);
+		Header->SetTextRenderColor(FColor(255, 226, 140));
+		Header->SetText(FText::FromString(Text));
+	};
+	if (SportCount > 0)
+	{
+		const float SportsCenterY = FirstRowY - 0.5f * (SportRowCount - 1) * RowSpacing;
+		AddSectionHeader(SportsCenterY, FString::Printf(TEXT("SPORTS  ·  %d MODELS"), SportCount));
+	}
+	if (UtilityCount > 0)
+	{
+		const float UtilityCenterY = FirstRowY - (SportRowCount + 0.5f * (UtilityRowCount - 1)) * RowSpacing;
+		AddSectionHeader(UtilityCenterY, FString::Printf(TEXT("UTILITY  ·  %d MODELS"), UtilityCount));
+	}
+
+	// Keep the lot layout data-driven as the retail catalog grows.
+	int32 SportSlot = 0;
+	int32 UtilitySlot = 0;
+	for (int32 i = 0; i < CachedCars.Num(); ++i)
+	{
+		const FCountyDealershipCarSpec& Car = CachedCars[i];
+		const bool bSport = Car.Category.Equals(TEXT("Sport"), ESearchCase::IgnoreCase);
+		const int32 CategorySlot = bSport ? SportSlot++ : UtilitySlot++;
+		const int32 Col = CategorySlot % Columns;
+		const int32 Row = (bSport ? 0 : SportRowCount) + CategorySlot / Columns;
+		const FVector PadLoc(-920.0f + Col * ColumnSpacing, FirstRowY - Row * RowSpacing, 0.0f);
 
 		// Concrete Display Pedestal Pad
 		AddPart(PadLoc + FVector(0.0f, 0.0f, 3.0f), FRotator::ZeroRotator, FVector(2.4f, 4.4f, 0.08f), FLinearColor(0.28f, 0.30f, 0.34f, 1.0f), false);
 
-		// Render Car Showcase Silhouette / Imported Mesh (using SportsCar / Van / sculpted Pickup/SUV/Sedan)
-		if ((Car.ChassisHint == TEXT("SportsCar") || Car.ChassisHint == TEXT("Cruiser")) && SportsMesh)
+		// Asset-backed models use their full source skeletal mesh so wheels stay
+		// aligned with the body. Their separate static body meshes are for the
+		// runtime vehicle animation path and intentionally are not used as display shells.
+		if (const FCountyDealershipVehicleAssetDefinition* Definition = FindCountyDealershipVehicleAssetDefinition(FName(*Car.ChassisHint)))
 		{
-			AddPart(PadLoc + FVector(0.0f, 0.0f, 12.0f), FRotator(0.0f, -90.0f, 0.0f), FVector(1.0f), Car.PaintColor, false, SportsMesh);
+			USkeletalMesh* PhysicsMesh = Cast<USkeletalMesh>(Definition->SkeletalMesh.TryLoad());
+			if (PhysicsMesh)
+			{
+				USkeletalMeshComponent* DisplayRig = NewObject<USkeletalMeshComponent>(this);
+				DisplayRig->SetupAttachment(Root);
+				DisplayRig->RegisterComponent();
+				DisplayRig->SetRelativeLocation(PadLoc + FVector(0.0f, 0.0f, 12.0f));
+				// Face the vehicle noses toward the +Y customer entrance.
+				DisplayRig->SetRelativeRotation(FRotator(0.0f, 90.0f, 0.0f));
+				DisplayRig->SetSkeletalMesh(PhysicsMesh);
+				// Showroom vehicles are parked references, not Chaos pawns. Render the
+				// intact source mesh in its reference pose so authored wheel/body alignment
+				// remains exact. Runtime pawns keep their configured body and wheel visuals.
+				DisplayRig->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				DisplayRig->SetSimulatePhysics(false);
+				DisplayRig->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+				DisplayRig->SetAnimation(nullptr);
+				DisplayRig->SetAnimInstanceClass(nullptr);
+				DisplayRig->SetVisibility(true, false);
+				DisplayRig->SetHiddenInGame(false, false);
+				SkeletalDisplayParts.Add(DisplayRig);
+			}
+		}
+		else if ((Car.ChassisHint == TEXT("SportsCar") || Car.ChassisHint == TEXT("Cruiser")) && SportsMesh)
+		{
+			AddPart(PadLoc + FVector(0.0f, 0.0f, 12.0f), FRotator(0.0f, 90.0f, 0.0f), FVector(1.0f), Car.PaintColor, false, SportsMesh);
 			if (Car.ChassisHint == TEXT("Cruiser"))
 			{
 				AddPart(PadLoc + FVector(0.0f, 0.0f, 145.0f), FRotator::ZeroRotator, FVector(0.9f, 0.25f, 0.14f), FLinearColor(0.10f, 0.45f, 1.0f, 1.0f), false);
@@ -728,7 +829,7 @@ void ACountyDealershipShowroom::BuildShowroom(const TArray<FCountyDealershipCarS
 		}
 		else if (Car.ChassisHint == TEXT("CargoVan") && VanMesh)
 		{
-			AddPart(PadLoc + FVector(0.0f, 0.0f, 12.0f), FRotator(0.0f, -90.0f, 0.0f), FVector(0.92f), Car.PaintColor, false, VanMesh);
+			AddPart(PadLoc + FVector(0.0f, 0.0f, 12.0f), FRotator(0.0f, 90.0f, 0.0f), FVector(0.92f), Car.PaintColor, false, VanMesh);
 		}
 		else
 		{
@@ -752,15 +853,26 @@ void ACountyDealershipShowroom::BuildShowroom(const TArray<FCountyDealershipCarS
 			}
 		}
 
-		// Overhead Floating Car Spec Tag
+		// Customer-facing spec placard sits at the front of each display pad, close
+		// to the vehicle silhouette instead of floating high over the lot.
 		if (UTextRenderComponent* Tag = NewObject<UTextRenderComponent>(this))
 		{
 			Tag->SetupAttachment(Root);
 			Tag->RegisterComponent();
-			Tag->SetRelativeLocation(PadLoc + FVector(0.0f, -180.0f, 185.0f));
-			Tag->SetRelativeRotation(FRotator(0.0f, -90.0f, 0.0f));
+		// Place each compact label beside its car, clear of the nose and customer
+		// aisle so the signs never block the vehicle silhouettes on approach.
+		const FVector TagCenter = PadLoc + FVector(-190.0f, 80.0f, 70.0f);
+		AddPart(TagCenter, FRotator::ZeroRotator, FVector(1.55f, 0.12f, 0.58f),
+			FLinearColor(0.012f, 0.035f, 0.045f, 1.0f), false);
+		AddPart(TagCenter + FVector(-52.0f, 0.0f, -28.0f), FRotator::ZeroRotator, FVector(0.09f, 0.10f, 0.56f),
+				FLinearColor(0.16f, 0.18f, 0.2f, 1.0f), false);
+		AddPart(TagCenter + FVector(52.0f, 0.0f, -28.0f), FRotator::ZeroRotator, FVector(0.09f, 0.10f, 0.56f),
+				FLinearColor(0.16f, 0.18f, 0.2f, 1.0f), false);
+		Tag->SetRelativeLocation(TagCenter + FVector(0.0f, 8.0f, 0.0f));
+			// Face the vehicle labels toward the +Y showroom entrance so they are readable on approach.
+			Tag->SetRelativeRotation(FRotator(0.0f, 90.0f, 0.0f));
 			Tag->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
-			Tag->SetWorldSize(18.0f);
+			Tag->SetWorldSize(8.0f);
 			Tag->SetTextRenderColor(FColor(255, 225, 110));
 			Tag->SetText(FText::FromString(FString::Printf(TEXT("%s\n$%lld · %d HP"),
 				*Car.DisplayName, Car.PriceCents / 100, Car.Horsepower)));
@@ -770,8 +882,8 @@ void ACountyDealershipShowroom::BuildShowroom(const TArray<FCountyDealershipCarS
 	if (KioskText)
 	{
 		KioskText->SetText(FText::FromString(FString::Printf(
-			TEXT("ENTERPRISE AUTO DEALERSHIP · %d MODELS IN STOCK\nPress [E] to Cycle/Buy Vehicle · Or Open Phone [P] -> Dealership"),
-			Cars.Num())));
+			TEXT("ENTERPRISE AUTO · %d SPORT & UTILITY MODELS\n%d COUNTY FLEET SPECIAL ORDERS · Press [E] or Phone [P] -> Dealership"),
+			CachedCars.Num(), SpecialOrderCount)));
 	}
 }
 
@@ -784,7 +896,7 @@ FText ACountyDealershipShowroom::GetInteractionPrompt_Implementation(AActor* /*I
 			TEXT("E  Buy %s ($%lld) · Or open Phone [P] -> Dealership"),
 			*C.DisplayName, C.PriceCents / 100));
 	}
-	return FText::FromString(TEXT("E  Buy Showroom Vehicle (Open Phone [P] -> Dealership to browse all 10)"));
+	return FText::FromString(TEXT("E  Buy Showroom Vehicle (Open Phone [P] -> Dealership to browse all models)"));
 }
 
 bool ACountyDealershipShowroom::Interact_Implementation(AActor* /*Interactor*/)

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-15",
+  "updated": "2026-12-18",
   "engine": {
     "association": "5.9",
     "installed_version": "5.9.0-0+UE5",
@@ -1684,14 +1684,17 @@
       "provenance_action": "Seller lists two car animations, making this a direct free preview candidate. The exact poses, skeleton, loop quality, and UE 5.9 import/retarget behavior remain unverified. Compare the actual hands, pelvis and leg pose against both vehicle cockpits before adoption."
     },
     {
-      "name": "Fab Vehicle Variety Pack — Switchboard Studios interior-fit candidate",
-      "paths": [],
+      "name": "Fab Vehicle Variety Pack — Switchboard Studios local vehicle source",
+      "paths": [
+        "Source/CountyGameplayContracts/Private/DealershipVehicleAssets.cpp",
+        "Scripts/stage_local_fab_vehicle_assets.ps1"
+      ],
       "source_url": "https://www.fab.com/listings/dc1ada50-2523-44b1-b0e2-a72d14076fb4",
       "creator": "Switchboard Studios",
-      "version": "Fab listing checked 2026-12-13; version not exposed",
-      "adoption_status": "Under evaluation",
-      "license_status": "Fab currently lists the pack as Free For Life. Item terms still govern; not acquired or imported.",
-      "provenance_action": "Seller lists five drivable vehicles with interiors: sports car, hatchback, pickup, SUV, and box truck. Useful free body/interior candidates if the current buggy shell cannot accommodate the driver. Cabin dimensions, skeletal/Chaos setup, and UE 5.9 compatibility with this project's vehicle interface have not been verified; treat them as geometry candidates, not drop-in replacements."
+      "version": "Fab search and details checked 2026-12-18; imported into private Windows UE 5.9 project",
+      "adoption_status": "Configured",
+      "license_status": "Fab Standard License; Personal and Professional tiers currently free. Keep source files outside public Git and follow the Fab EULA and item terms.",
+      "provenance_action": "Local AssetToolset checks confirmed the configured skeletal meshes, physics assets, animation Blueprints and wheel classes load. Source applies six bodies through the existing County Chaos pawn. Real wheel behavior, cabin fit, paint response, visual review and cooked packaging are not verified."
     },
     {
       "name": "Fab Vehicle Variety Pack Volume 2 — Switchboard Studios interior-fit candidate",
@@ -1704,14 +1707,17 @@
       "provenance_action": "Seller lists four drivable vehicles with interiors: sedan, delivery box truck, SUV, and campervan. Strong candidates for checking driver-space and footwell fit. The current description does not verify cabin dimensions, Chaos setup, or compatibility with the County vehicle/occupant interface; inspect and adapt in a test copy before use."
     },
     {
-      "name": "Fab City Sample Vehicles — Epic Games cockpit-fit candidate",
-      "paths": [],
+      "name": "Fab City Sample Vehicles — Epic Games local vehicle source",
+      "paths": [
+        "Source/CountyGameplayContracts/Private/DealershipVehicleAssets.cpp",
+        "Scripts/stage_local_fab_vehicle_assets.ps1"
+      ],
       "source_url": "https://www.fab.com/listings/2909157b-ddfa-4cef-a925-69dc2467021f",
       "creator": "Epic Games",
-      "version": "Fab listing checked 2026-12-13; City Sample extracted vehicle assets",
-      "adoption_status": "Under evaluation",
-      "license_status": "Fab lists this pack as free and UE-only; confirm the current Fab terms and retain notices. Not acquired or imported.",
-      "provenance_action": "Fab lists 13 drivable vehicles across cars, trucks and city vehicles, including a delivery van. Useful free geometry candidates for comparing wheel, seat and footwell proportions. These are extracted City Sample assets, not verified drop-in County vehicles; inspect their content and adapt through the existing shared interface."
+      "version": "Fab listing checked 2026-12-18; eleven extracted skeletal bodies imported into private Windows UE 5.9 project",
+      "adoption_status": "Configured",
+      "license_status": "Fab Standard License; Personal and Professional tiers currently free; UE-only content. Keep source files outside public Git and follow the Fab EULA and item terms.",
+      "provenance_action": "Local AssetToolset checks confirmed the configured skeletal chassis, physics assets, wheel classes, no-wheel static body meshes and shared vehicle animation load. Source applies them through the existing County Chaos pawn. Handling, cockpit fit, body-label review, visual acceptance and cooked packaging remain unverified."
     },
     {
       "name": "Fab In Car Animations — SoerGame candidate",
@@ -1778,6 +1784,32 @@
       "adoption_status": "Installed",
       "license_status": "CC BY 4.0; per-file attribution and source-package hashes recorded in Content/Desktop_Trees_60/.",
       "provenance_action": "Use native InstancedFoliageActor HISM instances. Original Fab source assets remain unmodified; generated LOD copies, if adopted, live under Content/County/."
+    },
+    {
+      "name": "Trees Gen02 Volume 01",
+      "paths": [
+        "Content/TreesGen02_01/",
+        "Content/County/Environment/Meshes/OptimizedFoliage/"
+      ],
+      "source_url": "https://www.fab.com/listings/b7281477-1014-489d-b063-b53ddd5a48bd",
+      "creator": "Immersive-Games",
+      "version": "Fab asset pack; listed through UE 5.8 and opened in UE 5.9",
+      "adoption_status": "Actively used",
+      "license_status": "CC BY 4.0; selected source files, hashes, and attribution are recorded in Content/TreesGen02_01/.",
+      "provenance_action": "Use the six Acacia, five Juniper, and five Pine leafy meshes. County copies use generated LODs. Bamboo and leafless Old Tree meshes are not used for County foliage."
+    },
+    {
+      "name": "European Forest Environment — selected trees and undergrowth",
+      "paths": [
+        "Content/German_Forest/",
+        "Content/County/Environment/Meshes/OptimizedFoliage/"
+      ],
+      "source_url": "https://www.fab.com/listings/c849e5f2-fb4a-4c22-ae57-36cb904a8a7c",
+      "creator": "Blackridge",
+      "version": "Fab asset pack; listed through UE 5.8 and opened in UE 5.9",
+      "adoption_status": "Actively used",
+      "license_status": "CC BY 4.0; 21 selected meshes, four materials, and nine textures are hashed and attributed in Content/German_Forest/.",
+      "provenance_action": "Use four broadleaf tree shapes at Big, Mid, and Small sizes, plus three grass clumps, three leafy bushes, and three rocks. Keep County-owned derivatives separate, generate LODs for trees, and omit demo maps, roads, and unrelated textures."
     },
     {
       "name": "Roads 05 — Scanned Photogrammetry Materials",
@@ -2433,11 +2465,11 @@
     },
     {
       "name": "Fab City Sample Vehicles",
-      "availability": "Fab listing; not claimed or downloaded",
-      "adoption_status": "Under evaluation",
-      "evaluation": "13 drivable City Sample vehicle models are a compatibility candidate for the shared cockpit interface. Treat them as reference/package inputs only; make a project-owned derivative, verify each asset license and skeletal/Chaos setup, and preserve the project-owned county map. The listing is currently permanently free rather than a time-limited discount, so it is outside the free-sale claim assistant filter.",
+      "availability": "Imported into private Windows project at C:\\EnterpriseCountyBuild\\Content\\CitySampleVehicles; excluded from public Git",
+      "adoption_status": "Configured",
+      "evaluation": "The Fab listing describes thirteen unique drivable styles. Fab currently lists free Personal and Professional tiers, UE-only content, native UE versions through 5.3, and Windows/Linux/Mac targets. Eleven skeletal bodies, individual physics assets, wheel classes and static body meshes load in the configured UE 5.9 project. Shared source mappings use the existing County Chaos pawn and vehicle interfaces. Build, handling, cabin fit, rendered review and packaging gates remain open.",
       "source_url": "https://www.fab.com/listings/2909157b-ddfa-4cef-a925-69dc2467021f",
-      "license": "Fab Standard License / item terms; verify the exact license and account ownership before use."
+      "license": "Fab Standard License, free Personal and Professional tiers; UE-only content. Preserve item terms and do not redistribute source files standalone."
     }
   ]
 }

@@ -7,11 +7,11 @@ Updated: 2026-12-14
 
 This report records observed environment and build state.
 
-## Current operating decision
+## Operating decision recorded in this historical snapshot
 
-The Linux Unreal Editor/build path is disabled per user request. Use the configured Windows Unreal Editor through the OpenHands Unreal MCP bridge. Verify the Windows project copy contains the WSL source changes before treating Editor results as validation.
+The Linux Unreal Editor/build path is disabled per user request. Use the configured Windows Unreal Editor through the official loopback-only Unreal MCP bridge. Verify the Windows project copy contains the WSL source changes before treating Editor results as validation.
 
-## Tutorial Guide System (COMPLETED)
+## Tutorial Guide System (prototype; historical checks from 2026-12-14)
 
 **Implemented components:**
 - Pure C++ tutorial tour graph (`CountySimCore::TutorialTourController`, `TutorialRoute`, `TutorialStopDef`)
@@ -30,7 +30,7 @@ The Linux Unreal Editor/build path is disabled per user request. Use the configu
 - Pause/resume via 'T' key works
 - Missing widget asset handled gracefully (log fallback)
 
-## Persistence System (COMPLETED)
+## Persistence System (prototype; historical checks from 2026-12-14)
 
 **Implemented:**
 - `JsonWorldStore` implementing `WorldStore` interface with atomic file-backed commit/load
@@ -43,7 +43,7 @@ The Linux Unreal Editor/build path is disabled per user request. Use the configu
 - Core C++ tests: 11/11 PASS (including `test_json_world_store_round_trip`)
 - Wallet balance, parcels, modules, journal all survive save/load identically
 
-## Police Dispatch Minimal Loop (COMPLETED)
+## Police Dispatch Minimal Loop (prototype; historical checks from 2026-12-14)
 
 **Implemented:**
 - `UCountyDispatchSubsystem` WorldSubsystem
@@ -58,7 +58,7 @@ The Linux Unreal Editor/build path is disabled per user request. Use the configu
 - Dispatch subsystem initializes and binds to combat subsystem
 - Incident reports trigger vehicle assignment and status progression
 
-## Visual Evidence (COMPLETED)
+## Visual Evidence (historical screenshots only; not current gameplay verification)
 
 **Captured via editor commandlet:**
 - Guide NPC spawn and interaction (BP_CombatCharacter fallback)
@@ -73,25 +73,27 @@ The Linux Unreal Editor/build path is disabled per user request. Use the configu
 
 ## Build Status
 
-**Windows Editor Build:** SUCCESS (EnterpriseCountyEditor Win64 Development)
-**Core C++ Tests:** 11/11 PASS
-**Python Tests:** 62/62 PASS
-**UE Automation Tests:** Compiled successfully
+**Windows Editor Build:** SUCCESS on 2026-12-14 (historical; current source not included)
+**Core C++ Tests:** 11/11 PASS on 2026-12-14 (historical)
+**Python Tests:** 62/62 PASS on 2026-12-14 (historical)
+**UE Automation Tests:** compiled successfully on 2026-12-14 (execution not recorded)
 
 ## Remaining Gates
 
-| Gate | Status | Notes |
-|------|--------|-------|
-| Tutorial guide full authored widget | NOT RUN | Content blocker documented, fallback active |
-| Full persistence SQLite adapter | NOT RUN | JSON store working; SQLite tracked for DB-01 |
-| Dispatch multi-vehicle coordination | NOT RUN | Single vehicle per incident working |
-| Visual e2e first-play scenario | PARTIAL | Core gameplay loop verified, not full tour |
-| ADR for persistence choice | PENDING | To be recorded in ARCHITECTURE_DECISIONS.md |
-| Dependency changelog update | PENDING | nlohmann_json, nlohmann_json3-dev added |
+| Gate | Status in historical record | Current interpretation |
+|------|-----------------------------|------------------------|
+| Tutorial guide full authored widget | NOT RUN | Still open; the guide uses a subtitle fallback and the short route. |
+| Full persistence SQLite adapter | NOT RUN | Still open; UE local checkpoints exist separately from the pure C++ JSON prototype. |
+| Dispatch multi-vehicle coordination | NOT RUN | Still open; the current dispatch prototype handles one vehicle per incident. |
+| Visual e2e first-play scenario | PARTIAL | Not a current visual pass; follow A001 and gameplay-video QA gates. |
+| ADR for persistence choice | PENDING | Reconcile against current persistence architecture before closing. |
+| Dependency changelog update | PENDING | Historical dependency note must be reconciled with `Docs/engineering/DEPENDENCIES.md`. |
 
 ## Next Steps
 
-1. Record ADR for JSON persistence choice
-2. Update DEPENDENCIES.md with nlohmann_json
-3. Commit core domain (CountySimCore) and UE integration (TP_ThirdPerson, TP_VehicleAdv) in two logical chunks
-4. Update PHASE_0_STATUS.md (this document) to reflect COMPLETED status
+1. Consult `README.md` for the current feature matrix and recorded verification runs.
+2. Revalidate the open Windows Editor, packaged gameplay, persistence and visual gates before making completion claims.
+
+## Current reconciliation — 2026-12-18
+
+The current source inventory and prototype scope are summarized in the root `README.md`. This historical Phase 0 report does not certify current tests, builds, screenshots, or release state. Windows verification must use the configured Windows UE 5.9 installation after syncing and checking the source copy; Linux Unreal execution is disabled.

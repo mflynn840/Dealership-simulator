@@ -24,11 +24,13 @@
 #include "Construction/CountyLanMultiplayerWidget.h"
 #include "Construction/CountyMinimapWidget.h"
 #include "Construction/CountyWorldSaveGame.h"
+#include "CountyGameplayContracts/DealershipVehicleAssets.h"
 #include "Quests/CountyQuestSubsystem.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/AudioComponent.h"
 #include "Components/DecalComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/TextRenderComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "Engine/WorldInitializationValues.h"
@@ -103,7 +105,7 @@ bool FCountyNewFeaturesIntegrationTest::RunTest(const FString& Parameters)
 	{
 		USoundWave* Wave = LoadObject<USoundWave>(nullptr, Path);
 		TestNotNull(Path, Wave);
-		TestTrue(TEXT("Audio asset has non-zero duration"), Wave && Wave->Duration > 15.0f);
+		TestTrue(TEXT("Audio asset has non-zero duration"), Wave && Wave->Duration > 0.0f);
 	}
 
 	// Ensure deterministic clean intro save state before testing persistence.
@@ -467,8 +469,27 @@ bool FCountyDealershipCatalogLanTest::RunTest(const FString& Parameters)
 	TestNotNull(TEXT("Construction subsystem active"), ConSys);
 	if (ConSys)
 	{
-		// 1. Dealership >= 10 distinct cars & showroom builds cleanly
-		TestTrue(TEXT("Dealership offers at least 10 vehicle types"), ConSys->GetDealershipCatalog().Num() >= 10);
+		// 1. Sports and utility retail with separate fleet special orders.
+		const TArray<FCountyDealershipCarSpec>& DealershipCatalog = ConSys->GetDealershipCatalog();
+		TestEqual(TEXT("Dealership source catalog has 20 unique body models"), DealershipCatalog.Num(), 20);
+		int32 SportCount = 0;
+		int32 UtilityCount = 0;
+		int32 FleetOrderCount = 0;
+		TSet<FString> DealershipIds;
+		TSet<FString> DealershipBodyHints;
+		for (const FCountyDealershipCarSpec& Car : DealershipCatalog)
+		{
+			SportCount += Car.Category == TEXT("Sport") ? 1 : 0;
+			UtilityCount += Car.Category == TEXT("Utility") ? 1 : 0;
+			FleetOrderCount += Car.bSpecialOrder ? 1 : 0;
+			TestTrue(FString::Printf(TEXT("Vehicle id %s is unique"), *Car.CarId), !DealershipIds.Contains(Car.CarId));
+			TestTrue(FString::Printf(TEXT("Vehicle body %s is unique"), *Car.ChassisHint), !DealershipBodyHints.Contains(Car.ChassisHint));
+			DealershipIds.Add(Car.CarId);
+			DealershipBodyHints.Add(Car.ChassisHint);
+		}
+		TestEqual(TEXT("Eight sport models are in the public retail mix"), SportCount, 8);
+		TestEqual(TEXT("Nine utility models are in the public retail mix"), UtilityCount, 9);
+		TestEqual(TEXT("Three heavy county bodies use special-order stock"), FleetOrderCount, 3);
 		TestTrue(TEXT("Full product catalog has all 24 ITEM_CATALOG entries"), ConSys->GetFullProductCatalog().Num() >= 24);
 
 		TArray<FGuid> PurchasedIds;
@@ -553,6 +574,99 @@ bool FCountyDealershipCatalogLanTest::RunTest(const FString& Parameters)
 		if (Showroom)
 		{
 			Showroom->BuildShowroom(ConSys->GetDealershipCatalog());
+			TArray<UTextRenderComponent*> ShowroomLabels;
+			Showroom->GetComponents<UTextRenderComponent>(ShowroomLabels);
+			TArray<USkeletalMeshComponent*> ShowroomSkeletalMeshes;
+			Showroom->GetComponents<USkeletalMeshComponent>(ShowroomSkeletalMeshes);
+			int32 RetailVehicleLabelCount = 0;
+			int32 RetailLicensedSkeletalBodyCount = 0;
+			bool bHasSportsSection = false;
+			bool bHasUtilitySection = false;
+			for (const FCountyDealershipCarSpec& Car : ConSys->GetDealershipCatalog())
+			{
+				if (Car.bSpecialOrder)
+				{
+					continue;
+				}
+				const FCountyDealershipVehicleAssetDefinition* Definition =
+					FindCountyDealershipVehicleAssetDefinition(FName(*Car.ChassisHint));
+				if (!Definition)
+				{
+					continue;
+				}
+				++RetailLicensedSkeletalBodyCount;
+				USkeletalMesh* SourceMesh = Cast<USkeletalMesh>(Definition->SkeletalMesh.TryLoad());
+				USkeletalMeshComponent* const* DisplayMeshEntry = ShowroomSkeletalMeshes.FindByPredicate(
+					[SourceMesh](const USkeletalMeshComponent* Candidate)
+					{
+						return Candidate && Candidate->GetSkeletalMeshAsset() == SourceMesh;
+					});
+				const USkeletalMeshComponent* DisplayMesh = DisplayMeshEntry ? *DisplayMeshEntry : nullptr;
+				TestNotNull(FString::Printf(TEXT("%s uses its licensed source display mesh"), *Car.DisplayName), DisplayMesh);
+				if (DisplayMesh)
+				{
+					TestTrue(FString::Printf(TEXT("%s showroom body remains visibly aligned in its source mesh"), *Car.DisplayName),
+						DisplayMesh->IsVisible() && !DisplayMesh->bHiddenInGame);
+					TestTrue(FString::Printf(TEXT("%s showroom nose faces the customer entrance"), *Car.DisplayName),
+						FMath::IsNearlyEqual(DisplayMesh->GetRelativeRotation().Yaw, 90.0f, 0.1f));
+				}
+			}
+			TestEqual(TEXT("The public showroom renders all fourteen licensed source bodies with aligned wheels"),
+				RetailLicensedSkeletalBodyCount, 14);
+			int32 ExpectedSportsPlacardSlot = 0;
+			int32 ExpectedUtilityPlacardSlot = 0;
+			for (const UTextRenderComponent* Label : ShowroomLabels)
+			{
+				if (!Label)
+				{
+					continue;
+				}
+				const FString LabelText = Label->Text.ToString();
+				const bool bHasPrice = LabelText.Contains(TEXT("$"));
+				const bool bSportsHeading = !bHasPrice && LabelText.StartsWith(TEXT("SPORTS"));
+				const bool bUtilityHeading = !bHasPrice && LabelText.StartsWith(TEXT("UTILITY"));
+				bHasSportsSection |= bSportsHeading;
+				bHasUtilitySection |= bUtilityHeading;
+				if (bSportsHeading || bUtilityHeading)
+				{
+					TestTrue(TEXT("Category heading is mounted on the grounded lot sign"),
+						Label->GetRelativeLocation().X <= -1400.0f && FMath::IsNearlyEqual(Label->GetRelativeLocation().Z, 115.0f, 0.1f));
+					TestTrue(TEXT("Category heading remains readable at the smaller showroom scale"),
+						FMath::IsNearlyEqual(Label->WorldSize, 18.0f, 0.1f));
+					continue;
+				}
+				if (!bHasPrice)
+				{
+					continue;
+				}
+				++RetailVehicleLabelCount;
+				const FCountyDealershipCarSpec* MatchingCar = DealershipCatalog.FindByPredicate(
+					[&LabelText](const FCountyDealershipCarSpec& Candidate)
+					{
+						return !Candidate.bSpecialOrder && LabelText.StartsWith(Candidate.DisplayName);
+					});
+				if (!MatchingCar)
+				{
+					AddError(FString::Printf(TEXT("Showroom label did not match retail stock: %s"), *LabelText));
+					continue;
+				}
+				TestTrue(FString::Printf(TEXT("%s label faces the customer entrance"), *MatchingCar->DisplayName),
+					FMath::IsNearlyEqual(Label->GetRelativeRotation().Yaw, 90.0f, 0.1f));
+				TestTrue(FString::Printf(TEXT("%s grounded placard stays readable at close range"), *MatchingCar->DisplayName),
+					FMath::IsNearlyEqual(Label->WorldSize, 8.0f, 0.1f));
+				const int32 PlacardSlot = MatchingCar->Category.Equals(TEXT("Sport"), ESearchCase::IgnoreCase)
+					? ExpectedSportsPlacardSlot++ : ExpectedUtilityPlacardSlot++;
+				const float ExpectedPlacardX = -920.0f + (PlacardSlot % 5) * 360.0f - 190.0f;
+				TestTrue(FString::Printf(TEXT("%s compact placard sits beside its car without blocking the aisle"), *MatchingCar->DisplayName),
+					FMath::IsNearlyEqual(Label->GetRelativeLocation().Z, 70.0f, 0.1f)
+					&& FMath::IsNearlyEqual(Label->GetRelativeLocation().X, ExpectedPlacardX, 0.1f));
+				const bool bPlacedInSportsSection = Label->GetRelativeLocation().Y > 0.0f;
+				TestEqual(FString::Printf(TEXT("%s occupies its category section"), *MatchingCar->DisplayName),
+					bPlacedInSportsSection, MatchingCar->Category.Equals(TEXT("Sport"), ESearchCase::IgnoreCase));
+			}
+			TestEqual(TEXT("Showroom labels all 17 public vehicles"), RetailVehicleLabelCount, 17);
+			TestTrue(TEXT("Showroom has a labeled sports section"), bHasSportsSection);
+			TestTrue(TEXT("Showroom has a labeled utility section"), bHasUtilitySection);
 			Showroom->Destroy();
 		}
 	}

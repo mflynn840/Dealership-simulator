@@ -2,14 +2,19 @@
 
 #include "County/CountyDealershipVehiclePawn.h"
 
+#include "CountyGameplayContracts/DealershipVehicleAssets.h"
 #include "ChaosWheeledVehicleMovementComponent.h"
+#include "ChaosVehicleWheel.h"
 #include "Animation/AnimInstance.h"
+#include "Components/ActorComponent.h"
+#include "Components/PoseableMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/SkeletalMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "PhysicsEngine/PhysicsAsset.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -28,6 +33,7 @@ namespace
 
 ACountyDealershipVehiclePawn::ACountyDealershipVehiclePawn()
 {
+	PrimaryActorTick.bCanEverTick = true;
 	// This native dealership variant does not inherit the starter-car Blueprint's
 	// component defaults. Chaos still needs the authored skinned chassis for wheel
 	// bones and physics even though the model-specific body is rendered as static meshes.
@@ -51,6 +57,12 @@ ACountyDealershipVehiclePawn::ACountyDealershipVehiclePawn()
 	ApplyOffroadCockpitProfile();
 }
 
+void ACountyDealershipVehiclePawn::Tick(const float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	UpdatePoseableWheelVisuals();
+}
+
 void ACountyDealershipVehiclePawn::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
@@ -67,6 +79,7 @@ void ACountyDealershipVehiclePawn::ConfigureModelVariant(
 	ChassisHint = InChassisHint;
 	PaintColor = InPaintColor;
 	Horsepower = InHorsepower;
+	bLicensedSkeletalVehicleBody = ApplyLicensedSkeletalVehicleBody();
 
 	if (UChaosWheeledVehicleMovementComponent* Move = GetChaosVehicleMovement())
 	{
@@ -74,6 +87,129 @@ void ACountyDealershipVehiclePawn::ConfigureModelVariant(
 		Move->EngineSetup.MaxRPM = (Horsepower >= 420) ? 7200.0f : 5600.0f;
 	}
 	RebuildBodyVisuals();
+}
+
+bool ACountyDealershipVehiclePawn::ApplyLicensedSkeletalVehicleBody()
+{
+	const FCountyDealershipVehicleAssetDefinition* Definition = FindCountyDealershipVehicleAssetDefinition(FName(*ChassisHint));
+	if (!Definition || !GetMesh())
+	{
+		return false;
+	}
+
+	USkeletalMesh* BodyMesh = Cast<USkeletalMesh>(Definition->SkeletalMesh.TryLoad());
+	UPhysicsAsset* PhysicsAsset = Cast<UPhysicsAsset>(Definition->PhysicsAsset.TryLoad());
+	UClass* AnimationClass = Definition->bUsePoseableSkeletalVisual
+		? nullptr
+		: LoadClass<UAnimInstance>(nullptr, *Definition->AnimationClass.ToString());
+	UChaosWheeledVehicleMovementComponent* Movement = GetChaosVehicleMovement();
+	TArray<UClass*> WheelClasses;
+	WheelClasses.Reserve(Definition->Wheels.Num());
+	for (const FCountyDealershipWheelAssetDefinition& Wheel : Definition->Wheels)
+	{
+		UClass* WheelClass = LoadClass<UChaosVehicleWheel>(nullptr, *Wheel.WheelClass.ToString());
+		if (!WheelClass)
+		{
+			WheelClasses.Reset();
+			break;
+		}
+		WheelClasses.Add(WheelClass);
+	}
+	bool bStaticVisualsReady = true;
+	if (!Definition->bRenderSkeletalMesh)
+	{
+		bStaticVisualsReady = Cast<UStaticMesh>(Definition->StaticBodyMesh.TryLoad()) != nullptr;
+		for (const FCountyDealershipWheelAssetDefinition& Wheel : Definition->Wheels)
+		{
+			bStaticVisualsReady &= Wheel.VisualMesh.IsValid() && Cast<UStaticMesh>(Wheel.VisualMesh.TryLoad()) != nullptr;
+		}
+	}
+	if (!BodyMesh || !PhysicsAsset || (!Definition->bUsePoseableSkeletalVisual && !AnimationClass) || !Movement ||
+		WheelClasses.Num() != Definition->Wheels.Num() || !bStaticVisualsReady)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Dealership body '%s' could not load its complete licensed vehicle setup; using the County fallback."), *ModelName);
+		return false;
+	}
+
+	// Chaos, input, cameras, seats and authority remain owned by the County pawn.
+	// Licensed source assets supply only the body, wheel collision setup and animation.
+	GetMesh()->SetSkeletalMesh(BodyMesh);
+	GetMesh()->SetPhysicsAsset(PhysicsAsset, true);
+	if (Definition->bUsePoseableSkeletalVisual)
+	{
+		GetMesh()->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+		GetMesh()->SetAnimation(nullptr);
+		GetMesh()->SetAnimInstanceClass(nullptr);
+	}
+	else
+	{
+		GetMesh()->SetAnimationMode(EAnimationMode::AnimationBlueprint);
+		GetMesh()->SetAnimInstanceClass(AnimationClass);
+	}
+	const bool bRenderPhysicsMesh = Definition->bRenderSkeletalMesh && !Definition->bUsePoseableSkeletalVisual;
+	GetMesh()->SetVisibility(bRenderPhysicsMesh, false);
+	GetMesh()->SetHiddenInGame(!bRenderPhysicsMesh, false);
+	GetMesh()->SetSimulatePhysics(true);
+	GetMesh()->SetCollisionProfileName(FName("Vehicle"));
+
+	Movement->WheelSetups.SetNum(Definition->Wheels.Num());
+	for (int32 Index = 0; Index < Definition->Wheels.Num(); ++Index)
+	{
+		Movement->WheelSetups[Index].WheelClass = WheelClasses[Index];
+		Movement->WheelSetups[Index].BoneName = Definition->Wheels[Index].PhysicsBone;
+		Movement->WheelSetups[Index].AdditionalOffset = FVector::ZeroVector;
+	}
+	Movement->bLegacyWheelFrictionPosition = Definition->bLegacyWheelFrictionPosition;
+	switch (Definition->Differential)
+	{
+	case ECountyVehicleDifferential::FrontWheelDrive:
+		Movement->DifferentialSetup.DifferentialType = EVehicleDifferential::FrontWheelDrive;
+		break;
+	case ECountyVehicleDifferential::AllWheelDrive:
+		Movement->DifferentialSetup.DifferentialType = EVehicleDifferential::AllWheelDrive;
+		break;
+	default:
+		Movement->DifferentialSetup.DifferentialType = EVehicleDifferential::RearWheelDrive;
+		break;
+	}
+	Movement->DifferentialSetup.FrontRearSplit = 0.5f;
+	Movement->Mass = Definition->MassKg;
+
+	if (UStaticMeshComponent* LegacyChassis = GetChassis())
+	{
+		LegacyChassis->SetVisibility(false, false);
+		LegacyChassis->SetHiddenInGame(true, false);
+	}
+	TArray<UStaticMeshComponent*> StaticMeshes;
+	GetComponents<UStaticMeshComponent>(StaticMeshes);
+	for (UStaticMeshComponent* Component : StaticMeshes)
+	{
+		if (Component && Component != GetChassis() && Component->GetName().Contains(TEXT("Tire")))
+		{
+			Component->SetVisibility(false, false);
+			Component->SetHiddenInGame(true, false);
+		}
+	}
+
+	Movement->RecreatePhysicsState();
+	return true;
+}
+
+UStaticMeshComponent* ACountyDealershipVehiclePawn::AddLicensedVehicleVisualMesh(UStaticMesh* MeshAsset, const FName AttachBone)
+{
+	if (!MeshAsset || !GetMesh())
+	{
+		return nullptr;
+	}
+	UStaticMeshComponent* Component = NewObject<UStaticMeshComponent>(this);
+	Component->SetupAttachment(GetMesh(), AttachBone);
+	Component->RegisterComponent();
+	Component->SetStaticMesh(MeshAsset);
+	Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Component->SetVisibility(true, false);
+	Component->SetHiddenInGame(false, false);
+	BodyParts.Add(Component);
+	return Component;
 }
 
 UStaticMeshComponent* ACountyDealershipVehiclePawn::AddBodyBox(
@@ -103,11 +239,76 @@ UStaticMeshComponent* ACountyDealershipVehiclePawn::AddBodyBox(
 
 void ACountyDealershipVehiclePawn::RebuildBodyVisuals()
 {
+	if (PoseableVehicleVisual)
+	{
+		PoseableVehicleVisual->DestroyComponent();
+		PoseableVehicleVisual = nullptr;
+	}
+	PoseableWheelReferenceTransforms.Reset();
 	for (UStaticMeshComponent* P : BodyParts)
 	{
 		if (P) P->DestroyComponent();
 	}
 	BodyParts.Reset();
+	if (bLicensedSkeletalVehicleBody)
+	{
+		if (GetChassis())
+		{
+			GetChassis()->SetVisibility(false, false);
+			GetChassis()->SetHiddenInGame(true, false);
+		}
+		const FCountyDealershipVehicleAssetDefinition* Definition = FindCountyDealershipVehicleAssetDefinition(FName(*ChassisHint));
+		if (Definition && Definition->bUsePoseableSkeletalVisual)
+		{
+			// The simulation mesh owns the physics asset. A separate poseable mesh
+			// renders the incompatible UE 4 source skeleton, with wheel bones driven
+			// from the same Chaos wheel instances used by the vehicle.
+			GetMesh()->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+			GetMesh()->SetVisibility(false, false);
+			GetMesh()->SetHiddenInGame(true, false);
+
+			PoseableVehicleVisual = NewObject<UPoseableMeshComponent>(this, NAME_None, RF_Transient);
+			if (PoseableVehicleVisual)
+			{
+				PoseableVehicleVisual->SetupAttachment(GetMesh());
+				PoseableVehicleVisual->SetSkinnedAssetAndUpdate(GetMesh()->GetSkeletalMeshAsset());
+				PoseableVehicleVisual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				PoseableVehicleVisual->SetCastShadow(true);
+				PoseableVehicleVisual->RegisterComponent();
+				PoseableVehicleVisual->SetVisibility(true, false);
+				PoseableVehicleVisual->SetHiddenInGame(false, false);
+				for (const FCountyDealershipWheelAssetDefinition& Wheel : Definition->Wheels)
+				{
+					const FName VisualBone = Wheel.VisualBone.IsNone() ? Wheel.PhysicsBone : Wheel.VisualBone;
+					if (PoseableVehicleVisual->GetBoneIndex(VisualBone) != INDEX_NONE)
+					{
+						PoseableWheelReferenceTransforms.Add(
+							VisualBone,
+							PoseableVehicleVisual->GetBoneTransformByName(VisualBone, EBoneSpaces::ComponentSpace));
+					}
+				}
+			}
+		}
+		else if (Definition && !Definition->bRenderSkeletalMesh)
+		{
+			// The skeletal chassis stays hidden but still drives Chaos and advances the
+			// City Sample wheel bones that the static body and tire meshes follow.
+			GetMesh()->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+			GetMesh()->SetVisibility(false, false);
+			GetMesh()->SetHiddenInGame(true, false);
+			AddLicensedVehicleVisualMesh(Cast<UStaticMesh>(Definition->StaticBodyMesh.TryLoad()));
+			for (const FCountyDealershipWheelAssetDefinition& Wheel : Definition->Wheels)
+			{
+				AddLicensedVehicleVisualMesh(Cast<UStaticMesh>(Wheel.VisualMesh.TryLoad()), Wheel.VisualBone);
+			}
+		}
+		else
+		{
+			GetMesh()->SetVisibility(true, false);
+			GetMesh()->SetHiddenInGame(false, false);
+		}
+		return;
+	}
 
 	const bool bIsBuggy = (ChassisHint == TEXT("OffroadBuggy"));
 	if (GetChassis())
@@ -180,5 +381,39 @@ void ACountyDealershipVehiclePawn::RebuildBodyVisuals()
 		// Sleek Civic Sedan cabin
 		AddBodyBox(FVector(-12.0f, 0.0f, 120.0f), FVector(2.05f, 1.62f, 0.56f), PaintColor);
 		AddBodyBox(FVector(-10.0f, 0.0f, 118.0f), FVector(1.88f, 1.66f, 0.38f), GlassCol);
+	}
+}
+
+void ACountyDealershipVehiclePawn::UpdatePoseableWheelVisuals()
+{
+	if (!PoseableVehicleVisual || PoseableWheelReferenceTransforms.IsEmpty())
+	{
+		return;
+	}
+
+	const FCountyDealershipVehicleAssetDefinition* Definition = FindCountyDealershipVehicleAssetDefinition(FName(*ChassisHint));
+	UChaosWheeledVehicleMovementComponent* Movement = GetChaosVehicleMovement();
+	if (!Definition || !Movement)
+	{
+		return;
+	}
+
+	const int32 WheelCount = FMath::Min(Definition->Wheels.Num(), Movement->Wheels.Num());
+	for (int32 Index = 0; Index < WheelCount; ++Index)
+	{
+		const FCountyDealershipWheelAssetDefinition& WheelSetup = Definition->Wheels[Index];
+		const FName VisualBone = WheelSetup.VisualBone.IsNone() ? WheelSetup.PhysicsBone : WheelSetup.VisualBone;
+		const FTransform* ReferenceTransform = PoseableWheelReferenceTransforms.Find(VisualBone);
+		const UChaosVehicleWheel* Wheel = Movement->Wheels[Index];
+		if (!ReferenceTransform || !Wheel)
+		{
+			continue;
+		}
+
+		FTransform WheelTransform = *ReferenceTransform;
+		const FQuat WheelRotation(FRotator(Wheel->GetRotationAngle(), Wheel->GetSteerAngle(), 0.0f));
+		WheelTransform.SetRotation(WheelRotation * WheelTransform.GetRotation());
+		WheelTransform.AddToTranslation(-Wheel->GetSuspensionAxis() * Wheel->GetSuspensionOffset());
+		PoseableVehicleVisual->SetBoneTransformByName(VisualBone, WheelTransform, EBoneSpaces::ComponentSpace);
 	}
 }

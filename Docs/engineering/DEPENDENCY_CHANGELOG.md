@@ -6,6 +6,12 @@ tags: []
 
 # Dependency changelog
 
+## 2026-12-18 — Wire local sports and utility vehicle asset pool
+
+- Reused the existing Chaos Vehicles, `CountyGameplayContracts`, `ATP_VehicleAdvPawn` and dealership catalog. Added data-only source definitions for six Switchboard Vehicle Variety Pack bodies and eleven Epic City Sample bodies, including per-model chassis/physics assets, Chaos wheel classes and bones, differential and mass. Heavy semi, bus and refuse truck entries are explicitly marked as contract special orders; retail is eight sport plus nine personal/work utility models.
+- The local Windows UE 5.9 AssetToolset loaded 86 configured asset references from the two private content packs. This is asset-path verification only: no current-source build, automation, wheel/handling test, seat-fit pass, rendered review or package cook has run yet. `Scripts/stage_local_fab_vehicle_assets.ps1` now stages those licensed sources only into the trusted Windows package workspace; no raw vendor assets were added to Git.
+- Fab currently reports free Personal and Professional tiers for both source packs; City Sample is UE-only and its native listing versions stop at UE 5.3. Fab search found Vehicle Variety Pack Volume 2 free but with no install option for the current UE 5.9 editor, so it was not installed. Paid car packs were not acquired. No plugin, library, module or target dependency changed.
+
 ## 2026-12-18 — Add bounded NPC population runtime bridge
 
 - Added `CountySimCore::CountyPopulation` to the existing pure C++ module and connected it to the existing Engine/AI modules through `UCountyPopulationSubsystem`, authored population anchors and the existing resident character/combat/appearance owners. Population checkpoints are included in schema 3 world saves, with schema 1/2 migration retained.

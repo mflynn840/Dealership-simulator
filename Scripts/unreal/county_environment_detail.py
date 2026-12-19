@@ -125,7 +125,11 @@ def make_water_material():
     ripple = graph.create_material_expression(material, unreal.MaterialExpressionCustom, 0, 50)
     ripple.set_editor_property("description", "Two crossing wind ripples")
     ripple.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-    ripple.set_editor_property("inputs", [unreal.CustomInput(input_name="WaterUV"), unreal.CustomInput(input_name="Seconds")])
+    water_uv_input = unreal.CustomInput()
+    water_uv_input.set_editor_property("input_name", unreal.Name("WaterUV"))
+    seconds_input = unreal.CustomInput()
+    seconds_input.set_editor_property("input_name", unreal.Name("Seconds"))
+    ripple.set_editor_property("inputs", [water_uv_input, seconds_input])
     ripple.set_editor_property("code", """
         float2 p = WaterUV * 8.4;
         float a = dot(p, float2(0.93, 0.36)) + Seconds * 1.18;
@@ -141,7 +145,9 @@ def make_water_material():
         and graph.connect_material_property(ripple, "", unreal.MaterialProperty.MP_NORMAL)
     ):
         raise RuntimeError("Could not wire the county water ripple shader")
-    graph.recompile_material(material)
+    compile_errors = graph.recompile_material(material)
+    if compile_errors:
+        raise RuntimeError(f"County water material compile errors: {compile_errors}")
     if not unreal.EditorAssetLibrary.save_loaded_asset(material):
         raise RuntimeError("Could not save the county water material")
     return material
