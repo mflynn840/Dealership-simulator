@@ -738,16 +738,16 @@ void ACountyDealershipShowroom::BuildShowroom(const TArray<FCountyDealershipCarS
 	const int32 RowCount = FMath::Max(1, SportRowCount + UtilityRowCount);
 	const float FirstRowY = 0.5f * (RowCount - 1) * RowSpacing;
 
-	const auto AddSectionHeader = [this](const float RelativeY, const FString& Text)
+	const auto AddSectionHeader = [this](const float FirstRowRelativeY, const FString& Text)
 	{
-		const FVector SignCenter(-1250.0f, RelativeY + 80.0f, 115.0f);
-		// Physical dark board and two posts make the category label read as a lot
-		// sign, rather than text floating over the tree line.
-		AddPart(SignCenter, FRotator::ZeroRotator, FVector(4.2f, 0.18f, 0.96f),
+		const FVector SignCenter(-1100.0f, FirstRowRelativeY + 300.0f, 390.0f);
+		// Put category wayfinding ahead of the first vehicle row and above the tallest
+		// retail bodies so the section title stays in view without covering a car.
+		AddPart(SignCenter, FRotator::ZeroRotator, FVector(4.2f, 0.18f, 0.8f),
 			FLinearColor(0.012f, 0.045f, 0.033f, 1.0f), false);
-		AddPart(SignCenter + FVector(-170.0f, 0.0f, -58.0f), FRotator::ZeroRotator, FVector(0.14f, 0.18f, 1.16f),
+		AddPart(SignCenter + FVector(-170.0f, 0.0f, -195.0f), FRotator::ZeroRotator, FVector(0.14f, 0.18f, 3.9f),
 			FLinearColor(0.12f, 0.14f, 0.13f, 1.0f), false);
-		AddPart(SignCenter + FVector(170.0f, 0.0f, -58.0f), FRotator::ZeroRotator, FVector(0.14f, 0.18f, 1.16f),
+		AddPart(SignCenter + FVector(170.0f, 0.0f, -195.0f), FRotator::ZeroRotator, FVector(0.14f, 0.18f, 3.9f),
 			FLinearColor(0.12f, 0.14f, 0.13f, 1.0f), false);
 		UTextRenderComponent* Header = NewObject<UTextRenderComponent>(this);
 		if (!Header)
@@ -760,19 +760,18 @@ void ACountyDealershipShowroom::BuildShowroom(const TArray<FCountyDealershipCarS
 		// The customer approaches from +Y; face the text toward that entry side.
 		Header->SetRelativeRotation(FRotator(0.0f, 90.0f, 0.0f));
 		Header->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
-		Header->SetWorldSize(18.0f);
+		Header->SetWorldSize(20.0f);
 		Header->SetTextRenderColor(FColor(255, 226, 140));
 		Header->SetText(FText::FromString(Text));
 	};
 	if (SportCount > 0)
 	{
-		const float SportsCenterY = FirstRowY - 0.5f * (SportRowCount - 1) * RowSpacing;
-		AddSectionHeader(SportsCenterY, FString::Printf(TEXT("SPORTS  ·  %d MODELS"), SportCount));
+		AddSectionHeader(FirstRowY, FString::Printf(TEXT("SPORTS  ·  %d MODELS"), SportCount));
 	}
 	if (UtilityCount > 0)
 	{
-		const float UtilityCenterY = FirstRowY - (SportRowCount + 0.5f * (UtilityRowCount - 1)) * RowSpacing;
-		AddSectionHeader(UtilityCenterY, FString::Printf(TEXT("UTILITY  ·  %d MODELS"), UtilityCount));
+		const float UtilityFirstRowY = FirstRowY - SportRowCount * RowSpacing;
+		AddSectionHeader(UtilityFirstRowY, FString::Printf(TEXT("UTILITY  ·  %d MODELS"), UtilityCount));
 	}
 
 	// Keep the lot layout data-driven as the retail catalog grows.

@@ -613,6 +613,11 @@ bool FCountyDealershipCatalogLanTest::RunTest(const FString& Parameters)
 			}
 			TestEqual(TEXT("The public showroom renders all fourteen licensed source bodies with aligned wheels"),
 				RetailLicensedSkeletalBodyCount, 14);
+			constexpr int32 ShowroomColumns = 4;
+			constexpr float ShowroomRowSpacing = 560.0f;
+			const int32 SportRows = FMath::DivideAndRoundUp(SportCount, ShowroomColumns);
+			const int32 UtilityRows = FMath::DivideAndRoundUp(UtilityCount, ShowroomColumns);
+			const float ShowroomFirstRowY = 0.5f * (SportRows + UtilityRows - 1) * ShowroomRowSpacing;
 			int32 ExpectedSportsPlacardSlot = 0;
 			int32 ExpectedUtilityPlacardSlot = 0;
 			for (const UTextRenderComponent* Label : ShowroomLabels)
@@ -629,10 +634,14 @@ bool FCountyDealershipCatalogLanTest::RunTest(const FString& Parameters)
 				bHasUtilitySection |= bUtilityHeading;
 				if (bSportsHeading || bUtilityHeading)
 				{
-					TestTrue(TEXT("Category heading is mounted on the grounded lot sign"),
-						Label->GetRelativeLocation().X <= -1200.0f && FMath::IsNearlyEqual(Label->GetRelativeLocation().Z, 115.0f, 0.1f));
+					const float FirstCategoryRowY = bSportsHeading
+						? ShowroomFirstRowY : ShowroomFirstRowY - SportRows * ShowroomRowSpacing;
+					TestTrue(TEXT("Category heading is on the raised sign ahead of its vehicle section"),
+						FMath::IsNearlyEqual(Label->GetRelativeLocation().X, -1100.0f, 0.1f)
+						&& FMath::IsNearlyEqual(Label->GetRelativeLocation().Y, FirstCategoryRowY + 312.0f, 0.1f)
+						&& FMath::IsNearlyEqual(Label->GetRelativeLocation().Z, 390.0f, 0.1f));
 					TestTrue(TEXT("Category heading remains readable at the smaller showroom scale"),
-						FMath::IsNearlyEqual(Label->WorldSize, 18.0f, 0.1f));
+						FMath::IsNearlyEqual(Label->WorldSize, 20.0f, 0.1f));
 					continue;
 				}
 				if (!bHasPrice)

@@ -126,6 +126,58 @@ def _all_generated_foliage_actor_descriptors() -> list[object]:
     return matching
 
 
+def remove_legacy_foliage_in_exclusion_zones(
+    actor_subsystem: unreal.EditorActorSubsystem,
+    layout: dict[str, object],
+    anchor_cm: tuple[float, float, float],
+) -> list[dict[str, str]]:
+    """Remove old individual foliage actors whose centers occupy authored clearings."""
+    clearings = []
+    for poi in layout["points_of_interest"]:
+        half_extents = poi.get("vegetation_exclusion_half_extents_m")
+        if not half_extents:
+            continue
+        local_x, local_y = (float(value) for value in poi["local_position_m"])
+        half_x, half_y = (float(value) * 100.0 for value in half_extents)
+        clearings.append((
+            anchor_cm[0] + local_x * 100.0,
+            anchor_cm[1] + local_y * 100.0,
+            half_x,
+            half_y,
+        ))
+
+    descriptors = unreal.WorldPartitionBlueprintLibrary.get_actor_descs() or []
+    matches = []
+    for descriptor in descriptors:
+        label = str(descriptor.label)
+        if not label.startswith("GenFoliage_"):
+            continue
+        bounds = descriptor.bounds
+        center_x = (float(bounds.min.x) + float(bounds.max.x)) * 0.5
+        center_y = (float(bounds.min.y) + float(bounds.max.y)) * 0.5
+        if any(
+            abs(center_x - clear_x) <= half_x and abs(center_y - clear_y) <= half_y
+            for clear_x, clear_y, half_x, half_y in clearings
+        ):
+            matches.append(descriptor)
+
+    for start in range(0, len(matches), 16):
+        unreal.WorldPartitionBlueprintLibrary.pin_actors(
+            [descriptor.guid for descriptor in matches[start : start + 16]]
+        )
+    actors = actor_subsystem.get_actors_for_actor_descs(matches)
+    removed = []
+    for descriptor, actor in zip(matches, actors):
+        if not actor:
+            raise RuntimeError(f"Could not load clearance foliage actor {descriptor.label}")
+        label = str(actor.get_actor_label())
+        package = str(descriptor.actor_package)
+        if not actor_subsystem.destroy_actor(actor):
+            raise RuntimeError(f"Could not remove legacy foliage actor {label}")
+        removed.append({"label": label, "actor_package": package})
+    return removed
+
+
 def _remove_previous_foliage(actor_subsystem: unreal.EditorActorSubsystem) -> list[str]:
     descriptors = _all_generated_foliage_actor_descriptors()
     matches = []
@@ -217,6 +269,9 @@ def main() -> None:
     }
 
     actor_subsystem = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    removed_clearance_foliage = remove_legacy_foliage_in_exclusion_zones(
+        actor_subsystem, layout, anchor_cm
+    )
     removed_old_actor_labels = _remove_previous_foliage(actor_subsystem)
     cull_distances = {
         "tree": (18_000, 52_000),
@@ -272,6 +327,7 @@ def main() -> None:
         "clusters": cluster_counts,
         "cluster_actor_count": sum(int(row["cells"]) for row in cluster_counts.values()),
         "removed_old_generated_tree_or_grass_actors": removed_old_actor_labels,
+        "removed_legacy_foliage_in_vegetation_clearings": removed_clearance_foliage,
         "tree_rotation_policy": "yaw and source upright correction only; all foliage has collision disabled",
         "nominal_tree_heights_cm": TREE_TARGET_HEIGHTS_CM,
         "nominal_grass_bush_rock_heights_cm": NOMINAL_HEIGHTS_CM,
@@ -286,4 +342,5 @@ def main() -> None:
     )
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -1298,6 +1298,19 @@
       "status": "existing_map_anchor"
     },
     {
+      "poi_id": "county.vehicle_dealership_showroom",
+      "category": "commercial",
+      "local_position_m": [
+        -123.8,
+        -45.71
+      ],
+      "status": "existing_map_showroom",
+      "vegetation_exclusion_half_extents_m": [
+        18.0,
+        18.0
+      ]
+    },
+    {
       "poi_id": "county.town_hall",
       "category": "civic",
       "local_position_m": [

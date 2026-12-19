@@ -43,7 +43,88 @@ if (-not $EngineRoot -or -not (Test-Path (Join-Path $EngineRoot "Engine\Build\Ba
 	throw "Unreal Engine 5.9 was not found. Install it through Epic Games Launcher or pass -EngineRoot."
 }
 
+function Prepare-CountyForestAssets {
+	param(
+		[Parameter(Mandatory = $true)] [string]$EditorCmdPath,
+		[Parameter(Mandatory = $true)] [string]$StagedProjectFile,
+		[Parameter(Mandatory = $true)] [string]$StagedProjectRoot,
+		[Parameter(Mandatory = $true)] [string]$SourceScriptsRoot
+	)
+
+	$Preparations = @(
+		@{
+			Script = 'prepare_county_tree_derivatives.py'
+			Report = Join-Path $StagedProjectRoot 'Saved\CountyWorld\county_tree_derivative_import_result.json'
+			Property = 'trees'
+			Expected = 28
+		},
+		@{
+			Script = 'prepare_county_forest_derivatives.py'
+			Report = Join-Path $StagedProjectRoot 'Saved\CountyWorld\county_forest_derivative_import_result.json'
+			Property = 'meshes'
+			Expected = 9
+		}
+	)
+
+	$UnrealScripts = Join-Path $StagedProjectRoot 'Scripts\unreal'
+	New-Item -ItemType Directory -Force -Path $UnrealScripts | Out-Null
+	$ForestRootScripts = @(
+		'county_forest_expansion.py',
+		'county_world_setdressing.py',
+		'county_world_terrain.py'
+	)
+	foreach ($ScriptName in $ForestRootScripts) {
+		$SourceScript = Join-Path (Split-Path -Parent $SourceScriptsRoot) $ScriptName
+		$StagedScript = Join-Path (Split-Path -Parent $UnrealScripts) $ScriptName
+		if (-not (Test-Path -LiteralPath $SourceScript -PathType Leaf)) {
+			throw "County forest support script is missing: $SourceScript"
+		}
+		Copy-Item -LiteralPath $SourceScript -Destination $StagedScript -Force
+	}
+	$ForestUnrealScripts = @(
+		'county_world_instancing.py',
+		'populate_county_forest_expansion.py',
+		'clear_county_foliage_exclusions.py'
+	)
+	foreach ($ScriptName in $ForestUnrealScripts) {
+		$SourceScript = Join-Path $SourceScriptsRoot $ScriptName
+		$StagedScript = Join-Path $UnrealScripts $ScriptName
+		if (-not (Test-Path -LiteralPath $SourceScript -PathType Leaf)) {
+			throw "County forest support script is missing: $SourceScript"
+		}
+		Copy-Item -LiteralPath $SourceScript -Destination $StagedScript -Force
+	}
+	foreach ($Preparation in $Preparations) {
+		$ScriptName = $Preparation.Script
+		$SourceScript = Join-Path $SourceScriptsRoot $ScriptName
+		$StagedScript = Join-Path $UnrealScripts $ScriptName
+		if (-not (Test-Path -LiteralPath $SourceScript -PathType Leaf)) {
+			throw "County forest preparation script is missing: $SourceScript"
+		}
+		Copy-Item -LiteralPath $SourceScript -Destination $StagedScript -Force
+
+		$Log = Join-Path $StagedProjectRoot "Saved\Logs\$($ScriptName -replace '\.py$', '').log"
+		$Console = Join-Path $StagedProjectRoot "Saved\Logs\$($ScriptName -replace '\.py$', '')-console.log"
+		New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Log) | Out-Null
+		& $EditorCmdPath $StagedProjectFile "-run=pythonscript" "-script=$StagedScript" -unattended -NullRHI -nosplash -nop4 "-AbsLog=$Log" *> $Console
+		$EditorExitCode = $LASTEXITCODE
+		if ($EditorExitCode -ne 0) {
+			throw "Unreal failed to prepare $ScriptName (exit code $EditorExitCode). See $Log and $Console."
+		}
+		if (-not (Test-Path -LiteralPath $Preparation.Report -PathType Leaf)) {
+			throw "Unreal did not write the expected derivative report: $($Preparation.Report)"
+		}
+		$Report = Get-Content -LiteralPath $Preparation.Report -Raw | ConvertFrom-Json
+		$AssetCount = @($Report.($Preparation.Property)).Count
+		if ($AssetCount -ne $Preparation.Expected) {
+			throw "$ScriptName prepared $AssetCount assets; expected $($Preparation.Expected)."
+		}
+		Write-Host "Prepared $AssetCount County forest assets with $ScriptName."
+	}
+}
+
 $RunUAT = Join-Path $EngineRoot "Engine\Build\BatchFiles\RunUAT.bat"
+$EditorCmd = Join-Path $EngineRoot "Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
 $ProjectRoot = Join-Path $WorkspaceRoot "Project"
 $ProjectFile = Join-Path $ProjectRoot $ProjectFileName
 $ArchiveDirectory = Join-Path $ArchiveRoot $Configuration
@@ -100,6 +181,12 @@ if (-not (Test-Path -LiteralPath $FabAssetStager -PathType Leaf)) {
 	throw "Fab vehicle staging script is missing: $FabAssetStager"
 }
 & $FabAssetStager -SourceProjectRoot $FabVehicleSourceProjectRoot -DestinationProjectRoot $ProjectRoot
+
+# Validate or recreate County-owned tree and understory meshes from the tracked,
+# attributed source content before cook. The saved World Partition actor packages
+# reference these project-owned paths; originals remain unchanged.
+Prepare-CountyForestAssets -EditorCmdPath $EditorCmd -StagedProjectFile $ProjectFile `
+	-StagedProjectRoot $ProjectRoot -SourceScriptsRoot (Join-Path $SourceRoot 'Scripts\unreal')
 
 if ($StageOnly) {
 	Write-Host "Windows project synchronized and licensed Fab assets staged: $ProjectRoot"

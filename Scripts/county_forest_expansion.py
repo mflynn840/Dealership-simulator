@@ -44,6 +44,18 @@ def _random_yaw(rng: random.Random) -> float:
     return min(round(rng.random() * 360.0, 2), 359.99)
 
 
+def _inside_vegetation_exclusion(layout: dict[str, object], x: float, y: float) -> bool:
+    for poi in layout["points_of_interest"]:
+        half_extents = poi.get("vegetation_exclusion_half_extents_m")
+        if not half_extents:
+            continue
+        center_x, center_y = (float(value) for value in poi["local_position_m"])
+        half_x, half_y = (float(value) for value in half_extents)
+        if abs(x - center_x) <= half_x and abs(y - center_y) <= half_y:
+            return True
+    return False
+
+
 def _sample_district(
     layout: dict[str, object],
     *,
@@ -59,6 +71,7 @@ def _sample_district(
         tuple(float(value) for value in poi["local_position_m"])
         for poi in pois
         if poi["category"] in {"civic", "commercial", "industrial"}
+        and not poi.get("vegetation_exclusion_half_extents_m")
     ]
     routes = civic_approach_routes(layout) + prefab_approach_routes(layout)
     result: list[ForestPlacement] = []
@@ -205,9 +218,13 @@ def _sample_grid(
 def generate_forest_expansion_plan(
     layout: dict[str, object], *, seed: int | None = None
 ) -> dict[str, list[ForestPlacement]]:
-    """Return reproducible added woodland, town trees, grass, and natural rocks."""
+    """Return reproducible woodland and town greenery outside authored clearings."""
     base_seed = int(layout.get("world", {}).get("generation_seed", 0)) if seed is None else int(seed)
     return {
-        kind: _sample_district(layout, seed=base_seed + offset, kind=kind)
+        kind: [
+            placement
+            for placement in _sample_district(layout, seed=base_seed + offset, kind=kind)
+            if not _inside_vegetation_exclusion(layout, placement.x_m, placement.y_m)
+        ]
         for kind, offset in (("tree", 101), ("grass", 211), ("bush", 251), ("rock", 307))
     }

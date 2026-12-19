@@ -77,6 +77,20 @@ class CountyForestExpansionTests(unittest.TestCase):
                     self.assertGreater(item.scale, 0.0)
                     self.assertTrue(0.0 <= item.yaw_degrees < 360.0)
 
+    def test_dealership_showroom_apron_is_clear_of_generated_vegetation(self) -> None:
+        showroom = next(
+            row for row in self.layout["points_of_interest"]
+            if row["poi_id"] == "county.vehicle_dealership_showroom"
+        )
+        center_x, center_y = showroom["local_position_m"]
+        half_x, half_y = showroom["vegetation_exclusion_half_extents_m"]
+        for kind, placements in self.plan.items():
+            inside = [
+                item for item in placements
+                if abs(item.x_m - center_x) <= half_x and abs(item.y_m - center_y) <= half_y
+            ]
+            self.assertEqual(inside, [], f"{kind} entered the paved showroom clearing")
+
 
 if __name__ == "__main__":
     unittest.main()
