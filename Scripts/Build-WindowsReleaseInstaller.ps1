@@ -47,8 +47,16 @@ try {
     ) -Wait -PassThru -NoNewWindow
     if ($copy.ExitCode -ge 8) { throw "Robocopy payload staging failed with code $($copy.ExitCode)" }
 
+    # PDBs are diagnostics-only and are not needed to launch the Shipping game.
+    # Omit them before compression to keep the standalone asset small.
+    $symbols = @(Get-ChildItem -LiteralPath $payload -Filter '*.pdb' -File -Recurse)
+    $symbolBytes = ($symbols | Measure-Object -Property Length -Sum).Sum
+    foreach ($symbol in $symbols) {
+        Remove-Item -LiteralPath $symbol.FullName -Force
+    }
+
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [IO.Compression.CompressionLevel]::NoCompression, $false)
+    [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [IO.Compression.CompressionLevel]::Optimal, $false)
     $stubBytes = [IO.File]::ReadAllBytes($SetupStub)
     $zipInfo = Get-Item -LiteralPath $zip
     $footerLength = [BitConverter]::GetBytes([uint64]$zipInfo.Length)
@@ -63,9 +71,16 @@ try {
         $stream.Write($footerLength, 0, $footerLength.Length)
         $stream.Write($magic, 0, $magic.Length)
     } finally { $stream.Dispose() }
+    $installerBytes = (Get-Item -LiteralPath $OutputPath).Length
+    $githubReleaseAssetLimit = [long](2GB)
+    if ($installerBytes -ge $githubReleaseAssetLimit) {
+        Remove-Item -LiteralPath $OutputPath -Force
+        throw "Installer is $installerBytes bytes; GitHub release assets must be smaller than $githubReleaseAssetLimit bytes."
+    }
     Write-Output (ConvertTo-Json -Compress -InputObject @{
-        status = 'passed'; installer = $OutputPath; bytes = (Get-Item $OutputPath).Length
+        status = 'passed'; installer = $OutputPath; bytes = $installerBytes
         sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $OutputPath).Hash
+        pdb_symbols_omitted = $symbols.Count; pdb_symbol_bytes_omitted = $symbolBytes
         payload_root = 'Windows'; package_root = $packageRoot.FullName; game_executable = $GameExe.FullName
     })
 } finally {
