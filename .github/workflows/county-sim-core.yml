@@ -58,8 +58,12 @@ jobs:
         shell: powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File {0}
         run: |
           $buildRoot = Join-Path $env:RUNNER_TEMP ("EnterpriseCounty-$($env:GITHUB_RUN_ID)-$($env:GITHUB_RUN_ATTEMPT)")
-          $workspaceRoot = Join-Path $buildRoot 'PackageStage'
+          # Reuse the trusted NTFS workspace so the release runner does not need a second
+          # multi-gigabyte copy of the project and locally licensed vehicle assets.
+          $workspaceRoot = Join-Path $env:LOCALAPPDATA 'EnterpriseCounty\WindowsBuild\PackageStage'
           $archiveRoot = Join-Path $buildRoot 'Builds'
+          $checkoutCommit = (git -C $env:GITHUB_WORKSPACE rev-parse HEAD).Trim()
+          if ($checkoutCommit -ne $env:GITHUB_SHA) { throw "Windows packaging checkout $checkoutCommit does not match pushed commit $env:GITHUB_SHA." }
           ./Scripts/package_windows.ps1 -Configuration Shipping -WorkspaceRoot $workspaceRoot -ArchiveRoot $archiveRoot
 
       - name: Build self-extracting installer

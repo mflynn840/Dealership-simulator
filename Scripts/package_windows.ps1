@@ -173,6 +173,27 @@ if (-not (Test-Path $ProjectFile)) {
 	throw "Project staging completed without $ProjectFile."
 }
 
+# Confirm the Windows build workspace contains the current checkout before using it.
+$SourceVerificationFiles = @(
+	'EnterpriseCounty.uproject',
+	'Config\DefaultEngine.ini',
+	'Content\County\Maps\Lvl_CountyDrivingSandbox.umap',
+	'Source\TP_ThirdPerson\Combat\CountyCombatHUDWidget.cpp'
+)
+foreach ($RelativePath in $SourceVerificationFiles) {
+	$SourcePath = Join-Path $SourceRoot $RelativePath
+	$StagedPath = Join-Path $ProjectRoot $RelativePath
+	if (-not (Test-Path -LiteralPath $SourcePath -PathType Leaf) -or -not (Test-Path -LiteralPath $StagedPath -PathType Leaf)) {
+		throw "Could not verify staged Windows source file: $RelativePath"
+	}
+	$SourceHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $SourcePath).Hash
+	$StagedHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $StagedPath).Hash
+	if ($SourceHash -ne $StagedHash) {
+		throw "Staged Windows source does not match the current checkout: $RelativePath"
+	}
+	Write-Host "Verified staged Windows source: $RelativePath"
+}
+
 # Fab Standard License source assets stay out of public Git. The trusted local
 # Windows release runner stages the user's licensed source into this disposable
 # package workspace and cooks it into the game product.
