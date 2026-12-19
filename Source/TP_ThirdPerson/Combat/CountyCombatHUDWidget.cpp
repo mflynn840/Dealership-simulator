@@ -193,12 +193,12 @@ void UCountyCombatHUDWidget::BuildWidgetTree()
 	WantedText->SetVisibility(ESlateVisibility::Collapsed);
 
 	ObjectiveText = MakeText(TEXT("ObjectiveText"), 18, FLinearColor(0.98f, 0.85f, 0.35f, 1.0f));
-	ObjectiveText->SetJustification(ETextJustify::Left);
+	ObjectiveText->SetJustification(ETextJustify::Center);
 	UCanvasPanelSlot* ObjectiveSlot = Root->AddChildToCanvas(ObjectiveText);
-	ObjectiveSlot->SetAnchors(FAnchors(0.0f, 0.0f));
-	ObjectiveSlot->SetAlignment(FVector2D(0.0f, 0.0f));
-	ObjectiveSlot->SetPosition(FVector2D(32.0f, 28.0f));
-	ObjectiveSlot->SetSize(FVector2D(720.0f, 34.0f));
+	ObjectiveSlot->SetAnchors(FAnchors(0.5f, 0.0f));
+	ObjectiveSlot->SetAlignment(FVector2D(0.5f, 0.0f));
+	ObjectiveSlot->SetPosition(FVector2D(0.0f, 28.0f));
+	ObjectiveSlot->SetSize(FVector2D(760.0f, 34.0f));
 	ObjectiveText->SetVisibility(ESlateVisibility::Collapsed);
 
 	RadioStatusText = MakeText(TEXT("RadioStatusText"), 13, FLinearColor(0.75f, 0.90f, 1.0f, 0.92f));
