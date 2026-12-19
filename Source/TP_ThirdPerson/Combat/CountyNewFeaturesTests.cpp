@@ -630,7 +630,7 @@ bool FCountyDealershipCatalogLanTest::RunTest(const FString& Parameters)
 				if (bSportsHeading || bUtilityHeading)
 				{
 					TestTrue(TEXT("Category heading is mounted on the grounded lot sign"),
-						Label->GetRelativeLocation().X <= -1400.0f && FMath::IsNearlyEqual(Label->GetRelativeLocation().Z, 115.0f, 0.1f));
+						Label->GetRelativeLocation().X <= -1200.0f && FMath::IsNearlyEqual(Label->GetRelativeLocation().Z, 115.0f, 0.1f));
 					TestTrue(TEXT("Category heading remains readable at the smaller showroom scale"),
 						FMath::IsNearlyEqual(Label->WorldSize, 18.0f, 0.1f));
 					continue;
@@ -653,14 +653,14 @@ bool FCountyDealershipCatalogLanTest::RunTest(const FString& Parameters)
 				TestTrue(FString::Printf(TEXT("%s label faces the customer entrance"), *MatchingCar->DisplayName),
 					FMath::IsNearlyEqual(Label->GetRelativeRotation().Yaw, 90.0f, 0.1f));
 				TestTrue(FString::Printf(TEXT("%s grounded placard stays readable at close range"), *MatchingCar->DisplayName),
-					FMath::IsNearlyEqual(Label->WorldSize, 8.0f, 0.1f));
+					FMath::IsNearlyEqual(Label->WorldSize, 6.5f, 0.1f));
 				const int32 PlacardSlot = MatchingCar->Category.Equals(TEXT("Sport"), ESearchCase::IgnoreCase)
 					? ExpectedSportsPlacardSlot++ : ExpectedUtilityPlacardSlot++;
-				const float ExpectedPlacardX = -920.0f + (PlacardSlot % 5) * 360.0f - 190.0f;
-				TestTrue(FString::Printf(TEXT("%s compact placard sits beside its car without blocking the aisle"), *MatchingCar->DisplayName),
-					FMath::IsNearlyEqual(Label->GetRelativeLocation().Z, 70.0f, 0.1f)
+				const float ExpectedPlacardX = -920.0f + (PlacardSlot % 4) * 400.0f - 170.0f;
+				TestTrue(FString::Printf(TEXT("%s low profile placard is anchored beside the display bay"), *MatchingCar->DisplayName),
+					FMath::IsNearlyEqual(Label->GetRelativeLocation().Z, 24.0f, 0.1f)
 					&& FMath::IsNearlyEqual(Label->GetRelativeLocation().X, ExpectedPlacardX, 0.1f));
-				const bool bPlacedInSportsSection = Label->GetRelativeLocation().Y > 0.0f;
+				const bool bPlacedInSportsSection = Label->GetRelativeLocation().Y > 300.0f;
 				TestEqual(FString::Printf(TEXT("%s occupies its category section"), *MatchingCar->DisplayName),
 					bPlacedInSportsSection, MatchingCar->Category.Equals(TEXT("Sport"), ESearchCase::IgnoreCase));
 			}

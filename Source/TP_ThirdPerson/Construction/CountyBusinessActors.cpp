@@ -716,11 +716,10 @@ void ACountyDealershipShowroom::BuildShowroom(const TArray<FCountyDealershipCarS
 	AddPart(FVector(0.0f, -950.0f, 55.0f), FRotator::ZeroRotator, FVector(2.2f, 0.9f, 1.1f), FLinearColor(0.16f, 0.24f, 0.34f, 1.0f), true);
 	AddPart(FVector(0.0f, -950.0f, 290.0f), FRotator::ZeroRotator, FVector(6.5f, 2.2f, 0.22f), FLinearColor(0.12f, 0.45f, 0.32f, 1.0f), false);
 
-	constexpr int32 Columns = 5;
-	// Keep all five display columns, but tighten the row so customers can read
-	// the vehicle signs from the entrance without the outer labels leaving frame.
-	constexpr float ColumnSpacing = 360.0f;
-	constexpr float RowSpacing = 680.0f;
+	constexpr int32 Columns = 4;
+	// Four wider bays keep each body and its side placard inside the entrance view.
+	constexpr float ColumnSpacing = 400.0f;
+	constexpr float RowSpacing = 560.0f;
 	int32 SportCount = 0;
 	int32 UtilityCount = 0;
 	for (const FCountyDealershipCarSpec& Car : CachedCars)
@@ -741,7 +740,7 @@ void ACountyDealershipShowroom::BuildShowroom(const TArray<FCountyDealershipCarS
 
 	const auto AddSectionHeader = [this](const float RelativeY, const FString& Text)
 	{
-		const FVector SignCenter(-1450.0f, RelativeY + 80.0f, 115.0f);
+		const FVector SignCenter(-1250.0f, RelativeY + 80.0f, 115.0f);
 		// Physical dark board and two posts make the category label read as a lot
 		// sign, rather than text floating over the tree line.
 		AddPart(SignCenter, FRotator::ZeroRotator, FVector(4.2f, 0.18f, 0.96f),
@@ -853,26 +852,25 @@ void ACountyDealershipShowroom::BuildShowroom(const TArray<FCountyDealershipCarS
 			}
 		}
 
-		// Customer-facing spec placard sits at the front of each display pad, close
-		// to the vehicle silhouette instead of floating high over the lot.
+		// Per-vehicle spec placards identify the body without floating over the lot.
 		if (UTextRenderComponent* Tag = NewObject<UTextRenderComponent>(this))
 		{
 			Tag->SetupAttachment(Root);
 			Tag->RegisterComponent();
-		// Place each compact label beside its car, clear of the nose and customer
-		// aisle so the signs never block the vehicle silhouettes on approach.
-		const FVector TagCenter = PadLoc + FVector(-190.0f, 80.0f, 70.0f);
-		AddPart(TagCenter, FRotator::ZeroRotator, FVector(1.55f, 0.12f, 0.58f),
-			FLinearColor(0.012f, 0.035f, 0.045f, 1.0f), false);
-		AddPart(TagCenter + FVector(-52.0f, 0.0f, -28.0f), FRotator::ZeroRotator, FVector(0.09f, 0.10f, 0.56f),
+			// Keep a low profile nameplate beside the wheel line so it stays legible
+			// without cutting across a vehicle's body or roof in the entrance view.
+			const FVector TagCenter = PadLoc + FVector(-170.0f, 0.0f, 24.0f);
+			AddPart(TagCenter, FRotator::ZeroRotator, FVector(1.1f, 0.16f, 0.3f),
+				FLinearColor(0.012f, 0.035f, 0.045f, 1.0f), false);
+			AddPart(TagCenter + FVector(-40.0f, 0.0f, -10.0f), FRotator::ZeroRotator, FVector(0.08f, 0.10f, 0.32f),
 				FLinearColor(0.16f, 0.18f, 0.2f, 1.0f), false);
-		AddPart(TagCenter + FVector(52.0f, 0.0f, -28.0f), FRotator::ZeroRotator, FVector(0.09f, 0.10f, 0.56f),
+			AddPart(TagCenter + FVector(40.0f, 0.0f, -10.0f), FRotator::ZeroRotator, FVector(0.08f, 0.10f, 0.32f),
 				FLinearColor(0.16f, 0.18f, 0.2f, 1.0f), false);
-		Tag->SetRelativeLocation(TagCenter + FVector(0.0f, 8.0f, 0.0f));
+			Tag->SetRelativeLocation(TagCenter + FVector(0.0f, 8.0f, 0.0f));
 			// Face the vehicle labels toward the +Y showroom entrance so they are readable on approach.
 			Tag->SetRelativeRotation(FRotator(0.0f, 90.0f, 0.0f));
 			Tag->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
-			Tag->SetWorldSize(8.0f);
+			Tag->SetWorldSize(6.5f);
 			Tag->SetTextRenderColor(FColor(255, 225, 110));
 			Tag->SetText(FText::FromString(FString::Printf(TEXT("%s\n$%lld · %d HP"),
 				*Car.DisplayName, Car.PriceCents / 100, Car.Horsepower)));
