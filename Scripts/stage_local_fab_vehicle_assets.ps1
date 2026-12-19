@@ -118,14 +118,28 @@ foreach ($RelativePath in $RequiredCityAssets) {
 }
 
 New-Item -ItemType Directory -Force -Path $CityDestinationContent | Out-Null
-foreach ($Folder in ($CityVehicleFolders + @('Rig', 'Material', 'Texture'))) {
-	$SourceFolder = Join-Path $CitySourceContent $Folder
-	$DestinationFolder = Join-Path $CityDestinationContent $Folder
+
+# Stage only runtime-used vehicle assets. The per-vehicle Rig folders contain
+# obsolete PhysX animation Blueprints with broken references to removed classes;
+# runtime assigns the shared Chaos-compatible ABP_Vehicle instead.
+$CitySampleSourceFolders = @('Rig', 'Material', 'Texture')
+foreach ($Folder in $CityVehicleFolders) {
+	$CitySampleSourceFolders += @("$Folder\Mesh", "$Folder\Physics")
+}
+foreach ($RelativeFolder in $CitySampleSourceFolders) {
+	$SourceFolder = Join-Path $CitySourceContent $RelativeFolder
+	$DestinationFolder = Join-Path $CityDestinationContent $RelativeFolder
 	if (-not (Test-Path -LiteralPath $SourceFolder -PathType Container)) {
 		throw "Licensed City Sample vehicle dependency folder is missing: $SourceFolder"
 	}
 	& robocopy.exe $SourceFolder $DestinationFolder /E /R:2 /W:1 /COPY:DAT /DCOPY:DAT /NFL /NDL /NP | Out-Null
-	if ($LASTEXITCODE -ge 8) { throw "Could not stage licensed City Sample vehicle folder $Folder (robocopy $LASTEXITCODE)." }
+	if ($LASTEXITCODE -ge 8) { throw "Could not stage licensed City Sample vehicle folder $RelativeFolder (robocopy $LASTEXITCODE)." }
+}
+foreach ($Folder in $CityVehicleFolders) {
+	$LegacyAnimationFolder = Join-Path (Join-Path $CityDestinationContent $Folder) 'Rig'
+	if (Test-Path -LiteralPath $LegacyAnimationFolder -PathType Container) {
+		Remove-Item -LiteralPath $LegacyAnimationFolder -Recurse -Force
+	}
 }
 
 $ConfigPath = Join-Path $DestinationProjectRoot 'Config\DefaultGame.ini'
@@ -133,14 +147,22 @@ if (-not (Test-Path -LiteralPath $ConfigPath -PathType Leaf)) {
 	throw "Staged project packaging config is missing: $ConfigPath"
 }
 $Config = Get-Content -LiteralPath $ConfigPath -Raw
-$CookRoots = @(
-	'+DirectoriesToAlwaysCook=(Path="/Game/VehicleVarietyPack/Skeletons")',
-	'+DirectoriesToAlwaysCook=(Path="/Game/VehicleVarietyPack/Meshes")',
-	'+DirectoriesToAlwaysCook=(Path="/Game/VehicleVarietyPack/Materials")',
-	'+DirectoriesToAlwaysCook=(Path="/Game/VehicleVarietyPack/Textures")',
-	'+DirectoriesToAlwaysCook=(Path="/Game/CitySampleVehicles")'
+$CookRootPaths = @(
+	'/Game/VehicleVarietyPack/Skeletons',
+	'/Game/VehicleVarietyPack/Meshes',
+	'/Game/VehicleVarietyPack/Materials',
+	'/Game/VehicleVarietyPack/Textures',
+	'/Game/CitySampleVehicles/Rig'
 )
+foreach ($Folder in $CityVehicleFolders) {
+	$CookRootPaths += "/Game/CitySampleVehicles/$Folder/Mesh"
+	$CookRootPaths += "/Game/CitySampleVehicles/$Folder/Physics"
+}
+$CookRoots = @($CookRootPaths | ForEach-Object { '+DirectoriesToAlwaysCook=(Path="' + $_ + '")' })
 $Config = $Config -replace '(?m)^\+DirectoriesToAlwaysCook=\(Path="/Game/VehicleVarietyPack"\)\s*\r?\n', ''
+# Remove the broad root from an earlier staging run so it cannot keep cooking
+# legacy animation Blueprints and unrelated City Sample assets on this workspace.
+$Config = $Config -replace '(?m)^\+DirectoriesToAlwaysCook=\(Path="/Game/CitySampleVehicles"\)\s*\r?\n', ''
 $MissingCookRoots = @($CookRoots | Where-Object { $Config -notmatch [regex]::Escape($_) })
 if ($MissingCookRoots.Count -gt 0) {
 	$PackagingHeader = '[/Script/UnrealEd.ProjectPackagingSettings]'
@@ -164,11 +186,5 @@ Write-Output (ConvertTo-Json -Compress -InputObject @{
 	epic_city_sample_vehicles = 'fab:2909157b-ddfa-4cef-a925-69dc2467021f'
 	staged_source_bytes = $Bytes
 	public_git_source_copy = $false
-	cook_roots = @(
-		'/Game/VehicleVarietyPack/Skeletons',
-		'/Game/VehicleVarietyPack/Meshes',
-		'/Game/VehicleVarietyPack/Materials',
-		'/Game/VehicleVarietyPack/Textures',
-		'/Game/CitySampleVehicles'
-	)
+	cook_roots = $CookRootPaths
 })
