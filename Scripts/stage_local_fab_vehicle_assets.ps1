@@ -1,12 +1,16 @@
 [CmdletBinding()]
 param(
 	[Parameter(Mandatory = $true)] [string]$SourceProjectRoot,
-	[Parameter(Mandatory = $true)] [string]$DestinationProjectRoot
+	[string]$DestinationProjectRoot,
+	[switch]$ValidateOnly
 )
 
 $ErrorActionPreference = 'Stop'
+if (-not $ValidateOnly -and [string]::IsNullOrWhiteSpace($DestinationProjectRoot)) {
+	throw 'DestinationProjectRoot is required unless -ValidateOnly is specified.'
+}
 $SourceContent = Join-Path $SourceProjectRoot 'Content\VehicleVarietyPack'
-$DestinationContent = Join-Path $DestinationProjectRoot 'Content\VehicleVarietyPack'
+$DestinationContent = if ($DestinationProjectRoot) { Join-Path $DestinationProjectRoot 'Content\VehicleVarietyPack' } else { $null }
 $RequiredSource = @(
 	'Skeletons\SK_SportsCar.uasset',
 	'Skeletons\SK_Hatchback.uasset',
@@ -35,43 +39,11 @@ foreach ($RelativePath in $RequiredDisplayMeshes) {
 	}
 }
 
-New-Item -ItemType Directory -Force -Path $DestinationContent | Out-Null
-$Folders = @('Materials', 'Skeletons', 'Textures')
-foreach ($Folder in $Folders) {
-	$SourceFolder = Join-Path $SourceContent $Folder
-	$DestinationFolder = Join-Path $DestinationContent $Folder
-	if (-not (Test-Path -LiteralPath $SourceFolder -PathType Container)) {
-		throw "Licensed Fab vehicle dependency folder is missing: $SourceFolder"
-	}
-	& robocopy.exe $SourceFolder $DestinationFolder /E /R:2 /W:1 /COPY:DAT /DCOPY:DAT /NFL /NDL /NP | Out-Null
-	if ($LASTEXITCODE -ge 8) { throw "Could not stage licensed Fab vehicle folder $Folder (robocopy $LASTEXITCODE)." }
-}
-
-# The original Vehicle Variety Pack animation and wheel Blueprints derive from
-# UE 4 PhysXVehicles classes. Runtime uses project-owned Chaos wheel classes and
-# manually animated poseable meshes, so remove any stale copied legacy assets.
-$LegacyBlueprints = Join-Path $DestinationContent 'Blueprints'
-if (Test-Path -LiteralPath $LegacyBlueprints -PathType Container) {
-	Remove-Item -LiteralPath $LegacyBlueprints -Recurse -Force
-}
-
-$SourceMeshes = Join-Path $SourceContent 'Meshes'
-$DestinationMeshes = Join-Path $DestinationContent 'Meshes'
-New-Item -ItemType Directory -Force -Path $DestinationMeshes | Out-Null
-foreach ($MeshName in @('SM_SportsCar', 'SM_Hatchback', 'SM_Pickup', 'SM_SUV', 'SM_Truck_Box')) {
-	foreach ($Extension in @('.uasset', '.uexp', '.ubulk')) {
-		$SourceFile = Join-Path $SourceMeshes ($MeshName + $Extension)
-		if (Test-Path -LiteralPath $SourceFile -PathType Leaf) {
-			Copy-Item -LiteralPath $SourceFile -Destination $DestinationMeshes -Force
-		}
-	}
-}
-
 # Epic's extracted City Sample vehicle bodies are licensed project content. Keep
 # the imported source in this private Windows staging workspace; never mirror it
 # into the public WSL/Git checkout.
 $CitySourceContent = Join-Path $SourceProjectRoot 'Content\CitySampleVehicles'
-$CityDestinationContent = Join-Path $DestinationProjectRoot 'Content\CitySampleVehicles'
+$CityDestinationContent = if ($DestinationProjectRoot) { Join-Path $DestinationProjectRoot 'Content\CitySampleVehicles' } else { $null }
 $CityVehicleFolders = @(
 	'vehicle01_Van', 'vehicle02_Car', 'vehicle03_Car', 'vehicle04_Truck',
 	'vehicle05_Car', 'vehicle06_Car', 'vehicle07_Car', 'vehicle08_Truck',
@@ -117,21 +89,71 @@ foreach ($RelativePath in $RequiredCityAssets) {
 	}
 }
 
+$CitySampleSourceFolders = @('Rig', 'Material', 'Texture')
+foreach ($Folder in $CityVehicleFolders) {
+	$CitySampleSourceFolders += @("$Folder\Mesh", "$Folder\Physics")
+}
+foreach ($Folder in @('Materials', 'Skeletons', 'Textures')) {
+	$SourceFolder = Join-Path $SourceContent $Folder
+	if (-not (Test-Path -LiteralPath $SourceFolder -PathType Container)) {
+		throw "Licensed Fab vehicle dependency folder is missing: $SourceFolder"
+	}
+}
+foreach ($RelativeFolder in $CitySampleSourceFolders) {
+	$SourceFolder = Join-Path $CitySourceContent $RelativeFolder
+	if (-not (Test-Path -LiteralPath $SourceFolder -PathType Container)) {
+		throw "Licensed City Sample vehicle dependency folder is missing: $SourceFolder"
+	}
+}
+
+if ($ValidateOnly) {
+	Write-Output (ConvertTo-Json -Compress -InputObject @{
+		status = 'passed'
+		vehicle_variety_pack = (Join-Path $SourceContent 'Skeletons\SK_SportsCar.uasset')
+		city_sample_vehicles = (Join-Path $CitySourceContent 'vehicle01_Van\Mesh\SKM_vehVan_vehicle01.uasset')
+		checked_city_sample_vehicle_count = $CityVehicleDefinitions.Count
+		copied = $false
+	})
+	return
+}
+
+New-Item -ItemType Directory -Force -Path $DestinationContent | Out-Null
+$Folders = @('Materials', 'Skeletons', 'Textures')
+foreach ($Folder in $Folders) {
+	$SourceFolder = Join-Path $SourceContent $Folder
+	$DestinationFolder = Join-Path $DestinationContent $Folder
+	& robocopy.exe $SourceFolder $DestinationFolder /E /R:2 /W:1 /COPY:DAT /DCOPY:DAT /NFL /NDL /NP | Out-Null
+	if ($LASTEXITCODE -ge 8) { throw "Could not stage licensed Fab vehicle folder $Folder (robocopy $LASTEXITCODE)." }
+}
+
+# The original Vehicle Variety Pack animation and wheel Blueprints derive from
+# UE 4 PhysXVehicles classes. Runtime uses project-owned Chaos wheel classes and
+# manually animated poseable meshes, so remove any stale copied legacy assets.
+$LegacyBlueprints = Join-Path $DestinationContent 'Blueprints'
+if (Test-Path -LiteralPath $LegacyBlueprints -PathType Container) {
+	Remove-Item -LiteralPath $LegacyBlueprints -Recurse -Force
+}
+
+$SourceMeshes = Join-Path $SourceContent 'Meshes'
+$DestinationMeshes = Join-Path $DestinationContent 'Meshes'
+New-Item -ItemType Directory -Force -Path $DestinationMeshes | Out-Null
+foreach ($MeshName in @('SM_SportsCar', 'SM_Hatchback', 'SM_Pickup', 'SM_SUV', 'SM_Truck_Box')) {
+	foreach ($Extension in @('.uasset', '.uexp', '.ubulk')) {
+		$SourceFile = Join-Path $SourceMeshes ($MeshName + $Extension)
+		if (Test-Path -LiteralPath $SourceFile -PathType Leaf) {
+			Copy-Item -LiteralPath $SourceFile -Destination $DestinationMeshes -Force
+		}
+	}
+}
+
 New-Item -ItemType Directory -Force -Path $CityDestinationContent | Out-Null
 
 # Stage only runtime-used vehicle assets. The per-vehicle Rig folders contain
 # obsolete PhysX animation Blueprints with broken references to removed classes;
 # runtime assigns the shared Chaos-compatible ABP_Vehicle instead.
-$CitySampleSourceFolders = @('Rig', 'Material', 'Texture')
-foreach ($Folder in $CityVehicleFolders) {
-	$CitySampleSourceFolders += @("$Folder\Mesh", "$Folder\Physics")
-}
 foreach ($RelativeFolder in $CitySampleSourceFolders) {
 	$SourceFolder = Join-Path $CitySourceContent $RelativeFolder
 	$DestinationFolder = Join-Path $CityDestinationContent $RelativeFolder
-	if (-not (Test-Path -LiteralPath $SourceFolder -PathType Container)) {
-		throw "Licensed City Sample vehicle dependency folder is missing: $SourceFolder"
-	}
 	& robocopy.exe $SourceFolder $DestinationFolder /E /R:2 /W:1 /COPY:DAT /DCOPY:DAT /NFL /NDL /NP | Out-Null
 	if ($LASTEXITCODE -ge 8) { throw "Could not stage licensed City Sample vehicle folder $RelativeFolder (robocopy $LASTEXITCODE)." }
 }

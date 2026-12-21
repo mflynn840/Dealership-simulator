@@ -15,6 +15,10 @@ tags: []
 
 **Status:** Production-planning and prototype-foundation project for a persistent first-/third-person Unreal Engine 5.9 economic sandbox. It is **not release-ready**. Do not interpret design documents, configuration files, prototype assets, or a successful compile as completed gameplay.
 
+## Fresh-machine development setup
+
+From an Ubuntu 24.04 WSL2 checkout, run `./setup.sh` to install source tooling, initialize submodules and Git LFS, install dashboard test dependencies, and check Windows Unreal/Fab prerequisites. Epic account sign-in is required to install UE 5.9 and the licensed vehicle packs. See [the full setup guide](Docs/engineering/DEVELOPMENT_SETUP.md).
+
 ## First Hard Gate
 
 The current first task is `A001` in `Docs/plan/PRODUCTION_READINESS_MASTER_CHECKLIST.md`: repair the user-reported Windows Unreal Editor **“No scene loaded”** startup failure. Do not begin broad feature/content expansion until three cold launches reliably open the intended populated county map, the automated map smoke test passes, and video/frame evidence is reviewed.
