@@ -227,7 +227,7 @@ public:
 	static constexpr const TCHAR* DefaultSlotName = TEXT("CountyWorldState");
 	static constexpr int32 DefaultUserIndex = 0;
 
-	static constexpr int32 CurrentSchemaVersion = 3;
+	static constexpr int32 CurrentSchemaVersion = 5;
 
 	bool IsCompatible() const;
 	bool MigrateToCurrentVersion();
@@ -265,6 +265,15 @@ public:
 	UPROPERTY()
 	FCountyCharacterAppearance Appearance;
 
+	UPROPERTY(SaveGame)
+	bool bOpeningAppearanceConfirmed = false;
+
+	UPROPERTY(SaveGame)
+	bool bOpeningFilmPending = false;
+
+	UPROPERTY(SaveGame)
+	uint8 StartupMentorStage = 0;
+
 	UPROPERTY()
 	FCountySavedEquipment Equipment;
 
@@ -283,6 +292,7 @@ public:
 	UPROPERTY()
 	int32 SchemaVersion = 1;
 
+	// Preserve the default for legacy archives that did not serialize the original opening balance.
 	UPROPERTY()
 	int64 PlayerBalanceCents = 100000000;
 

@@ -58,6 +58,62 @@ bool FCountyCampaignVoiceCatalogTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCountyQuestTranscriptVoiceTest, "County.Quests.FullTranscriptVoiceAssets",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCountyQuestTranscriptVoiceTest::RunTest(const FString& Parameters)
+{
+	const UCountyQuestCatalog* Catalog = LoadObject<UCountyQuestCatalog>(nullptr,
+		TEXT("/Game/County/Quests/DA_CountyQuestCatalog.DA_CountyQuestCatalog"));
+	if (!TestNotNull(TEXT("Full transcript catalog is available"), Catalog))
+	{
+		return false;
+	}
+	TestTrue(TEXT("Full transcript catalog validates"),
+		Catalog->Validate(UCountyQuestSubsystem::GetSandboxContactIds()).IsEmpty());
+	TestEqual(TEXT("Dealership main story chapters are present"), Catalog->Dealership.Num(), 26);
+	TestEqual(TEXT("Underworld chapters are present"), Catalog->Underworld.Num(), 5);
+	TestEqual(TEXT("Side stories are present"), Catalog->SideStories.Num(), 10);
+
+	TSet<FString> VoicePaths;
+	int32 LineCount = 0;
+	auto CheckVoice = [this, &VoicePaths, &LineCount](const FName VoiceId)
+	{
+		const FString AssetName = TEXT("VO_") + VoiceId.ToString().ToLower().Replace(TEXT("-"), TEXT("_"));
+		const FString Path = FString::Printf(TEXT("/Game/County/Audio/QuestVoice/%s.%s"), *AssetName, *AssetName);
+		VoicePaths.Add(Path);
+		TestNotNull(FString::Printf(TEXT("Transcript voice %s resolves"), *VoiceId.ToString()),
+			LoadObject<USoundWave>(nullptr, *Path, nullptr, LOAD_NoWarn));
+		++LineCount;
+	};
+	for (const FCountyQuestChapter& Chapter : Catalog->Dealership)
+	{
+		TestEqual(FString::Printf(TEXT("%s has four follow-up lines"), *Chapter.Id.ToString()), Chapter.FollowUp.Num(), 4);
+		CheckVoice(Chapter.Id);
+		for (const FCountyQuestLine& Line : Chapter.FollowUp) CheckVoice(Line.VoiceId);
+	}
+	for (const FCountyQuestChapter& Chapter : Catalog->Underworld)
+	{
+		TestEqual(FString::Printf(TEXT("%s has four follow-up lines"), *Chapter.Id.ToString()), Chapter.FollowUp.Num(), 4);
+		CheckVoice(Chapter.Id);
+		for (const FCountyQuestLine& Line : Chapter.FollowUp) CheckVoice(Line.VoiceId);
+	}
+	for (const FCountySideQuest& Side : Catalog->SideStories)
+	{
+		const TArray<FCountyQuestLine>* FollowUps[] = {&Side.StartFollowUp, &Side.MiddleFollowUp, &Side.EndFollowUp};
+		for (int32 Stage = 0; Stage < 3; ++Stage)
+		{
+			TestEqual(FString::Printf(TEXT("%s stage %d has two follow-up lines"), *Side.Id.ToString(), Stage + 1),
+				FollowUps[Stage]->Num(), 2);
+			CheckVoice(FName(FString::Printf(TEXT("%s_%d"), *Side.Id.ToString(), Stage)));
+			for (const FCountyQuestLine& Line : *FollowUps[Stage]) CheckVoice(Line.VoiceId);
+		}
+	}
+	TestEqual(TEXT("Every existing story and side quest dialogue line is cataloged"), LineCount, 245);
+	TestEqual(TEXT("Every existing story and side quest line has a unique voice asset"), VoicePaths.Num(), 245);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCountyQuestSandboxTest, "County.Quests.SandboxProgression",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -94,6 +150,7 @@ bool FCountyQuestSandboxTest::RunTest(const FString& Parameters)
 	ACharacter* Pawn = World->SpawnActor<ACharacter>();
 	ACountyQuestContact* Clerk = nullptr;
 	ACountyQuestContact* Mara = nullptr;
+	ACountyQuestContact* Mayor = nullptr;
 	for (TActorIterator<ACountyQuestContact> It(World); It; ++It)
 	{
 		if (It->GetContactId() == TEXT("clerk"))
@@ -103,6 +160,10 @@ bool FCountyQuestSandboxTest::RunTest(const FString& Parameters)
 		else if (It->GetContactId() == TEXT("mara"))
 		{
 			Mara = *It;
+		}
+		else if (It->GetContactId() == TEXT("mayor"))
+		{
+			Mayor = *It;
 		}
 	}
 
@@ -154,6 +215,8 @@ bool FCountyQuestSandboxTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("Remote contact interaction is rejected"), ICountyInteractable::Execute_Interact(Clerk, Pawn));
 
 		TestTrue(TEXT("The clerk advances the first quest"), Interact(*Clerk));
+		TestTrue(TEXT("First mission opens with its recorded subtitle"),
+			Quests->GetSubtitle().Contains(Catalog->Dealership[0].Line));
 		TestEqual(TEXT("The next chapter becomes tracked"), Quests->GetTracked(), FName(TEXT("empty-lot")));
 		TestTrue(TEXT("An interaction during dialogue is consumed"), Interact(*Mara));
 		TestEqual(TEXT("Dialogue cannot advance the next chapter early"), Quests->GetTracked(), FName(TEXT("empty-lot")));
@@ -168,6 +231,32 @@ bool FCountyQuestSandboxTest::RunTest(const FString& Parameters)
 			Business->PurchasePlotAsBusiness(TEXT("Plot_MainStreetShop"), ECountyBusinessType::CarDealership));
 		TestTrue(TEXT("Mara acknowledges ownership"), Interact(*Mara));
 		TestEqual(TEXT("The chain advances to wholesale"), Quests->GetTracked(), FName(TEXT("wholesale")));
+
+		if (TestNotNull(TEXT("Town Hall mayor contact"), Mayor))
+		{
+			Quests->SkipDialogue(Player);
+			Quests->ImportPersistenceState(0, 0, TEXT("first-key"), {}, {}, {});
+			Quests->StartMentorHandoff();
+			TestTrue(TEXT("New startup awaits the taxi"), Quests->IsAwaitingIntroTaxi());
+			TestTrue(TEXT("The legacy dealership objective waits for its call"), Quests->GetTrackedObjective().IsEmpty());
+			TestFalse(TEXT("Answering before Town Hall is rejected"), Quests->AnswerMentorCall(Player));
+			Quests->NotifyIntroTaxiArrival();
+			TestTrue(TEXT("Taxi arrival requires the mayor greeting"), Quests->IsAwaitingMayorGreeting());
+			Pawn->SetActorLocation(Mayor->GetActorLocation() + FVector(1000, 0, 0));
+			TestFalse(TEXT("Remote mayor interaction is rejected"), ICountyInteractable::Execute_Interact(Mayor, Pawn));
+			TestTrue(TEXT("A local greeting queues the phone call"), Interact(*Mayor));
+			TestEqual(TEXT("The queued call has persistent startup state"), Quests->CaptureStartupMentorStage(), static_cast<uint8>(3));
+			TestFalse(TEXT("The phone waits until the mayor has finished"), Quests->HasIncomingMentorCall(Player));
+			Quests->SkipDialogue(Player);
+			TestTrue(TEXT("The phone now exposes Mara's incoming call"), Quests->HasIncomingMentorCall(Player));
+			TestTrue(TEXT("Answering the call activates Mara's first objective"), Quests->AnswerMentorCall(Player));
+			TestEqual(TEXT("Mara's existing main story chapter is tracked"), Quests->GetTracked(), FName(TEXT("empty-lot")));
+			TestFalse(TEXT("Answering twice cannot advance the mission again"), Quests->AnswerMentorCall(Player));
+			const uint8 AcceptedStage = Quests->CaptureStartupMentorStage();
+			Quests->RestoreStartupMentorStage(AcceptedStage);
+			TestFalse(TEXT("Restoring an accepted call does not ring again"), Quests->HasIncomingMentorCall(Player));
+			TestEqual(TEXT("Restoring the call state preserves the mission"), Quests->GetTracked(), FName(TEXT("empty-lot")));
+		}
 	}
 
 	World->EndPlay(EEndPlayReason::Quit);

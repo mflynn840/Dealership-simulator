@@ -13,6 +13,7 @@ import json
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from importlib.metadata import version
 from pathlib import Path
 from typing import Iterable
 
@@ -88,20 +89,20 @@ def quest_lines(path: Path) -> Iterable[Line]:
 
 
 def structured_lines(path: Path, kind: str, group: str) -> Iterable[Line]:
-    current: tuple[str, str, str] | None = None
+    current: tuple[str, str, str, int] | None = None
     body: list[str] = []
     line_number = 0
 
     def flush() -> Line | None:
         if current is None:
             return None
-        line_id, speaker, direction = current
+        line_id, speaker, direction, source_line = current
         text = " ".join(part.strip() for part in body if part.strip())
         if not text:
             return None
         asset_name = line_id
         rel = Path(group) / f"{asset_name}.wav"
-        return Line(line_id, speaker.lower(), direction, text, f"{path.relative_to(ROOT)}:{line_number}", kind, rel.as_posix(), asset_name)
+        return Line(line_id, speaker.lower(), direction, text, f"{path.relative_to(ROOT)}:{source_line}", kind, rel.as_posix(), asset_name)
 
     for line_number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
         if raw.startswith("## "):
@@ -111,7 +112,7 @@ def structured_lines(path: Path, kind: str, group: str) -> Iterable[Line]:
             previous = flush()
             if previous:
                 yield previous
-            current = (match.group(1), match.group(2), match.group(3))
+            current = (match.group(1), match.group(2), match.group(3), line_number)
             body = []
         elif current is not None and raw.strip() and not raw.startswith("<!--"):
             body.append(raw.strip())
@@ -173,7 +174,11 @@ def collect_lines(args: argparse.Namespace) -> list[Line]:
             lines.extend(parsed)
         elif path.parent.name == "interactions":
             if not args.exclude_interactions and not args.only_quest:
-                group = "Radio" if path.name == "radio-broadcasts.md" else "Tutorial" if path.name == "business-mentor.md" else "Interactions"
+                group = {
+                    "radio-broadcasts.md": "Radio",
+                    "business-mentor.md": "Tutorial",
+                    "opening.md": "Opening",
+                }.get(path.name, "Interactions")
                 lines.extend(structured_lines(path, "radio" if group == "Radio" else "interaction", group))
     if not args.exclude_tutorial and not args.only_quest:
         lines.extend(tutorial_lines())
@@ -237,6 +242,8 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true", help="validate transcripts and list output paths without loading the model")
     parser.add_argument("--limit", type=int, help="render only the first N transcript lines")
     parser.add_argument("--only-quest", help="render one quest by filename stem, for example first-key")
+    parser.add_argument("--only-line", action="append", help="render a transcript line by its stable ID; repeatable")
+    parser.add_argument("--offline", action="store_true", help="load the model from the local cache without contacting the Hub")
     parser.add_argument("--exclude-tutorial", action="store_true", help="skip the orientation guide speech")
     parser.add_argument("--exclude-interactions", action="store_true", help="skip business mentor and radio speech")
     parser.add_argument("--overwrite", action="store_true", help="replace existing takes")
@@ -246,6 +253,11 @@ def main() -> int:
     profiles = json.loads(PROFILES_PATH.read_text(encoding="utf-8"))
     lines = collect_lines(args)
     validate(lines, profiles)
+    if args.only_line:
+        requested = set(args.only_line)
+        lines = [line for line in lines if line.line_id in requested]
+        if sorted(line.line_id for line in lines) != sorted(requested):
+            parser.error("each --only-line must identify exactly one transcript line")
     if args.limit is not None:
         if args.limit < 1:
             parser.error("--limit must be a positive integer")
@@ -259,18 +271,21 @@ def main() -> int:
 
     try:
         import torch
-        import qwen_tts
+        from qwen_tts import Qwen3TTSModel
     except ImportError as exc:
         raise SystemExit("Qwen voice environment is missing. Run Scripts/setup_quest_voice_env.sh") from exc
 
     if not torch.cuda.is_available():
         raise SystemExit("Qwen3-TTS recording requires CUDA for the configured local GPU workflow.")
-    from qwen_tts import Qwen3TTSModel
-
     dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
     print(f"Loading {MODEL_ID} on {torch.cuda.get_device_name(0)} ({dtype})", flush=True)
-    model = Qwen3TTSModel.from_pretrained(MODEL_ID, device_map="cuda:0", dtype=dtype)
-    package_version = getattr(qwen_tts, "__version__", "unknown")
+    model_path = MODEL_ID
+    if args.offline:
+        from huggingface_hub import snapshot_download
+
+        model_path = snapshot_download(MODEL_ID, local_files_only=True)
+    model = Qwen3TTSModel.from_pretrained(model_path, device_map="cuda:0", dtype=dtype)
+    package_version = version("qwen-tts")
     rendered = 0
     skipped = 0
     manifest_path = args.output_dir / "recording_manifest.json"

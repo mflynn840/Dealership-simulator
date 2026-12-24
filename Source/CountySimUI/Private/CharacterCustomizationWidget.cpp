@@ -8,6 +8,7 @@
 #include "Components/Button.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
+#include "Components/EditableTextBox.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Image.h"
@@ -93,7 +94,85 @@ void UCharacterCustomizationWidget::SetCreationMode()
 	CardSlot->SetOffsets(FMargin(0.0f));
 	TitleLabel->SetText(NSLOCTEXT("CountyCharacterCustomization", "CreationTitle", "Create Character"));
 	DescriptionLabel->SetText(NSLOCTEXT("CountyCharacterCustomization", "CreationDescription", "Choose your appearance before arriving in Enterprise County."));
+	if (CharacterNameLabel) CharacterNameLabel->SetVisibility(ESlateVisibility::Visible);
+	if (CharacterNameInput) CharacterNameInput->SetVisibility(ESlateVisibility::Visible);
 	ApplyLabel->SetText(NSLOCTEXT("CountyCharacterCustomization", "CreationApply", "Start New Game"));
+}
+
+void UCharacterCustomizationWidget::SetChangeMode()
+{
+	if (CreationBackdrop) CreationBackdrop->SetVisibility(ESlateVisibility::Collapsed);
+	if (CardSize)
+	{
+		CardSize->SetWidthOverride(660.0f);
+		CardSize->SetHeightOverride(660.0f);
+	}
+	if (CardSlot)
+	{
+		CardSlot->SetAnchors(FAnchors(0.0f, 0.5f));
+		CardSlot->SetAlignment(FVector2D(0.0f, 0.5f));
+		CardSlot->SetPosition(FVector2D(36.0f, 0.0f));
+		CardSlot->SetSize(FVector2D(660.0f, 660.0f));
+	}
+	if (TitleLabel) TitleLabel->SetText(NSLOCTEXT("CountyCharacterCustomization", "ChangeTitle", "Change Character"));
+	if (DescriptionLabel) DescriptionLabel->SetText(NSLOCTEXT("CountyCharacterCustomization", "ChangeDescription", "Choose your look; edits save to this profile."));
+	if (ApplyLabel) ApplyLabel->SetText(NSLOCTEXT("CountyCharacterCustomization", "ChangeApply", "Apply and Save"));
+	if (CharacterNameLabel) CharacterNameLabel->SetVisibility(ESlateVisibility::Collapsed);
+	if (CharacterNameInput) CharacterNameInput->SetVisibility(ESlateVisibility::Collapsed);
+}
+
+void UCharacterCustomizationWidget::SetMirrorCreationMode()
+{
+	SetCreationMode();
+	if (!CreationBackdrop || !TitleLabel || !DescriptionLabel || !ApplyLabel)
+	{
+		return;
+	}
+	CreationBackdrop->SetBrushColor(FLinearColor(0.017f, 0.023f, 0.027f, .76f));
+	TitleLabel->SetText(NSLOCTEXT("CountyCharacterCustomization", "MirrorTitle", "Getting Ready at Home"));
+	DescriptionLabel->SetText(NSLOCTEXT("CountyCharacterCustomization", "MirrorDescription", "Choose the appearance you’ll keep for this save."));
+	ApplyLabel->SetText(NSLOCTEXT("CountyCharacterCustomization", "MirrorApply", "Confirm and Save"));
+}
+
+void UCharacterCustomizationWidget::SetCharacterName(const FString& Name)
+{
+	if (!CharacterNameInput)
+	{
+		return;
+	}
+
+	FString NormalizedName = Name;
+	NormalizedName.TrimStartAndEndInline();
+	CharacterNameInput->SetText(FText::FromString(NormalizedName.Left(32)));
+}
+
+FString UCharacterCustomizationWidget::GetCharacterName() const
+{
+	if (!CharacterNameInput)
+	{
+		return FString();
+	}
+
+	FString Name = CharacterNameInput->GetText().ToString();
+	Name.TrimStartAndEndInline();
+	return Name.Left(32);
+}
+
+void UCharacterCustomizationWidget::HandleCharacterNameChanged(const FText& Text)
+{
+	const FString Name = Text.ToString();
+	if (CharacterNameInput && Name.Len() > 32)
+	{
+		CharacterNameInput->SetText(FText::FromString(Name.Left(32)));
+	}
+}
+
+void UCharacterCustomizationWidget::FocusCharacterNameInput()
+{
+	if (CharacterNameInput && CharacterNameInput->GetVisibility() == ESlateVisibility::Visible)
+	{
+		CharacterNameInput->SetKeyboardFocus();
+	}
 }
 
 void UCharacterCustomizationWidget::SetPreviewTexture(UTextureRenderTarget2D* Texture)
@@ -211,6 +290,19 @@ void UCharacterCustomizationWidget::BuildMenu()
 	DescriptionLabel->SetAutoWrapText(true);
 	UVerticalBoxSlot* DescriptionSlot = Content->AddChildToVerticalBox(DescriptionLabel);
 	DescriptionSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 20.0f));
+
+	CharacterNameLabel = MakeText(TEXT("CharacterNameLabel"),
+		NSLOCTEXT("CountyCharacterCustomization", "CharacterNameLabel", "Your name"), 15,
+		CharacterCustomizationUI::SecondaryTextColor);
+	UVerticalBoxSlot* CharacterNameLabelSlot = Content->AddChildToVerticalBox(CharacterNameLabel);
+	CharacterNameLabelSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 5.0f));
+	CharacterNameInput = WidgetTree->ConstructWidget<UEditableTextBox>(UEditableTextBox::StaticClass(), TEXT("CharacterNameInput"));
+	CharacterNameInput->SetHintText(NSLOCTEXT("CountyCharacterCustomization", "CharacterNameHint", "Enter your name"));
+	CharacterNameInput->OnTextChanged.AddDynamic(this, &UCharacterCustomizationWidget::HandleCharacterNameChanged);
+	CharacterNameInput->SetVisibility(ESlateVisibility::Collapsed);
+	CharacterNameLabel->SetVisibility(ESlateVisibility::Collapsed);
+	UVerticalBoxSlot* CharacterNameInputSlot = Content->AddChildToVerticalBox(CharacterNameInput);
+	CharacterNameInputSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 14.0f));
 
 	auto AddSelectorRow = [this, Content, &MakeText](const FName Name, const FText& Category)
 	{

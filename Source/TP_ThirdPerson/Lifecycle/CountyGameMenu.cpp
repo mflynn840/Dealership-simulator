@@ -3,16 +3,19 @@
 #include "Lifecycle/CountyGameMenu.h"
 
 #include "Blueprint/WidgetTree.h"
+#include "Brushes/SlateColorBrush.h"
+#include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/Border.h"
 #include "Components/ButtonSlot.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/ScrollBox.h"
+#include "Components/ScaleBox.h"
+#include "Components/ScaleBoxSlot.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
-#include "CountySimUI/CharacterCustomizationWidget.h"
 #include "CountySimUI/ControlsMenuWidget.h"
 #include "CountySimUI/GraphicsSettingsWidget.h"
 #include "CountySimUI/LocalSettingsWidget.h"
@@ -22,8 +25,8 @@
 #include "GameFramework/PlayerState.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
-#include "Lifecycle/CountyCharacterPreview.h"
 #include "Lifecycle/CountyLanSessionSubsystem.h"
+#include "Sound/SoundBase.h"
 #include "Styling/CoreStyle.h"
 
 #define LOCTEXT_NAMESPACE "CountyGameMenu"
@@ -33,6 +36,7 @@ namespace
 	const FLinearColor Paper(0.94f, 0.93f, 0.88f);
 	const FLinearColor Muted(0.69f, 0.73f, 0.70f);
 	const FLinearColor Amber(0.89f, 0.69f, 0.35f);
+	const FLinearColor DarkInk(0.024f, 0.030f, 0.021f);
 }
 
 void UCountyMenuButton::SetAction(FSimpleDelegate InAction)
@@ -60,23 +64,22 @@ void UCountyGameMenu::NativeOnInitialized()
 	UCanvasPanel* Root = WidgetTree->ConstructWidget<UCanvasPanel>();
 	WidgetTree->RootWidget = Root;
 
-	UBorder* Backdrop = WidgetTree->ConstructWidget<UBorder>();
-	Backdrop->SetBrushColor(FLinearColor(0.022f, 0.030f, 0.026f, 0.96f));
+	Backdrop = WidgetTree->ConstructWidget<UBorder>();
 	UCanvasPanelSlot* BackdropSlot = Root->AddChildToCanvas(Backdrop);
 	BackdropSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
 	BackdropSlot->SetOffsets(FMargin(0.f));
 
-	UBorder* Panel = WidgetTree->ConstructWidget<UBorder>();
-	Panel->SetBrushColor(FLinearColor(0.058f, 0.076f, 0.063f));
-	Panel->SetPadding(FMargin(36.f, 26.f));
-	UCanvasPanelSlot* PanelSlot = Root->AddChildToCanvas(Panel);
-	PanelSlot->SetAnchors(FAnchors(0.24f, 0.08f, 0.76f, 0.92f));
+	Panel = WidgetTree->ConstructWidget<UBorder>();
+	PanelSlot = Root->AddChildToCanvas(Panel);
 	PanelSlot->SetOffsets(FMargin(0.f));
 
 	UScrollBox* Scroll = WidgetTree->ConstructWidget<UScrollBox>();
 	Panel->SetContent(Scroll);
 	ContentBox = WidgetTree->ConstructWidget<UVerticalBox>();
 	Scroll->AddChild(ContentBox);
+	MenuHoverSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/County/Audio/SFX/SFX_PhoneClick.SFX_PhoneClick"));
+	MenuConfirmSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/County/Audio/SFX/SFX_UI_Confirm.SFX_UI_Confirm"));
+	MenuBackSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/County/Audio/SFX/SFX_UI_Cancel.SFX_UI_Cancel"));
 	if (UCountySaveSubsystem* Saves = GetSaves())
 	{
 		Saves->OnSaveFinished.AddUObject(this, &UCountyGameMenu::OnSaveFinished);
@@ -96,6 +99,12 @@ bool UCountyGameMenu::IsSolo() const
 void UCountyGameMenu::Show(ECountyMenuContext NewContext)
 {
 	Context = NewContext;
+	const bool bTitle = Context == ECountyMenuContext::Title;
+	Backdrop->SetBrush(FSlateColorBrush(FLinearColor(0.014f, 0.021f, 0.019f, bTitle ? 0.14f : 0.96f)));
+	Panel->SetBrush(FSlateRoundedBoxBrush(FLinearColor(0.022f, 0.033f, 0.029f, bTitle ? 0.94f : 1.f),
+		12.f, FLinearColor(0.22f, 0.28f, 0.24f, 0.72f), 1.f));
+	Panel->SetPadding(bTitle ? FMargin(30.f, 25.f) : FMargin(36.f, 26.f));
+	PanelSlot->SetAnchors(bTitle ? FAnchors(0.055f, 0.095f, 0.39f, 0.905f) : FAnchors(0.24f, 0.08f, 0.76f, 0.92f));
 	LobbyPlayerNames.Reset();
 	bTravelRequested = false;
 	StatusMessage = FText::GetEmpty();
@@ -128,18 +137,56 @@ void UCountyGameMenu::AddLabel(const FText& Label, int32 FontSize, const FLinear
 	ContentBox->AddChildToVerticalBox(Text)->SetPadding(FMargin(0.f, 0.f, 0.f, 9.f));
 }
 
-void UCountyGameMenu::AddAction(const FText& Label, FSimpleDelegate Action, bool bEnabled)
+void UCountyGameMenu::AddTitleWordmark()
+{
+	UScaleBox* Fit = WidgetTree->ConstructWidget<UScaleBox>();
+	Fit->SetStretch(EStretch::ScaleToFitX);
+	Fit->SetStretchDirection(EStretchDirection::DownOnly);
+	ContentBox->AddChildToVerticalBox(Fit)->SetPadding(FMargin(0.f, 0.f, 0.f, 23.f));
+	UVerticalBox* Wordmark = WidgetTree->ConstructWidget<UVerticalBox>();
+	CastChecked<UScaleBoxSlot>(Fit->AddChild(Wordmark))->SetHorizontalAlignment(HAlign_Left);
+
+	const auto AddWord = [this, Wordmark](const FText& Word, float Size, int32 Tracking, const FLinearColor& Color)
+	{
+		UTextBlock* Text = WidgetTree->ConstructWidget<UTextBlock>();
+		FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle("Bold", Size);
+		Font.LetterSpacing = Tracking;
+		Text->SetFont(Font);
+		Text->SetText(Word);
+		Text->SetColorAndOpacity(Color);
+		Wordmark->AddChildToVerticalBox(Text);
+	};
+	AddWord(LOCTEXT("TitleEnterprise", "ENTERPRISE"), 35.f, 105, Paper);
+	AddWord(LOCTEXT("TitleCounty", "COUNTY"), 60.f, 45, Amber);
+}
+
+void UCountyGameMenu::AddAction(const FText& Label, FSimpleDelegate Action, bool bEnabled, bool bPrimary)
 {
 	UCountyMenuButton* Button = WidgetTree->ConstructWidget<UCountyMenuButton>();
 	Button->SetAction(MoveTemp(Action));
 	Button->SetIsEnabled(bEnabled && !bTravelRequested);
-	Button->SetBackgroundColor(FLinearColor(0.28f, 0.35f, 0.28f));
+	const FLinearColor Base = bPrimary ? Amber : FLinearColor(0.046f, 0.066f, 0.056f);
+	const FLinearColor Stroke(0.19f, 0.26f, 0.21f);
+	FSlateSound Hover;
+	Hover.SetResourceObject(MenuHoverSound);
+	FSlateSound Pressed;
+	Pressed.SetResourceObject(MenuConfirmSound);
+	FButtonStyle Style;
+	Style.SetNormal(FSlateRoundedBoxBrush(Base, 6.f, Stroke, 1.f));
+	Style.SetHovered(FSlateRoundedBoxBrush(FMath::Lerp(Base, Paper, 0.14f), 6.f, Amber, 1.f));
+	Style.SetPressed(FSlateRoundedBoxBrush(Base * 0.74f, 6.f, Amber, 1.f));
+	Style.SetDisabled(FSlateRoundedBoxBrush(FLinearColor(0.035f, 0.046f, 0.039f), 6.f));
+	Style.SetNormalPadding(FMargin(0.f)).SetPressedPadding(FMargin(0.f));
+	Style.SetHoveredSound(Hover).SetPressedSound(Pressed);
+	Button->SetStyle(Style);
 
 	UTextBlock* Text = WidgetTree->ConstructWidget<UTextBlock>();
 	Text->SetText(Label);
 	Text->SetFont(FCoreStyle::GetDefaultFontStyle("Bold", 14));
-	Text->SetColorAndOpacity(Paper);
-	CastChecked<UButtonSlot>(Button->AddChild(Text))->SetPadding(FMargin(13.f, 8.f));
+	Text->SetColorAndOpacity(!bEnabled ? Muted : (bPrimary ? DarkInk : Paper));
+	UButtonSlot* TextSlot = CastChecked<UButtonSlot>(Button->AddChild(Text));
+	TextSlot->SetHorizontalAlignment(HAlign_Left);
+	TextSlot->SetPadding(FMargin(14.f, 8.f));
 	ContentBox->AddChildToVerticalBox(Button)->SetPadding(FMargin(0.f, 0.f, 0.f, 5.f));
 }
 
@@ -151,7 +198,10 @@ void UCountyGameMenu::Render()
 	}
 	ContentBox->ClearChildren();
 	StatusText = nullptr;
-	AddLabel(LOCTEXT("Brand", "ENTERPRISE COUNTY"), 13, Amber);
+	if (Context != ECountyMenuContext::Title || Page != ECountyMenuPage::Home)
+	{
+		AddLabel(LOCTEXT("Brand", "ENTERPRISE COUNTY"), 13, Amber);
+	}
 
 	const auto Route = [this](ECountyMenuPage Target)
 	{
@@ -175,9 +225,9 @@ void UCountyGameMenu::Render()
 		switch (Context)
 		{
 		case ECountyMenuContext::Title:
-			AddLabel(LOCTEXT("Title", "Enterprise County"), 40, Paper);
-			AddAction(LOCTEXT("Continue", "Continue"), Action(&UCountyGameMenu::LoadLatest), bHasCheckpoint);
-			AddAction(LOCTEXT("New", "New Game"), Action(&UCountyGameMenu::BeginNewGame));
+			AddTitleWordmark();
+			AddAction(LOCTEXT("Continue", "Continue"), Action(&UCountyGameMenu::LoadLatest), bHasCheckpoint, bHasCheckpoint);
+			AddAction(LOCTEXT("New", "New Game"), Action(&UCountyGameMenu::BeginNewGame), true, !bHasCheckpoint);
 			AddAction(LOCTEXT("Load", "Load Game"), Route(ECountyMenuPage::Load));
 			AddAction(LOCTEXT("LAN", "Play LAN"), Command(ECountyMenuCommand::OpenLan));
 			AddAction(LOCTEXT("Settings", "Settings"), Route(ECountyMenuPage::Settings));
@@ -290,20 +340,7 @@ void UCountyGameMenu::Render()
 	case ECountyMenuPage::NewGame:
 		AddLabel(LOCTEXT("New", "New Game"), 32, Paper);
 		AddLabel(LOCTEXT("CountySelection", "County   Enterprise County"), 16, Muted);
-		AddAction(LOCTEXT("CreateCharacter", "Create Character"), FSimpleDelegate::CreateWeakLambda(this, [this]
-		{
-			if (UCharacterCustomizationWidget* Character = CreateWidget<UCharacterCustomizationWidget>(GetOwningPlayer()))
-			{
-				ChildMenu = Character;
-				Character->OnApplyRequested.AddUniqueDynamic(this, &UCountyGameMenu::AcceptAppearance);
-				Character->OnCloseRequested.AddUniqueDynamic(this, &UCountyGameMenu::CloseChild);
-				Character->SetStatus(LOCTEXT("ConfirmAppearance", "Apply to start your new game."));
-				ACountyCharacterPreview::CreateFor(Character);
-				SetVisibility(ESlateVisibility::Collapsed);
-				Character->AddToViewport(120);
-				Character->SetUserFocus(GetOwningPlayer());
-			}
-		}));
+		AddAction(LOCTEXT("StartOpening", "Start New Game"), Action(&UCountyGameMenu::TravelToNewGame));
 		break;
 	}
 
@@ -422,19 +459,17 @@ void UCountyGameMenu::BeginNewGame()
 	Render();
 }
 
-void UCountyGameMenu::AcceptAppearance(int32 Body, int32 Face, int32 Hair, int32 Shirt, int32 Pants, int32 Shoes, int32 Hat, int32 Outfit)
+void UCountyGameMenu::TravelToNewGame()
 {
 	if (bTravelRequested || !GetSaves())
 	{
 		return;
 	}
-	GetSaves()->StageNewGame();
-	CloseChild();
+	GetSaves()->StageNewGame(true);
 	bTravelRequested = true;
 	SetStatus(LOCTEXT("Loading", "Loading Enterprise County…"));
 	Render();
-	const FString Options = FString::Printf(TEXT("CountyAppearance=%d,%d,%d,%d,%d,%d,%d,%d"), Body, Face, Hair, Shirt, Pants, Shoes, Hat, Outfit);
-	UGameplayStatics::OpenLevel(this, GetCountyMap(), true, Options);
+	UGameplayStatics::OpenLevel(this, GetCountyMap(), true);
 }
 
 void UCountyGameMenu::TravelToSlot(ECountySaveSlot SaveSlot)
@@ -538,6 +573,10 @@ FReply UCountyGameMenu::NativeOnKeyDown(const FGeometry& Geometry, const FKeyEve
 {
 	if (Event.GetKey() == EKeys::Escape && !bTravelRequested)
 	{
+		if (MenuBackSound && (Page != ECountyMenuPage::Home || Context == ECountyMenuContext::Pause))
+		{
+			UGameplayStatics::PlaySound2D(this, MenuBackSound);
+		}
 		Back();
 		return FReply::Handled();
 	}

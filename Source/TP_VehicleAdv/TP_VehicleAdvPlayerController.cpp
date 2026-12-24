@@ -45,6 +45,7 @@
 #include "Construction/CountySaveSubsystem.h"
 #include "Construction/CountyPhoneWidget.h"
 #include "Lifecycle/CountyGameMenu.h"
+#include "Lifecycle/CountyCharacterPreview.h"
 #include "County/CountyCargoVanPawn.h"
 #include "County/CountyDealershipVehiclePawn.h"
 #include "Tutorial/TutorialGuide.h"
@@ -850,7 +851,10 @@ void ATP_VehicleAdvPlayerController::ParkVehicleSafely(ATP_VehicleAdvPawn* Vehic
 
 void ATP_VehicleAdvPlayerController::ToggleCharacterCustomization()
 {
-	if (!IsLocalPlayerController())
+	const UCountySaveSubsystem* Saves = GetGameInstance()->GetSubsystem<UCountySaveSubsystem>();
+	const bool bAtOpeningMirror = OpeningStep == EOpeningStep::CharacterCreation;
+	if (!IsLocalPlayerController() || (!bAtOpeningMirror && Saves &&
+		(Saves->NeedsOpeningAppearance(GetWorld()) || Saves->HasConfirmedOpeningAppearance(GetWorld()))))
 	{
 		return;
 	}
@@ -885,7 +889,10 @@ void ATP_VehicleAdvPlayerController::ToggleCharacterCustomization()
 
 	OnFootCharacter->GetCharacterMovement()->StopMovementImmediately();
 	CloseMenus();
-	BeginCustomizationView(OnFootCharacter);
+	if (!bAtOpeningMirror)
+	{
+		BeginCustomizationView(OnFootCharacter);
+	}
 	CharacterCustomizationWidget->SetSelection(
 		OnFootCharacter->GetAppearanceComponent()->GetBodyPresetIndex(),
 		OnFootCharacter->GetAppearanceComponent()->GetFacePresetIndex(),
@@ -895,18 +902,41 @@ void ATP_VehicleAdvPlayerController::ToggleCharacterCustomization()
 		OnFootCharacter->GetAppearanceComponent()->GetShoesStyleIndex(),
 		OnFootCharacter->GetAppearanceComponent()->GetHatStyleIndex(),
 		OnFootCharacter->GetAppearanceComponent()->GetOccupationOutfitIndex());
+	if (bAtOpeningMirror)
+	{
+		ACountyCharacterPreview::CreateFor(CharacterCustomizationWidget);
+		CharacterCustomizationWidget->SetMirrorCreationMode();
+	}
+	else
+	{
+		CharacterCustomizationWidget->SetChangeMode();
+	}
 	CharacterCustomizationWidget->AddToViewport(100);
 	SetShowMouseCursor(true);
 	SetIgnoreMoveInput(true);
 	SetIgnoreLookInput(true);
-	FInputModeGameAndUI InputMode;
-	InputMode.SetWidgetToFocus(CharacterCustomizationWidget->TakeWidget());
-	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-	SetInputMode(InputMode);
+	if (bAtOpeningMirror)
+	{
+		FInputModeUIOnly InputMode;
+		InputMode.SetWidgetToFocus(CharacterCustomizationWidget->TakeWidget());
+		SetInputMode(InputMode);
+		CharacterCustomizationWidget->FocusCharacterNameInput();
+	}
+	else
+	{
+		FInputModeGameAndUI InputMode;
+		InputMode.SetWidgetToFocus(CharacterCustomizationWidget->TakeWidget());
+		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		SetInputMode(InputMode);
+	}
 }
 
 void ATP_VehicleAdvPlayerController::CloseCharacterCustomization()
 {
+	if (bWritingOpeningSave)
+	{
+		return;
+	}
 	CloseMenus();
 }
 
@@ -957,17 +987,36 @@ void ATP_VehicleAdvPlayerController::ApplyCharacterAppearance(const int32 BodyIn
 {
 	ATP_ThirdPersonCharacter* OnFootCharacter = Cast<ATP_ThirdPersonCharacter>(GetPawn());
 	UCountyCharacterAppearanceComponent* Appearance = OnFootCharacter ? OnFootCharacter->GetAppearanceComponent() : nullptr;
-	if (!Appearance || !CharacterCustomizationWidget)
+	if (!Appearance || !CharacterCustomizationWidget || bWritingOpeningSave)
 	{
 		return;
 	}
 
-	if (Appearance->ApplyCustomizationIndices(BodyIndex, FaceIndex, HairIndex, ShirtIndex, PantsIndex, ShoesIndex, HatIndex, true, OutfitIndex))
+	const bool bOpening = OpeningStep == EOpeningStep::CharacterCreation;
+	if (Appearance->ApplyCustomizationIndices(BodyIndex, FaceIndex, HairIndex, ShirtIndex, PantsIndex, ShoesIndex, HatIndex, !bOpening, OutfitIndex))
 	{
 		CharacterCustomizationWidget->SetSelection(
 			Appearance->GetBodyPresetIndex(), Appearance->GetFacePresetIndex(), Appearance->GetHairStyleIndex(),
 			Appearance->GetShirtStyleIndex(), Appearance->GetPantsStyleIndex(), Appearance->GetShoesStyleIndex(), Appearance->GetHatStyleIndex(), Appearance->GetOccupationOutfitIndex());
-		CharacterCustomizationWidget->SetStatus(FText::FromString(TEXT("Appearance saved.")));
+		if (bOpening)
+		{
+			UCountySaveSubsystem* Saves = GetGameInstance()->GetSubsystem<UCountySaveSubsystem>();
+			Saves->OnSaveFinished.RemoveAll(this);
+			Saves->OnSaveFinished.AddUObject(this, &ATP_VehicleAdvPlayerController::OnOpeningSaveFinished);
+			bWritingOpeningSave = Saves->SaveOpeningAppearance(this, CharacterCustomizationWidget->GetCharacterName());
+			CharacterCustomizationWidget->SetStatus(bWritingOpeningSave
+				? NSLOCTEXT("CountyOpening", "Saving", "Creating your save…")
+				: Saves->GetLastError(),
+				!bWritingOpeningSave);
+			if (!bWritingOpeningSave)
+			{
+				Saves->OnSaveFinished.RemoveAll(this);
+			}
+		}
+		else
+		{
+			CharacterCustomizationWidget->SetStatus(FText::FromString(TEXT("Appearance saved.")));
+		}
 	}
 	else
 	{
@@ -1018,6 +1067,10 @@ void ATP_VehicleAdvPlayerController::CloseMenus()
 void ATP_VehicleAdvPlayerController::ToggleVehicleSeat()
 {
 	if (!IsLocalPlayerController())
+	{
+		return;
+	}
+	if (TryOpeningInteraction())
 	{
 		return;
 	}
@@ -1407,6 +1460,13 @@ void ATP_VehicleAdvPlayerController::UpdateIntroCamera(float Delta, bool bArrive
 	{
 		return;
 	}
+	ATP_VehicleAdvPawn* CameraVehicle = OpeningStep == EOpeningStep::Taxi
+		? OpeningTaxi.Get()
+		: VehiclePawn.Get();
+	if (!IsValid(CameraVehicle))
+	{
+		return;
+	}
 	const bool bNewCamera = !IsValid(IntroCamera);
 	if (bNewCamera)
 	{
@@ -1421,9 +1481,9 @@ void ATP_VehicleAdvPlayerController::UpdateIntroCamera(float Delta, bool bArrive
 		IntroCameraStartedAt = GetWorld()->GetTimeSeconds();
 	}
 
-	const FVector Forward = VehiclePawn->GetActorForwardVector().GetSafeNormal2D();
+	const FVector Forward = CameraVehicle->GetActorForwardVector().GetSafeNormal2D();
 	const FVector Right = FVector::CrossProduct(FVector::UpVector, Forward);
-	const FVector Car = VehiclePawn->GetActorLocation();
+	const FVector Car = CameraVehicle->GetActorLocation();
 	const float Elapsed = GetWorld()->GetTimeSeconds() - IntroCameraStartedAt;
 	const float Reveal = bArrived ? 0.0f : FMath::SmoothStep(4.0f, 14.0f, Elapsed);
 	const float Lateral = FMath::Lerp(440.0f, -320.0f, Reveal);
@@ -1431,7 +1491,7 @@ void ATP_VehicleAdvPlayerController::UpdateIntroCamera(float Delta, bool bArrive
 	FVector Desired = Car + Forward * FMath::Lerp(-620.0f, 170.0f, Reveal)
 		+ Right * Lateral + FVector(0, 0, FMath::Lerp(305.0f, 235.0f, Reveal));
 
-	FCollisionQueryParams Query(SCENE_QUERY_STAT(CountyIntroCamera), false, VehiclePawn);
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(CountyIntroCamera), false, CameraVehicle);
 	FHitResult Hit;
 	if (GetWorld()->SweepSingleByChannel(Hit, LookAt, Desired, FQuat::Identity, ECC_Camera,
 		FCollisionShape::MakeSphere(24.0f), Query))
@@ -1483,6 +1543,7 @@ void ATP_VehicleAdvPlayerController::EndPlay(const EEndPlayReason::Type EndPlayR
 void ATP_VehicleAdvPlayerController::Tick(float Delta)
 {
 	Super::Tick(Delta);
+	UpdateCountyOpening(Delta);
 	UpdateCountyGameOver();
 	UpdatePhoneSurface();
 	if (const ATP_VehicleAdvPawn* Driven = Cast<ATP_VehicleAdvPawn>(GetPawn());
@@ -1590,7 +1651,7 @@ void ATP_VehicleAdvPlayerController::Tick(float Delta)
 		}
 	}
 
-	if (IntroCamera && (!IsValid(VehiclePawn) || GetPawn() != VehiclePawn))
+	if (IntroCamera && OpeningStep != EOpeningStep::Taxi && (!IsValid(VehiclePawn) || GetPawn() != VehiclePawn))
 	{
 		ReleaseIntroCamera();
 	}
@@ -1687,7 +1748,8 @@ void ATP_VehicleAdvPlayerController::OnPossess(APawn* InPawn)
 			const UCountySaveSubsystem* Saves = GetGameInstance()->GetSubsystem<UCountySaveSubsystem>();
 			if (OnFootPawn)
 			{
-				if (!GIsAutomationTesting && GetNetMode() == NM_Standalone && (!Saves || !Saves->HasStagedLoad()) &&
+				if (!GIsAutomationTesting && GetNetMode() == NM_Standalone &&
+					(!Saves || (!Saves->HasStagedLoad() && !Saves->NeedsOpeningAppearance(GetWorld()))) &&
 					Radio && Radio->ShouldStartDriveInIntro() && VehiclePawn)
 				{
 					StageCountyArrival(OnFootPawn, VehiclePawn);

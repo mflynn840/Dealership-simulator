@@ -11,10 +11,10 @@ tags: []
 - `dealership/`: 26 main-story chapters.
 - `side-stories/`: 10 optional stories, each with three conversations.
 - `underworld/`: five story chapters.
-- `campaigns/`: 27 additional business, civic, public-service, support-operator, and scenario campaigns; each has three quest files and four spoken lines per quest. This includes planned roles that do not exist in runtime yet.
+- `campaigns/`: 27 additional business, civic, public-service, support-operator, and scenario campaigns; each has three quest files and four spoken lines per quest. Planned roles have scripts and playable voice previews even when their business systems are not implemented yet.
 - `interactions/`: the business mentor, the six EC 98.7 radio clips, and a map to the canonical orientation guide.
 - `Docs/plan/tutorial/introductory_script.md`: Alex's complete fixed orientation dialogue and contextual lines. Player-selected, typed or microphone replies are not synthesized.
-- `sound-effects.md`: every currently referenced game SFX cue and its purpose.
+- `sound-effects.md`: all 56 current and planned game SFX cues, prompts, and source paths.
 
 Each quest transcript carries its story, objective, player decision, consequence, completion state, and spoken dialogue. The recorder recursively reads every Markdown quest and writes one WAV per spoken line; stable quest IDs preserve existing Sound Wave IDs and give planned campaigns collision-free names.
 
@@ -36,16 +36,17 @@ Useful options:
 ```bash
 python Scripts/record_quest_voice.py --limit 5
 python Scripts/record_quest_voice.py --only-quest first-key
+python Scripts/record_quest_voice.py --offline --only-line VO_FuneralEulogy --only-line VO_LawyerInheritance
 python Scripts/record_quest_voice.py --exclude-tutorial
 python Scripts/record_quest_voice.py --exclude-interactions
 python Scripts/record_quest_voice.py --overwrite
 ```
 
-`--dry-run` validates every transcript and prints all output paths. `--limit` renders only the first N parsed lines. `--only-quest` limits speech generation to one quest by filename stem. `--overwrite` regenerates matching audio. Source audio and the provenance/coverage manifest live together in `Assets/Source/GameAudio/`.
+`--dry-run` validates transcripts and prints the selected output paths. `--limit` renders only the first N parsed lines. `--only-quest` limits speech generation to one quest by filename stem. Repeat `--only-line` to select individual stable transcript IDs. `--offline` requires a previously cached model. `--overwrite` regenerates matching audio. Source audio and the provenance/coverage manifest live together in `Assets/Source/GameAudio/`.
 
 ## Sound effects and Unreal import
 
-The sound-effect catalog is `Scripts/data/game_sfx_cues.json`. It includes every SFX currently loaded by the game plus planned cues for business, career, civic, and interface interactions. The cue sheet at [`sound-effects.md`](sound-effects.md) lists all 52 cues and their source paths.
+The sound-effect catalog is `Scripts/data/game_sfx_cues.json`. It includes every SFX currently loaded by the game plus planned cues for business, career, civic, and interface interactions. The cue sheet at [`sound-effects.md`](sound-effects.md) lists all 56 cues and their source paths.
 
 Install the dedicated local Stable Audio 3 environment, confirm Hugging Face access to the gated `stabilityai/stable-audio-3-medium` weights, then render all current and planned effects:
 
@@ -66,13 +67,33 @@ python3 Scripts/generate_game_audio.py
 
 The combined command runs Qwen first and Stable Audio second to avoid GPU memory contention. Use `--voice-only`, `--sfx-only`, `--overwrite`, `--voice-limit N`, `--only-quest ID`, `--current-sfx-only`, or repeat `--only-sfx CUE_ID` to narrow a run.
 
-The model is under Stability AI's Community License and includes a T5Gemma component under Google's Gemma Terms. The Community License permits commercial use below its USD $1M annual-revenue threshold; commercial use of Stability research outputs requires registration, and a separate Enterprise License is needed above the threshold. See the [current license terms](https://stability.ai/license) before a commercial release. The owner has accepted Hugging Face's model terms for this project. Generated sources remain review drafts.
+The model is under Stability AI's Community License and includes a T5Gemma component under Google's Gemma Terms. The Community License permits commercial use below its USD $1M annual-revenue threshold; commercial use of Stability research outputs requires registration, and a separate Enterprise License is needed above the threshold. See the [current license terms](https://stability.ai/license) before a commercial release. The owner has accepted Hugging Face's model terms for this project. The project owner has said the generated audio sounds good; line-by-line performance and in-game mix checks remain separate review items.
 
-To replace or refresh Unreal Sound Waves, synchronize the WSL source and WAVs into the configured Windows project copy, then run `Scripts/unreal/import_county_quest_voice.py` with the Windows UE 5.9 Python Script commandlet. It imports quest, tutorial, radio, and SFX waves by stable asset name; planned cues are included before their gameplay hooks are implemented. Linux Unreal Editor/build paths remain disabled.
+To replace or refresh Unreal Sound Waves, synchronize the WSL source and WAVs into the configured Windows project copy, then run `Scripts/unreal/import_county_quest_voice.py` with the Windows UE 5.9 Python Script commandlet. It imports quest, tutorial, radio, opening, interaction and SFX waves by stable asset name. The batch also imports planned cues before their gameplay hooks are implemented. Linux Unreal Editor/build paths remain disabled.
 
-**Import record (2026-12-18):** all 724 WAVs were imported successfully by UE 5.9 in a temporary engine-only project after the configured Windows game checkout could not load because its compiled `CountySimCore` module was missing. The resulting SoundWave assets were copied into this WSL project's matching `Content/County/Audio/` and `Content/County/Combat/Audio/` paths. The log is `Saved/AudioGeneration/unreal-audio-import.log`. No game-project build, PIE run, or in-game playback review was performed; synthetic takes remain review drafts.
+**Import record (2026-12-18):** the original 724 WAVs were imported by UE 5.9 in a temporary engine-only project and copied into this WSL project's matching `Content/County/Audio/` and `Content/County/Combat/Audio/` paths. Seven opening voice WAVs and four opening SFX were imported afterward. The current source set contains 735 WAVs. The original import log is `Saved/AudioGeneration/unreal-audio-import.log`.
 
-The engine currently plays the existing first line for each quest beat. The rest of each fully authored conversation is recorded as source material, but multi-line quest playback still needs to be wired into the dialogue runtime. Synthetic takes remain draft material until human review for pronunciation, acting, clipping, voice consistency, subtitle timing, accessibility, and the project's content/license requirements.
+## Runtime playback
+
+`UCountyQuestSubsystem` plays the complete NPC conversation from each existing quest catalog entry. The 26 dealership chapters and five underworld chapters each contain five spoken lines. Ten side stories contain three three-line conversations each. The catalog holds 245 lines total; the player hears the contact's opener, then the queued replies, with matching subtitles and the existing skip control. Contact dialogue is attached to its speaker when possible. Player and phone dialogue uses 2D playback.
+
+`DA_CountyCampaignCatalog` contains 27 campaigns with three chapters and four recorded lines per chapter, for 81 chapters and 324 lines. The phone journal lists every chapter with a Play, Preview, or Replay mission-dialogue button. Campaign choices still use the existing domain checks and progression state.
+
+Regenerate the 245-line sandbox quest catalog from its Markdown source after editing transcripts:
+
+```powershell
+$engine = "C:\Program Files\Epic Games\UE_5.9\Engine"
+$project = "C:\EnterpriseCountyBuild\EnterpriseCounty.uproject"
+$env:COUNTY_REBUILD_QUEST_CATALOG = "1"
+& "$engine\Binaries\Win64\UnrealEditor-Cmd.exe" $project -run=pythonscript `
+  "-script=C:\EnterpriseCountyBuild\Scripts\unreal\create_county_quest_catalog.py" `
+  -unattended -NullRHI
+& "$engine\Binaries\Win64\UnrealEditor-Cmd.exe" $project -run=pythonscript `
+  "-script=C:\EnterpriseCountyBuild\Scripts\unreal\create_county_campaign_catalog.py" `
+  -unattended -NullRHI
+```
+
+`County.Quests.FullTranscriptVoiceAssets` checks all 245 existing quest voice assets. `County.Quests.CampaignVoiceCatalog` checks the 324 campaign voice assets, and `County.Quests.SandboxProgression` checks campaign playback dispatch, subtitles, skip, and quest progression. Logs and JSON reports are retained in `Saved/QuestVerification/`. These checks ran headlessly; a rendered PIE session and audible in-game mix review have not been run.
 
 ## Model and identity record
 

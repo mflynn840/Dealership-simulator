@@ -943,6 +943,7 @@ void UCountyConstructionSubsystem::StepCustomerSimulation(const float DeltaTime)
 bool UCountyConstructionSubsystem::SaveCountyWorld(const FString& SlotName)
 {
 	UCountyWorldSaveGame* Save = NewObject<UCountyWorldSaveGame>();
+	Save->SchemaVersion = UCountyWorldSaveGame::CurrentSchemaVersion;
 	return CaptureCountyWorld(*Save)
 		&& UGameplayStatics::SaveGameToSlot(Save, SlotName, UCountyWorldSaveGame::DefaultUserIndex);
 }
@@ -1054,6 +1055,7 @@ bool UCountyConstructionSubsystem::CaptureCountyWorld(UCountyWorldSaveGame& Save
 		Quests->ExportPersistenceState(SaveObj->QuestMainStep, SaveObj->QuestUnderworldStep,
 			SaveObj->QuestTracked, SaveObj->QuestSideProgress,
 			SaveObj->CampaignChapterProgress, SaveObj->CampaignChoices);
+		SaveObj->StartupMentorStage = Quests->CaptureStartupMentorStage();
 	}
 
 	return true;
@@ -1279,6 +1281,7 @@ bool UCountyConstructionSubsystem::RestoreCountyWorld(const UCountyWorldSaveGame
 		Quests->ImportPersistenceState(SaveObj->QuestMainStep, SaveObj->QuestUnderworldStep,
 			SaveObj->QuestTracked, SaveObj->QuestSideProgress,
 			SaveObj->CampaignChapterProgress, SaveObj->CampaignChoices);
+		Quests->RestoreStartupMentorStage(SaveObj->StartupMentorStage);
 	}
 
 	PostBanner(TEXT("Loaded County world & business state."));

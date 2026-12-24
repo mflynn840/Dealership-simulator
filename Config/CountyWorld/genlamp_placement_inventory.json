@@ -1,0 +1,986 @@
+{
+  "schema_version": 1,
+  "map": "/Game/County/Maps/Lvl_CountyDrivingSandbox",
+  "target_label_prefix": "GenLamp_",
+  "canonical_actor_count": 65,
+  "ownership_basis": "Each actor_package is present as a named World Partition external-actor package in the WSL source checkout. Windows-only duplicate packages were excluded and removed from the synchronized Editor project copy before this inventory was captured.",
+  "source_diagnostic": "Saved/CountyWorld/tall_thin_actor_diagnostic.json",
+  "source_state": "All 65 WSL-owned actors were upright cylinders in the post-duplicate-cleanup Windows Editor diagnostic; actor package source hashes are included for pre-swap synchronization guards.",
+  "placements": [
+    {
+      "label": "GenLamp_CivicPlazaSt_0_0",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/5/SV/H3JDWAQSA7K377AKVF8M0F",
+      "source_package_sha256": "498f8551a09a531fb9dd2d279a14965088306c0bd5c0360a3828663ef3e91871",
+      "descriptor_bounds_min_cm": {
+        "x": -22962.0,
+        "y": -19587.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -22948.0,
+        "y": -19573.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_CivicPlazaSt_0_1",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/8/QP/5676N54L1A48Y36H3UV3DK",
+      "source_package_sha256": "39649320a20676268389fdefc82158b4a6fb43689606aca3536e4a797adad3bf",
+      "descriptor_bounds_min_cm": {
+        "x": -21052.0,
+        "y": -15147.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -21038.0,
+        "y": -15133.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_CivicPlazaSt_1_0",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/3/4J/ZSPYZOB07P7UQOZ28XQ6KQ",
+      "source_package_sha256": "ce0d2ccb669be0766f94927e3e303c94e898d112adc41c59f1149af83da5573c",
+      "descriptor_bounds_min_cm": {
+        "x": -22962.0,
+        "y": -8547.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -22948.0,
+        "y": -8533.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_CivicPlazaSt_1_1",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/3/XN/4JMJ2FAQ6KTFLMMIBHCKMK",
+      "source_package_sha256": "720a7ed307d001ce6176ca41f0319092944b03c150cf3cc2a7498801bda9004e",
+      "descriptor_bounds_min_cm": {
+        "x": -21052.0,
+        "y": -3467.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -21038.0,
+        "y": -3453.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_CivicPlazaSt_2_0",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/1/DE/RA6KD29NGZYE8KX0CZ9JHY",
+      "source_package_sha256": "fc8076cf7ab878278f927f9a38ccb8141e1e1358d0c52b2c6b808c139889d5cf",
+      "descriptor_bounds_min_cm": {
+        "x": -22962.0,
+        "y": 2939.6666666666665,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -22948.0,
+        "y": 2953.6666666666665,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_CivicPlazaSt_2_1",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/B/L8/WHA7SIHXY64DD7D8GNWPX9",
+      "source_package_sha256": "5f27bdd28753aeaeddea0c00d1903867b8e8b3397fb186c3a1c3000c86b00065",
+      "descriptor_bounds_min_cm": {
+        "x": -21052.0,
+        "y": 6993.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -21038.0,
+        "y": 7007.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_CivicPlazaSt_2_2",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/2/UW/WIBVR317FNQCW4WNZ6ICCB",
+      "source_package_sha256": "bc0a094e19a6bf352d3db30fbc3a98c82aaa2d8d7f831e9fe34c9b7a46dcfcab",
+      "descriptor_bounds_min_cm": {
+        "x": -22962.0,
+        "y": 11046.333333333334,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -22948.0,
+        "y": 11060.333333333334,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_CivicPlazaSt_3_0",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/9/T3/4TIEB5VMEHNI0EORN3KLFD",
+      "source_package_sha256": "df5f3c1b5e58e8f22be9ca75b8e802a8402ef403e801eabec310d061bcb994aa",
+      "descriptor_bounds_min_cm": {
+        "x": -22962.0,
+        "y": 17133.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -22948.0,
+        "y": 17147.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_CivicPlazaSt_3_1",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/6/U2/Q55NHGXIE93IO1KSLQCB6T",
+      "source_package_sha256": "25e039b84b0053218e83fc1ddeff2c2a7a5a61c9bf2ddfaeb9677e62d8b071f9",
+      "descriptor_bounds_min_cm": {
+        "x": -21052.0,
+        "y": 21573.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -21038.0,
+        "y": 21587.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_EastIndustrial_0_0",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/9/L9/8DGUZPQKOU65KD21FRL066",
+      "source_package_sha256": "8f410c4af95a2c6096d26497809ddc2811fccd5c517960fd2343be45ecbb77b0",
+      "descriptor_bounds_min_cm": {
+        "x": 9038.0,
+        "y": -21087.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": 9052.0,
+        "y": -21073.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_EastIndustrial_0_1",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/1/2R/4MJ2SH4V6LE5FC3OGVQ2KA",
+      "source_package_sha256": "0c67b2fa6ebcded9f83b76fac0347adac165937fcd59a5423456002279d5e8d4",
+      "descriptor_bounds_min_cm": {
+        "x": 10948.0,
+        "y": -15647.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": 10962.0,
+        "y": -15633.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_EastIndustrial_1_0",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/5/S1/7S95K57DGLQRLA8087WZ6Z",
+      "source_package_sha256": "c525dfd4b06345d21a5957b5f836ec5300f1562c15beb6d3584f1b3e8b3dfdc2",
+      "descriptor_bounds_min_cm": {
+        "x": 9038.0,
+        "y": -8547.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": 9052.0,
+        "y": -8533.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_EastIndustrial_1_1",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/A/QQ/7VKJVSKFO5VJG5MP0VEVA9",
+      "source_package_sha256": "9a720ea4aaa5bbc05798e6885b405918c4ba06fabced3e0b2fc419f5fff842e4",
+      "descriptor_bounds_min_cm": {
+        "x": 10948.0,
+        "y": -3467.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": 10962.0,
+        "y": -3453.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_EastIndustrial_2_0",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/8/Y8/TSE0JK0ZJDENOD34T2E0QA",
+      "source_package_sha256": "e9436bd162cff8ea27bbe3e5c1494e286190553c37f3a983767a84320b727b4b",
+      "descriptor_bounds_min_cm": {
+        "x": 9038.0,
+        "y": 1353.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": 9052.0,
+        "y": 1367.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_EnterpriseBlvd_0_0",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/1/BZ/UUPEURSHMV7Y9KK8I2N6DU",
+      "source_package_sha256": "9159bacdca0873c3aa46dd9e5b9c18729a5b61cb0f4fa8e9246ae1d16f527aa9",
+      "descriptor_bounds_min_cm": {
+        "x": -10962.0,
+        "y": -19587.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -10948.0,
+        "y": -19573.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_EnterpriseBlvd_0_1",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/6/TG/1AF02SEGXAKRT4X6RABLWZ",
+      "source_package_sha256": "90ea4dd6013e9d0e1a7d2e5b5a7c55354bda9facc64495358695e2c154d051b8",
+      "descriptor_bounds_min_cm": {
+        "x": -9052.0,
+        "y": -15147.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -9038.0,
+        "y": -15133.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_EnterpriseBlvd_1_0",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/6/RE/0OBPJ4VSJLLGYXN32DTI6N",
+      "source_package_sha256": "99f98b7e8e5458dd77852ed24b0b17779564ffeae89d290cbeb9d19a62707583",
+      "descriptor_bounds_min_cm": {
+        "x": -10962.0,
+        "y": -8547.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -10948.0,
+        "y": -8533.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_EnterpriseBlvd_1_1",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/D/9D/7XDIHPOB1HZH673VBEUFSC",
+      "source_package_sha256": "adf0b74de4989f6cb37c609cd16d09e40cde614d91aca532df15a8e5a19f47c7",
+      "descriptor_bounds_min_cm": {
+        "x": -9052.0,
+        "y": -3467.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -9038.0,
+        "y": -3453.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_EnterpriseBlvd_2_0",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/6/58/RGOVRB81BR511XH1V8WWI6",
+      "source_package_sha256": "7495c405dca30356ec4bc75434705a283115e7b8cc51a8bb0fcbd12b6641271f",
+      "descriptor_bounds_min_cm": {
+        "x": -10962.0,
+        "y": 4593.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -10948.0,
+        "y": 4607.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_EnterpriseBlvd_3_0",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/D/9Y/FDLQF58S74UUTY5CFUXWZL",
+      "source_package_sha256": "1ee3ed7a16cd6c78c335f7ec7de564026230a4223b8c7173d6ed603add653da2",
+      "descriptor_bounds_min_cm": {
+        "x": -10962.0,
+        "y": 11593.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -10948.0,
+        "y": 11607.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_EnterpriseBlvd_4_0",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/4/07/J1P3N83H8N9RZYFJS0TI1Y",
+      "source_package_sha256": "981854772b9c6dfc42ad12e519aa302348fe11f4c88906b34974df9b26a8ac15",
+      "descriptor_bounds_min_cm": {
+        "x": -10962.0,
+        "y": 17133.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -10948.0,
+        "y": 17147.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_EnterpriseBlvd_4_1",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/7/RC/GGGFL0P72AUZGE4C0AV6YE",
+      "source_package_sha256": "42b93b1d061e02f0c4e82bff24b66fd6e8a65e96ea8f2555d63f7c76d2c4c368",
+      "descriptor_bounds_min_cm": {
+        "x": -9052.0,
+        "y": 21573.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -9038.0,
+        "y": 21587.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_MainSt_Civic_0_0",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/A/OZ/W08CNQMYVJGKE5VZ1849NE",
+      "source_package_sha256": "c77743e650d75d2b65bf6933ecd484be39bb2d9c52f5b959645cf66f4a59779c",
+      "descriptor_bounds_min_cm": {
+        "x": -31087.0,
+        "y": 948.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -31073.0,
+        "y": 962.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_MainSt_Civic_0_1",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/D/LD/XT18QRCSDMX7J1JUR4XBGW",
+      "source_package_sha256": "fb1e3244bd5cf11cffd32987476228e16c2da436fe802dde67729faeb5031e28",
+      "descriptor_bounds_min_cm": {
+        "x": -25647.0,
+        "y": -962.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -25633.0,
+        "y": -948.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_MainSt_Civic_1_0",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/3/0K/NQDJBDPWGQ8K06B8XHV1WO",
+      "source_package_sha256": "685738f5866d58b90d0b9ff1c1951011357e279f99487c9da9d39889a1391655",
+      "descriptor_bounds_min_cm": {
+        "x": -18547.0,
+        "y": 948.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -18533.0,
+        "y": 962.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_MainSt_Civic_1_1",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/0/4H/MA8U79XBVKG1UUD2SG85S2",
+      "source_package_sha256": "47c653c07dc958b6b4e0c8351785157edfed0ac81103e30b5afa6906d55a44e5",
+      "descriptor_bounds_min_cm": {
+        "x": -13467.0,
+        "y": -962.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -13453.0,
+        "y": -948.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_MainSt_Civic_2_0",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/8/YJ/UV233XECQTWPDJZFINURIT",
+      "source_package_sha256": "cec53f3df8f893f57ce98dcd85b86aef9f803607926545c11977676704cfbc48",
+      "descriptor_bounds_min_cm": {
+        "x": -6817.0,
+        "y": 948.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -6803.0,
+        "y": 962.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_MainSt_Civic_2_1",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/0/35/197BV9JUTAT6DDQMCMSXJK",
+      "source_package_sha256": "dbd46a3490b1944096efada2fb7d7696c7750e44b56a077c31f4b8d72fa0c7c5",
+      "descriptor_bounds_min_cm": {
+        "x": -2277.0,
+        "y": -962.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -2263.0,
+        "y": -948.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_MainSt_Civic_2_2",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/0/KH/1XZ9FI7P30M4ASE5HY7HXK",
+      "source_package_sha256": "75b9b4fb5750b1810fd77d1949f43c3cd1369f8228ed52083732e44e02d23c24",
+      "descriptor_bounds_min_cm": {
+        "x": 2263.0,
+        "y": 948.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": 2277.0,
+        "y": 962.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_MainSt_Civic_2_3",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/A/GE/V3C2KLA7J0IDV2TRGLL09W",
+      "source_package_sha256": "8506b28abd62202b44c2ed37b29a6608829ac8585979f1f556fb87c307dfd530",
+      "descriptor_bounds_min_cm": {
+        "x": 6803.0,
+        "y": -962.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": 6817.0,
+        "y": -948.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_MainSt_Civic_3_0",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/7/3O/F2NZZDZ23ZLDYBVY2FHFWY",
+      "source_package_sha256": "cd9b51f75baae677e4eb9e8cdbf55eb373405a247a5bc6dc6e5d8fd54162affd",
+      "descriptor_bounds_min_cm": {
+        "x": 13059.666666666666,
+        "y": 948.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": 13073.666666666666,
+        "y": 962.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_MainSt_Civic_3_1",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/2/S1/JJ53KSWR3EI7UJPUI7DULS",
+      "source_package_sha256": "f2f9de912494be85276e79cc6728c5180e76ef8277243826232aa8fd55e03ee6",
+      "descriptor_bounds_min_cm": {
+        "x": 17353.0,
+        "y": -962.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": 17367.0,
+        "y": -948.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_MainSt_Civic_3_2",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/B/XS/09915PNH6C0IV3LTI7QRKR",
+      "source_package_sha256": "bc50852866ea51fe385f9c2017040b5464706d8483719c615659392518858fae",
+      "descriptor_bounds_min_cm": {
+        "x": 21646.333333333336,
+        "y": 948.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": 21660.333333333336,
+        "y": 962.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_NorthMidtownAve_0_0",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/9/4Q/2XFWEC3150GNQKFMK2UA12",
+      "source_package_sha256": "98991c971471198b4a3ae298a1b5fe7db5eb0918365f930f6fd5734c95358ee8",
+      "descriptor_bounds_min_cm": {
+        "x": -31087.0,
+        "y": 14948.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -31073.0,
+        "y": 14962.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_NorthMidtownAve_0_1",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/7/Y3/Q5AE1SLBUQGTALO6HVSCWJ",
+      "source_package_sha256": "84a67b6426d27d2769e5620016ec1b20220fc1cf73b52053a9046e118e8e2535",
+      "descriptor_bounds_min_cm": {
+        "x": -25647.0,
+        "y": 13038.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -25633.0,
+        "y": 13052.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_NorthMidtownAve_1_0",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/1/CH/UCKBBMQ685LK5OZ743YEGX",
+      "source_package_sha256": "4b107de10d29c466617932801c019a729dd4e3567d6ff26d48db87ab9ed47f5d",
+      "descriptor_bounds_min_cm": {
+        "x": -18547.0,
+        "y": 14948.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -18533.0,
+        "y": 14962.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_NorthMidtownAve_1_1",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/4/OH/T0LDWO9LWZ36H3XXYJ2MFQ",
+      "source_package_sha256": "f16392b58a81229abbb0579c02d9db5b7e52a7bac9817813413dd5a9bec31009",
+      "descriptor_bounds_min_cm": {
+        "x": -13467.0,
+        "y": 13038.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -13453.0,
+        "y": 13052.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_NorthMidtownAve_2_0",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/B/0G/USLLMSOUMYO3HEIJH6PMMX",
+      "source_package_sha256": "3a9fcbd6c9eefc2874886cdc91a490537dcc77d67e872487db97dbc12b854f28",
+      "descriptor_bounds_min_cm": {
+        "x": -7167.0,
+        "y": 14948.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -7153.0,
+        "y": 14962.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_NorthMidtownAve_2_1",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/6/K1/E44H0W5DB4V3E5JQO2JJ4H",
+      "source_package_sha256": "1ee45be1cc3eea7a75fe7260bb638982b2f48ff94350f9ee4baa0e742809030e",
+      "descriptor_bounds_min_cm": {
+        "x": -3327.0,
+        "y": 13038.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -3313.0,
+        "y": 13052.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_NorthMidtownAve_2_2",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/4/OR/37CXVMPUDFN3W7K6KTR3W5",
+      "source_package_sha256": "c478251d3e24e4c97890a3eb9a01f27d63b8011d87b00c6ec9ee15d15b185170",
+      "descriptor_bounds_min_cm": {
+        "x": 513.0,
+        "y": 14948.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": 527.0,
+        "y": 14962.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_NorthMidtownAve_2_3",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/6/84/LCKQZ786N2CJ2W90NIU72X",
+      "source_package_sha256": "ff98196fdfde38059cc3b235558836aa03641e858dd170f4a03e9ac515a4fa46",
+      "descriptor_bounds_min_cm": {
+        "x": 4353.0,
+        "y": 13038.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": 4367.0,
+        "y": 13052.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_NorthMidtownAve_2_4",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/0/6V/WW8XQ7A1L1Q3F09OOB80D7",
+      "source_package_sha256": "4c88976a73e6853b4a7a99fff8115c40e586eee123a93de093d17ee08a10a8a6",
+      "descriptor_bounds_min_cm": {
+        "x": 8193.0,
+        "y": 14948.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": 8207.0,
+        "y": 14962.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_NorthMidtownAve_2_5",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/1/OG/2ADAKAS2VWQN6JZI2ZPVAA",
+      "source_package_sha256": "49c50bbc16d71067248b5a384fe8c4518284b5b714eaeb5d0d22ab3923bc6b8c",
+      "descriptor_bounds_min_cm": {
+        "x": 12033.0,
+        "y": 13038.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": 12047.0,
+        "y": 13052.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_NorthMidtownAve_2_6",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/6/ZK/J63A54DN75NHUUI0HZTYJA",
+      "source_package_sha256": "de650cdc4bde0df3b93034e2b4a6b4bb29d0e0e3364dfb30da0a259bbe009fc7",
+      "descriptor_bounds_min_cm": {
+        "x": 15873.0,
+        "y": 14948.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": 15887.0,
+        "y": 14962.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_Route98_Entry_0_0",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/8/AR/U7DS81EU2XZ01JJNR3MDTG",
+      "source_package_sha256": "52154e1c50e0d81ad7e507f65590a95ae35b2924c9ed57d4ae73d976f63ca32e",
+      "descriptor_bounds_min_cm": {
+        "x": -6207.0,
+        "y": 10148.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -6193.0,
+        "y": 10162.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_SouthIndustrial_0_0",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/0/93/0G0Q5E7DT37TCV1QR6YZRA",
+      "source_package_sha256": "c75bc64cc8ff7e28f61f2db2fbf60eb791bd651175d73080b6cdf75cccb1cce4",
+      "descriptor_bounds_min_cm": {
+        "x": -31087.0,
+        "y": -11052.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -31073.0,
+        "y": -11038.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_SouthIndustrial_0_1",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/A/Q9/HQLBTPWY3O6HI0D0FJQ2BX",
+      "source_package_sha256": "1e6528bce58786943bb27c33f86984d836084caafc2457a1e295ad6936fb2b94",
+      "descriptor_bounds_min_cm": {
+        "x": -25647.0,
+        "y": -12962.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -25633.0,
+        "y": -12948.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_SouthIndustrial_1_0",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/D/BS/A44AYUZ6CZN4SCPFPD5D9C",
+      "source_package_sha256": "0646daab5a5b9a141476fa79b3f74a7e052a52a150d6003d238daa5d545c631e",
+      "descriptor_bounds_min_cm": {
+        "x": -18547.0,
+        "y": -11052.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -18533.0,
+        "y": -11038.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_SouthIndustrial_1_1",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/E/6X/YIF77GFRZAXH8T9QT0CQZP",
+      "source_package_sha256": "f2ccac9bdf0ee4c4501e3c9a765df2e433224ce64a2b36ca9b1b95f14d348e30",
+      "descriptor_bounds_min_cm": {
+        "x": -13467.0,
+        "y": -12962.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -13453.0,
+        "y": -12948.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_SouthIndustrial_2_0",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/9/PV/1O9HDCVQ7B2IOLN88J19FF",
+      "source_package_sha256": "57f1a88519ab464f44a12a2ebd30d0d31ab01eaf9846514590126cbfc70a2db7",
+      "descriptor_bounds_min_cm": {
+        "x": -6817.0,
+        "y": -11052.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -6803.0,
+        "y": -11038.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_SouthIndustrial_2_1",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/8/PJ/DJIBWS1RC2NEVXOL443QQ5",
+      "source_package_sha256": "e2fdd42ac2a4a886ee1de0b2e3a45200c9f7b0b66f72319f10b58cdd3ded3576",
+      "descriptor_bounds_min_cm": {
+        "x": -2277.0,
+        "y": -12962.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -2263.0,
+        "y": -12948.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_SouthIndustrial_2_2",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/3/C0/2UP0PINCL2VHKPQYZRX7GJ",
+      "source_package_sha256": "3d6be395261ffb08aafb4351cc3ff2388533b1cc3f57557f53ad7d923156ea6a",
+      "descriptor_bounds_min_cm": {
+        "x": 2263.0,
+        "y": -11052.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": 2277.0,
+        "y": -11038.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_SouthIndustrial_2_3",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/1/FF/J5WF5R0CMO0LV6MZEJQZAB",
+      "source_package_sha256": "6fb4024d286c09e4b60191bc0d652182d10ce39de68fd2f7a13e1a2d06e1055a",
+      "descriptor_bounds_min_cm": {
+        "x": 6803.0,
+        "y": -12962.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": 6817.0,
+        "y": -12948.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_SouthIndustrial_3_0",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/D/HA/P3SQEPC8TDHMU2OD0SH94B",
+      "source_package_sha256": "293dcc43e8a3c1c610b8b75fdd555e08fb262034ebe5d99ab05bb96e4dfcbdef",
+      "descriptor_bounds_min_cm": {
+        "x": 13059.666666666666,
+        "y": -11052.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": 13073.666666666666,
+        "y": -11038.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_SouthIndustrial_3_1",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/3/TR/OAIGEXUXCIP4WG6JJXO3M5",
+      "source_package_sha256": "d68ce6ac35ebde98b873497af0b1c6a370f3d907f51292ca1b6f682a7f752efb",
+      "descriptor_bounds_min_cm": {
+        "x": 17353.0,
+        "y": -12962.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": 17367.0,
+        "y": -12948.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_SouthIndustrial_3_2",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/4/KO/CNJWD78QG5M4DHWR2Q95IT",
+      "source_package_sha256": "e95d64bce46592c9486d5745ff4b5fc8936cd3a1f612a3b7b1e359b633d9d937",
+      "descriptor_bounds_min_cm": {
+        "x": 21646.333333333336,
+        "y": -11052.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": 21660.333333333336,
+        "y": -11038.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_WestRidgeAve_0_0",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/5/74/Z5V3J5DS2D5MYQRE6AMRUD",
+      "source_package_sha256": "b51ecb0c46315b8c7ebd9e1c9e47d7ba9fc6fea87fa06f6c07ef4f90d164ecd7",
+      "descriptor_bounds_min_cm": {
+        "x": -34962.0,
+        "y": -19587.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -34948.0,
+        "y": -19573.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_WestRidgeAve_0_1",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/1/B6/1X5HPDFA9VWSFRU94IQI0M",
+      "source_package_sha256": "ad9f17c2278f6e013a79780c92a2790e66025f84df6a9f55b3f35b2e9771d364",
+      "descriptor_bounds_min_cm": {
+        "x": -33052.0,
+        "y": -15147.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -33038.0,
+        "y": -15133.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_WestRidgeAve_1_0",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/8/7X/KBSXR0OXO9XSY2YX5TARP5",
+      "source_package_sha256": "e4039c1540b2eae5b07fad9932e7f3a23e60d168035884deff4499ac6aa95e57",
+      "descriptor_bounds_min_cm": {
+        "x": -34962.0,
+        "y": -8547.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -34948.0,
+        "y": -8533.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_WestRidgeAve_1_1",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/5/IP/KD5JGXDCF2TCC69W8XNHC1",
+      "source_package_sha256": "07c45e020e5fcf6b4793b369d2469159e80de359179b0cecb41fb2962a15d054",
+      "descriptor_bounds_min_cm": {
+        "x": -33052.0,
+        "y": -3467.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -33038.0,
+        "y": -3453.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_WestRidgeAve_2_0",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/5/DV/2U9EG6KPNZOOBGV5VTVB8D",
+      "source_package_sha256": "b2921556d233a57bfc6af89e869c14df1c890c067f1465393af6358184b55a4a",
+      "descriptor_bounds_min_cm": {
+        "x": -34962.0,
+        "y": 2939.6666666666665,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -34948.0,
+        "y": 2953.6666666666665,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_WestRidgeAve_2_1",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/E/FR/WC33LXKP7O57X1ZWPM7C3R",
+      "source_package_sha256": "1c2f300552059efaccdb450fd36e465b4571dcd378e1028e8c7486d67cb2617e",
+      "descriptor_bounds_min_cm": {
+        "x": -33052.0,
+        "y": 6993.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -33038.0,
+        "y": 7007.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_WestRidgeAve_2_2",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/5/MY/BY306EJPAXQ2O1MPVBTELI",
+      "source_package_sha256": "1df4c4538edecd150b8173ec80c7028c310fb113e5cd6639793f788903f5cd13",
+      "descriptor_bounds_min_cm": {
+        "x": -34962.0,
+        "y": 11046.333333333334,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -34948.0,
+        "y": 11060.333333333334,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_WestRidgeAve_3_0",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/C/TN/ZZX1YMRDU8Z8IUGBJ7RPF6",
+      "source_package_sha256": "8a6858c616271c0260370a69216f1139e7b90371fb3e848f2caff7c46d29fd9d",
+      "descriptor_bounds_min_cm": {
+        "x": -34962.0,
+        "y": 17133.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -34948.0,
+        "y": 17147.0,
+        "z": 1173.0
+      }
+    },
+    {
+      "label": "GenLamp_WestRidgeAve_3_1",
+      "actor_package": "/Game/__ExternalActors__/County/Maps/Lvl_CountyDrivingSandbox/B/6E/QY0T7C1IQI4GX53L2GS4XB",
+      "source_package_sha256": "e0d9845ba7b3fa21dd54247256059c40ac67fd6dfab95eda4ebfe7106fea396c",
+      "descriptor_bounds_min_cm": {
+        "x": -33052.0,
+        "y": 21573.0,
+        "z": 593.0
+      },
+      "descriptor_bounds_max_cm": {
+        "x": -33038.0,
+        "y": 21587.0,
+        "z": 1173.0
+      }
+    }
+  ]
+}

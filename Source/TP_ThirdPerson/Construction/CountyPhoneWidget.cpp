@@ -458,6 +458,12 @@ void UCountyPhoneWidget::RefreshUI()
 {
 	const UWorld* World = GetWorld();
 	const UCountyConstructionSubsystem* Sys = World ? World->GetSubsystem<UCountyConstructionSubsystem>() : nullptr;
+	if (AnswerMentorButton)
+	{
+		const UCountyQuestSubsystem* Quests = World ? World->GetSubsystem<UCountyQuestSubsystem>() : nullptr;
+		AnswerMentorButton->SetVisibility(Quests && Quests->HasIncomingMentorCall(GetOwningPlayer())
+			? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	}
 	if (StatusBarText)
 	{
 		// County simulation advances ten seconds per real second at its default rate.
@@ -551,6 +557,12 @@ void UCountyPhoneWidget::BuildWidgetTree()
 	CloseButton->OnClicked.AddDynamic(this, &UCountyPhoneWidget::OnCloseClicked);
 	StatusBar->AddChildToHorizontalBox(CloseButton);
 
+	AnswerMentorButton = MakeButton(NSLOCTEXT("CountyPhone", "MentorCall", "Incoming call · Mara\nAnswer"),
+		FLinearColor(0.08f, 0.29f, 0.19f));
+	AnswerMentorButton->SetVisibility(ESlateVisibility::Collapsed);
+	AnswerMentorButton->OnClicked.AddDynamic(this, &UCountyPhoneWidget::OnAnswerMentorCall);
+	Shell->AddChildToVerticalBox(AnswerMentorButton)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 11.0f));
+
 	ScreenTitleText = MakePhoneText(*WidgetTree, FText::GetEmpty(), 27, PhoneInk, true);
 	Shell->AddChildToVerticalBox(ScreenTitleText)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 3.0f));
 	BalanceHeaderText = MakePhoneText(*WidgetTree, FText::GetEmpty(), 13, PhoneMuted);
@@ -602,6 +614,15 @@ void UCountyPhoneWidget::BuildWidgetTree()
 	HomeButton = MakeButton(NSLOCTEXT("CountyPhone", "Home", "Home"), PhoneButton);
 	HomeButton->OnClicked.AddDynamic(this, &UCountyPhoneWidget::OnHomeClicked);
 	Shell->AddChildToVerticalBox(HomeButton)->SetPadding(FMargin(0.0f, 8.0f, 0.0f, 0.0f));
+}
+
+void UCountyPhoneWidget::OnAnswerMentorCall()
+{
+	UCountyQuestSubsystem* Quests = GetWorld() ? GetWorld()->GetSubsystem<UCountyQuestSubsystem>() : nullptr;
+	if (Quests && Quests->AnswerMentorCall(GetOwningPlayer()))
+	{
+		OpenApp(EPhoneTab::Quests);
+	}
 }
 
 void UCountyPhoneWidget::RebuildTabContents()

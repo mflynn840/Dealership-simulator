@@ -71,6 +71,7 @@ private:
 	void SetFeedback(const FText& Message, bool bSuccess);
 
 	UFUNCTION() void OnHomeClicked();
+	UFUNCTION() void OnAnswerMentorCall();
 	UFUNCTION() void OnSearchChanged(const FText& Text);
 	UFUNCTION() void OnCloseClicked() { RequestClose(); }
 	UFUNCTION() void OnPrevPlotClicked();
@@ -93,6 +94,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> OrdersBadge;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> DeliveryStatusText;
 	UPROPERTY(Transient) TObjectPtr<UButton> HomeButton;
+	UPROPERTY(Transient) TObjectPtr<UButton> AnswerMentorButton;
 	UPROPERTY(Transient) TObjectPtr<UEditableTextBox> SearchBox;
 	UPROPERTY(Transient) TObjectPtr<UScrollBox> ContentScroll;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> BalanceHeaderText;

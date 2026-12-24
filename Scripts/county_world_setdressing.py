@@ -10,6 +10,13 @@ from typing import Iterable
 from county_world_water import basins_from_layout
 
 
+COUNTY_TREE_MESH_PATHS = tuple(
+    f"/Game/County/Environment/Trees/Meshes/SM_CountyFabTree_{family}{index:02d}"
+    for family in ("PineTree", "JuniperTree")
+    for index in range(1, 6)
+)
+
+
 @dataclass(frozen=True)
 class FoliageInstance:
     kind: str

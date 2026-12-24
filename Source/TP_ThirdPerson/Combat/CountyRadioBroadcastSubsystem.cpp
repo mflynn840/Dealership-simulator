@@ -14,6 +14,7 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "Quests/CountyQuestSubsystem.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundWave.h"
 
@@ -134,12 +135,47 @@ bool UCountyRadioBroadcastSubsystem::ShouldStartDriveInIntro() const
 
 void UCountyRadioBroadcastSubsystem::BeginDriveInIntro(APawn* VehicleHost)
 {
+	bTaxiIntro = false;
 	StartDriveInIntro(VehicleHost, false);
 }
 
 void UCountyRadioBroadcastSubsystem::BeginPlayerDrivenIntro(APawn* VehicleHost)
 {
+	bTaxiIntro = false;
 	StartDriveInIntro(VehicleHost, true);
+}
+
+void UCountyRadioBroadcastSubsystem::BeginTaxiIntro(APawn* Taxi)
+{
+	if (!IsValid(Taxi) || !Taxi->HasAuthority() || GetWorld()->GetNetMode() != NM_Standalone)
+	{
+		return;
+	}
+
+	bTaxiIntro = true;
+	bTaxiParkedAtTownHall = false;
+	bIntroBroadcastCompleted = false;
+	bIntroBroadcastSkipped = false;
+	bTitleSequenceStarted = false;
+	TitleOpacity = 0.0f;
+	BroadcastState = ECountyIntroBroadcastState::PendingBoundary;
+	StartDriveInIntro(Taxi, false);
+}
+
+bool UCountyRadioBroadcastSubsystem::HasTaxiReachedTownHall() const
+{
+	return bTaxiIntro && bTaxiParkedAtTownHall && bIntroBroadcastCompleted;
+}
+
+void UCountyRadioBroadcastSubsystem::EndTaxiIntro()
+{
+	bTaxiIntro = false;
+	bTaxiParkedAtTownHall = false;
+	bAutoCruiseActive = false;
+	if (APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr)
+	{
+		UpdateVehicleSpeakerFilter(PC, BoundVehicleHost.Get());
+	}
 }
 
 FTransform UCountyRadioBroadcastSubsystem::GetDriveInStartTransform()
@@ -242,6 +278,7 @@ void UCountyRadioBroadcastSubsystem::UpdateAutoCruiseStep(
 	{
 		// Arrived squarely inside the Town Hall parking stall: park without triggering reverse.
 		bAutoCruiseActive = false;
+		bTaxiParkedAtTownHall = bTaxiIntro;
 		OutBrake = 1.0f;
 		return;
 	}
@@ -352,6 +389,8 @@ void UCountyRadioBroadcastSubsystem::RestoreCheckpointState(bool bComplete, bool
 	bIntroBroadcastCompleted = bComplete;
 	bIntroBroadcastSkipped = bSkipped;
 	bResidentRegistered = bRegistered;
+	bTaxiIntro = false;
+	bTaxiParkedAtTownHall = false;
 	bAutoCruiseActive = false;
 	BroadcastState = (bComplete || bSkipped)
 		? ECountyIntroBroadcastState::AlreadyCompleted : ECountyIntroBroadcastState::PendingBoundary;
@@ -484,7 +523,10 @@ void UCountyRadioBroadcastSubsystem::UpdateVehicleSpeakerFilter(APlayerControlle
 	{
 		return;
 	}
-	const bool bPlayerInsideVehicle = VehicleHost && PlayerController->GetPawn() == VehicleHost;
+	const APawn* PlayerPawn = PlayerController->GetPawn();
+	const bool bTaxiPassengerAttached = bTaxiIntro && BoundVehicleHost.Get() == VehicleHost
+		&& PlayerPawn && PlayerPawn->GetAttachParentActor() == VehicleHost;
+	const bool bPlayerInsideVehicle = VehicleHost && (PlayerPawn == VehicleHost || bTaxiPassengerAttached);
 	RadioAudioComponent->SetLowPassFilterEnabled(true);
 	if (bPlayerInsideVehicle)
 	{
@@ -523,6 +565,13 @@ void UCountyRadioBroadcastSubsystem::StartSegment(const int32 SegmentIndex)
 	{
 		RadioAudioComponent->SetSound(Wave);
 		RadioAudioComponent->Play(0.0f);
+		UE_LOG(LogTemp, Display, TEXT("EC 98.7: playing existing broadcast segment %d/6 (%s, %.2f seconds)."),
+			SegmentIndex + 1, *GetNameSafe(Wave), CurrentSegmentDuration);
+	}
+	else
+	{
+		UE_LOG(LogTemp, Error, TEXT("EC 98.7: segment %d could not start (speaker=%d wave=%d)."),
+			SegmentIndex + 1, IsValid(RadioAudioComponent), IsValid(Wave));
 	}
 
 	if (SegmentIndex == 5)
@@ -555,7 +604,11 @@ void UCountyRadioBroadcastSubsystem::FinishBroadcast(const bool bWasSkipped)
 	{
 		return;
 	}
-	bAutoCruiseActive = false;
+	// A taxi can finish the broadcast before reaching its parking stall.
+	if (!bTaxiIntro)
+	{
+		bAutoCruiseActive = false;
+	}
 	bIntroBroadcastCompleted = true;
 	bIntroBroadcastSkipped = bWasSkipped;
 	BroadcastState = bWasSkipped ? ECountyIntroBroadcastState::Skipped : ECountyIntroBroadcastState::CompletedMusic;
@@ -575,7 +628,10 @@ void UCountyRadioBroadcastSubsystem::FinishBroadcast(const bool bWasSkipped)
 
 void UCountyRadioBroadcastSubsystem::SkipIntroBroadcast()
 {
-	bAutoCruiseActive = false;
+	if (!bTaxiIntro)
+	{
+		bAutoCruiseActive = false;
+	}
 	if (BroadcastState == ECountyIntroBroadcastState::PendingBoundary
 		|| BroadcastState == ECountyIntroBroadcastState::PlayingSegments
 		|| BroadcastState == ECountyIntroBroadcastState::PlayingFinale)
@@ -593,6 +649,9 @@ void UCountyRadioBroadcastSubsystem::ResetAndReplayIntro()
 	bIntroBroadcastCompleted = false;
 	bIntroBroadcastSkipped = false;
 	bResidentRegistered = false;
+	bTaxiIntro = false;
+	bTaxiParkedAtTownHall = false;
+	bAutoCruiseActive = false;
 	bTitleSequenceStarted = false;
 	TitleSequenceTimer = 0.0f;
 	TitleOpacity = 0.0f;
@@ -690,11 +749,16 @@ void UCountyRadioBroadcastSubsystem::Tick(const float DeltaTime)
 	}
 
 	const FVector PlayerLoc = PlayerPawn ? PlayerPawn->GetActorLocation() : FVector::ZeroVector;
+	const UCountyQuestSubsystem* Quests = World->GetSubsystem<UCountyQuestSubsystem>();
 
 	switch (BroadcastState)
 	{
 	case ECountyIntroBroadcastState::PendingBoundary:
-		if (!bAwaitingArrivalDocument && PlayerPawn && HasCrossedCountyBoundary(PlayerLoc))
+		// Boundary detection belongs to the county arrival drive. The separate
+		// crash/funeral/airport film reuses a world and player controller, but must
+		// stay silent until the taxi starts the existing EC 98.7 broadcast.
+		if (ShouldStartDriveInIntro() && !bAwaitingArrivalDocument && !(Quests && Quests->IsAwaitingIntroTaxi())
+			&& PlayerPawn && HasCrossedCountyBoundary(PlayerLoc))
 		{
 			StartSegment(0);
 		}
@@ -772,6 +836,16 @@ void UCountyRadioBroadcastSubsystem::GetHUDDisplayState(
 		OutRadioStatusText = NSLOCTEXT("CountyArrival", "Radio", "EC 98.7 FM · The Voice of Enterprise County");
 		return;
 	}
+	if (bTaxiIntro && IsCinematicIntroActive())
+	{
+		OutRadioStatusText = NSLOCTEXT("CountyArrival", "Radio", "EC 98.7 FM · The Voice of Enterprise County");
+		return;
+	}
+	if (const UCountyQuestSubsystem* Quests = GetWorld()->GetSubsystem<UCountyQuestSubsystem>();
+		Quests && Quests->IsAwaitingIntroTaxi())
+	{
+		return;
+	}
 
 	// Objective stays hidden until the broadcast concludes or is skipped.
 	if (BroadcastState == ECountyIntroBroadcastState::CompletedMusic
@@ -780,7 +854,11 @@ void UCountyRadioBroadcastSubsystem::GetHUDDisplayState(
 	{
 		if (!bResidentRegistered)
 		{
-			OutObjectiveText = FText::FromString(TEXT("OBJECTIVE: Enter Town Hall and register as a resident."));
+			const UCountyQuestSubsystem* Quests = GetWorld()->GetSubsystem<UCountyQuestSubsystem>();
+			if (!Quests || !Quests->IsAwaitingMayorGreeting())
+			{
+				OutObjectiveText = FText::FromString(TEXT("OBJECTIVE: Enter Town Hall and register as a resident."));
+			}
 		}
 		else if (RegistrationToastTimer > 0.0f)
 		{

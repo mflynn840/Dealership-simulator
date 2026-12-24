@@ -91,15 +91,22 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FCountyNewFeaturesIntegrationTest::RunTest(const FString& Parameters)
 {
-	// 1. Verify all 7 EC 98.7 FM voiceover + music assets are present in Content.
-	const TCHAR* AudioPaths[7] = {
+	// 1. Verify the radio assets and all seven recorded opening/mentor speech lines are in Content.
+	const TCHAR* AudioPaths[] = {
 		TEXT("/Game/County/Audio/Radio/EC987_Seg01.EC987_Seg01"),
 		TEXT("/Game/County/Audio/Radio/EC987_Seg02.EC987_Seg02"),
 		TEXT("/Game/County/Audio/Radio/EC987_Seg03.EC987_Seg03"),
 		TEXT("/Game/County/Audio/Radio/EC987_Seg04.EC987_Seg04"),
 		TEXT("/Game/County/Audio/Radio/EC987_Seg05.EC987_Seg05"),
 		TEXT("/Game/County/Audio/Radio/EC987_Seg06.EC987_Seg06"),
-		TEXT("/Game/County/Audio/Radio/EC987_MusicLoop.EC987_MusicLoop")
+		TEXT("/Game/County/Audio/Radio/EC987_MusicLoop.EC987_MusicLoop"),
+		TEXT("/Game/County/Audio/Opening/VO_FuneralEulogy.VO_FuneralEulogy"),
+		TEXT("/Game/County/Audio/Opening/VO_LawyerInheritance.VO_LawyerInheritance"),
+		TEXT("/Game/County/Audio/Opening/VO_OpeningAccidentCall.VO_OpeningAccidentCall"),
+		TEXT("/Game/County/Audio/Opening/VO_OpeningFatherDrive.VO_OpeningFatherDrive"),
+		TEXT("/Game/County/Audio/Opening/VO_OpeningMotherDrive.VO_OpeningMotherDrive"),
+		TEXT("/Game/County/Audio/Opening/VO_mayor_startup_greeting.VO_mayor_startup_greeting"),
+		TEXT("/Game/County/Audio/Opening/VO_mara_startup_call.VO_mara_startup_call")
 	};
 	for (const TCHAR* Path : AudioPaths)
 	{
@@ -238,16 +245,16 @@ bool FCountyEconomyConstructionPart2Test::RunTest(const FString& Parameters)
 	TestNotNull(TEXT("Construction subsystem active"), ConSys);
 	if (ConSys)
 	{
-		// 1. $1,000,000 initial balance and $10,000 plot purchases + $5,000 Delivery Bay upgrade.
-		TestEqual(TEXT("Player starts with $1,000,000 (100000000 cents)"), ConSys->GetPlayerBalanceCents(), 100000000LL);
+		// 1. The estate funds the account before the first purchase.
+		TestEqual(TEXT("Player starts with $250,000 in inherited funds"), ConSys->GetPlayerBalanceCents(), 25'000'000LL);
 		TestTrue(TEXT("Starter plots seeded"), ConSys->GetPlots().Num() >= 6);
 		TestTrue(TEXT("Starter blueprint templates seeded"), ConSys->GetBlueprints().Num() >= 3);
 
 		const FString PlotId = ConSys->GetPlots()[0].PlotId;
 		TestTrue(TEXT("Purchase Plot #1 for $10,000"), ConSys->PurchasePlot(PlotId));
-		TestEqual(TEXT("Balance drops to $990,000 after plot buy"), ConSys->GetPlayerBalanceCents(), 99000000LL);
+		TestEqual(TEXT("Balance drops to $240,000 after plot buy"), ConSys->GetPlayerBalanceCents(), 24'000'000LL);
 		TestTrue(TEXT("Upgrade Delivery Bay for $5,000"), ConSys->UpgradeDeliveryBay(PlotId));
-		TestEqual(TEXT("Balance drops to $985,000 after Delivery Bay upgrade"), ConSys->GetPlayerBalanceCents(), 98500000LL);
+		TestEqual(TEXT("Balance drops to $235,000 after Delivery Bay upgrade"), ConSys->GetPlayerBalanceCents(), 23'500'000LL);
 
 		// 2. Materials do not spawn free; building fails until BuildMart delivery completes.
 		FString Reason;
@@ -275,7 +282,7 @@ bool FCountyEconomyConstructionPart2Test::RunTest(const FString& Parameters)
 		ConSys->SetWorldPolicy(TestPolicy);
 		TestTrue(TEXT("Order materials and equipment from BuildMart"),
 			ConSys->OrderMaterialsAndEquipment(PlotId, OrderMats, OrderMachines));
-		TestTrue(TEXT("Balance debited on BuildMart order"), ConSys->GetPlayerBalanceCents() < 98500000LL);
+		TestTrue(TEXT("Balance debited on BuildMart order"), ConSys->GetPlayerBalanceCents() < 23'500'000LL);
 		TestTrue(TEXT("Active delivery truck dispatched"), ConSys->GetActiveDeliveryTruckLocations().Num() >= 1);
 
 		const TArray<FCountyDeliveryOrder>& Orders = ConSys->GetActiveAndRecentOrders();
@@ -346,6 +353,13 @@ bool FCountyEconomyConstructionPart2Test::RunTest(const FString& Parameters)
 			TestTrue(TEXT("Door reports open"), Door->IsDoorOpen());
 			Door->Destroy();
 		}
+	}
+
+	if (ConSys)
+	{
+		UCountyWorldSaveGame* Legacy = NewObject<UCountyWorldSaveGame>();
+		TestTrue(TEXT("Restore a legacy balance above the new inheritance"), ConSys->RestoreCountyWorld(*Legacy));
+		TestEqual(TEXT("Legacy balance is restored without adding the inheritance"), ConSys->GetPlayerBalanceCents(), 100'000'000LL);
 	}
 
 	CleanupFeatureTestWorld(TestWorld);

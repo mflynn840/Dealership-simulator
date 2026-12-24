@@ -12,6 +12,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FCountyCharacterCustomizationCloseRequested);
 
 class UCanvasPanelSlot;
 class UImage;
+class UEditableTextBox;
 class USizeBox;
 class UTextBlock;
 class UTextureRenderTarget2D;
@@ -28,7 +29,12 @@ public:
 
 	void SetSelection(int32 BodyIndex, int32 FaceIndex, int32 HairIndex, int32 ShirtIndex, int32 PantsIndex, int32 ShoesIndex, int32 HatIndex, int32 OutfitIndex);
 	void SetStatus(const FText& Status, bool bIsError = false);
+	void SetChangeMode();
 	void SetCreationMode();
+	void SetMirrorCreationMode();
+	void SetCharacterName(const FString& Name);
+	FString GetCharacterName() const;
+	void FocusCharacterNameInput();
 	void SetPreviewTexture(UTextureRenderTarget2D* Texture);
 	void PublishPreviewSelection();
 
@@ -62,6 +68,7 @@ protected:
 	UFUNCTION() void SelectNextOutfit();
 	UFUNCTION() void ApplySelection();
 	UFUNCTION() void CloseMenu();
+	UFUNCTION() void HandleCharacterNameChanged(const FText& Text);
 
 private:
 	void BuildMenu();
@@ -79,9 +86,11 @@ private:
 	TObjectPtr<UCanvasPanelSlot> CardSlot;
 	TObjectPtr<USizeBox> CardSize;
 	TObjectPtr<UImage> PreviewImage;
-	TObjectPtr<UWidget> CreationBackdrop;
+	TObjectPtr<class UBorder> CreationBackdrop;
 	TObjectPtr<UTextBlock> TitleLabel;
 	TObjectPtr<UTextBlock> DescriptionLabel;
+	TObjectPtr<UTextBlock> CharacterNameLabel;
+	TObjectPtr<UEditableTextBox> CharacterNameInput;
 	TObjectPtr<UTextBlock> ApplyLabel;
 	TObjectPtr<class UTextBlock> BodySelectionLabel;
 	TObjectPtr<class UTextBlock> FaceSelectionLabel;

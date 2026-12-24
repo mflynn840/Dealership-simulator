@@ -10,6 +10,9 @@
 
 class UTextBlock;
 class UVerticalBox;
+class UBorder;
+class UCanvasPanelSlot;
+class USoundBase;
 
 enum class ECountyMenuContext : uint8 { Title, Pause, GameOver, Lobby };
 enum class ECountyMenuPage : uint8 { Home, Load, Save, Settings, Credits, Confirm, NewGame };
@@ -49,11 +52,13 @@ protected:
 
 private:
 	void Render();
-	void AddAction(const FText& Label, FSimpleDelegate Action, bool bEnabled = true);
+	void AddAction(const FText& Label, FSimpleDelegate Action, bool bEnabled = true, bool bPrimary = false);
+	void AddTitleWordmark();
 	void AddLabel(const FText& Label, int32 FontSize, const FLinearColor& Color);
 	void AddSlotActions(bool bWrite);
 	void Confirm(const FText& Message, FSimpleDelegate Action);
 	void BeginNewGame();
+	void TravelToNewGame();
 	void TravelToSlot(ECountySaveSlot Slot);
 	void LoadLatest();
 	void ReturnToTitle();
@@ -61,9 +66,6 @@ private:
 	void Back();
 	void OnSaveFinished(ECountySaveSlot SaveSlot, bool bSuccess);
 	bool IsSolo() const;
-
-	UFUNCTION()
-	void AcceptAppearance(int32 Body, int32 Face, int32 Hair, int32 Shirt, int32 Pants, int32 Shoes, int32 Hat, int32 Outfit);
 
 	UFUNCTION()
 	void CloseChild();
@@ -78,6 +80,24 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UUserWidget> ChildMenu;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UBorder> Backdrop;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UBorder> Panel;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCanvasPanelSlot> PanelSlot;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USoundBase> MenuHoverSound;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USoundBase> MenuConfirmSound;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USoundBase> MenuBackSound;
 
 	ECountyMenuContext Context = ECountyMenuContext::Title;
 	ECountyMenuPage Page = ECountyMenuPage::Home;

@@ -999,7 +999,7 @@ Preserve existing menu input handling.
 
 ## 11.1 New character creation
 
-Integrate character creation into the existing new-game or new-character workflow.
+New solo games open the character selector at the bathroom mirror at home. Confirmation stores the chosen appearance in the new campaign checkpoint, locks the selection for that campaign, and begins the opening film. Continue and Load restore the appearance from the selected checkpoint.
 
 The player should be able to:
 

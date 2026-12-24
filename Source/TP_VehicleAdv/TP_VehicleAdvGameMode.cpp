@@ -12,6 +12,8 @@
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Lifecycle/CountyLanSessionSubsystem.h"
+#include "Opening/CountyRegionalAirport.h"
+#include "Opening/CountyTitleCamera.h"
 #include "String/LexFromString.h"
 
 ATP_VehicleAdvGameMode::ATP_VehicleAdvGameMode()
@@ -67,14 +69,25 @@ void ATP_VehicleAdvGameMode::BeginPlay()
 
 void ATP_VehicleAdvGameMode::HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer)
 {
-	if (bCountyTitle || bCountyLobby)
+	if (bCountyTitle)
+	{
+		if (NewPlayer && NewPlayer->IsLocalController())
+		{
+			FActorSpawnParameters Params;
+			Params.Owner = NewPlayer;
+			if (ACountyTitleCamera* Camera = GetWorld()->SpawnActor<ACountyTitleCamera>(
+				ACountyTitleCamera::StaticClass(), ACountyTitleCamera::GetScenicTransform(0.0), Params))
+			{
+				NewPlayer->SetViewTarget(Camera);
+			}
+		}
+		return;
+	}
+	if (bCountyLobby)
 	{
 		if (ATP_VehicleAdvPlayerController* CountyPlayer = Cast<ATP_VehicleAdvPlayerController>(NewPlayer))
 		{
-			if (bCountyLobby)
-			{
-				CountyPlayer->ClientSetCountyLobby(true);
-			}
+			CountyPlayer->ClientSetCountyLobby(true);
 		}
 		return;
 	}
@@ -136,6 +149,19 @@ void ATP_VehicleAdvGameMode::PostLogin(APlayerController* NewPlayer)
 
 void ATP_VehicleAdvGameMode::EnsureCountyWorldActors()
 {
+	if (GetWorld() && GetWorld()->GetMapName().EndsWith(TEXT("Lvl_OpeningCinematic")))
+	{
+		// The opening film owns its background actors and builds only its staged
+		// props. Do not drop the gameplay van or tutorial guide into the crash set.
+		return;
+	}
+
+	if (!GIsAutomationTesting && GetNetMode() == NM_Standalone
+		&& GetWorld()->GetMapName().EndsWith(TEXT("Lvl_CountyDrivingSandbox")))
+	{
+		ACountyRegionalAirport::FindOrCreate(*GetWorld());
+	}
+
 	// One tutorial guide per world: Alex Morgan greets new arrivals.
 	if (!bGuideSpawned && TutorialGuideClass && GetWorld())
 	{

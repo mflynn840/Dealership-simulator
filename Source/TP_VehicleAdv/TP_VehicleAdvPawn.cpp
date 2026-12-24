@@ -487,6 +487,19 @@ void ATP_VehicleAdvPawn::EndPlay(EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
+void ATP_VehicleAdvPawn::RefreshVehicleDynamicsSetup()
+{
+	if (!ChaosVehicleMovement)
+	{
+		return;
+	}
+
+	// A data-driven model can replace wheel classes after component registration.
+	// Recalculate its ratios from the final wheels and engine before Chaos rebuilds.
+	ApplyAutomaticTransmissionProfile();
+	ChaosVehicleMovement->RecreatePhysicsState();
+}
+
 void ATP_VehicleAdvPawn::Tick(float Delta)
 {
 	Super::Tick(Delta);

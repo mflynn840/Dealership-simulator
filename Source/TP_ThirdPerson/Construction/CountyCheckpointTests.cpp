@@ -70,13 +70,20 @@ bool FCountyCheckpointPayloadTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Legacy world-only payload migrates"), Save->MigrateToCurrentVersion());
 	TestEqual(TEXT("Schema upgraded"), Save->SchemaVersion, UCountyWorldSaveGame::CurrentSchemaVersion);
 	TestFalse(TEXT("Migration preserves absence of player snapshot"), Save->bHasPlayerSnapshot);
+	TestFalse(TEXT("Legacy checkpoint bypasses the new opening"), Save->bOpeningAppearanceConfirmed);
+	TestFalse(TEXT("Legacy checkpoint has no opening film queued"), Save->bOpeningFilmPending);
+	TestEqual(TEXT("Legacy checkpoint keeps its original balance default"), Save->PlayerBalanceCents, 100'000'000LL);
 
 	Save->bHasPlayerSnapshot = true;
 	Save->PlayerPosition = FVector(200.0, 300.0, 450.0);
 	Save->PlayerRotation = FRotator(0.0, 75.0, 0.0);
 	Save->ControlRotation = FRotator(4.0, 75.0, 0.0);
 	Save->PlayerHealth = 60;
-	Save->PlayerBalanceCents = 125400;
+	Save->CharacterName = TEXT("Morgan Reed");
+	Save->PlayerBalanceCents = 25'000'000;
+	Save->bOpeningAppearanceConfirmed = true;
+	Save->bOpeningFilmPending = true;
+	Save->StartupMentorStage = 1;
 	Save->Appearance.FacePresetId = TEXT("county.face.classic");
 	Save->Equipment.Reserves.Add(TEXT("training.pistol"), 37);
 	Save->Equipment.Weapons.Add({TEXT("training.compact"), 4, ECountyFireMode::SemiAutomatic, {}});
@@ -112,7 +119,12 @@ bool FCountyCheckpointPayloadTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Player transform restores as a value"), Loaded->PlayerPosition.Equals(Save->PlayerPosition)
 		&& Loaded->PlayerRotation.Equals(Save->PlayerRotation) && Loaded->ControlRotation.Equals(Save->ControlRotation));
 	TestEqual(TEXT("Player health"), Loaded->PlayerHealth, 60);
-	TestEqual(TEXT("Player money"), Loaded->PlayerBalanceCents, static_cast<int64>(125400));
+	TestEqual(TEXT("Player name survives checkpoint loading"), Loaded->CharacterName, Save->CharacterName);
+	TestEqual(TEXT("Player money"), Loaded->PlayerBalanceCents, 25'000'000LL);
+	TestTrue(TEXT("Character creation confirmation is part of the checkpoint"), Loaded->bOpeningAppearanceConfirmed);
+	TestTrue(TEXT("A checkpoint at confirmation queues the opening film"), Loaded->bOpeningFilmPending);
+	TestEqual(TEXT("The selected face survives checkpoint loading"), Loaded->Appearance.FacePresetId, Save->Appearance.FacePresetId);
+	TestEqual(TEXT("Loading at the airport preserves the awaiting taxi stage"), Loaded->StartupMentorStage, static_cast<uint8>(1));
 	TestEqual(TEXT("Reserve ammunition"), Loaded->Equipment.Reserves.FindRef(TEXT("training.pistol")), 37);
 	TestTrue(TEXT("Loaded magazine and equipment slot"),
 		Loaded->Equipment.Weapons.Num() == 1 && Loaded->Equipment.Weapons[0].LoadedRounds == 4 && Loaded->Equipment.EquippedSlot == 0);
@@ -133,6 +145,14 @@ bool FCountyCheckpointPayloadTest::RunTest(const FString& Parameters)
 	Loaded->PlayerHealth = 0;
 	TestFalse(TEXT("Dead player snapshot is rejected"), Loaded->IsCompatible());
 	Loaded->PlayerHealth = 60;
+	Loaded->bOpeningAppearanceConfirmed = false;
+	TestFalse(TEXT("A pending film requires a confirmed appearance"), Loaded->IsCompatible());
+	Loaded->bOpeningAppearanceConfirmed = true;
+	Loaded->bOpeningFilmPending = false;
+	TestTrue(TEXT("A completed film leaves a valid checkpoint"), Loaded->IsCompatible());
+	Loaded->StartupMentorStage = 5;
+	TestFalse(TEXT("An unknown mentor stage is rejected"), Loaded->IsCompatible());
+	Loaded->StartupMentorStage = 1;
 	Loaded->SchemaVersion = UCountyWorldSaveGame::CurrentSchemaVersion + 1;
 	TestFalse(TEXT("An unsupported future schema is rejected"), Loaded->MigrateToCurrentVersion());
 	return true;

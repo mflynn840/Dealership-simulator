@@ -38,7 +38,9 @@ public class TP_VehicleAdv : ModuleRules
 			"TP_VehicleAdv/Variant_TimeTrial/UI"
 		});
 
-		PrivateDependencyModuleNames.AddRange(new string[] { });
+		PrivateDependencyModuleNames.AddRange(new string[] {
+			"Niagara"
+		});
 
 		if (Target.bBuildEditor)
 		{

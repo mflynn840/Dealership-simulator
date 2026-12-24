@@ -21,6 +21,7 @@
 #include "Kismet/KismetSystemLibrary.h"
 #include "Lifecycle/CountyGameMenu.h"
 #include "Lifecycle/CountyLanSessionSubsystem.h"
+#include "Opening/CountyOpeningSequence.h"
 #include "Phone/CountyPhoneScreenComponent.h"
 #include "TP_ThirdPersonCharacter.h"
 #include "TP_VehicleAdvGameMode.h"
@@ -69,7 +70,12 @@ void ATP_VehicleAdvPlayerController::SprintReleased()
 
 void ATP_VehicleAdvPlayerController::HandleMenuEscape()
 {
-	if (!IsLocalController() || !GetPawn() || bCountyLobbyOpen || ObservedDeadPawn.IsValid())
+	if (OpeningStep == EOpeningStep::Film && OpeningSequence.IsValid())
+	{
+		OpeningSequence->FinishFilm();
+		return;
+	}
+	if (!IsLocalController() || !GetPawn() || bCountyLobbyOpen || ObservedDeadPawn.IsValid() || IsOpeningOverlayBlockingPlay())
 	{
 		return;
 	}

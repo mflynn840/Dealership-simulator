@@ -52,9 +52,20 @@ public:
 	bool FindLatestValidSlot(ECountySaveSlot& OutSlot) const;
 	bool CanSave(const APlayerController* Player) const;
 	bool RequestManualSave(APlayerController* Player, ECountySaveSlot Slot);
+	bool SaveOpeningAppearance(APlayerController* Player, const FString& CharacterName);
+	bool NeedsOpeningAppearance(const UWorld* World) const;
+	bool HasConfirmedOpeningAppearance(const UWorld* World) const;
+	bool HasPendingOpeningFilm(const UWorld* World) const;
+	/** Keep the opening checkpoint alive while the standalone intro loads its dedicated cinematic map. */
+	bool BeginOpeningFilmTravel(const UWorld* World);
+	bool HasOpeningFilmTravelPending() const { return bOpeningFilmTravelPending; }
+	/** Stage the confirmed autosave before returning from the cinematic map to the playable county. */
+	bool StageOpeningFilmReturn();
+	bool IsOpeningFilmReturnQueued() const { return bOpeningFilmReturnQueued; }
+	void ConsumeOpeningFilm(const UWorld* World);
 	bool DeleteManualSave(ECountySaveSlot Slot);
 	bool StageLoad(ECountySaveSlot Slot);
-	void StageNewGame();
+	void StageNewGame(bool bRequireOpeningAppearance = false);
 	void CancelPendingTravel();
 	void RequestAutosave(const UWorld* SourceWorld);
 	bool HasStagedLoad() const { return PendingLoad != nullptr; }
@@ -68,7 +79,8 @@ public:
 
 private:
 	bool Tick(float DeltaSeconds);
-	bool BeginSave(APlayerController* Player, ECountySaveSlot Slot);
+	bool CanCaptureCheckpoint(const APlayerController* Player, bool bOpeningAppearance = false) const;
+	bool BeginSave(APlayerController* Player, ECountySaveSlot Slot, bool bConfirmOpeningAppearance = false);
 	bool ApplyPendingLoad(APlayerController& Player, UCountyWorldSaveGame& Save);
 	bool CanManageSlots() const;
 
@@ -83,6 +95,12 @@ private:
 	double ActiveSecondsSinceAutosave = 0.0;
 	double RetryAutosaveAt = 0.0;
 	bool bPendingNewGame = false;
+	bool bPendingOpeningAppearance = false;
+	bool bAwaitingOpeningAppearance = false;
+	bool bConfirmedOpeningAppearance = false;
+	bool bOpeningFilmPending = false;
+	bool bOpeningFilmTravelPending = false;
+	bool bOpeningFilmReturnQueued = false;
 	bool bRestoreFailed = false;
 	bool bAutosaveRequested = false;
 	bool bSaving = false;

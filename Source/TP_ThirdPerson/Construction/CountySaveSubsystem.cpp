@@ -139,6 +139,16 @@ namespace
 		}
 		return Entry ? Entry->Title : FString();
 	}
+
+	FString NormalizeResidentName(const FString& Input)
+	{
+		FString Name = Input;
+		Name.ReplaceInline(TEXT("\r"), TEXT(" "));
+		Name.ReplaceInline(TEXT("\n"), TEXT(" "));
+		Name.ReplaceInline(TEXT("\t"), TEXT(" "));
+		Name.TrimStartAndEndInline();
+		return Name.Left(32);
+	}
 }
 
 void UCountySaveSubsystem::Initialize(FSubsystemCollectionBase& Collection)
@@ -210,7 +220,74 @@ bool UCountySaveSubsystem::IsManagedWorld(const UWorld* World) const
 bool UCountySaveSubsystem::CanSave(const APlayerController* Player) const
 {
 	const UWorld* World = GetWorld();
-	if (!IsCountyPlayWorld(World) || !World->HasBegunPlay() || PendingLoad || bPendingNewGame || bSaving || bRestoreFailed
+	return !NeedsOpeningAppearance(World) && !HasPendingOpeningFilm(World) && CanCaptureCheckpoint(Player);
+}
+
+bool UCountySaveSubsystem::NeedsOpeningAppearance(const UWorld* World) const
+{
+	return IsManagedWorld(World) && World->GetNetMode() == NM_Standalone
+		&& ((ActiveWorld.Get() == World && bAwaitingOpeningAppearance)
+			|| (bPendingOpeningAppearance && TravelOrigin.Get() != World));
+}
+
+bool UCountySaveSubsystem::HasConfirmedOpeningAppearance(const UWorld* World) const
+{
+	return World && ActiveWorld.Get() == World && bConfirmedOpeningAppearance;
+}
+
+bool UCountySaveSubsystem::HasPendingOpeningFilm(const UWorld* World) const
+{
+	return HasConfirmedOpeningAppearance(World) && World->GetNetMode() == NM_Standalone && bOpeningFilmPending;
+}
+
+bool UCountySaveSubsystem::BeginOpeningFilmTravel(const UWorld* World)
+{
+	if (!HasPendingOpeningFilm(World) || !IsCountyPlayWorld(World) || bOpeningFilmTravelPending)
+	{
+		return false;
+	}
+
+	bOpeningFilmTravelPending = true;
+	bOpeningFilmReturnQueued = false;
+	return true;
+}
+
+bool UCountySaveSubsystem::StageOpeningFilmReturn()
+{
+	if (!bOpeningFilmTravelPending || !bOpeningFilmPending || !bConfirmedOpeningAppearance)
+	{
+		return false;
+	}
+
+	// Queue the handoff even if the save file was removed or became unreadable while
+	// the movie played. The live GameInstance state still knows this is the same
+	// one-time opening, so the player can return to the county instead of looping.
+	bOpeningFilmReturnQueued = true;
+	if (!StageLoad(ECountySaveSlot::Autosave))
+	{
+		UE_LOG(LogCountyCheckpoints, Error,
+			TEXT("Opening film return could not stage the Autosave checkpoint: %s"), *LastError.ToString());
+		return false;
+	}
+	return true;
+}
+
+void UCountySaveSubsystem::ConsumeOpeningFilm(const UWorld* World)
+{
+	if (HasPendingOpeningFilm(World))
+	{
+		bOpeningFilmPending = false;
+		bOpeningFilmTravelPending = false;
+		bOpeningFilmReturnQueued = false;
+		RequestAutosave(World);
+	}
+}
+
+bool UCountySaveSubsystem::CanCaptureCheckpoint(const APlayerController* Player, bool bOpeningAppearance) const
+{
+	const UWorld* World = GetWorld();
+	if (!IsCountyPlayWorld(World) || !World->HasBegunPlay() || PendingLoad || (bPendingNewGame && !bOpeningAppearance)
+		|| bSaving || bRestoreFailed
 		|| !HasLivingPawn(Player) || Player->GetWorld() != World)
 	{
 		return false;
@@ -230,7 +307,7 @@ bool UCountySaveSubsystem::CanSave(const APlayerController* Player) const
 	const UCountyConstructionSubsystem* Construction = World->GetSubsystem<UCountyConstructionSubsystem>();
 	const UCountyRadioBroadcastSubsystem* Radio = World->GetSubsystem<UCountyRadioBroadcastSubsystem>();
 	return Construction && Construction->IsWorldPopulated() && !Construction->IsBuildModeActive()
-		&& (!Radio || (!Radio->IsCinematicIntroActive() && !Radio->IsArrivalHandoffActive()));
+		&& (bOpeningAppearance || !Radio || (!Radio->IsCinematicIntroActive() && !Radio->IsArrivalHandoffActive()));
 }
 
 bool UCountySaveSubsystem::RequestManualSave(APlayerController* Player, ECountySaveSlot Slot)
@@ -241,6 +318,31 @@ bool UCountySaveSubsystem::RequestManualSave(APlayerController* Player, ECountyS
 		return false;
 	}
 	return BeginSave(Player, Slot);
+}
+
+bool UCountySaveSubsystem::SaveOpeningAppearance(APlayerController* Player, const FString& CharacterName)
+{
+	if (!NeedsOpeningAppearance(GetWorld()))
+	{
+		LastError = LOCTEXT("OpeningUnavailable", "Appearance confirmation is unavailable in this session.");
+		UE_LOG(LogCountyCheckpoints, Warning, TEXT("Rejected opening appearance confirmation outside a staged solo opening"));
+		return false;
+	}
+
+	const FString NormalizedName = NormalizeResidentName(CharacterName);
+	if (NormalizedName.IsEmpty())
+	{
+		LastError = LOCTEXT("OpeningNameRequired", "Enter your name before creating the save.");
+		return false;
+	}
+	APlayerState* PlayerState = Player ? Player->GetPlayerState<APlayerState>() : nullptr;
+	if (!PlayerState)
+	{
+		LastError = LOCTEXT("OpeningNameUnavailable", "Your player profile is not ready yet. Try again in a moment.");
+		return false;
+	}
+	PlayerState->SetPlayerName(NormalizedName);
+	return BeginSave(Player, ECountySaveSlot::Autosave, true);
 }
 
 bool UCountySaveSubsystem::DeleteManualSave(ECountySaveSlot Slot)
@@ -287,18 +389,20 @@ bool UCountySaveSubsystem::StageLoad(ECountySaveSlot Slot)
 	}
 	PendingLoad = Save;
 	bPendingNewGame = false;
+	bPendingOpeningAppearance = false;
 	TravelOrigin = GetWorld();
 	LastError = FText::GetEmpty();
 	UE_LOG(LogCountyCheckpoints, Log, TEXT("Staged %s for fresh county travel (backup %d)"), Definition->FileName, bRecovered);
 	return true;
 }
 
-void UCountySaveSubsystem::StageNewGame()
+void UCountySaveSubsystem::StageNewGame(bool bRequireOpeningAppearance)
 {
 	if (CanManageSlots())
 	{
 		PendingLoad = nullptr;
 		bPendingNewGame = true;
+		bPendingOpeningAppearance = bRequireOpeningAppearance;
 		TravelOrigin = GetWorld();
 		LastError = FText::GetEmpty();
 	}
@@ -308,6 +412,7 @@ void UCountySaveSubsystem::CancelPendingTravel()
 {
 	PendingLoad = nullptr;
 	bPendingNewGame = false;
+	bPendingOpeningAppearance = false;
 	TravelOrigin.Reset();
 }
 
@@ -319,12 +424,24 @@ void UCountySaveSubsystem::RequestAutosave(const UWorld* SourceWorld)
 	}
 }
 
-bool UCountySaveSubsystem::BeginSave(APlayerController* Player, ECountySaveSlot Slot)
+bool UCountySaveSubsystem::BeginSave(APlayerController* Player, ECountySaveSlot Slot, bool bConfirmOpeningAppearance)
 {
 	const FSlotDefinition* Definition = FindSlot(Slot);
-	if (!Definition || !CanSave(Player))
+	if (!Definition || !CanCaptureCheckpoint(Player, bConfirmOpeningAppearance))
 	{
 		LastError = LOCTEXT("SnapshotUnavailable", "The county is not ready to save.");
+		if (bConfirmOpeningAppearance)
+		{
+			const UWorld* World = GetWorld();
+			const UCountyConstructionSubsystem* Construction = World ? World->GetSubsystem<UCountyConstructionSubsystem>() : nullptr;
+			const APawn* Pawn = Player ? Player->GetPawn() : nullptr;
+			const ATP_ThirdPersonCharacter* Character = Cast<ATP_ThirdPersonCharacter>(Pawn);
+			const UCountyEquipmentComponent* Equipment = Player ? Player->FindComponentByClass<UCountyEquipmentComponent>() : nullptr;
+			UE_LOG(LogCountyCheckpoints, Warning, TEXT("Opening snapshot rejected. World ready %d, construction ready %d, build mode %d, living local authority pawn %d, player pawn %s, equipment %d, save/load active %d, previous restore failed %d"),
+				World && World->HasBegunPlay(), Construction && Construction->IsWorldPopulated(),
+				Construction && Construction->IsBuildModeActive(), HasLivingPawn(Player), *GetNameSafe(Character), Equipment != nullptr,
+				bSaving || PendingLoad != nullptr, bRestoreFailed);
+		}
 		return false;
 	}
 
@@ -333,6 +450,7 @@ bool UCountySaveSubsystem::BeginSave(APlayerController* Player, ECountySaveSlot 
 	if (!World->GetSubsystem<UCountyConstructionSubsystem>()->CaptureCountyWorld(*Save))
 	{
 		LastError = LOCTEXT("SnapshotFailed", "The county state could not be captured.");
+		UE_LOG(LogCountyCheckpoints, Warning, TEXT("County world snapshot capture failed"));
 		return false;
 	}
 	Save->SchemaVersion = UCountyWorldSaveGame::CurrentSchemaVersion;
@@ -357,8 +475,10 @@ bool UCountySaveSubsystem::BeginSave(APlayerController* Player, ECountySaveSlot 
 	Save->ControlRotation = Player->GetControlRotation();
 	Save->PlayerHealth = Character.GetHealthComponent()->GetCurrentHealth();
 	Save->Appearance = Character.GetAppearanceComponent()->GetSavedAppearance();
+	Save->bOpeningAppearanceConfirmed = bConfirmOpeningAppearance || bConfirmedOpeningAppearance;
+	Save->bOpeningFilmPending = bConfirmOpeningAppearance || bOpeningFilmPending;
 	Player->FindComponentByClass<UCountyEquipmentComponent>()->CaptureSaveState(Save->Equipment);
-	if (const UCountyRadioBroadcastSubsystem* Radio = World->GetSubsystem<UCountyRadioBroadcastSubsystem>())
+	if (const UCountyRadioBroadcastSubsystem* Radio = World->GetSubsystem<UCountyRadioBroadcastSubsystem>(); Radio && !bConfirmOpeningAppearance)
 	{
 		Radio->CaptureCheckpointState(Save->bIntroCompleted, Save->bIntroSkipped, Save->bResidentRegistered);
 	}
@@ -376,6 +496,9 @@ bool UCountySaveSubsystem::BeginSave(APlayerController* Player, ECountySaveSlot 
 	if (!Save->IsCompatible() || !UGameplayStatics::SaveGameToMemory(Save, Bytes))
 	{
 		LastError = LOCTEXT("SerializationFailed", "The county state could not be serialized.");
+		UE_LOG(LogCountyCheckpoints, Warning, TEXT("Checkpoint validation or serialization failed. Ledger bytes %d, business bytes %d, population bytes %d, weapons %d, appearance version %d"),
+			Save->BankLedger.Num(), Save->BusinessCheckpoint.Num(), Save->PopulationCheckpoint.Num(),
+			Save->Equipment.Weapons.Num(), Save->Appearance.Version);
 		return false;
 	}
 
@@ -384,10 +507,10 @@ bool UCountySaveSubsystem::BeginSave(APlayerController* Player, ECountySaveSlot 
 	const FString Path = GetSlotPath(*Definition, World);
 	const TWeakObjectPtr<UCountySaveSubsystem> WeakThis(this);
 	const TWeakObjectPtr<UWorld> SaveWorld(World);
-	Async(EAsyncExecution::ThreadPool, [WeakThis, SaveWorld, Slot, Path, Bytes = MoveTemp(Bytes)]()
+	Async(EAsyncExecution::ThreadPool, [WeakThis, SaveWorld, Slot, Path, bConfirmOpeningAppearance, Bytes = MoveTemp(Bytes)]()
 	{
 		const bool bSuccess = CountyCheckpointFiles::Write(Path, Bytes);
-		AsyncTask(ENamedThreads::GameThread, [WeakThis, SaveWorld, Slot, Path, bSuccess]()
+		AsyncTask(ENamedThreads::GameThread, [WeakThis, SaveWorld, Slot, Path, bConfirmOpeningAppearance, bSuccess]()
 		{
 			if (UCountySaveSubsystem* Self = WeakThis.Get())
 			{
@@ -396,7 +519,7 @@ bool UCountySaveSubsystem::BeginSave(APlayerController* Player, ECountySaveSlot 
 				{
 					Self->LastError = LOCTEXT("WriteFailed", "The checkpoint could not be written. The previous save is still available if one exists.");
 					UE_LOG(LogCountyCheckpoints, Error, TEXT("Failed writing checkpoint %s"), *Path);
-					if (Slot == ECountySaveSlot::Autosave && Self->ActiveWorld == SaveWorld)
+					if (Slot == ECountySaveSlot::Autosave && !bConfirmOpeningAppearance && Self->ActiveWorld == SaveWorld)
 					{
 						Self->bAutosaveRequested = true;
 						Self->RetryAutosaveAt = FPlatformTime::Seconds() + 10.0;
@@ -404,6 +527,15 @@ bool UCountySaveSubsystem::BeginSave(APlayerController* Player, ECountySaveSlot 
 				}
 				else
 				{
+					if (bConfirmOpeningAppearance && Self->ActiveWorld == SaveWorld)
+					{
+						Self->CancelPendingTravel();
+						Self->bAwaitingOpeningAppearance = false;
+						Self->bConfirmedOpeningAppearance = true;
+						Self->bOpeningFilmPending = true;
+						Self->bAutosaveRequested = false;
+						Self->ActiveSecondsSinceAutosave = 0.0;
+					}
 					UE_LOG(LogCountyCheckpoints, Log, TEXT("Wrote checkpoint %s"), *Path);
 				}
 				Self->OnSaveFinished.Broadcast(Slot, bSuccess);
@@ -454,7 +586,17 @@ bool UCountySaveSubsystem::ApplyPendingLoad(APlayerController& Player, UCountyWo
 			return false;
 		}
 	}
+	if (APlayerState* PlayerState = Player.GetPlayerState<APlayerState>())
+	{
+		const FString RestoredName = NormalizeResidentName(Save.CharacterName);
+		PlayerState->SetPlayerName(RestoredName.IsEmpty()
+			? LOCTEXT("RestoredResident", "County Resident").ToString()
+			: RestoredName);
+		PlayerState->ForceNetUpdate();
+	}
 	PlaytimeSeconds = Save.PlaytimeSeconds;
+	bConfirmedOpeningAppearance = Save.bOpeningAppearanceConfirmed;
+	bOpeningFilmPending = Save.bOpeningFilmPending;
 	return true;
 }
 
@@ -468,12 +610,20 @@ bool UCountySaveSubsystem::Tick(float DeltaSeconds)
 
 	if (ActiveWorld.Get() != World)
 	{
+		const bool bReturningFromOpeningFilm = bOpeningFilmReturnQueued;
 		ActiveWorld = World;
 		PlaytimeSeconds = 0.0;
 		ActiveSecondsSinceAutosave = 0.0;
 		RetryAutosaveAt = 0.0;
 		bAutosaveRequested = false;
 		bRestoreFailed = false;
+		bAwaitingOpeningAppearance = bPendingOpeningAppearance && World->GetNetMode() == NM_Standalone;
+		if (!bReturningFromOpeningFilm)
+		{
+			bConfirmedOpeningAppearance = false;
+			bOpeningFilmPending = false;
+			bOpeningFilmTravelPending = false;
+		}
 	}
 	APlayerController* Player = GetGameInstance()->GetFirstLocalPlayerController(World);
 	if (!HasLivingPawn(Player) || World->IsPaused())
@@ -491,7 +641,7 @@ bool UCountySaveSubsystem::Tick(float DeltaSeconds)
 		}
 		const bool bLoading = PendingLoad != nullptr;
 		const bool bSuccess = !bLoading || ApplyPendingLoad(*Player, *PendingLoad);
-		bAutosaveRequested = bSuccess && bPendingNewGame;
+		bAutosaveRequested = bSuccess && bPendingNewGame && !bAwaitingOpeningAppearance;
 		CancelPendingTravel();
 		if (bLoading)
 		{

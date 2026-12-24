@@ -27,6 +27,9 @@ class UCountyPhoneWidget;
 class UCountyPhoneScreenComponent;
 class UCountyGameMenu;
 class ACountyArrivalAttendant;
+class ACountyOpeningSequence;
+class ACountyRegionalAirport;
+enum class ECountySaveSlot : uint8;
 enum class ECountyMenuContext : uint8;
 enum class ECountyMenuCommand : uint8;
 class UCountyWeaponWheelWidget;
@@ -212,6 +215,25 @@ protected:
 	bool StageCountyArrival(APawn* Visitor, ATP_VehicleAdvPawn* Car);
 	bool CanEnterArrivalVehicle(AActor* Vehicle) const;
 	void StartArrivalDriveIfReady(ATP_VehicleAdvPawn* Car);
+
+	enum class EOpeningStep : uint8 { Uninitialized, Inactive, Film, CharacterCreation, Taxi };
+	EOpeningStep OpeningStep = EOpeningStep::Uninitialized;
+	bool bWritingOpeningSave = false;
+	TWeakObjectPtr<ACountyRegionalAirport> OpeningAirport;
+	TWeakObjectPtr<ACountyOpeningSequence> OpeningSequence;
+	TWeakObjectPtr<ATP_VehicleAdvPawn> OpeningTaxi;
+	TWeakObjectPtr<ATP_ThirdPersonCharacter> OpeningTaxiDriver;
+	void UpdateCountyOpening(float DeltaSeconds);
+	void FinishCountyOpeningFilm();
+	void PlayCountyOpeningFilm();
+	void ReturnFromCountyOpeningMap();
+	bool TryOpeningInteraction();
+	void OnOpeningSaveFinished(ECountySaveSlot Slot, bool bSuccess);
+	bool SpawnOpeningTaxi();
+	bool BeginOpeningTaxiRide();
+	void UpdateOpeningTaxiRide(float DeltaSeconds);
+	void CompleteOpeningTaxiRide();
+	bool IsOpeningOverlayBlockingPlay() const;
 
 	UPROPERTY(Transient)
 	TObjectPtr<ACountyTrainingRange> TrainingRange;

@@ -10,6 +10,7 @@
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "Quests/CountyQuestSubsystem.h"
 #include "UObject/ConstructorHelpers.h"
 
 ACountyTownHall::ACountyTownHall()
@@ -108,6 +109,11 @@ void ACountyTownHall::SetResidentRegisteredVisual(const bool bRegistered)
 
 FText ACountyTownHall::GetInteractionPrompt_Implementation(AActor* Interactor) const
 {
+	const UCountyQuestSubsystem* Quests = GetWorld() ? GetWorld()->GetSubsystem<UCountyQuestSubsystem>() : nullptr;
+	if (Quests && Quests->IsAwaitingMayorGreeting())
+	{
+		return NSLOCTEXT("CountyTownHall", "MeetMayorAtReception", "Mayor Ward is waiting in her office.");
+	}
 	return bResidentRegistered
 		? FText::FromString(TEXT("Town Hall · Registered Resident of Enterprise County"))
 		: FText::FromString(TEXT("Register as a resident of Enterprise County"));
@@ -116,6 +122,11 @@ FText ACountyTownHall::GetInteractionPrompt_Implementation(AActor* Interactor) c
 bool ACountyTownHall::Interact_Implementation(AActor* Interactor)
 {
 	if (!HasAuthority() || !GetWorld())
+	{
+		return false;
+	}
+	if (const UCountyQuestSubsystem* Quests = GetWorld()->GetSubsystem<UCountyQuestSubsystem>();
+		Quests && Quests->IsAwaitingMayorGreeting())
 	{
 		return false;
 	}

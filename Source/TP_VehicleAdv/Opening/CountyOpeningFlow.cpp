@@ -1,0 +1,589 @@
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+#include "TP_VehicleAdvPlayerController.h"
+
+#include "Character/CountyCharacterAppearanceComponent.h"
+#include "Combat/CountyCombatHUDWidget.h"
+#include "Combat/CountyEquipmentComponent.h"
+#include "Combat/CountyRadioBroadcastSubsystem.h"
+#include "Construction/CountySaveSubsystem.h"
+#include "County/CountyDealershipVehiclePawn.h"
+#include "CountyGameplayContracts/CountyVehicleInterfaces.h"
+#include "CountySimUI/CharacterCustomizationWidget.h"
+#include "ChaosWheeledVehicleMovementComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/PrimitiveComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/TextRenderComponent.h"
+#include "Curves/CurveFloat.h"
+#include "Engine/World.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Kismet/GameplayStatics.h"
+#include "Math/RotationMatrix.h"
+#include "Materials/MaterialInterface.h"
+#include "Opening/CountyOpeningSequence.h"
+#include "Opening/CountyRegionalAirport.h"
+#include "Quests/CountyQuestSubsystem.h"
+#include "TP_ThirdPersonCharacter.h"
+#include "TP_VehicleAdv.h"
+#include "TP_VehicleAdvPawn.h"
+
+#define LOCTEXT_NAMESPACE "CountyOpeningFlow"
+
+bool ATP_VehicleAdvPlayerController::IsOpeningOverlayBlockingPlay() const
+{
+	return OpeningStep == EOpeningStep::Film || OpeningStep == EOpeningStep::CharacterCreation
+		|| OpeningStep == EOpeningStep::Taxi;
+}
+
+bool ATP_VehicleAdvPlayerController::SpawnOpeningTaxi()
+{
+	if (OpeningTaxi.IsValid())
+	{
+		return true;
+	}
+	if (!GetWorld() || !OpeningAirport.IsValid())
+	{
+		return false;
+	}
+
+	const FTransform SpawnTransform = UCountyRadioBroadcastSubsystem::GetDriveInStartTransform();
+	FActorSpawnParameters Spawn;
+	Spawn.Owner = this;
+	Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	ACountyDealershipVehiclePawn* Taxi = GetWorld()->SpawnActor<ACountyDealershipVehiclePawn>(
+		ACountyDealershipVehiclePawn::StaticClass(), SpawnTransform, Spawn);
+	if (!Taxi)
+	{
+		return false;
+	}
+
+	Taxi->ConfigureModelVariant(TEXT("Enterprise County Taxi"), TEXT("Sedan"), FLinearColor(0.96f, 0.63f, 0.06f), 220);
+	Taxi->Tags.AddUnique(TEXT("OpeningTaxi"));
+	// The dealership preview pawn has no authored engine curve by default, which
+	// leaves Chaos with NaN torque and makes the chauffeur's throttle a no-op.
+	// Reuse the curve already assigned to the County cargo van.
+	if (UChaosWheeledVehicleMovementComponent* Movement = Taxi->GetChaosVehicleMovement())
+	{
+		// The chauffeur is a cinematic NPC and the player remains the passenger, so
+		// this pawn has no local controller. Chaos otherwise ignores all input on an
+		// unpossessed vehicle, including the server-authored cruise throttle below.
+		Movement->SetRequiresControllerForInputs(false);
+		if (UCurveFloat* TorqueCurve = LoadObject<UCurveFloat>(nullptr,
+			TEXT("/Game/VehicleTemplate/Blueprints/OffroadCar/FC_OffroadCar_Torque.FC_OffroadCar_Torque")))
+		{
+			Movement->EngineSetup.TorqueCurve.ExternalCurve = TorqueCurve;
+			Movement->EngineSetup.EngineIdleRPM = 900.0f;
+			Movement->EngineSetup.MaxTorque = 430.0f;
+			Movement->EngineSetup.MaxRPM = 4200.0f;
+			Movement->TransmissionSetup.bUseAutomaticGears = true;
+			// ATP_VehicleAdvPawn's default vehicle is spawned without an engine curve,
+			// which makes Chaos disable mechanical simulation. Recreating the physics
+			// state alone does not restore that flag after the runtime curve is added.
+			Movement->EnableMechanicalSim(true);
+			// ConfigureModelVariant swaps wheel classes after the base transmission
+			// profile is first applied. Recompute ratios from the final taxi wheels and
+			// engine curve before rebuilding the live Chaos vehicle.
+			Taxi->RefreshVehicleDynamicsSetup();
+			UE_LOG(LogTP_VehicleAdv, Display,
+				TEXT("CountyOpening: refreshed taxi Chaos physics with engine curve %s, %.0f Nm, %.0f RPM."),
+				*GetNameSafe(TorqueCurve), Movement->EngineSetup.MaxTorque, Movement->EngineSetup.MaxRPM);
+		}
+		else
+		{
+			UE_LOG(LogTP_VehicleAdv, Error, TEXT("CountyOpening: taxi torque curve could not be loaded; the NPC ride cannot move."));
+		}
+	}
+
+	// These assets are deliberately resolved for each spawned taxi. The opening
+	// travels through a separate cinematic map and back, so static raw UObject
+	// pointers here can outlive the map's GC and become invalid before pickup.
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UMaterialInterface* TaxiYellow = LoadObject<UMaterialInterface>(
+		nullptr, TEXT("/Game/County/Materials/MI_CountyRoadYellow.MI_CountyRoadYellow"));
+	if (IsValid(Cube))
+	{
+		UStaticMeshComponent* SignBase = NewObject<UStaticMeshComponent>(Taxi, TEXT("CountyTaxiRoofSignBase"));
+		SignBase->SetupAttachment(Taxi->GetRootComponent());
+		SignBase->SetStaticMesh(Cube);
+		if (IsValid(TaxiYellow))
+		{
+			SignBase->SetMaterial(0, TaxiYellow);
+		}
+		SignBase->SetRelativeLocation(FVector(0.0f, 0.0f, 178.0f));
+		SignBase->SetRelativeScale3D(FVector(0.68f, 0.22f, 0.12f));
+		SignBase->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		SignBase->SetCanEverAffectNavigation(false);
+		SignBase->RegisterComponent();
+
+	}
+
+	const TPair<FVector, FVector> SignFaces[] = {
+		// Keep each word baseline horizontal and its text plane vertical, with the
+		// four face origins placed just beyond the roof sign's actual half extents.
+		TPair<FVector, FVector>(FVector(0.0f, -22.3f, 178.0f), FVector(1.0f, 0.0f, 0.0f)),
+		TPair<FVector, FVector>(FVector(0.0f, 22.3f, 178.0f), FVector(1.0f, 0.0f, 0.0f)),
+		TPair<FVector, FVector>(FVector(68.3f, 0.0f, 178.0f), FVector(0.0f, 1.0f, 0.0f)),
+		TPair<FVector, FVector>(FVector(-68.3f, 0.0f, 178.0f), FVector(0.0f, 1.0f, 0.0f))};
+	const FVector SignNormals[] = {
+		FVector(0.0f, -1.0f, 0.0f), FVector(0.0f, 1.0f, 0.0f),
+		FVector(1.0f, 0.0f, 0.0f), FVector(-1.0f, 0.0f, 0.0f)};
+	for (int32 SideIndex = 0; SideIndex < UE_ARRAY_COUNT(SignFaces); ++SideIndex)
+	{
+		const TPair<FVector, FVector>& Side = SignFaces[SideIndex];
+		const FName ComponentName(*FString::Printf(TEXT("CountyTaxiRoofText_%d"), SideIndex));
+		UTextRenderComponent* TaxiSign = NewObject<UTextRenderComponent>(Taxi, ComponentName);
+		TaxiSign->SetupAttachment(Taxi->GetRootComponent());
+		TaxiSign->SetText(FText::FromString(TEXT("TAXI")));
+		TaxiSign->SetWorldSize(14.0f);
+		TaxiSign->SetHorizontalAlignment(EHTA_Center);
+		TaxiSign->SetVerticalAlignment(EVRTA_TextCenter);
+		TaxiSign->SetTextRenderColor(FColor(36, 31, 21));
+		TaxiSign->SetRelativeLocation(Side.Key);
+		TaxiSign->SetRelativeRotation(FRotationMatrix::MakeFromXZ(Side.Value, SignNormals[SideIndex]).Rotator());
+		TaxiSign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		TaxiSign->RegisterComponent();
+	}
+
+	ParkVehicleSafely(Taxi);
+	OpeningTaxi = Taxi;
+	return true;
+}
+
+bool ATP_VehicleAdvPlayerController::BeginOpeningTaxiRide()
+{
+	if (!SpawnOpeningTaxi())
+	{
+		UE_LOG(LogTP_VehicleAdv, Error, TEXT("CountyOpening: taxi sedan could not be spawned for the automatic ride."));
+		return false;
+	}
+	ATP_VehicleAdvPawn* Taxi = OpeningTaxi.Get();
+	ACharacter* Passenger = Cast<ACharacter>(GetPawn());
+	if (!Taxi || !Passenger || !OnFootPawnClass)
+	{
+		UE_LOG(LogTP_VehicleAdv, Error, TEXT("CountyOpening: taxi ride could not start because its sedan, passenger, or chauffeur class is unavailable."));
+		return false;
+	}
+
+	ATP_ThirdPersonCharacter* Driver = OpeningTaxiDriver.Get();
+	if (!Driver)
+	{
+		FActorSpawnParameters DriverSpawn;
+		DriverSpawn.Owner = Taxi;
+		DriverSpawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		Driver = GetWorld()->SpawnActor<ATP_ThirdPersonCharacter>(
+			OnFootPawnClass,
+			Taxi->GetActorLocation() + FVector(0.0f, -75.0f, 100.0f),
+			Taxi->GetActorRotation(),
+			DriverSpawn);
+		OpeningTaxiDriver = Driver;
+	}
+	if (!Driver || !CountyGameplayContracts::Vehicle::TryEnter(Taxi, Driver))
+	{
+		UE_LOG(LogTP_VehicleAdv, Error, TEXT("CountyOpening: NPC chauffeur could not take the taxi driver seat."));
+		return false;
+	}
+	Driver->Tags.AddUnique(TEXT("OpeningTaxiDriver"));
+	Driver->SetActorHiddenInGame(false);
+
+	Passenger->GetCharacterMovement()->StopMovementImmediately();
+	Passenger->GetCharacterMovement()->DisableMovement();
+	Passenger->SetActorEnableCollision(false);
+	Passenger->AttachToComponent(Taxi->GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+	Passenger->SetActorRelativeLocation(FVector(10.0f, 33.0f, 60.0f));
+	Passenger->SetActorRelativeRotation(FRotator::ZeroRotator);
+	Passenger->SetActorHiddenInGame(true);
+	SetIgnoreMoveInput(true);
+	SetIgnoreLookInput(true);
+	SetOnFootMappingsActive(false);
+	if (CombatHUD)
+	{
+		CombatHUD->SetVisibility(ESlateVisibility::Collapsed);
+	}
+
+	if (ACountyOpeningSequence* Sequence = OpeningSequence.Get())
+	{
+		Sequence->ShowObjective(
+			LOCTEXT("TaxiRideObjective", "Your driver is taking you to Town Hall."),
+			LOCTEXT("TaxiRideRadio", "EC 98.7 FM is playing in the taxi."));
+	}
+
+	if (UCountyRadioBroadcastSubsystem* Radio = GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>())
+	{
+		Radio->BeginTaxiIntro(Taxi);
+	}
+	OpeningStep = EOpeningStep::Taxi;
+	UE_LOG(LogTP_VehicleAdv, Display,
+		TEXT("CountyOpening: passenger boarded the County Taxi with its NPC chauffeur; EC 98.7 radio started for the automatic Town Hall ride."));
+	return true;
+}
+
+void ATP_VehicleAdvPlayerController::UpdateOpeningTaxiRide(const float DeltaSeconds)
+{
+	ATP_VehicleAdvPawn* Taxi = OpeningTaxi.Get();
+	UCountyRadioBroadcastSubsystem* Radio = GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>();
+	if (!Taxi || !Radio)
+	{
+		return;
+	}
+
+	if (UChaosWheeledVehicleMovementComponent* Movement = Taxi->GetChaosVehicleMovement())
+	{
+		Movement->SetRequiresControllerForInputs(false);
+		Movement->SetSleeping(false);
+		Movement->SetParked(false);
+		Movement->SetHandbrakeInput(false);
+		// ParkVehicleSafely puts the spawned cab in neutral. Ask for first once and
+		// let Chaos finish the shift; toggling through neutral every frame restarts it.
+		Movement->SetUseAutomaticGears(true);
+		if (Movement->GetCurrentGear() <= 0 && Movement->GetTargetGear() <= 0)
+		{
+			Movement->SetTargetGear(1, true);
+		}
+	}
+
+	float Throttle = 0.0f;
+	float Steering = 0.0f;
+	float Brake = 0.0f;
+	Radio->UpdateAutoCruiseStep(
+		Taxi->GetActorLocation(),
+		Taxi->GetActorRotation().Yaw,
+		CountyGameplayContracts::Vehicle::GetForwardSpeedCmPerSecond(Taxi),
+		Throttle,
+		Steering,
+		Brake);
+	Taxi->DoSteering(Steering);
+	if (Brake > KINDA_SMALL_NUMBER)
+	{
+		Taxi->DoBrake(Brake);
+	}
+	else
+	{
+		Taxi->DoThrottle(Throttle);
+	}
+	UpdateIntroCamera(DeltaSeconds, !Radio->IsAutoCruiseActive());
+}
+
+void ATP_VehicleAdvPlayerController::CompleteOpeningTaxiRide()
+{
+	ATP_VehicleAdvPawn* Taxi = OpeningTaxi.Get();
+	ACharacter* Passenger = Cast<ACharacter>(GetPawn());
+	if (!Taxi || !Passenger)
+	{
+		return;
+	}
+
+	ParkVehicleSafely(Taxi);
+	Passenger->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+	const FVector Right = Taxi->GetActorRightVector().GetSafeNormal2D();
+	FVector ExitLocation = Taxi->GetActorLocation() + Right * 250.0f;
+	FCollisionQueryParams GroundQuery(SCENE_QUERY_STAT(CountyTaxiPassengerExit), false);
+	GroundQuery.AddIgnoredActor(Taxi);
+	if (OpeningTaxiDriver.IsValid())
+	{
+		GroundQuery.AddIgnoredActor(OpeningTaxiDriver.Get());
+	}
+	FHitResult GroundHit;
+	if (GetWorld()->LineTraceSingleByChannel(
+		GroundHit,
+		ExitLocation + FVector::UpVector * 450.0f,
+		ExitLocation - FVector::UpVector * 900.0f,
+		ECC_Visibility,
+		GroundQuery))
+	{
+		const float HalfHeight = Passenger->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+		ExitLocation = GroundHit.Location + FVector::UpVector * HalfHeight;
+	}
+	else
+	{
+		ExitLocation.Z = Taxi->GetActorLocation().Z + Passenger->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	}
+	Passenger->SetActorLocationAndRotation(ExitLocation, (UCountyRadioBroadcastSubsystem::GetTownHallDeskLocation() - ExitLocation).Rotation(), false, nullptr, ETeleportType::TeleportPhysics);
+	Passenger->SetActorEnableCollision(true);
+	Passenger->SetActorHiddenInGame(false);
+	Passenger->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+	Passenger->GetCharacterMovement()->StopMovementImmediately();
+	SetIgnoreMoveInput(false);
+	SetIgnoreLookInput(false);
+	SetOnFootMappingsActive(true);
+	ReleaseIntroCamera();
+
+	if (UCountyRadioBroadcastSubsystem* Radio = GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>())
+	{
+		Radio->EndTaxiIntro();
+	}
+	if (CombatHUD)
+	{
+		CombatHUD->SetVisibility(ESlateVisibility::Visible);
+	}
+	OpeningStep = EOpeningStep::Inactive;
+	if (UCountyQuestSubsystem* Quests = GetWorld()->GetSubsystem<UCountyQuestSubsystem>())
+	{
+		Quests->NotifyIntroTaxiArrival();
+	}
+	if (UCountySaveSubsystem* Saves = GetGameInstance()->GetSubsystem<UCountySaveSubsystem>())
+	{
+		Saves->RequestAutosave(GetWorld());
+	}
+	if (ACountyOpeningSequence* Sequence = OpeningSequence.Get())
+	{
+		Sequence->Destroy();
+	}
+	UE_LOG(LogTP_VehicleAdv, Display, TEXT("CountyOpening: passenger exited the NPC-driven taxi at Town Hall; opening radio segment was playing during the ride."));
+}
+
+void ATP_VehicleAdvPlayerController::UpdateCountyOpening(const float DeltaSeconds)
+{
+	if (OpeningStep == EOpeningStep::Inactive || !IsLocalController() || GetNetMode() != NM_Standalone || !GetPawn())
+	{
+		return;
+	}
+	UCountySaveSubsystem* Saves = GetGameInstance()->GetSubsystem<UCountySaveSubsystem>();
+	UCountyQuestSubsystem* Quests = GetWorld()->GetSubsystem<UCountyQuestSubsystem>();
+	UCountyRadioBroadcastSubsystem* Radio = GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>();
+	const bool bOpeningCinematicMap = GetWorld()->GetMapName().EndsWith(TEXT("Lvl_OpeningCinematic"));
+	if (bOpeningCinematicMap && Saves && Saves->HasOpeningFilmTravelPending())
+	{
+		if (OpeningStep == EOpeningStep::Uninitialized)
+		{
+			OpeningStep = EOpeningStep::Film;
+			SetIgnoreMoveInput(true);
+			SetIgnoreLookInput(true);
+			SetOnFootMappingsActive(false);
+			if (CombatHUD)
+			{
+				CombatHUD->SetVisibility(ESlateVisibility::Collapsed);
+			}
+			OpeningSequence = GetWorld()->SpawnActor<ACountyOpeningSequence>();
+			if (!OpeningSequence.IsValid())
+			{
+				UE_LOG(LogTP_VehicleAdv, Error, TEXT("CountyOpening: cinematic map could not create the opening sequence."));
+				ReturnFromCountyOpeningMap();
+				return;
+			}
+			OpeningSequence->SetViewer(*this);
+			OpeningSequence->OnFilmFinished.BindUObject(this, &ATP_VehicleAdvPlayerController::ReturnFromCountyOpeningMap);
+			if (!OpeningSequence->Start(*this))
+			{
+				ReturnFromCountyOpeningMap();
+			}
+		}
+		return;
+	}
+	if (OpeningStep == EOpeningStep::Uninitialized)
+	{
+		if (GIsAutomationTesting || !Saves || !Saves->IsManagedWorld(GetWorld()) || !Quests || !Radio)
+		{
+			OpeningStep = EOpeningStep::Inactive;
+			return;
+		}
+		if (Saves->HasStagedLoad())
+		{
+			return;
+		}
+		const bool bFirstArrival = Saves->NeedsOpeningAppearance(GetWorld());
+		const bool bResumeTaxi = Saves->HasConfirmedOpeningAppearance(GetWorld())
+			&& (Quests->IsAwaitingIntroTaxi() || Saves->HasPendingOpeningFilm(GetWorld()));
+		const bool bOpeningFilmReturn = Saves->IsOpeningFilmReturnQueued();
+		if (!bFirstArrival && !bResumeTaxi && !bOpeningFilmReturn)
+		{
+			OpeningStep = EOpeningStep::Inactive;
+			return;
+		}
+
+		OpeningAirport = ACountyRegionalAirport::FindOrCreate(*GetWorld());
+		if (bFirstArrival || bResumeTaxi || bOpeningFilmReturn)
+		{
+			OpeningSequence = GetWorld()->SpawnActor<ACountyOpeningSequence>();
+			if (OpeningSequence.IsValid())
+			{
+				OpeningSequence->SetViewer(*this);
+			}
+		}
+		if (!OpeningAirport.IsValid() || (bFirstArrival && !OpeningSequence.IsValid()))
+		{
+			UE_LOG(LogTP_VehicleAdv, Error, TEXT("CountyOpening: unable to stage airport or opening bathroom."));
+			return;
+		}
+		if (!SpawnOpeningTaxi())
+		{
+			UE_LOG(LogTP_VehicleAdv, Error, TEXT("CountyOpening: could not spawn the sedan taxi for the airport pickup."));
+			return;
+		}
+
+		if (Saves->IsOpeningFilmReturnQueued())
+		{
+			if (Saves->HasStagedLoad() || !Saves->IsManagedWorld(GetWorld())
+				|| !Saves->HasConfirmedOpeningAppearance(GetWorld()))
+			{
+				return;
+			}
+			Quests->StartMentorHandoff();
+			FinishCountyOpeningFilm();
+			return;
+		}
+
+		if (bResumeTaxi)
+		{
+			CloseMenus();
+			if (Saves->HasPendingOpeningFilm(GetWorld()))
+			{
+				Quests->StartMentorHandoff();
+				PlayCountyOpeningFilm();
+				return;
+			}
+			BeginOpeningTaxiRide();
+			UE_LOG(LogTP_VehicleAdv, Display, TEXT("CountyOpening: resumed airport checkpoint and started the automatic taxi ride."));
+			return;
+		}
+
+		Quests->StartMentorHandoff();
+		CloseMenus();
+		if (ATP_ThirdPersonCharacter* Visitor = Cast<ATP_ThirdPersonCharacter>(GetPawn()))
+		{
+			if (UCountyCharacterAppearanceComponent* Appearance = Visitor->GetAppearanceComponent())
+			{
+				Appearance->RestoreSavedAppearance(FCountyCharacterAppearance{});
+			}
+			Visitor->GetCharacterMovement()->StopMovementImmediately();
+		}
+		if (CombatEquipment)
+		{
+			CombatEquipment->HolsterCurrentWeapon();
+		}
+		if (CombatHUD)
+		{
+			CombatHUD->SetVisibility(ESlateVisibility::Collapsed);
+		}
+		SetOnFootMappingsActive(false);
+		OpeningStep = EOpeningStep::CharacterCreation;
+		OpeningSequence->ShowHomeBathroom(*this, *OpeningAirport.Get());
+		ToggleCharacterCustomization();
+		return;
+	}
+
+	ACountyRegionalAirport* Airport = OpeningAirport.Get();
+	ACountyOpeningSequence* Sequence = OpeningSequence.Get();
+	if (!Airport || !Sequence)
+	{
+		return;
+	}
+	switch (OpeningStep)
+	{
+	case EOpeningStep::CharacterCreation:
+		if (!CharacterCustomizationWidget || !CharacterCustomizationWidget->IsInViewport())
+		{
+			ToggleCharacterCustomization();
+		}
+		break;
+	case EOpeningStep::Taxi:
+		UpdateOpeningTaxiRide(DeltaSeconds);
+		if (Radio && Radio->HasTaxiReachedTownHall())
+		{
+			CompleteOpeningTaxiRide();
+		}
+		break;
+	default:
+		break;
+	}
+}
+
+void ATP_VehicleAdvPlayerController::FinishCountyOpeningFilm()
+{
+	if (ACountyRegionalAirport* Airport = OpeningAirport.Get())
+	{
+		if (ATP_ThirdPersonCharacter* Visitor = Cast<ATP_ThirdPersonCharacter>(GetPawn()))
+		{
+			const FVector Gate = Airport->GetGateArrival();
+			const FRotator Facing = (Airport->ToWorld(FVector(0, 2260, 98)) - Gate).GetSafeNormal2D().Rotation();
+			Visitor->SetActorLocationAndRotation(Gate, Facing, false, nullptr, ETeleportType::TeleportPhysics);
+			Visitor->SetActorHiddenInGame(false);
+			Visitor->GetCharacterMovement()->StopMovementImmediately();
+			SetControlRotation(Facing);
+		}
+	}
+	CloseMenus();
+	SetOnFootMappingsActive(false);
+	if (CombatHUD) CombatHUD->SetVisibility(ESlateVisibility::Collapsed);
+	if (UCountySaveSubsystem* Saves = GetGameInstance()->GetSubsystem<UCountySaveSubsystem>())
+	{
+		Saves->ConsumeOpeningFilm(GetWorld());
+	}
+	BeginOpeningTaxiRide();
+}
+
+void ATP_VehicleAdvPlayerController::PlayCountyOpeningFilm()
+{
+	CloseMenus();
+	OpeningStep = EOpeningStep::Film;
+	if (APawn* Visitor = GetPawn())
+	{
+		Visitor->SetActorHiddenInGame(true);
+	}
+	SetIgnoreMoveInput(true);
+	SetIgnoreLookInput(true);
+	SetOnFootMappingsActive(false);
+	if (CombatHUD)
+	{
+		CombatHUD->SetVisibility(ESlateVisibility::Collapsed);
+	}
+	UCountySaveSubsystem* Saves = GetGameInstance()->GetSubsystem<UCountySaveSubsystem>();
+	if (!Saves || !Saves->BeginOpeningFilmTravel(GetWorld()))
+	{
+		UE_LOG(LogTP_VehicleAdv, Error, TEXT("CountyOpening: could not preserve the confirmed checkpoint for cinematic map travel."));
+		FinishCountyOpeningFilm();
+		return;
+	}
+	UGameplayStatics::OpenLevel(this, FName(TEXT("/Game/County/Maps/Lvl_OpeningCinematic")), true);
+}
+
+void ATP_VehicleAdvPlayerController::ReturnFromCountyOpeningMap()
+{
+	UCountySaveSubsystem* Saves = GetGameInstance()->GetSubsystem<UCountySaveSubsystem>();
+	if (!Saves || !Saves->HasOpeningFilmTravelPending())
+	{
+		UE_LOG(LogTP_VehicleAdv, Error, TEXT("CountyOpening: cinematic map cannot return without its pending opening state."));
+		return;
+	}
+	if (!Saves->StageOpeningFilmReturn())
+	{
+		UE_LOG(LogTP_VehicleAdv, Warning,
+			TEXT("CountyOpening: returning to the county with the in-memory opening checkpoint after autosave staging failed."));
+	}
+	UGameplayStatics::OpenLevel(this, FName(TEXT("/Game/County/Maps/Lvl_CountyDrivingSandbox")), true);
+}
+
+bool ATP_VehicleAdvPlayerController::TryOpeningInteraction()
+{
+	switch (OpeningStep)
+	{
+	case EOpeningStep::CharacterCreation:
+	case EOpeningStep::Film:
+	case EOpeningStep::Taxi:
+		return true;
+	default:
+		return false;
+	}
+}
+
+void ATP_VehicleAdvPlayerController::OnOpeningSaveFinished(ECountySaveSlot Slot, bool bSuccess)
+{
+	if (Slot != ECountySaveSlot::Autosave || !bWritingOpeningSave)
+	{
+		return;
+	}
+	bWritingOpeningSave = false;
+	UCountySaveSubsystem* Saves = GetGameInstance()->GetSubsystem<UCountySaveSubsystem>();
+	Saves->OnSaveFinished.RemoveAll(this);
+	if (!bSuccess)
+	{
+		CharacterCustomizationWidget->SetStatus(Saves->GetLastError(), true);
+		return;
+	}
+
+	UE_LOG(LogTP_VehicleAdv, Display, TEXT("CountyOpening: created first checkpoint after character confirmation."));
+	PlayCountyOpeningFilm();
+}
+
+#undef LOCTEXT_NAMESPACE

@@ -167,6 +167,9 @@ public:
 
 	ATP_VehicleAdvPawn();
 
+	/** Recompute the live wheel, engine, and transmission setup after a model swap. */
+	void RefreshVehicleDynamicsSetup();
+
 	/** Default outside diameter for the procedural reference wheel, in centimeters. */
 	static constexpr float SteeringWheelOutsideDiameterCm = 26.0f;
 

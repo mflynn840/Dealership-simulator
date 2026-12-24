@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "Construction/CountyWorldSaveGame.h"
+#include "Quests/CountyQuestSubsystem.h"
 
 bool UCountyWorldSaveGame::IsCompatible() const
 {
@@ -9,6 +10,9 @@ bool UCountyWorldSaveGame::IsCompatible() const
 		|| !FMath::IsFinite(SimulationSeconds) || SimulationSeconds < 0.0 || SimulationSeconds > 1.0e12
 		|| PopulationCheckpoint.Num() > 2 * 1024 * 1024
 		|| QuestMainStep < 0 || QuestUnderworldStep < 0
+		|| !UCountyQuestSubsystem::IsValidStartupMentorStage(StartupMentorStage)
+		|| (bOpeningAppearanceConfirmed && !bHasPlayerSnapshot)
+		|| (bOpeningFilmPending && !bOpeningAppearanceConfirmed)
 		|| (!BusinessCheckpoint.IsEmpty() && BankLedger.IsEmpty()))
 	{
 		return false;

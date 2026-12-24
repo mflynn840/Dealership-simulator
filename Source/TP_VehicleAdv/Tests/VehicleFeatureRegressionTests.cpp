@@ -1067,12 +1067,17 @@ bool FEnterpriseCountySandboxOwnershipTest::RunTest(const FString& Parameters)
 	TArray<FString> ProjectOwnedMaps;
 	const FString CountyMapDirectory = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("County/Maps"));
 	IFileManager::Get().FindFilesRecursive(ProjectOwnedMaps, *CountyMapDirectory, TEXT("*.umap"), true, false);
-	TestEqual(TEXT("There is exactly one project-owned county map, with no duplicate map copies"), ProjectOwnedMaps.Num(), 1);
-	if (ProjectOwnedMaps.Num() == 1)
+	TestEqual(TEXT("County owns only the playable default and its one-time opening map"), ProjectOwnedMaps.Num(), 2);
+	const bool bHasDrivingSandbox = ProjectOwnedMaps.ContainsByPredicate([](const FString& MapPath)
 	{
-		TestTrue(TEXT("The project-owned map is the driving sandbox"),
-			ProjectOwnedMaps[0].EndsWith(TEXT("Lvl_CountyDrivingSandbox.umap")));
-	}
+		return MapPath.EndsWith(TEXT("Lvl_CountyDrivingSandbox.umap"));
+	});
+	const bool bHasOpeningMap = ProjectOwnedMaps.ContainsByPredicate([](const FString& MapPath)
+	{
+		return MapPath.EndsWith(TEXT("Lvl_OpeningCinematic.umap"));
+	});
+	TestTrue(TEXT("The county driving sandbox remains present as the playable map"), bHasDrivingSandbox);
+	TestTrue(TEXT("The standalone opening cinematic map is present without replacing the county map"), bHasOpeningMap);
 
 	AWorldSettings* WorldSettings = CountyMap->GetWorldSettings();
 	if (!TestNotNull(TEXT("The sandbox has world settings"), WorldSettings))

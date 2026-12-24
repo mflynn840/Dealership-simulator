@@ -46,6 +46,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category="EnterpriseCounty|Radio")
 	void BeginDriveInIntro(APawn* VehicleHost);
 	void BeginPlayerDrivenIntro(APawn* VehicleHost);
+	void BeginTaxiIntro(APawn* Taxi);
+	void EndTaxiIntro();
+	bool HasTaxiReachedTownHall() const;
 	void SetArrivalDocumentState(bool bWaiting, bool bIssued);
 	bool OwnsDrivingControls() const { return IsCinematicIntroActive() && !bPlayerDrivenIntro; }
 	bool IsArrivalHandoffActive() const { return bAwaitingArrivalDocument; }
@@ -151,6 +154,8 @@ private:
 
 	bool bAutoCruiseActive = false;
 	bool bPlayerDrivenIntro = false;
+	bool bTaxiIntro = false;
+	bool bTaxiParkedAtTownHall = false;
 	bool bAwaitingArrivalDocument = false;
 	bool bArrivalDocumentIssued = false;
 	int32 CurrentCruiseWaypointIndex = 0;

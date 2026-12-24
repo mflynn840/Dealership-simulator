@@ -9,6 +9,7 @@
 #include "Engine/World.h"
 #include "Engine/TargetPoint.h"
 #include "EngineUtils.h"
+#include "GameFramework/Character.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundWave.h"
@@ -75,6 +76,10 @@ namespace
 
 	FString GetDialogueSpeakerName(FName Id)
 	{
+		if (Id == TEXT("mayor"))
+		{
+			return GetContactDisplayName(Id);
+		}
 		for (const FContactSite& Site : Sites)
 		{
 			if (Site.Id == Id)
@@ -241,7 +246,108 @@ void UCountyQuestSubsystem::OnWorldBeginPlay(UWorld& World)
 void UCountyQuestSubsystem::Deinitialize()
 {
 	GetWorld()->GetTimerManager().ClearTimer(DialogueTimer);
+	GetWorld()->GetTimerManager().ClearTimer(MentorRingTimer);
 	Super::Deinitialize();
+}
+
+void UCountyQuestSubsystem::StartMentorHandoff()
+{
+	if (GetWorld()->GetNetMode() == NM_Standalone && StartupMentorStage == EStartupMentorStage::Inactive && MainStep == 0)
+	{
+		StartupMentorStage = EStartupMentorStage::AwaitingTaxi;
+		++Revision;
+	}
+}
+
+void UCountyQuestSubsystem::NotifyIntroTaxiArrival()
+{
+	if (GetWorld()->GetNetMode() == NM_Standalone && IsAwaitingIntroTaxi())
+	{
+		StartupMentorStage = EStartupMentorStage::AwaitingMayor;
+		++Revision;
+		RequestMissionCheckpoint(GetWorld());
+		UE_LOG(LogTemp, Display, TEXT("County startup: taxi handoff complete; Mayor Ward objective active."));
+	}
+}
+
+bool UCountyQuestSubsystem::IsStartupMentorHandoffPending() const
+{
+	return StartupMentorStage != EStartupMentorStage::Inactive && StartupMentorStage != EStartupMentorStage::Accepted;
+}
+
+bool UCountyQuestSubsystem::HasIncomingMentorCall(const APlayerController* Player) const
+{
+	const UWorld* World = GetWorld();
+	return World && World->GetNetMode() == NM_Standalone && Player == World->GetFirstPlayerController()
+		&& Player && Player->HasAuthority() && Cast<ACharacter>(Player->GetPawn())
+		&& StartupMentorStage == EStartupMentorStage::IncomingCall
+		&& !World->GetTimerManager().IsTimerActive(MentorRingTimer);
+}
+
+void UCountyQuestSubsystem::RingMentorCall()
+{
+	if (StartupMentorStage != EStartupMentorStage::IncomingCall)
+	{
+		return;
+	}
+	if (USoundWave* Ring = LoadObject<USoundWave>(nullptr,
+		TEXT("/Game/County/Audio/SFX/SFX_Phone_Ring.SFX_Phone_Ring"), nullptr, LOAD_NoWarn))
+	{
+		MentorRingAudio = UGameplayStatics::SpawnSound2D(GetWorld(), Ring);
+	}
+	++Revision;
+}
+
+bool UCountyQuestSubsystem::AnswerMentorCall(APlayerController* Player)
+{
+	if (!HasIncomingMentorCall(Player) || !Catalog || !Catalog->Dealership.IsValidIndex(1))
+	{
+		return false;
+	}
+
+	StartupMentorStage = EStartupMentorStage::Accepted;
+	if (UAudioComponent* Ring = MentorRingAudio.Get())
+	{
+		Ring->Stop();
+	}
+	// Mara delivers the introduction remotely. Keep the existing chapter IDs and later progression.
+	MainStep = 1;
+	Tracked = Catalog->Dealership[MainStep].Id;
+	FCountyQuestLine Call;
+	Call.Speaker = TEXT("mara");
+	Call.VoiceId = TEXT("mara-startup-call");
+	Call.Text = TEXT("Ward said you made it home. Meet me at Lot 01 on Main Street. I'll show you what to look for on your first car and introduce you to Ellis at the repair bay.");
+	DialoguePawn = Player->GetPawn();
+	PlayDialogueLine(Call, nullptr, true, TEXT("Opening"));
+	if (UAudioComponent* Audio = DialogueAudio.Get())
+	{
+		Audio->SetLowPassFilterEnabled(true);
+		Audio->SetLowPassFilterFrequency(3600.0f);
+	}
+	RequestMissionCheckpoint(GetWorld());
+	UE_LOG(LogTemp, Display, TEXT("County startup: Mara's call answered; mission %s active."), *Tracked.ToString());
+	return true;
+}
+
+void UCountyQuestSubsystem::RestoreStartupMentorStage(uint8 Stage)
+{
+	GetWorld()->GetTimerManager().ClearTimer(MentorRingTimer);
+	if (UAudioComponent* Ring = MentorRingAudio.Get())
+	{
+		Ring->Stop();
+	}
+	StartupMentorStage = IsValidStartupMentorStage(Stage)
+		? static_cast<EStartupMentorStage>(Stage) : EStartupMentorStage::Inactive;
+	++Revision;
+	if (StartupMentorStage == EStartupMentorStage::IncomingCall)
+	{
+		GetWorld()->GetTimerManager().SetTimer(MentorRingTimer, this, &UCountyQuestSubsystem::RingMentorCall, 0.5f);
+	}
+}
+
+bool UCountyQuestSubsystem::IsValidStartupMentorStage(uint8 Stage)
+{
+	return Stage <= static_cast<uint8>(EStartupMentorStage::Accepted);
 }
 
 ACountyQuestContact* UCountyQuestSubsystem::FindContact(FName Id) const
@@ -286,7 +392,7 @@ TArray<FCountyQuestEntry> UCountyQuestSubsystem::GetJournal() const
 	{
 		Entries.Add({Beat.Id, Beat.Title, ActiveChapterObjective(Beat), Category, bComplete, true});
 	};
-	for (int32 Index = 0; Index < Catalog->Dealership.Num() && Index <= MainStep; ++Index)
+	for (int32 Index = 0; !IsStartupMentorHandoffPending() && Index < Catalog->Dealership.Num() && Index <= MainStep; ++Index)
 	{
 		const FCountyQuestChapter& Beat = Catalog->Dealership[Index];
 		const ECountyQuestJournalCategory Category = Beat.Gate == EGate::Talk
@@ -309,6 +415,18 @@ TArray<FCountyQuestEntry> UCountyQuestSubsystem::GetJournal() const
 
 FString UCountyQuestSubsystem::GetTrackedObjective() const
 {
+	switch (StartupMentorStage)
+	{
+	case EStartupMentorStage::AwaitingTaxi:
+		return FString();
+	case EStartupMentorStage::AwaitingMayor:
+		return TEXT("Town Hall\nWalk inside and greet Mayor Evelyn Ward in her office.");
+	case EStartupMentorStage::IncomingCall:
+		return GetWorld()->GetTimerManager().IsTimerActive(MentorRingTimer)
+			? FString() : FString(TEXT("Incoming call · Mara\nPress P or ↑ to open your phone."));
+	default:
+		break;
+	}
 	if (!Catalog || Contacts.IsEmpty())
 	{
 		return FString();
@@ -364,7 +482,11 @@ TArray<FCountyQuestMarker> UCountyQuestSubsystem::GetMarkers() const
 			Markers.Add({Contact->GetActorLocation(), Label, bDiscovery});
 		}
 	};
-	if (MainStep < Catalog->Dealership.Num() && Tracked == Catalog->Dealership[MainStep].Id)
+	if (StartupMentorStage == EStartupMentorStage::AwaitingMayor)
+	{
+		AddMarker(TEXT("mayor"), TEXT("!"), false);
+	}
+	else if (!IsStartupMentorHandoffPending() && MainStep < Catalog->Dealership.Num() && Tracked == Catalog->Dealership[MainStep].Id)
 	{
 		AddMarker(Catalog->Dealership[MainStep].Speaker, TEXT("!"), false);
 	}
@@ -409,6 +531,27 @@ bool UCountyQuestSubsystem::Talk(ACountyQuestContact& Contact, AActor* Interacto
 	}
 
 	const FName Speaker = Contact.GetContactId();
+	if (StartupMentorStage == EStartupMentorStage::AwaitingMayor && Speaker == TEXT("mayor"))
+	{
+		FCountyQuestLine Greeting;
+		Greeting.Speaker = Speaker;
+		Greeting.VoiceId = TEXT("mayor-startup-greeting");
+		Greeting.Text = TEXT("Welcome home. Your parents meant a great deal to this town. I told Mara you'd arrived. She knows the car trade here and should be calling you any moment.");
+		DialoguePawn = Pawn;
+		PlayDialogueLine(Greeting, &Contact, true, TEXT("Opening"));
+
+		StartupMentorStage = EStartupMentorStage::IncomingCall;
+		GetWorld()->GetTimerManager().SetTimer(MentorRingTimer, this, &UCountyQuestSubsystem::RingMentorCall,
+			FMath::Max(0.1f, static_cast<float>(SubtitleUntil - GetWorld()->GetTimeSeconds())));
+		if (UCountyRadioBroadcastSubsystem* Radio = GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>())
+		{
+			Radio->CompleteResidentRegistration(Pawn);
+		}
+		RequestMissionCheckpoint(GetWorld());
+		UE_LOG(LogTemp, Display, TEXT("County startup: Mayor Ward greeted; Mara's incoming call queued."));
+		return true;
+	}
+
 	auto Speak = [&](const FString& Text, FName VoiceId = NAME_None)
 	{
 		FCountyQuestLine Line;
@@ -503,7 +646,7 @@ bool UCountyQuestSubsystem::Talk(ACountyQuestContact& Contact, AActor* Interacto
 	{
 		return AdvanceChapter(Catalog->Underworld[UnderworldStep], UnderworldStep);
 	}
-	if (MainStep < Catalog->Dealership.Num() && Catalog->Dealership[MainStep].Speaker == Speaker)
+	if (!IsStartupMentorHandoffPending() && MainStep < Catalog->Dealership.Num() && Catalog->Dealership[MainStep].Speaker == Speaker)
 	{
 		return AdvanceChapter(Catalog->Dealership[MainStep], MainStep);
 	}
@@ -546,18 +689,24 @@ void UCountyQuestSubsystem::SkipDialogue(const APlayerController* Player)
 	DialoguePawn.Reset();
 	PendingDialogue.Reset();
 	SubtitleUntil = 0.0;
+	if (GetWorld()->GetTimerManager().IsTimerActive(MentorRingTimer))
+	{
+		GetWorld()->GetTimerManager().ClearTimer(MentorRingTimer);
+		RingMentorCall();
+	}
 	++Revision;
 }
 
-void UCountyQuestSubsystem::PlayDialogueLine(const FCountyQuestLine& Line, AActor* Source, bool bRecord)
+void UCountyQuestSubsystem::PlayDialogueLine(const FCountyQuestLine& Line, AActor* Source,
+	const bool bRecord, const TCHAR* VoiceDirectory)
 {
 	const FString DisplayName = Line.Speaker == TEXT("player") ? TEXT("You") : GetDialogueSpeakerName(Line.Speaker);
 	Subtitle = FString::Printf(TEXT("%s: %s"), *DisplayName, *Line.Text);
 	double Duration = FMath::Clamp(Subtitle.Len() / 17.0, 3.0, 13.0);
-	if (bRecord)
+	if (bRecord && !Line.VoiceId.IsNone())
 	{
 		const FString AssetName = TEXT("VO_") + Line.VoiceId.ToString().ToLower().Replace(TEXT("-"), TEXT("_"));
-		const FString Path = FString::Printf(TEXT("/Game/County/Audio/QuestVoice/%s.%s"), *AssetName, *AssetName);
+		const FString Path = FString::Printf(TEXT("/Game/County/Audio/%s/%s.%s"), VoiceDirectory, *AssetName, *AssetName);
 		if (USoundWave* Voice = LoadObject<USoundWave>(nullptr, *Path, nullptr, LOAD_NoWarn))
 		{
 			if (Source && Source->GetRootComponent())
@@ -576,6 +725,9 @@ void UCountyQuestSubsystem::PlayDialogueLine(const FCountyQuestLine& Line, AActo
 			UE_LOG(LogTemp, Warning, TEXT("Missing quest voice asset for line %s (%s)."),
 				*Line.VoiceId.ToString(), *Path);
 		}
+	}
+	if (bRecord)
+	{
 		ConversationLog.Add(Subtitle);
 		++Revision;
 	}

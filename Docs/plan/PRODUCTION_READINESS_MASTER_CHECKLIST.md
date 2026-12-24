@@ -28,6 +28,27 @@ tags: []
 
 ### Current overhaul workstreams
 
+#### Startup and first dealership mission
+
+The requested startup pass selects three implementation items. Keep these gates open until the Windows playthrough and persistence evidence are attached.
+
+| Selected item | Acceptance | Current state |
+|---|---|---|
+| START-01 · Opening and airport arrival | Begin at home. After appearance confirmation, show the accident, the call, the funeral, and the lawyer’s $250,000 inheritance disclosure. The coach and flight bring the player to Enterprise County Regional, where they disembark and are automatically taken to Town Hall by a taxi driver. | Clean UE 5.9 Editor build and 12-test automation run passed. No full opening or taxi capture is available: the isolated title-session window closed before New Game could be staged. Earlier reported crash/funeral visual issues remain open. |
+| START-02 · Character creation and save/load | Open the appearance selector at the bathroom mirror at home. Confirm the appearance once per save and create the first checkpoint with $250,000 in the authoritative account. Verify Continue before and after the film, a separate New Game, and legacy saves. | Character creator and initial checkpoint work in `crash-v8`; clean UE 5.9 Editor build and 12-test automation run passed. A full manual Continue/New Game/legacy-save pass remains open. The latest feedback also adds a name field, face zoom, hand-pose correction, and clothing colors. |
+| START-03 · Taxi and first mission | Ride as a passenger while an NPC chauffeur takes the taxi to Town Hall and the existing EC 98.7 speech plays. Then walk inside, greet the mayor, and answer the dealership and repair mentor’s incoming call to start the first mission. Verify that reloading preserves progress through the handoff. | Taxi source spawns a yellow sedan taxi, seats an NPC chauffeur, attaches the player as a passenger, starts the radio, and runs the existing cruise route. Clean UE 5.9 Editor build and the 12-test automation run passed. Live route and save-reload verification remain pending because the title-session window closed before New Game could be staged. |
+
+| Additional request | Acceptance | Current state |
+|---|---|---|
+| START-04 · Nighttime accident | Show the parents inside a County gameplay car having a brief recorded conversation before a realistic 3D deer crosses the road. Include the mother’s startled reaction, braking and impact, the car going over the ridge, and police response. Keep the playable character off camera. | CC0 deer, dialogue, reaction, car mesh, and cinematic source are implemented and Windows-built. `crash-v8` video review confirms the set floats, the parents are not visible, the car lacks wheels, and the deer/impact/fall are not readable. Acceptance fails; LocalLLM Qwen review was NOT RUN because Docker Desktop’s Linux engine pipe is unavailable. |
+| START-05 · Funeral | Add detailed caskets, a voiced eulogy, a sympathetic lawyer explaining the deaths and inheritance, and restrained off-camera grief. | Voices and source are imported and the sequence ran. The latest user review rejects the blockout caskets/office and says the eulogist is sideways and the lawyer is not visibly speaking. Rendered acceptance fails. |
+| START-06 · Title | Add a moving in-game scene, prominent game name and logo, and audible menu navigation feedback. Verify motion, menu readability, settings and save actions in the Windows session. | Title menu and Civic Plaza camera rendered in Windows screenshots. Menu switch audio has not been audibly reviewed in a captured session. |
+| WORLD-TREE · Realistic foliage | Replace crossed-card tree appearances with reviewed three-dimensional Fab trees while retaining the existing distribution and density. Verify in gameplay and profile performance. | Replaced 744 crossed-card tree packages with existing 3D Fab Pine and Juniper models and updated future placement. Windows Editor reopened the saved map and found zero remaining card actors. Rendered gameplay and performance review are open. |
+
+Capture screenshots of the narrative beats and retain the real Windows session MP4, logs, test report and telemetry. Review the recording with LocalLLM Qwen 4 and confirm cited timestamps against gameplay assertions and logs.
+
+The parallel quality review covers the supplied lighting, shadows, reflections, ray tracing, materials, geometry, atmosphere, water, foliage, post-processing, upscaling, animation, VFX, game feel, audio, world-building and performance list. Verify the settings already in use, select compatible techniques for this opening, and profile before changing the shipping default renderer.
+
 The [Smartphone and marketplace overhaul](SMARTPHONE_MARKETPLACE_OVERHAUL.md) tracks the expanded phone scope against E012, E013, K003, the existing economy and logistics packages, and rendered acceptance. Its content targets and evidence requirements remain open. The [tutorial opening](tutorial/introductory_script.md) covers the pre-drive ID handoff and player-controlled arrival alongside the earlier combat, checkpoint and menu workstreams.
 
 ### Mandatory Quality Coverage Registers
@@ -10870,7 +10891,7 @@ This section is intentionally first. It corrects documented-versus-real-state dr
 
 ## Checklist Integrity
 
-This document was generated from 250 scoped work packages, each with forty actionable production gates. The expected checkbox count is **10,000**. Run `rg -c '^- \[ \]' Docs/plan/PRODUCTION_READINESS_MASTER_CHECKLIST.md` after any edit and preserve the package/step identifier scheme so external issue trackers can link directly to an atomic task.
+This document was generated from 250 scoped work packages, each with forty actionable production gates. Additional project and user feedback gates are tracked below those work packages. The current expected checkbox count is **10,029**. Run `rg -c '^- \[ \]' Docs/plan/PRODUCTION_READINESS_MASTER_CHECKLIST.md` after any edit and preserve the package/step identifier scheme so external issue trackers can link directly to an atomic task.
 
 ## Framework and Dependency Policy
 
@@ -10879,3 +10900,71 @@ This plan introduces **no dependency**. Reuse the currently configured UE 5.9 fr
 ## Exit Rule
 
 The project is not production-ready until every applicable checkbox has objective evidence, all four mandatory quality coverage registers are complete, every governing acceptance gate passes on the Windows target path, the `5 km × 5 km` county and all 19 roles are complete, every business is enterable and visitable, every player-visible action has accepted animation/audio coverage, all required automated gameplay videos have human-reviewed art/audio verdicts, all currently documented `NOT RUN` or `NOT PASSED` items are closed or consciously descoped by the owner, and the release go/no-go record identifies no unowned blocker.
+
+## New Intro Feedback Backlog — 2026-12-23
+
+These items were appended from the latest review. They remain open until implemented and checked in the configured Windows game.
+
+### F001 — Character creator and player appearance
+
+- [ ] F001.01 Ask for the player's name during character creation and persist it with the save.
+- [ ] F001.02 Fix the male character's warped hand pose and verify both body types across the customization preview and gameplay.
+- [ ] F001.03 Zoom the preview to the face while changing facial features, then restore a full-body framing for other options.
+- [ ] F001.04 Add saved color controls for the player's clothing.
+
+### F002 — Map-based nighttime crash
+
+- [ ] F002.01 Remove the unintended second car and add correctly placed, visible wheels to the parents' car.
+- [ ] F002.02 Seat both parents naturally inside the car; keep the father's head inside the cabin.
+- [ ] F002.03 Stage the crash on a real cliff in the county map and show the car leave the road and fall over the edge.
+- [ ] F002.04 Animate the deer running in front of the car, then show the startled reaction, collision, scream, and crash as a clear cinematic.
+
+### F003 — Funeral and lawyer scenes
+
+- [ ] F003.01 Replace the blockout caskets with detailed, realistic funeral caskets.
+- [ ] F003.02 Turn the eulogist toward the mourners and make the eulogy presentation read as a live speech.
+- [ ] F003.03 Give the lawyer's office believable detail and frame the lawyer visibly speaking through the inheritance scene.
+
+### F004 — Bus, plane, and airport
+
+- [ ] F004.01 Build realistic Greyhound coach and aircraft models in Blender with finished materials, wheels, and appropriate interior/exterior detail.
+- [ ] F004.02 Add a real airport runway and connect it to the aircraft approach, landing, and taxi route.
+- [ ] F004.03 Show a cutscene of the player walking through the airport after landing.
+- [ ] F004.04 Automate boarding the taxi at the terminal as part of the cutscene.
+
+### F005 — Taxi and phone
+
+- [ ] F005.01 Add and visually verify a finished taxi vehicle model for the arrival trip; the current sedan with a roof sign is a recognizable prototype.
+- [ ] F005.02 Have an NPC chauffeur drive the passenger to Town Hall while the existing radio audio plays; keep the player out of the driver's seat. Source is implemented and the clean UE 5.9 Editor build plus integration automation passed. Live route verification remains pending; the title-session window closed before New Game could be staged.
+- [ ] F005.03 Replace the placeholder phone with a realistic, readable in-game phone model and presentation.
+
+### F006 — Higher-fidelity player models
+
+- [ ] F006.01 Select a suitable Fab character package and verify license, UE 5.9 compatibility, rig, and dependency requirements before integration.
+- [ ] F006.02 Integrate the higher-fidelity player models while preserving male/female compatibility, clothing colors, saved appearance, and existing gameplay animations.
+
+### F007 — Visual verification
+
+- [ ] F007.01 Capture and review Windows gameplay screenshots and a full opening video after these changes; record frame-level findings, tests, and concrete blockers. NOT RUN: the isolated title session closed before the opening could be staged, so no taxi-route screenshot or MP4 exists yet.
+
+### F008 — Replace cylinder-only road lamp posts
+
+- [x] F008.01 Verify the 65 canonical `GenLamp_*` labels and World Partition actor packages against the WSL source inventory; remove stale Windows-only duplicate packages from the synchronized Editor copy and keep Buildings04 prefabs and GenMark road planes out of scope.
+- [x] F008.02 Replace only those 65 cylinder meshes with the County-owned CC0 lamp-post model, preserving ground contact and road placements; save the map in the Windows UE 5.9 Editor.
+- [ ] F008.03 Capture and review rendered screenshots and gameplay clearance for the new lamps.
+
+### F009 — Isolated opening location
+
+- [ ] F009.01 Create a separate opening map for the parents' accident, funeral home, and secondary airport sequence, with an explicit transition back to the playable county.
+
+### F010 — Grounded cliff crash sequence
+
+- [ ] F010.01 Stage the car, deer, road, and cliff on that map's ground so the car cannot appear to float above the county or pass through the road.
+- [ ] F010.02 Show the deer crossing the car's path and a visible impact that causes the crash.
+- [ ] F010.03 Animate the car tumbling down the hillside, catching fire, and exploding with readable camera coverage and authored effects.
+
+### F011 — Recorded opening and taxi radio dialogue
+
+- [x] F011.01 Verify every spoken opening, mayor, mentor-call, and EC 98.7 segment is recorded in the project's Qwen TTS manifest.
+- [x] F011.02 Verify each WAV exists, matches its manifest SHA-256, and has valid mono PCM audio; run Unreal automation coverage for the imported opening and radio SoundWaves. `python3 Scripts/test_intro_tts_audio.py -v` passed 2/2; UE 5.9 automation passed 12/12 with two pre-existing empty-engine-version asset warning sets and zero failures.
+- [ ] F011.03 Capture and review the in-game dialogue mix, timing, and intelligibility during a full opening run.

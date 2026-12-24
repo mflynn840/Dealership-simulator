@@ -26,9 +26,7 @@ if not CORE_HEIGHTMAP_PATH.is_file():
 RESULT_PATH = PROJECT_ROOT / "Saved/CountyWorld/civic_foliage_import_result.json"
 EXPECTED_LEVEL = "/Game/County/Maps/Lvl_CountyDrivingSandbox"
 GENERATED_TAG = "CountyWorldDecorV1"
-OPTIMIZED_FOLIAGE_FOLDER = "/Game/County/Environment/Meshes/OptimizedFoliage"
-COUNTY_TREE_SOURCE_IDS = ("02", "04", "07", "09", "10", "11", "16", "19", "21", "23")
-COUNTY_TREE_MATERIAL_FOLDER = "/Game/County/Environment/Materials/CountyTrees"
+COUNTY_TREE_HEIGHT_CM = 1250.0
 HISM_CELL_SIZE_CM = 50_000.0
 GENERATED_DESCRIPTOR_PREFIXES = (
     "CivicV1_",
@@ -46,6 +44,7 @@ from county_environment_detail import dress_room, import_detail_meshes, make_wat
 from county_legacy_interiors import dress_legacy_buildings  # noqa: E402
 
 from county_world_setdressing import (  # noqa: E402
+    COUNTY_TREE_MESH_PATHS,
     _distance_to_segment,
     civic_approach_routes,
     generate_foliage_plan,
@@ -1177,18 +1176,9 @@ def _add_civic_approach_connections(
 
 
 def _county_tree_mesh(index: int) -> unreal.StaticMesh:
-    if not 0 <= index < len(COUNTY_TREE_SOURCE_IDS):
+    if not 0 <= index < len(COUNTY_TREE_MESH_PATHS):
         raise RuntimeError(f"County tree index is outside the ten authored variants: {index}")
-    asset_path = f"{OPTIMIZED_FOLIAGE_FOLDER}/SM_CountyTree_{index + 1:02d}"
-    mesh = _load_asset(asset_path, f"green County tree variant {index + 1}")
-    return mesh
-
-
-def _county_tree_material(index: int) -> unreal.MaterialInterface:
-    if not 0 <= index < len(COUNTY_TREE_SOURCE_IDS):
-        raise RuntimeError(f"County tree material index is outside the ten authored variants: {index}")
-    asset_path = f"{COUNTY_TREE_MATERIAL_FOLDER}/M_CountyTree_{index + 1:02d}"
-    return _load_asset(asset_path, f"green County tree material {index + 1}")
+    return _load_asset(COUNTY_TREE_MESH_PATHS[index], f"green County tree variant {index + 1}")
 
 
 def _tree_transform(
@@ -1207,6 +1197,10 @@ def _tree_transform(
     rotation.roll = roll
     transform.rotation = rotation.quaternion()
     position = transform.translation
+    height_cm = bounds.max.z - bounds.min.z
+    if height_cm <= 0:
+        raise RuntimeError(f"Invalid tree height for {mesh.get_path_name()}")
+    transform.scale3d = transform.scale3d * (COUNTY_TREE_HEIGHT_CM / height_cm)
     transform.translation = unreal.Vector(position.x, position.y, position.z - base_z * transform.scale3d.z)
 
 
@@ -1283,9 +1277,8 @@ def _create_foliage(
             if kind == "tree":
                 _tree_transform(mesh, transform, instance.yaw_degrees)
             transforms.append(transform)
-        tree_material = _county_tree_material(mesh_index) if kind == "tree" else None
         _spawn_hism_clusters(
-            actor_subsystem, mesh, transforms, name, min_cull, max_cull, tree_material
+            actor_subsystem, mesh, transforms, name, min_cull, max_cull
         )
         counts[name] = len(transforms)
     return counts
@@ -1658,7 +1651,6 @@ def _add_civic_garden_trees(
             name,
             0,
             42_000,
-            _county_tree_material(mesh_index),
         )
         result[name] = len(transforms)
     return result
@@ -2043,11 +2035,8 @@ def main() -> None:
         "civic_garden_type_counts": civic_garden_counts,
         "civic_tree_type_counts": civic_tree_counts,
         "foliage_collision": "disabled on decorative instances; no road/right-of-way instances",
-        "optimized_tree_meshes": [
-            f"{OPTIMIZED_FOLIAGE_FOLDER}/SM_CountyTree_{index:02d}"
-            for index in range(1, 11)
-        ],
-        "tree_lods": "project-owned copies created; UE static-mesh LOD pass pending",
+        "tree_meshes": list(COUNTY_TREE_MESH_PATHS),
+        "tree_lods": "preserved from the County Fab derivatives",
         "civic_sites": site_results,
         "legacy_buildings": dress_legacy_buildings(actor_subsystem, detail_meshes, _load_asset),
         "water_bodies": water_results,

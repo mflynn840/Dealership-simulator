@@ -89,6 +89,15 @@ public:
 	int32 GetRevision() const { return Revision; }
 	static TSet<FName> GetSandboxContactIds();
 	bool Talk(ACountyQuestContact& Contact, AActor* Interactor);
+	void StartMentorHandoff();
+	void NotifyIntroTaxiArrival();
+	bool IsAwaitingIntroTaxi() const { return StartupMentorStage == EStartupMentorStage::AwaitingTaxi; }
+	bool IsAwaitingMayorGreeting() const { return StartupMentorStage == EStartupMentorStage::AwaitingMayor; }
+	bool HasIncomingMentorCall(const APlayerController* Player) const;
+	bool AnswerMentorCall(APlayerController* Player);
+	static bool IsValidStartupMentorStage(uint8 Stage);
+	uint8 CaptureStartupMentorStage() const { return static_cast<uint8>(StartupMentorStage); }
+	void RestoreStartupMentorStage(uint8 Stage);
 
 	// ---- 27 Business/Service/Scenario Campaigns & Persistence -------------
 	TArray<FCountyCampaignEntry> GetCampaignEntries() const;
@@ -103,6 +112,12 @@ public:
 		const TMap<FName, int32>& InCampaignChoices);
 
 private:
+	enum class EStartupMentorStage : uint8
+	{
+		Inactive, AwaitingTaxi, AwaitingMayor, IncomingCall, Accepted
+	};
+	bool IsStartupMentorHandoffPending() const;
+	void RingMentorCall();
 	const TArray<FCountyCampaignChapterDef>& GetCampaignChapters() const;
 	void LoadCampaignCatalog();
 
@@ -110,7 +125,8 @@ private:
 	TObjectPtr<UCountyCampaignCatalog> CampaignCatalog;
 	bool bCampaignCatalogLoaded = false;
 
-	void PlayDialogueLine(const FCountyQuestLine& Line, AActor* Source, bool bRecord);
+	void PlayDialogueLine(const FCountyQuestLine& Line, AActor* Source, bool bRecord,
+		const TCHAR* VoiceDirectory = TEXT("QuestVoice"));
 	void ContinueDialogue();
 	void QueueDialogue(const TArray<FCountyQuestLine>& FollowUp, APawn& PlayerPawn);
 
@@ -119,7 +135,9 @@ private:
 	TArray<FCountyQuestLine> PendingDialogue;
 	TWeakObjectPtr<APawn> DialoguePawn;
 	TWeakObjectPtr<UAudioComponent> DialogueAudio;
+	TWeakObjectPtr<UAudioComponent> MentorRingAudio;
 	FTimerHandle DialogueTimer;
+	FTimerHandle MentorRingTimer;
 	ACountyQuestContact* FindContact(FName Id) const;
 	TArray<TWeakObjectPtr<ACountyQuestContact>> Contacts;
 	TMap<FName, int32> SideProgress;
@@ -132,4 +150,5 @@ private:
 	int32 MainStep = 0;
 	int32 UnderworldStep = 0;
 	int32 Revision = 0;
+	EStartupMentorStage StartupMentorStage = EStartupMentorStage::Inactive;
 };

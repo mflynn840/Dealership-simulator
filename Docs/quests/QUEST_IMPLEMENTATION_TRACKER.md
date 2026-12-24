@@ -149,24 +149,29 @@ The [tutorial script](../plan/tutorial/introductory_script.md) describes arrival
 
 - Runtime owner and sandbox integration are in `Source/TP_ThirdPerson/Quests/CountyQuestSubsystem.{h,cpp}` with all 27 authored campaign chains (81 chapters) registered in `Source/TP_ThirdPerson/Quests/CountyCampaignStory.inl`. Contact interaction uses `CountyQuestContact.{h,cpp}` and existing journal/HUD/phone consumers (`CountyPhoneWidget.cpp`).
 - Campaign chapters check live domain preconditions (`IsCampaignChapterReady`) and record branching `Choice A` / `Choice B` outcomes, persisting alongside business, plot, employee, inventory, loan, warehouse, and policy state through `UCountyWorldSaveGame` (`CountyWorldState` slot).
-- `CountyQuestCatalog.{h,cpp}` and `Content/County/Quests/DA_CountyQuestCatalog.uasset` continue to provide DataValidation and ordered fallback rules for the 41 sandbox quests (`dealership`, `side-stories`, `underworld`).
+- `CountyQuestCatalog.{h,cpp}` and `Content/County/Quests/DA_CountyQuestCatalog.uasset` provide DataValidation and ordered fallback rules for the 41 sandbox quests (`dealership`, `side-stories`, `underworld`). The asset is regenerated from each quest's Markdown transcript, including all 245 spoken lines and their stable voice IDs.
+- `DA_CountyCampaignCatalog.uasset` contains all 27 authored campaigns, 81 chapters, and 324 recorded campaign lines. The phone journal exposes each chapter with Play, Preview, or Replay dialogue controls. Chapter choices still use the existing domain gates and persistence path.
+- `UCountyQuestSubsystem` attaches NPC dialogue to its contact, plays player and phone dialogue in 2D, advances queued lines with subtitle timing, and stops the current take and queue when the player skips.
 
 ## Verification checkpoint
 
-- Windows UE 5.9.0 CL 61469031 built `EnterpriseCountyEditor Win64 Development` cleanly (`C:\EnterpriseCountyBuild\EnterpriseCounty.uproject`). Unreal `DataValidation` on `CountyQuestCatalog` passed (`Success - 0 error(s), 47 warning(s)` on pre-existing asset metadata).
-- UE 5.9 Automation tests `County.Quests.StoryContent`, `County.Quests.SandboxProgression`, and `EnterpriseCounty.Business.AllIndustriesPersistenceAndCampaigns` passed (`failed = 0`) in `Saved/BusinessVerification/FullSuiteRun/index.json`, exercising contact proximity, duplicate guard, Lot 01 purchase/sale gates, all 27 authored campaign entries, branching choices, and `UCountyWorldSaveGame` save/reload persistence.
+- Windows UE 5.9.0 CL 61469031 built the configured `C:\EnterpriseCountyBuild\EnterpriseCounty.uproject` after syncing the current WSL source and audio/catalog assets. The active-project compile and link passed 13 actions; the earlier full clean validation build passed 203 actions. Logs: `Saved/QuestVerification/CampaignPlaybackBuildActiveProject.log` and `CampaignPlaybackBuildStandard.log`.
+- UE 5.9 automation passed `County.Quests.CampaignVoiceCatalog`, `County.Quests.FullTranscriptVoiceAssets`, `County.Quests.SandboxProgression`, and `County.Quests.StoryContent` in the configured project. This covers all 81 campaign chapters and 324 campaign SoundWaves, all 245 existing quest SoundWaves, campaign playback start/subtitle/skip state, and NPC quest progression. The separate `EnterpriseCounty.Business.AllIndustriesPersistenceAndCampaigns` test also passed. Reports are `Saved/QuestVerification/CampaignPlaybackAutomationActiveProjectReport/index.json` and `BusinessCampaignPlaybackAutomationActiveProjectReport/index.json`; all logs and reports are under `Saved/QuestVerification/`.
 - UE Python 3.13 `unittest discover -s Scripts -p 'test_*.py'` passed `74` tests (`OK`), and `Scripts/audit_dependencies.py --metadata-only` passed (`19` plugins and `5` project modules).
-- The source set now contains all 672 Qwen3-TTS dialogue WAVs; all 61 legacy quest voice IDs have matching replacements. UE 5.9 imported 724 SoundWaves (voice and SFX) and the assets are present in the matching WSL `Content/County/Audio/` and `Content/County/Combat/Audio/` folders. The import log is `Saved/AudioGeneration/unreal-audio-import.log`. The game-project build and PIE/audio playback remain **NOT RUN** because the configured Windows game checkout lacks its compiled `CountySimCore` module; the assets were imported in a temporary engine-only project. Human review of all generated takes is also pending. Rendered MP4 gameplay recording and Qwen video QA (`GAMEPLAY_VIDEO_QA_SOP.md`) remain **NOT RUN** (`ffmpeg.exe` is not installed and Docker Desktop Linux engine is unavailable). Multi-process networked co-op quest routing remains **NOT RUN**.
+- `Assets/Source/GameAudio/` contains 735 WAVs: 679 voice takes and 56 SFX. UE 5.9 SoundWave assets are present under `Content/County/Audio/` and `Content/County/Combat/Audio/`. The user said the generated audio sounds good. The tests ran headlessly with audio output disabled, so rendered gameplay, audible in-game mix, and subtitle presentation remain **NOT RUN**. No MP4 was captured, so the gameplay-video QA SOP was not invoked. Multi-process networked co-op quest routing remains **NOT RUN**.
 
 ### Reproduction commands
 
-Run against a verified Windows project copy. The local evidence, source checksum manifest, UE logs and story test report are retained under `Saved/QuestVerification/`.
+Run against a Windows UE 5.9 project copy that has been synchronized from WSL. Set the rebuild environment variable to refresh the original 41-quest transcript asset. The local build logs, UE automation logs, and JSON reports are retained under `Saved/QuestVerification/`.
 
 ```powershell
 $engine = "C:\Program Files\Epic Games\UE_5.9\Engine"
 $project = "C:\EnterpriseCountyBuild\EnterpriseCounty.uproject"
-& "$engine\Build\BatchFiles\Build.bat" EnterpriseCountyEditor Win64 Development "-Project=$project" -WaitMutex
-& "$engine\Binaries\Win64\UnrealEditor-Cmd.exe" $project -run=pythonscript "-script=C:\EnterpriseCountyBuild\Scripts\unreal\create_county_quest_catalog.py" -unattended -NullRHI
+$root = Split-Path -Parent $project
+$env:COUNTY_REBUILD_QUEST_CATALOG = "1"
+& "$engine\Build\BatchFiles\Build.bat" EnterpriseCountyEditor Win64 Development "-Project=$project" -WaitMutex -NoHotReloadFromIDE -NoHotReload
+& "$engine\Binaries\Win64\UnrealEditor-Cmd.exe" $project -run=pythonscript "-script=$root\Scripts\unreal\create_county_quest_catalog.py" -unattended -NullRHI
+& "$engine\Binaries\Win64\UnrealEditor-Cmd.exe" $project -run=pythonscript "-script=$root\Scripts\unreal\create_county_campaign_catalog.py" -unattended -NullRHI
 & "$engine\Binaries\Win64\UnrealEditor-Cmd.exe" $project -run=DataValidation "-AssetType=/Script/TP_ThirdPerson.CountyQuestCatalog" -IncludeOnlyOnDiskAssets -unattended -NullRHI
 & "$engine\Binaries\Win64\UnrealEditor-Cmd.exe" $project /Engine/Maps/Entry "-ExecCmds=Automation RunTests County.Quests" "-TestExit=Automation Test Queue Empty" -unattended -NullRHI
 ```

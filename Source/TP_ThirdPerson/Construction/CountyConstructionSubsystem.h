@@ -30,7 +30,7 @@ class UCountyWorldSaveGame;
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FCountyVehiclePurchasedDelegate, const FCountyDealershipCarSpec& /*Spec*/, const FVector& /*SpawnLoc*/, const FRotator& /*SpawnRot*/);
 
 /**
- * Owns player $1,000,000 bank account, buyable $10k plots, covered delivery bay upgrades,
+ * Owns the player bank account, buyable $10k plots, covered delivery bay upgrades,
  * BuildMart truck dispatches, multi-stage construction, functional machines & blueprints.
  */
 UCLASS()
@@ -46,7 +46,7 @@ public:
 	virtual TStatId GetStatId() const override;
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 
-	// ---- Bank / Economy ($1,000,000 Start, $10,000 Plots) ----------------
+	// ---- Bank / Economy -------------------------------------------------
 	double GetSimulationSeconds() const;
 	int64 GetPlayerBalanceCents() const;
 	FString GetFormattedBalance() const;

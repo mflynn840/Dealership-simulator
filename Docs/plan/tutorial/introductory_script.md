@@ -12,9 +12,13 @@ The opening should feel like arriving in a living American county, not being lec
 
 **Structure:** Full route approximately 15-25 minutes depending on movement and questions, short route approximately 5-8 minutes. These are design goals, not measured durations. The player can stop at any time. Each spoken paragraph is a separate subtitle/audio segment, with space for questions. Never continue over a player speaking. Bracketed directions are not spoken. Optional preview dialogue must be clearly differentiated from features actually available in the current build.
 
-### Before Town Hall | Arrival services
+### Before Town Hall | Returning home
 
-A new solo game opens on foot at a county roadside arrival point. The attendant issues a fictional county ID through the normal **E** interaction. The player then walks to the parked vehicle and uses **E** to enter. Entering starts the EC 98.7 broadcast with the player in control of the vehicle. The player drives to Town Hall, where the existing registration and guided tour continue. Loading a checkpoint or joining LAN bypasses the one-time handoff. The initial checkpoint waits for the safe on-foot portion of play.
+New solo games begin at the bathroom mirror at home. Confirm the appearance to create the first save. The camera then cuts to the parents driving Ridge Road at night in a car used by the game’s vehicle presentation. The parents exchange a small, ordinary conversation about the porch light and getting home. A deer steps out from the tree line; the mother gasps, the father brakes, and the car goes through the ridge rail and down the cliff. The camera stays outside after impact. Police arrive, then the sheriff’s office calls the player at home with the news. The funeral eulogy recalls the family shop. Their lawyer leaves them the shop key and confirms the $250,000 inheritance.
+
+A Greyhound coach takes the player to the departure airport. Their flight lands at Enterprise County Regional, and movement resumes at the aircraft steps. Follow the terminal signs to the taxi. Press **Esc** during the film to go directly to the apron. Continue loads the confirmed appearance and resumes from the recorded part of the opening. LAN and legacy checkpoints retain their existing entry paths.
+
+Follow the Ground Transport signs to the taxi. **E** boards the taxi, which drives the existing route with the EC 98.7 broadcast. After getting out at Town Hall, walk to Mayor Ward’s office and greet her with **E**. Open the phone with **P** or **Up** and answer Mara’s call to begin **An Empty Lot**, the first dealership and repair assignment. Alex’s guided tour remains available separately.
 
 ### Opening | Arrival (`arrival`)
 

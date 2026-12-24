@@ -15,7 +15,7 @@
 
 namespace
 {
-	constexpr int64 StartingPlayerBalanceCents = 100000000; // $1,000,000.00!
+	constexpr int64 StartingPlayerBalanceCents = 25'000'000;
 	constexpr int64 StandardPlotPriceCents = 1000000;        // $10,000.00 per plot!
 	constexpr int64 DeliveryBayUpgradeCostCents = 500000;    // $5,000.00 upgrade!
 
@@ -45,7 +45,7 @@ void UCountyConstructionSubsystem::Initialize(FSubsystemCollectionBase& Collecti
 	(void)Bank.open_wallet(TreasuryWalletId, MakeDeterministicId(900), "treasury");
 	(void)Bank.opening_balance(
 		MakeDeterministicId(303), PlayerOwnerId, PlayerWalletId,
-		StartingPlayerBalanceCents, "Opening Resident Capital ($1,000,000)",
+		StartingPlayerBalanceCents, "Estate inheritance",
 		county::sim::SimTime::make(0).value_or(county::sim::SimTime{}));
 
 	county::sim::BusinessSnapshot businessMarket;
@@ -75,7 +75,7 @@ void UCountyConstructionSubsystem::Initialize(FSubsystemCollectionBase& Collecti
 		10000000, "Dealership warranty & service reserve", county::sim::SimTime{});
 	CountyDomains = std::make_unique<county::sim::CountyDomains>(Bank);
 
-	TransactionLog.Add(TEXT("+$1,000,000  Enterprise County Resident Capital"));
+	TransactionLog.Add(TEXT("+$250,000  Estate inheritance"));
 	InitStarterPlots();
 	InitStarterBlueprints();
 	InitExtendedBusinessTemplates();

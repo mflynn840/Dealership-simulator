@@ -841,6 +841,12 @@
           "modules": [
             "Niagara"
           ]
+        },
+        {
+          "file": "Source/TP_VehicleAdv/TP_VehicleAdv.Build.cs",
+          "modules": [
+            "Niagara"
+          ]
         }
       ],
       "relevant_headers_apis": [
@@ -849,12 +855,13 @@
         "SpawnSystemAtLocation"
       ],
       "configuration": [
-        "Combat definitions and code expose optional Niagara system hooks for muzzle and surface effects; no game-specific Niagara effect asset is configured in this foundation pass. Current impact marks use bounded primitive components."
+        "Combat definitions and code expose optional Niagara system hooks for muzzle and surface effects. The opening crash sequence uses the existing Variant_Combat NS_Damage system as a one-shot visual impact burst, with project glow material and light components for the fire beat."
       ],
       "intended_subsystem": "Data-driven muzzle and surface impact particle presentation.",
       "integration_points": [
         "Source/TP_ThirdPerson/Combat/CountyFirearm.cpp",
-        "Source/TP_ThirdPerson/Combat/CountyCombatSubsystem.cpp"
+        "Source/TP_ThirdPerson/Combat/CountyCombatSubsystem.cpp",
+        "Source/TP_VehicleAdv/Opening/CountyOpeningSequence.cpp"
       ],
       "classification": "Runtime plugin",
       "platform_compatibility": {
@@ -1256,6 +1263,7 @@
         "CountyGameplayContracts"
       ],
       "private_dependencies": [
+        "Niagara",
         "UnrealEd (Target.bBuildEditor only)"
       ],
       "domain": "Vehicles, seats, cameras and vehicle UI",
@@ -1331,9 +1339,9 @@
     {
       "name": "Unreal Interchange Framework",
       "verified_version": "UE 5.9 engine feature; per-importer availability must be checked in the editor",
-      "adoption_status": "Approved for future implementation",
+      "adoption_status": "Actively used",
       "runtime_dependency": false,
-      "purpose": "Preferred engine-native FBX/glTF asset import pipeline where supported; import settings and output must be checked per asset.",
+      "purpose": "Engine-native FBX/glTF asset import pipeline. UE 5.9 Interchange imported the CC0 County lamp mesh from GLB; importer-converted bounds were checked and the resulting static mesh was assigned to 65 existing map actors.",
       "official_documentation": "https://dev.epicgames.com/documentation/en-us/unreal-engine/interchange-framework-in-unreal-engine?application_version=5.9",
       "platform_compatibility": "UE 5.9 editor tool; not a packaged-game dependency.",
       "license_or_terms": "Epic Unreal Engine EULA."
@@ -1789,20 +1797,21 @@
       "name": "Trees Gen02 Volume 01",
       "paths": [
         "Content/TreesGen02_01/",
-        "Content/County/Environment/Meshes/OptimizedFoliage/"
+        "Content/County/Environment/Trees/Meshes/"
       ],
       "source_url": "https://www.fab.com/listings/b7281477-1014-489d-b063-b53ddd5a48bd",
       "creator": "Immersive-Games",
       "version": "Fab asset pack; listed through UE 5.8 and opened in UE 5.9",
       "adoption_status": "Actively used",
       "license_status": "CC BY 4.0; selected source files, hashes, and attribution are recorded in Content/TreesGen02_01/.",
-      "provenance_action": "Use the six Acacia, five Juniper, and five Pine leafy meshes. County copies use generated LODs. Bamboo and leafless Old Tree meshes are not used for County foliage."
+      "provenance_action": "Use the six Acacia, five Juniper, and five Pine leafy meshes. County copies use generated LODs. The ten Pine and Juniper derivatives also replace older crossed-card placement references and supply the civic foliage generator. Preserve source meshes, attribution, and LODs."
     },
     {
       "name": "European Forest Environment — selected trees and undergrowth",
       "paths": [
         "Content/German_Forest/",
-        "Content/County/Environment/Meshes/OptimizedFoliage/"
+        "Content/County/Environment/Trees/Meshes/",
+        "Content/County/Environment/Meshes/Foliage/"
       ],
       "source_url": "https://www.fab.com/listings/c849e5f2-fb4a-4c22-ae57-36cb904a8a7c",
       "creator": "Blackridge",

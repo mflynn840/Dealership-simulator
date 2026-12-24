@@ -1,10 +1,20 @@
 ---
 noteId: "6d355bd2f6ab11f1830d93fc53eec03a"
 tags: []
-
 ---
 
 # Dependency changelog
+
+## 2026-12-23 — Add existing Niagara module to the opening sequence owner
+
+- Added the already installed, engine-enabled UE 5.9 `Niagara` runtime module as a private `TP_VehicleAdv` dependency for the opening crash's one-shot `NS_Damage` impact burst. The project plugin list and runtime targets did not change; no new plugin, third-party code or new Niagara asset was introduced. The crash fire beat uses the existing project glow material and point lights.
+- Updated `Docs/engineering/dependencies.json` with the module consumer and sequence integration point. Dependency audit is pending; UE build, package cook, checkpoint transition, and rendered review are pending the root agent's serialized Windows Editor session.
+- Rollback: remove the private module row and Niagara includes/use in `CountyOpeningSequence.cpp`, then restore the earlier opening sequence dependency list.
+
+## 2026-12-22 — Use three-dimensional trees for legacy county placements
+
+- Reuse the existing licensed Trees Gen02 Volume 01 Pine and Juniper derivatives for the crossed-card actor migration and future civic foliage generation. The existing World Partition actor ownership and HISM generator remain in use. No plugins, modules, engine settings, or source assets changed. Source attribution and hashes remain under `Content/TreesGen02_01/`.
+- The Windows UE 5.9 Python commandlet saved 744 replacements in an isolated project. The final cold reopen found zero remaining card actors. Dependency metadata validation passed for 20 plugins and five modules. Rendered gameplay, cook, and scene performance remain open.
 
 ## 2026-12-18 — Wire local sports and utility vehicle asset pool
 
@@ -184,3 +194,8 @@ tags: []
 ## Change record template
 
 For each dependency update, add date, plugin/library version or commit, UE/platform compatibility, reason, owning subsystem, enabled/configuration changes, Build.cs/target changes, license/provenance, exact build/test commands and results, and removal/rollback notes.
+# 2026-12-24 — County road lamps imported with Unreal Interchange
+
+- Reused the installed UE 5.9 Editor Interchange importer to import the CC0 M3-org lamp post GLB as a County-owned static mesh. No plugin, runtime module, or external dependency was added or enabled.
+- The saved map report confirms 65 canonical `GenLamp_*` replacements, a 580 cm placed height, unchanged XY/yaw/base elevation, and preserved component collision settings. The four Buildings04 tower prefabs and GenMark road planes were excluded.
+- Rendered appearance, road-clearance gameplay, Windows C++ build, automation, and package verification remain pending.

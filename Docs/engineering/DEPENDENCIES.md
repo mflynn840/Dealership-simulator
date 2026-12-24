@@ -73,6 +73,7 @@ These source packs are installed in separate `Content` folders and licensed CC B
 | Source | Project path | Intended map use |
 |---|---|---|
 | [Desktop Trees Pack 60](https://www.fab.com/listings/43b47da3-b552-4b6f-9deb-d638c26d3021) by Tree Master | `Content/Desktop_Trees_60/` | Instanced tree source meshes; County-specific optimization belongs under `Content/County/`. |
+| [Trees Gen02 Volume 01](https://www.fab.com/listings/b7281477-1014-489d-b063-b53ddd5a48bd) by Immersive-Games | `Content/TreesGen02_01/` and `Content/County/Environment/Trees/Meshes/` | CC BY 4.0. Existing Acacia, Juniper and Pine derivatives cover the mixed forest. The Pine and Juniper meshes replace the crossed-card references and supply future civic foliage generation. |
 | [Roads 05 — Scanned Photogrammetry Materials](https://www.fab.com/listings/c3c8f49c-c7d1-4b7e-9ef0-4b57bedbee0f) by ScansMatter | `Content/SM_Roads_05/` | Asphalt surface material for authored county roads. |
 | [Realistic Bush Flower — Verdant Worlds Vol.08](https://www.fab.com/listings/d28716d3-202b-4192-a82a-e18f95914295) by Toro Studio | `Content/Foliage_Vol01/` | Instanced shrubs and civic garden dressing; Linux support is not listed by Fab. |
 | [Modular Urban Houses](https://www.fab.com/listings/c6a42d9c-f2c5-4155-8ced-b1d6d1592f41) by Replex | `Content/Buildings04/` | Modular civic exterior shells; add and validate project-owned floors, access, signage and room dressing. |

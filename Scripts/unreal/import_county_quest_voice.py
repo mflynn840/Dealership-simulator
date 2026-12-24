@@ -23,6 +23,8 @@ def main() -> None:
             destination = "/Game/County/Audio/Radio"
         elif category == "Interactions":
             destination = "/Game/County/Audio/Interactions"
+        elif category == "Opening":
+            destination = "/Game/County/Audio/Opening"
         else:
             raise RuntimeError(f"Unrecognized generated voice folder: {relative}")
         asset_name = recording.stem

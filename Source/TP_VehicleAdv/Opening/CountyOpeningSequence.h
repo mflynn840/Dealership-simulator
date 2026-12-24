@@ -1,0 +1,116 @@
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Blueprint/UserWidget.h"
+#include "GameFramework/Actor.h"
+#include "CountyOpeningSequence.generated.h"
+
+class ACameraActor;
+class ACountyRegionalAirport;
+class APawn;
+class APlayerController;
+class UNiagaraComponent;
+class UNiagaraSystem;
+class UAudioComponent;
+class UBorder;
+class UPointLightComponent;
+class UStaticMeshComponent;
+class UTextBlock;
+
+UCLASS()
+class UCountyOpeningOverlay final : public UUserWidget
+{
+	GENERATED_BODY()
+};
+
+/** Local, real-time staging for the one-time opening. It never creates gameplay state. */
+UCLASS()
+class ACountyOpeningSequence final : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	ACountyOpeningSequence();
+	bool Start(APlayerController& Player);
+	void ShowHomeBathroom(APlayerController& Player, ACountyRegionalAirport& Airport);
+	void SetViewer(APlayerController& Player);
+	void ShowObjective(const FText& Goal, const FText& Action = FText());
+	void HideOverlay();
+	void FinishFilm();
+	FSimpleDelegate OnFilmFinished;
+
+protected:
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void EndPlay(EEndPlayReason::Type Reason) override;
+
+private:
+	void MakeOverlay(APlayerController& Player);
+	void BuildSets();
+	void StartShot(int32 Index);
+
+	UPROPERTY()
+	TObjectPtr<AActor> Sets;
+	UPROPERTY()
+	TObjectPtr<AActor> Coach;
+	UPROPERTY()
+	TObjectPtr<AActor> AccidentCar;
+	UPROPERTY()
+	TObjectPtr<AActor> AccidentDeer;
+	UPROPERTY()
+	TObjectPtr<AActor> AccidentPolice;
+	UPROPERTY()
+	TObjectPtr<AActor> AccidentRoad;
+	UPROPERTY()
+	TObjectPtr<AActor> HomeBathroom;
+	UPROPERTY()
+	TObjectPtr<AActor> LawyerBuilding;
+	UPROPERTY()
+	TObjectPtr<ACountyRegionalAirport> CinematicAirport;
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> ExplosionFlash;
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> WreckFire;
+	UPROPERTY()
+	TObjectPtr<UPointLightComponent> PoliceBeacon;
+	UPROPERTY()
+	TObjectPtr<UPointLightComponent> NightFillLight;
+	UPROPERTY()
+	TObjectPtr<UPointLightComponent> NightRimLight;
+	UPROPERTY()
+	TObjectPtr<UPointLightComponent> ExplosionLight;
+	UPROPERTY()
+	TObjectPtr<UPointLightComponent> WreckFireLight;
+	UPROPERTY()
+	TObjectPtr<UNiagaraSystem> CrashImpactVFX;
+	UPROPERTY()
+	TObjectPtr<UNiagaraComponent> CrashImpactComponent;
+	UPROPERTY()
+	TObjectPtr<ACameraActor> Camera;
+	UPROPERTY()
+	TObjectPtr<UAudioComponent> Dialogue;
+	UPROPERTY()
+	TObjectPtr<UAudioComponent> GriefAudio;
+	UPROPERTY()
+	TObjectPtr<UUserWidget> Overlay;
+	UPROPERTY()
+	TObjectPtr<UBorder> CaptionPanel;
+	UPROPERTY()
+	TObjectPtr<UTextBlock> Caption;
+	UPROPERTY()
+	TObjectPtr<UTextBlock> Detail;
+
+	TWeakObjectPtr<APlayerController> Viewer;
+	TWeakObjectPtr<APawn> VisitorPawn;
+	int32 Shot = INDEX_NONE;
+	float ShotTime = 0.f;
+	bool bPlayedGrief = false;
+	bool bAdvancedSubtitle = false;
+	bool bMotherDriveLinePlayed = false;
+	bool bFatherDriveLinePlayed = false;
+	bool bDeerReactionPlayed = false;
+	bool bCrashSkidPlayed = false;
+	bool bCrashImpactPlayed = false;
+	bool bCrashBurstPlayed = false;
+};

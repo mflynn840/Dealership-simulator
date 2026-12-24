@@ -1,0 +1,50 @@
+{
+  "asset_id": "county.environment.streetlight.lamp_post_01",
+  "project_path": "/Game/County/Environment/Meshes/StreetLights/lamp_post_01/StaticMeshes/SM_CountyLampPost01",
+  "source_url_or_package": "https://github.com/M3-org/base-meshes/tree/2b944200d24c8a7caf698257a3047619d3ab9268/models/lamp_post_01",
+  "creator": "M3-org / Base Meshes",
+  "source_version": "M3-org/base-meshes@2b944200d24c8a7caf698257a3047619d3ab9268",
+  "license_name_and_version": "CC0 1.0 Universal",
+  "acquisition_date": "not recorded; source is a checked-out CC0 submodule",
+  "permitted_use_and_redistribution": "CC0 permits commercial use, modification and redistribution without attribution; source license is outside_resources/cc0/buildings/base_meshes/LICENSE",
+  "source_hash": {
+    "algorithm": "SHA-256",
+    "value": "01849760cdfd5337b99243f5e61b8194262d647d3a7b0fbd71d2fa38b871d9b3"
+  },
+  "parent_asset_id": null,
+  "modifications": "Imported from GLB as a County-owned StaticMesh; placement script preserves each road actor's XY/yaw and ground contact, applies MI_CountyDarkMetal, and scales the model to 580 cm world height.",
+  "ue_version": "5.9",
+  "source_mesh_dimensions": {
+    "unit": "metres",
+    "axis_order": "GLB local X/Y/Z; Y is up",
+    "x": 0.3680247366,
+    "y": 3.0022473335,
+    "z": 0.2707559764,
+    "pivot": "local base at Y=0"
+  },
+  "mesh_dimensions_cm": {
+    "x": 36.8025,
+    "y": 27.0756,
+    "z": 300.2247,
+    "measurement_source": "Windows UE 5.9 Editor report Saved/CountyWorld/street_lamp_mesh_swap.json",
+    "target_world_height_cm": 580.0
+  },
+  "unit_scale": "GLB metres to Unreal centimetres; actor scale is computed from the imported mesh's measured vertical bounds.",
+  "pivot": "Source origin at base; verify imported UE pivot and base alignment in the Editor report.",
+  "skeleton": null,
+  "physics_asset": null,
+  "collision": "No source collision geometry; replacement preserves the actor component's enabled state. Inspect imported static mesh collision before gameplay acceptance.",
+  "material_slots": [
+    {
+      "source": "DefaultMaterial",
+      "textures": [],
+      "runtime_override": "/Game/County/Materials/MI_CountyDarkMetal"
+    }
+  ],
+  "dependencies": [
+    "/Game/County/Materials/MI_CountyDarkMetal"
+  ],
+  "lods": "One source mesh; no source LOD chain. UE import/cook LOD state pending inspection.",
+  "estimated_vram": "Low; 4,492 triangles and no source textures. Not measured.",
+  "validation_status": "Source license, revision, hash, mesh bounds and topology verified. Imported through the installed UE 5.9 Editor Interchange pipeline; the saved county map report confirms all 65 canonical actor swaps, 580 cm height, unchanged XY/yaw/base elevation, and preserved collision state. Rendered appearance and road clearance still require gameplay review."
+}
