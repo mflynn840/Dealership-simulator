@@ -59,7 +59,7 @@ bool ATP_VehicleAdvPlayerController::SpawnOpeningTaxi()
 		return false;
 	}
 
-	Taxi->ConfigureModelVariant(TEXT("Enterprise County Taxi"), TEXT("Sedan"), FLinearColor(0.96f, 0.63f, 0.06f), 220);
+	Taxi->ConfigureModelVariant(TEXT("Enterprise County Taxi"), TEXT("Taxi"), FLinearColor(0.96f, 0.63f, 0.06f), 220);
 	Taxi->Tags.AddUnique(TEXT("OpeningTaxi"));
 	// The dealership preview pawn has no authored engine curve by default, which
 	// leaves Chaos with NaN torque and makes the chauffeur's throttle a no-op.
@@ -96,52 +96,24 @@ bool ATP_VehicleAdvPlayerController::SpawnOpeningTaxi()
 		}
 	}
 
-	// These assets are deliberately resolved for each spawned taxi. The opening
-	// travels through a separate cinematic map and back, so static raw UObject
-	// pointers here can outlive the map's GC and become invalid before pickup.
-	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-	UMaterialInterface* TaxiYellow = LoadObject<UMaterialInterface>(
-		nullptr, TEXT("/Game/County/Materials/MI_CountyRoadYellow.MI_CountyRoadYellow"));
-	if (IsValid(Cube))
-	{
-		UStaticMeshComponent* SignBase = NewObject<UStaticMeshComponent>(Taxi, TEXT("CountyTaxiRoofSignBase"));
-		SignBase->SetupAttachment(Taxi->GetRootComponent());
-		SignBase->SetStaticMesh(Cube);
-		if (IsValid(TaxiYellow))
-		{
-			SignBase->SetMaterial(0, TaxiYellow);
-		}
-		SignBase->SetRelativeLocation(FVector(0.0f, 0.0f, 178.0f));
-		SignBase->SetRelativeScale3D(FVector(0.68f, 0.22f, 0.12f));
-		SignBase->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		SignBase->SetCanEverAffectNavigation(false);
-		SignBase->RegisterComponent();
-
-	}
-
-	const TPair<FVector, FVector> SignFaces[] = {
-		// Keep each word baseline horizontal and its text plane vertical, with the
-		// four face origins placed just beyond the roof sign's actual half extents.
-		TPair<FVector, FVector>(FVector(0.0f, -22.3f, 178.0f), FVector(1.0f, 0.0f, 0.0f)),
-		TPair<FVector, FVector>(FVector(0.0f, 22.3f, 178.0f), FVector(1.0f, 0.0f, 0.0f)),
-		TPair<FVector, FVector>(FVector(68.3f, 0.0f, 178.0f), FVector(0.0f, 1.0f, 0.0f)),
-		TPair<FVector, FVector>(FVector(-68.3f, 0.0f, 178.0f), FVector(0.0f, 1.0f, 0.0f))};
-	const FVector SignNormals[] = {
-		FVector(0.0f, -1.0f, 0.0f), FVector(0.0f, 1.0f, 0.0f),
-		FVector(1.0f, 0.0f, 0.0f), FVector(-1.0f, 0.0f, 0.0f)};
+	// Place upright horizontal TAXI lettering flush on front & rear faces of the Blender roof lightbox
+	// (centered at local X=4, Y=0, Z=156; half-extents 12 x 36 x 8 cm).
+	// UTextRenderComponent reads along +Y with face normal +X and up +Z!
+	const TPair<FVector, FRotator> SignFaces[] = {
+		TPair<FVector, FRotator>(FVector(16.6f, 0.0f, 156.0f), FRotator(0.0f, 0.0f, 0.0f)),
+		TPair<FVector, FRotator>(FVector(-8.6f, 0.0f, 156.0f), FRotator(0.0f, 180.0f, 0.0f))};
 	for (int32 SideIndex = 0; SideIndex < UE_ARRAY_COUNT(SignFaces); ++SideIndex)
 	{
-		const TPair<FVector, FVector>& Side = SignFaces[SideIndex];
 		const FName ComponentName(*FString::Printf(TEXT("CountyTaxiRoofText_%d"), SideIndex));
 		UTextRenderComponent* TaxiSign = NewObject<UTextRenderComponent>(Taxi, ComponentName);
 		TaxiSign->SetupAttachment(Taxi->GetRootComponent());
 		TaxiSign->SetText(FText::FromString(TEXT("TAXI")));
-		TaxiSign->SetWorldSize(14.0f);
+		TaxiSign->SetWorldSize(11.5f);
 		TaxiSign->SetHorizontalAlignment(EHTA_Center);
 		TaxiSign->SetVerticalAlignment(EVRTA_TextCenter);
-		TaxiSign->SetTextRenderColor(FColor(36, 31, 21));
-		TaxiSign->SetRelativeLocation(Side.Key);
-		TaxiSign->SetRelativeRotation(FRotationMatrix::MakeFromXZ(Side.Value, SignNormals[SideIndex]).Rotator());
+		TaxiSign->SetTextRenderColor(FColor(24, 22, 18));
+		TaxiSign->SetRelativeLocation(SignFaces[SideIndex].Key);
+		TaxiSign->SetRelativeRotation(SignFaces[SideIndex].Value);
 		TaxiSign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		TaxiSign->RegisterComponent();
 	}
@@ -185,6 +157,11 @@ bool ATP_VehicleAdvPlayerController::BeginOpeningTaxiRide()
 		return false;
 	}
 	Driver->Tags.AddUnique(TEXT("OpeningTaxiDriver"));
+	if (UCountyCharacterAppearanceComponent* DriverAppearance = Driver->GetAppearanceComponent())
+	{
+		DriverAppearance->ApplyCustomizationIndices(1, 4, 8, 1, 3, 1, 5, false,
+			static_cast<int32>(ECountyCharacterOutfitPreset::Custom));
+	}
 	Driver->SetActorHiddenInGame(false);
 
 	Passenger->GetCharacterMovement()->StopMovementImmediately();
@@ -246,13 +223,70 @@ void ATP_VehicleAdvPlayerController::UpdateOpeningTaxiRide(const float DeltaSeco
 	float Throttle = 0.0f;
 	float Steering = 0.0f;
 	float Brake = 0.0f;
+	const float ForwardSpeed = CountyGameplayContracts::Vehicle::GetForwardSpeedCmPerSecond(Taxi);
 	Radio->UpdateAutoCruiseStep(
 		Taxi->GetActorLocation(),
 		Taxi->GetActorRotation().Yaw,
-		CountyGameplayContracts::Vehicle::GetForwardSpeedCmPerSecond(Taxi),
+		ForwardSpeed,
 		Throttle,
 		Steering,
 		Brake);
+
+	// Automatic stall recovery: if the taxi hits a curb/pole/corner and stalls below 1 mph
+	// while trying to move, briefly reverse and steer free; if still pinned, advance cleanly
+	// to the Town Hall curb stall so the player is never soft-locked inside the taxi.
+	static TMap<TWeakObjectPtr<ATP_VehicleAdvPawn>, float> StallTimers;
+	static TMap<TWeakObjectPtr<ATP_VehicleAdvPawn>, float> RecoverTimers;
+	static TMap<TWeakObjectPtr<ATP_VehicleAdvPawn>, int32> RecoverAttempts;
+	float& StallTime = StallTimers.FindOrAdd(Taxi);
+	float& RecoverTime = RecoverTimers.FindOrAdd(Taxi);
+	int32& Attempts = RecoverAttempts.FindOrAdd(Taxi);
+	if (!Radio->IsAutoCruiseActive())
+	{
+		StallTime = 0.0f;
+		RecoverTime = 0.0f;
+		Attempts = 0;
+	}
+	else if (RecoverTime > 0.0f)
+	{
+		RecoverTime -= DeltaSeconds;
+		Taxi->DoSteering(-Steering);
+		if (UChaosWheeledVehicleMovementComponent* Move = Taxi->GetChaosVehicleMovement())
+		{
+			Move->SetTargetGear(-1, true);
+		}
+		Taxi->DoThrottle(0.55f);
+		UpdateIntroCamera(DeltaSeconds, false);
+		return;
+	}
+	else if (Throttle > 0.1f && FMath::Abs(ForwardSpeed) < 45.0f)
+	{
+		StallTime += DeltaSeconds;
+		if (StallTime > 2.4f)
+		{
+			StallTime = 0.0f;
+			++Attempts;
+			if (Attempts >= 2)
+			{
+				const FVector StallPos = UCountyRadioBroadcastSubsystem::GetTownHallParkingLocation() + FVector(0.0f, 0.0f, 35.0f);
+				const FRotator FacingHall = (UCountyRadioBroadcastSubsystem::GetTownHallDeskLocation() - StallPos).GetSafeNormal2D().Rotation();
+				Taxi->SetActorLocationAndRotation(StallPos, FacingHall, false, nullptr, ETeleportType::TeleportPhysics);
+				Attempts = 0;
+				UE_LOG(LogTP_VehicleAdv, Warning, TEXT("CountyOpening: taxi recovered from obstacle straight to Town Hall parking stall."));
+			}
+			else
+			{
+				RecoverTime = 1.15f;
+				UE_LOG(LogTP_VehicleAdv, Warning, TEXT("CountyOpening: taxi stalled at %s; executing reverse recovery pulse."),
+					*Taxi->GetActorLocation().ToCompactString());
+			}
+		}
+	}
+	else
+	{
+		StallTime = 0.0f;
+	}
+
 	Taxi->DoSteering(Steering);
 	if (Brake > KINDA_SMALL_NUMBER)
 	{

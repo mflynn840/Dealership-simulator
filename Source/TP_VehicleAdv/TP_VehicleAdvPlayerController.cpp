@@ -1486,17 +1486,28 @@ void ATP_VehicleAdvPlayerController::UpdateIntroCamera(float Delta, bool bArrive
 	const FVector Car = CameraVehicle->GetActorLocation();
 	const float Elapsed = GetWorld()->GetTimeSeconds() - IntroCameraStartedAt;
 	const float Reveal = bArrived ? 0.0f : FMath::SmoothStep(4.0f, 14.0f, Elapsed);
-	const float Lateral = FMath::Lerp(440.0f, -320.0f, Reveal);
-	const FVector LookAt = Car + Forward * (bArrived ? 60.0f : 230.0f) + FVector(0, 0, 105);
-	FVector Desired = Car + Forward * FMath::Lerp(-620.0f, 170.0f, Reveal)
-		+ Right * Lateral + FVector(0, 0, FMath::Lerp(305.0f, 235.0f, Reveal));
+	const float Lateral = FMath::Lerp(340.0f, -290.0f, Reveal);
+	const FVector LookAt = Car + Forward * 40.0f + FVector(0, 0, 95);
+	FVector Desired = Car + Forward * FMath::Lerp(-640.0f, -430.0f, Reveal)
+		+ Right * Lateral + FVector(0, 0, FMath::Lerp(285.0f, 235.0f, Reveal));
 
 	FCollisionQueryParams Query(SCENE_QUERY_STAT(CountyIntroCamera), false, CameraVehicle);
+	if (OpeningTaxiDriver.IsValid())
+	{
+		Query.AddIgnoredActor(OpeningTaxiDriver.Get());
+	}
+	if (GetPawn())
+	{
+		Query.AddIgnoredActor(GetPawn());
+	}
 	FHitResult Hit;
 	if (GetWorld()->SweepSingleByChannel(Hit, LookAt, Desired, FQuat::Identity, ECC_Camera,
-		FCollisionShape::MakeSphere(24.0f), Query))
+		FCollisionShape::MakeSphere(28.0f), Query))
 	{
-		Desired = Hit.Location;
+		// Never pin the camera right inside or flush against the taxi roof/side panels.
+		const FVector Dir = (Desired - LookAt).GetSafeNormal();
+		const float SafeDist = FMath::Max(FVector::Dist(LookAt, Hit.Location) - 20.0f, 290.0f);
+		Desired = LookAt + Dir * SafeDist;
 	}
 	const FVector CameraLocation = bNewCamera || Hit.bBlockingHit ? Desired
 		: FMath::VInterpTo(IntroCamera->GetActorLocation(), Desired, Delta, 4.0f);

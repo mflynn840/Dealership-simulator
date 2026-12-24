@@ -17,7 +17,7 @@
 
 namespace
 {
-	const FVector GateParking(120, 3180, 280);
+	const FVector GateParking(-480, 3380, 0);
 	const FRotator FacesRoad(0, -90, 0);
 	const FRotator FacesApron(0, 90, 0);
 }
@@ -166,16 +166,31 @@ void ACountyRegionalAirport::BuildTerminal()
 
 void ACountyRegionalAirport::BuildAirfield()
 {
-	Box(FVector(0, 3310, -10), FVector(4700, 1620, 24), Floor);
-	Box(FVector(-3500, 4730, -8), FVector(22800, 950, 23), Pavement);
-	Box(FVector(-1300, 4230, -8), FVector(900, 1150, 25), Pavement);
-	for (int32 X = -13750; X < 7700; X += 1050)
+	// Only add wide horizon grass when staged on the dedicated opening cinematic map;
+	// on the main county map, the landscape already surrounds the regional terminal.
+	if (GetWorld() && GetWorld()->GetMapName().EndsWith(TEXT("Lvl_OpeningCinematic")))
 	{
-		Box(FVector(X, 4730, 5), FVector(550, 16, 2), Porcelain, false);
+		if (UMaterialInterface* Grass = LoadObject<UMaterialInterface>(nullptr,
+			TEXT("/Game/County/Materials/M_CountyGrassGround.M_CountyGrassGround")))
+		{
+			if (UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane")))
+			{
+				AddMesh(*this, Plane, Grass, FVector(-2000.f, 4000.f, -20.f), FVector(800.f, 800.f, 1.f),
+					FRotator::ZeroRotator, false);
+			}
+		}
 	}
-	for (const float Y : {4280.f, 5180.f})
+
+	Box(FVector(0, 3310, -10), FVector(5200, 1800, 24), Floor);
+	Box(FVector(-3500, 4730, -8), FVector(26000, 1400, 23), Pavement);
+	Box(FVector(-1300, 4230, -8), FVector(1100, 1350, 25), Pavement);
+	for (int32 X = -15000; X < 8200; X += 1050)
 	{
-		Box(FVector(-3500, Y, 5), FVector(22300, 12, 2), Porcelain, false);
+		Box(FVector(X, 4730, 5), FVector(550, 18, 2), Porcelain, false);
+	}
+	for (const float Y : {4080.f, 5380.f})
+	{
+		Box(FVector(-3500, Y, 5), FVector(25500, 14, 2), Porcelain, false);
 	}
 	for (int32 Step = 0; Step < 6; ++Step)
 	{
@@ -183,37 +198,6 @@ void ACountyRegionalAirport::BuildAirfield()
 		Box(FVector(690, 2830 + 28 * Step, Height / 2), FVector(132, 30, Height), Trim);
 	}
 	Box(FVector(690, 3027, 37), FVector(132, 82, 74), Trim);
-
-	// The runway sits on an otherwise empty map. Use broad emissive horizon walls
-	// behind the approach and gate so the camera never exposes the empty black world.
-	UMaterialInterface* SkyGlow = LoadObject<UMaterialInterface>(nullptr,
-		TEXT("/Game/LevelPrototyping/Interactable/JumpPad/Assets/Materials/M_SimpleGlow.M_SimpleGlow"));
-	for (const TPair<FVector, FVector>& BackdropWall : {
-		TPair<FVector, FVector>(FVector(-26000.f, 0.f, 3800.f), FVector(.12f, 340.f, 76.f)),
-		TPair<FVector, FVector>(FVector(0.f, -13500.f, 3800.f), FVector(340.f, .12f, 76.f))})
-	{
-		UStaticMeshComponent* SkyBackdrop = AddMesh(*this, Cube, SkyGlow, BackdropWall.Key, BackdropWall.Value,
-			FRotator::ZeroRotator, false);
-		if (SkyBackdrop && SkyGlow)
-		{
-			if (UMaterialInstanceDynamic* SkyMaterial = UMaterialInstanceDynamic::Create(SkyGlow, SkyBackdrop))
-			{
-				SkyMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor(.09f, .25f, .48f, 1.f));
-				SkyBackdrop->SetMaterial(0, SkyMaterial);
-			}
-		}
-	}
-	for (const float X : {-10500.f, -5200.f, -900.f})
-	{
-		UPointLightComponent* ApproachFill = NewObject<UPointLightComponent>(this);
-		ApproachFill->SetupAttachment(GetRootComponent());
-		ApproachFill->SetRelativeLocation(FVector(X, 4730.f, 920.f));
-		ApproachFill->SetIntensity(9000.f);
-		ApproachFill->SetAttenuationRadius(6500.f);
-		ApproachFill->SetLightColor(FLinearColor(.82f, .9f, 1.f));
-		ApproachFill->SetCastShadows(false);
-		ApproachFill->RegisterComponent();
-	}
 }
 
 void ACountyRegionalAirport::BuildAircraft()
@@ -226,54 +210,19 @@ void ACountyRegionalAirport::BuildAircraft()
 	USceneComponent* Root = NewObject<USceneComponent>(Aircraft, TEXT("Airframe"));
 	Aircraft->SetRootComponent(Root);
 	Root->RegisterComponent();
-	UStaticMesh* Cylinder = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	const auto Section = [this](UStaticMesh* Mesh, UMaterialInterface* Material, FVector Local,
-		FVector Scale, const FRotator& Rotation = FRotator::ZeroRotator)
+
+	UStaticMesh* AirlinerMesh = LoadObject<UStaticMesh>(nullptr,
+		TEXT("/Game/County/Opening/Vehicles/SM_CountyAirliner.SM_CountyAirliner"));
+	if (AirlinerMesh)
 	{
-		AddMesh(*Aircraft, Mesh, Material, Local, Scale, Rotation);
-	};
-	Section(Sphere, Porcelain, FVector::ZeroVector, FVector(19, 2.0, 1.8));
-	Section(Sphere, Porcelain, FVector(760, 0, 0), FVector(3.1, 1.65, 1.55));
-	Section(Sphere, Trim, FVector(760, 0, 48), FVector(2.0, 1.18, .62), FRotator(0, 0, -7));
-	for (const float Side : {-1.f, 1.f})
-	{
-		// Swept wing panels, tailplane, turbofan nacelle and landing gear make
-		// the silhouette read as an airliner instead of a cluster of spheres.
-		Section(Cube, Porcelain, FVector(-150, Side * 400, -20), FVector(5.4, 4.0, .13),
-			FRotator(0, Side * 5.f, 0));
-		Section(Cube, Porcelain, FVector(-330, Side * 710, -18), FVector(4.1, 2.2, .10),
-			FRotator(0, Side * 8.f, 0));
-		Section(Cube, Porcelain, FVector(-780, Side * 190, 55), FVector(1.9, 2.0, .09));
-		Section(Sphere, Trim, FVector(15, Side * 390, -112), FVector(2.2, .92, .88));
-		if (Cylinder)
-		{
-			Section(Cylinder, Trim, FVector(-130, Side * 445, -108), FVector(.82, .82, 2.4f), FRotator(90, 0, 0));
-			Section(Cylinder, Trim, FVector(105, Side * 445, -108), FVector(.69, .69, .12f), FRotator(90, 0, 0));
-			Section(Cylinder, Trim, FVector(-160, Side * 215, -267), FVector(.50, .15, .50), FRotator(0, 0, 90));
-		}
-		Section(Cube, Trim, FVector(-160, Side * 215, -190), FVector(.10, .10, .72));
-		for (int32 Window = 0; Window < 13; ++Window)
-		{
-			const float X = -587.f + Window * 101.f;
-			const float Y = Side * (FMath::Sqrt(1.f - FMath::Square(X / 950.f) - FMath::Square(.3f)) * 100.f + 1.f);
-			Section(Sphere, Trim, FVector(X, Y, 38), FVector(.33f, .075f, .42f));
-		}
+		// Blender-authored regional twin-jet (2355 x 2198 x 785 cm, +X forward, wheels at Z=0).
+		AddMesh(*Aircraft, AirlinerMesh, nullptr, FVector::ZeroVector, FVector(1.0f), FRotator::ZeroRotator, false);
 	}
-	Section(Cube, Porcelain, FVector(-805, 0, 165), FVector(1.9, .13, 2.45), FRotator(-12, 0, 0));
-	Section(Cube, Porcelain, FVector(560, 0, -183), FVector(.09, .09, .64));
-	if (Cylinder)
+	else
 	{
-		Section(Cylinder, Trim, FVector(560, 0, -267), FVector(.44, .14, .44), FRotator(0, 0, 90));
+		UE_LOG(LogTemp, Error, TEXT("CountyRegionalAirport: missing Blender airliner mesh SM_CountyAirliner."));
+		AddMesh(*Aircraft, Sphere, Porcelain, FVector(0, 0, 265), FVector(19, 2.0, 1.8));
 	}
-	AddSign(*Aircraft, TEXT("ENTERPRISE  AIR"), FVector(270, -142, -7), 25.f, FacesRoad, FColor(65, 116, 142));
-	UPointLightComponent* AircraftFill = NewObject<UPointLightComponent>(Aircraft);
-	AircraftFill->SetupAttachment(Aircraft->GetRootComponent());
-	AircraftFill->SetRelativeLocation(FVector(-140.f, -520.f, 980.f));
-	AircraftFill->SetIntensity(18000.f);
-	AircraftFill->SetAttenuationRadius(5200.f);
-	AircraftFill->SetLightColor(FLinearColor(1.f, .94f, .83f));
-	AircraftFill->SetCastShadows(false);
-	AircraftFill->RegisterComponent();
 	SetAircraftApproach(1.f);
 }
 
@@ -284,18 +233,21 @@ void ACountyRegionalAirport::SetAircraftApproach(float Progress)
 		return;
 	}
 	const float T = FMath::Clamp(Progress, 0.f, 1.f);
-	const float Flight = FMath::Clamp(T / .68f, 0.f, 1.f);
-	const float Taxi = FMath::SmoothStep(.64f, 1.f, T);
-	FVector Position = FMath::Lerp(FVector(-12200, 4730, 280), FVector(-2400, 4730, 280), Flight);
-	Position.Z += 1390.f * FMath::Square(1.f - Flight);
-	Position = FMath::Lerp(Position, GateParking, Taxi);
-	const FRotator Attitude(5.f * (1.f - Flight), -25.f * FMath::Sin(Taxi * PI), 0.f);
-	Aircraft->SetActorLocationAndRotation(ToWorld(Position), Attitude);
+	const float Flight = FMath::Clamp(T / .62f, 0.f, 1.f);
+	const float Rollout = FMath::SmoothStep(.58f, 1.f, T);
+	// Touch down cleanly on the runway centerline (Y=4730, Z=3.5 above pavement top),
+	// flare gently nose-up during descent, then taxi smoothly toward the terminal gate.
+	FVector Position = FMath::Lerp(FVector(-14500.f, 4730.f, 4.f), FVector(-1800.f, 4730.f, 4.f), Flight);
+	Position.Z += 1650.f * FMath::Square(1.f - Flight);
+	Position = FMath::Lerp(Position, FVector(GateParking.X, GateParking.Y, 4.f), Rollout);
+	const float PitchDeg = (Flight < 0.98f) ? FMath::Lerp(-3.5f, 4.5f, Flight) : FMath::Lerp(4.5f, 0.f, FMath::Clamp((T - 0.60f) / 0.14f, 0.f, 1.f));
+	const float TurnYawDeg = -28.f * FMath::Sin(Rollout * PI);
+	Aircraft->SetActorLocationAndRotation(ToWorld(Position), FRotator(PitchDeg, TurnYawDeg, 0.f));
 }
 
 FVector ACountyRegionalAirport::GetAircraftPosition() const
 {
-	return IsValid(Aircraft) ? Aircraft->GetActorLocation() : ToWorld(GateParking);
+	return IsValid(Aircraft) ? Aircraft->GetActorLocation() : ToWorld(FVector(GateParking.X, GateParking.Y, 4.f));
 }
 
 bool ACountyRegionalAirport::IsAtMirror(const FVector& Position) const

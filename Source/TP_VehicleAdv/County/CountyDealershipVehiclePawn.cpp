@@ -344,6 +344,26 @@ void ACountyDealershipVehiclePawn::RebuildBodyVisuals()
 		AddBodyBox(FVector(0.0f, 0.0f, 12.0f), FVector(0.95f), PaintColor, VanMesh, FRotator::ZeroRotator);
 		return;
 	}
+	if (ChassisHint == TEXT("Taxi") || ModelName.Contains(TEXT("Taxi")))
+	{
+		if (UStaticMesh* TaxiMesh = LoadObject<UStaticMesh>(nullptr,
+			TEXT("/Game/County/Opening/Vehicles/SM_CountyTaxi.SM_CountyTaxi")))
+		{
+			// Render the Blender-authored 4-door yellow taxi with all 12 PBR materials intact.
+			UStaticMeshComponent* Body = NewObject<UStaticMeshComponent>(this);
+			Body->SetupAttachment(GetMesh());
+			Body->RegisterComponent();
+			Body->SetStaticMesh(TaxiMesh);
+			Body->SetRelativeLocation(FVector(0.0f, 0.0f, 0.0f));
+			Body->SetRelativeRotation(FRotator::ZeroRotator);
+			Body->SetRelativeScale3D(FVector(1.0f));
+			Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Body->SetVisibility(true, false);
+			Body->SetHiddenInGame(false, false);
+			BodyParts.Add(Body);
+			return;
+		}
+	}
 
 	// Custom sculpted Sedan, Rancher 4x4 Pickup, Overland SUV
 	const FLinearColor GlassCol(0.16f, 0.25f, 0.34f, 1.0f);

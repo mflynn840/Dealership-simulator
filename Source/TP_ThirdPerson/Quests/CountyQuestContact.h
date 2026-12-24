@@ -6,6 +6,7 @@
 #include "CountyQuestContact.generated.h"
 
 class UAnimSequence;
+class UCountyCharacterAppearanceComponent;
 class UCountyHealthComponent;
 class UCountyCombatLifeComponent;
 class UTextRenderComponent;
@@ -29,6 +30,9 @@ protected:
 	virtual bool Interact_Implementation(AActor* Interactor) override;
 
 private:
+	UPROPERTY(VisibleAnywhere, Category="Appearance")
+	TObjectPtr<UCountyCharacterAppearanceComponent> AppearanceComponent;
+
 	UPROPERTY(VisibleAnywhere, Category="Health")
 	TObjectPtr<UCountyHealthComponent> HealthComponent;
 

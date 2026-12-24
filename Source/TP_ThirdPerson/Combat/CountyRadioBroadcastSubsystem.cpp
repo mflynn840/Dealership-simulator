@@ -50,8 +50,8 @@ namespace
 		FVector(-22000.0f, -12000.0f, 585.0f),
 		FVector(-10000.0f, -12000.0f, 585.0f),
 		FVector(-10000.0f, 0.0f, 585.0f),
-		FVector(-21800.0f, 0.0f, 585.0f),
-		FVector(-22700.0f, 1150.0f, 585.0f),
+		FVector(-22900.0f, 0.0f, 585.0f),
+		FVector(-23550.0f, 950.0f, 585.0f),
 		FVector(-23750.0f, 1650.0f, 585.0f)
 	};
 }
@@ -164,7 +164,9 @@ void UCountyRadioBroadcastSubsystem::BeginTaxiIntro(APawn* Taxi)
 
 bool UCountyRadioBroadcastSubsystem::HasTaxiReachedTownHall() const
 {
-	return bTaxiIntro && bTaxiParkedAtTownHall && bIntroBroadcastCompleted;
+	// Exit cleanly once the taxi has arrived and parked at Town Hall so the player
+	// is never trapped inside a stationary cab waiting on long audio segments.
+	return bTaxiIntro && bTaxiParkedAtTownHall;
 }
 
 void UCountyRadioBroadcastSubsystem::EndTaxiIntro()
@@ -767,10 +769,10 @@ void UCountyRadioBroadcastSubsystem::Tick(const float DeltaTime)
 	case ECountyIntroBroadcastState::PlayingSegments:
 		IntroPlayTime += DeltaTime;
 		CurrentSegmentElapsed += DeltaTime;
-		if (PlayerPawn && (bPlayerDrivenIntro || CurrentCruiseWaypointIndex >= 7) &&
-			IsNearTownHallArrival(PlayerLoc) && (bPlayerDrivenIntro || IntroPlayTime >= MinHostIntroBeforeArrivalSyncSeconds))
+		// Do NOT abruptly chop a playing radio segment mid-sentence during the taxi ride!
+		// Only fast-sync to the arrival finale if the player is manually driving straight to Town Hall.
+		if (!bTaxiIntro && bPlayerDrivenIntro && PlayerPawn && IsNearTownHallArrival(PlayerLoc))
 		{
-			// Synchronize the final arrival segment as the player approaches Town Hall.
 			StartSegment(5);
 			break;
 		}

@@ -1,11 +1,13 @@
 #include "Quests/CountyQuestContact.h"
 
 #include "Animation/AnimSequence.h"
+#include "Character/CountyCharacterAppearanceComponent.h"
 #include "Combat/CountyCombatLifeComponent.h"
 #include "Combat/CountyHealthComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/TextRenderComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/SkeletalMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "PhysicsEngine/PhysicsAsset.h"
@@ -30,6 +32,7 @@ ACountyQuestContact::ACountyQuestContact()
 	{
 		GetMesh()->SetPhysicsAsset(QuestPhysics.Object);
 	}
+	AppearanceComponent = CreateDefaultSubobject<UCountyCharacterAppearanceComponent>(TEXT("ContactAppearance"));
 	HealthComponent = CreateDefaultSubobject<UCountyHealthComponent>(TEXT("ContactHealth"));
 	CombatLifeComponent = CreateDefaultSubobject<UCountyCombatLifeComponent>(TEXT("CombatLife"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> Idle(
@@ -123,6 +126,84 @@ void ACountyQuestContact::Configure(FName InContactId, const FString& Name)
 	if (!ContactId.IsNone())
 	{
 		CombatLifeComponent->SetPersistentNpcId(FName(*FString::Printf(TEXT("contact.%s"), *ContactId.ToString())));
+	}
+	if (AppearanceComponent)
+	{
+		struct FContactSkin { const TCHAR* Id; int32 Body; int32 Face; int32 Hair; int32 Shirt; int32 Pants; int32 Shoes; int32 Hat; };
+		static const FContactSkin Skins[] = {
+			{TEXT("mayor"),      0, 0, 5, 1, 3, 0, 0},
+			{TEXT("clerk"),      0, 1, 2, 4, 3, 0, 0},
+			{TEXT("mara"),       0, 3, 6, 3, 0, 1, 0},
+			{TEXT("ellis"),      1, 0, 7, 2, 2, 1, 1},
+			{TEXT("jo"),         0, 4, 3, 4, 2, 1, 0},
+			{TEXT("dana"),       0, 5, 1, 0, 0, 0, 0},
+			{TEXT("tess"),       0, 6, 4, 2, 1, 0, 2},
+			{TEXT("len"),        1, 7, 9, 3, 0, 0, 3},
+			{TEXT("imani"),      0, 8, 0, 1, 3, 0, 0},
+			{TEXT("ruth"),       0, 9, 2, 0, 1, 0, 4},
+			{TEXT("ada"),        0, 2, 5, 4, 3, 0, 0},
+			{TEXT("pat"),        1, 2, 8, 1, 2, 1, 0},
+			{TEXT("vale"),       1, 5, 10, 2, 0, 1, 3},
+			{TEXT("reed"),       1, 3, 6, 3, 2, 1, 0},
+			{TEXT("warden"),     1, 6, 7, 1, 2, 1, 5},
+			{TEXT("commuter"),   1, 1, 9, 4, 0, 0, 0},
+			{TEXT("shopkeeper"), 0, 7, 3, 1, 0, 0, 0},
+			{TEXT("courier"),    1, 9, 8, 0, 1, 1, 2},
+			{TEXT("visitor"),    0, 4, 1, 3, 0, 0, 4},
+		};
+		bool bApplied = false;
+		for (const FContactSkin& Skin : Skins)
+		{
+			if (ContactId == Skin.Id)
+			{
+				AppearanceComponent->ApplyCustomizationIndices(Skin.Body, Skin.Face, Skin.Hair, Skin.Shirt, Skin.Pants, Skin.Shoes, Skin.Hat, false,
+					static_cast<int32>(ECountyCharacterOutfitPreset::Custom));
+				bApplied = true;
+				break;
+			}
+		}
+		if (!bApplied)
+		{
+			const uint32 Hash = GetTypeHash(ContactId);
+			AppearanceComponent->ApplyCustomizationIndices(
+				Hash % 2, (Hash / 2) % 10, (Hash / 5) % 11, (Hash / 7) % 5, (Hash / 11) % 5, (Hash / 13) % 5, (Hash / 17) % 6, false,
+				static_cast<int32>(ECountyCharacterOutfitPreset::Custom));
+		}
+		// Apply distinct fabric tint colors so every contact (including Mayor Ward) is instantly recognizable.
+		if (USkeletalMeshComponent* BodyMesh = AppearanceComponent->GetPresentationMesh())
+		{
+			const bool bMayor = (ContactId == TEXT("mayor"));
+			const uint32 Hash = GetTypeHash(ContactId);
+			const FLinearColor ShirtColor = bMayor
+				? FLinearColor(0.36f, 0.08f, 0.16f)
+				: FLinearColor::MakeFromHSV8(static_cast<uint8>((Hash * 53u) % 256u), 155, 165);
+			const FLinearColor PantsColor = bMayor
+				? FLinearColor(0.08f, 0.09f, 0.14f)
+				: FLinearColor(0.10f + 0.06f * (Hash % 4u), 0.11f + 0.05f * ((Hash / 3u) % 3u), 0.15f + 0.05f * ((Hash / 7u) % 3u));
+			TArray<USceneComponent*> Attached;
+			BodyMesh->GetChildrenComponents(false, Attached);
+			for (USceneComponent* Child : Attached)
+			{
+				if (USkeletalMeshComponent* Cloth = Cast<USkeletalMeshComponent>(Child))
+				{
+					const FString Name = Cloth->GetName();
+					if (Name.Contains(TEXT("Shirt")) || Name.Contains(TEXT("Top")) || Name.Contains(TEXT("Clothing_0")))
+					{
+						if (UMaterialInstanceDynamic* Mat = Cloth->CreateAndSetMaterialInstanceDynamic(0))
+						{
+							Mat->SetVectorParameterValue(TEXT("BaseColorFactor"), ShirtColor);
+						}
+					}
+					else if (Name.Contains(TEXT("Pants")) || Name.Contains(TEXT("Clothing_1")))
+					{
+						if (UMaterialInstanceDynamic* Mat = Cloth->CreateAndSetMaterialInstanceDynamic(0))
+						{
+							Mat->SetVectorParameterValue(TEXT("BaseColorFactor"), PantsColor);
+						}
+					}
+				}
+			}
+		}
 	}
 }
 

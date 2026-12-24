@@ -49,9 +49,14 @@ private:
 	void MakeOverlay(APlayerController& Player);
 	void BuildSets();
 	void StartShot(int32 Index);
+	void ApplyLightingMood(bool bDaylight);
 
 	UPROPERTY()
 	TObjectPtr<AActor> Sets;
+	UPROPERTY()
+	TObjectPtr<AActor> LawyerInterior;
+	UPROPERTY()
+	TObjectPtr<AActor> CoachSet;
 	UPROPERTY()
 	TObjectPtr<AActor> Coach;
 	UPROPERTY()
@@ -67,7 +72,13 @@ private:
 	UPROPERTY()
 	TObjectPtr<AActor> LawyerBuilding;
 	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> BathroomPhone;
+	UPROPERTY()
 	TObjectPtr<ACountyRegionalAirport> CinematicAirport;
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> AccidentCarWheels;
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> AccidentPoliceWheels;
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> ExplosionFlash;
 	UPROPERTY()
@@ -105,6 +116,7 @@ private:
 	TWeakObjectPtr<APawn> VisitorPawn;
 	int32 Shot = INDEX_NONE;
 	float ShotTime = 0.f;
+	float WheelSpinAngle = 0.f;
 	bool bPlayedGrief = false;
 	bool bAdvancedSubtitle = false;
 	bool bMotherDriveLinePlayed = false;

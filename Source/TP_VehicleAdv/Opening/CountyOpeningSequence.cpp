@@ -2,9 +2,9 @@
 
 #include "Opening/CountyOpeningSequence.h"
 
+#include "Animation/AnimSequence.h"
 #include "Blueprint/UserWidget.h"
 #include "Blueprint/WidgetTree.h"
-#include "Animation/AnimSequence.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
@@ -13,22 +13,28 @@
 #include "Components/Border.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/SkyLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
+#include "Engine/DirectionalLight.h"
+#include "Engine/ExponentialHeightFog.h"
+#include "Engine/SkyLight.h"
 #include "Engine/StaticMesh.h"
-#include "EngineUtils.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
-#include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
@@ -42,12 +48,29 @@
 
 namespace
 {
-	constexpr float ShotLengths[] = {15.f, 10.5f, 17.f, 17.f, 6.5f, 11.f};
-	const FVector SetOrigin(6000, 0, 8);
-	// Keep the destination airport a full kilometer from the accident set. Its
-	// plane approach camera must not frame the parents' wreck from the earlier shot.
-	const FVector SecondAirportOrigin(100000, 0, 0);
-	const FRotator FacesCamera(0, -90, 0);
+	constexpr float ShotLengths[] = {15.f, 10.5f, 17.f, 17.f, 7.5f, 11.f};
+	// Each film set sits far apart so zero background props ever bleed into another shot.
+	const FVector CrashSetOrigin(-24000.f, 0.f, 8.f);
+	const FVector BathroomOrigin(3000.f, 0.f, 8.f);
+	const FVector FuneralOrigin(9000.f, 0.f, 8.f);
+	const FVector LawyerExteriorOrigin(21000.f, 0.f, 8.f);
+	const FVector LawyerInteriorOrigin(29000.f, 0.f, 8.f);
+	const FVector CoachSetOrigin(42000.f, 0.f, 8.f);
+	const FVector SecondAirportOrigin(100000.f, 0.f, 0.f);
+	const FRotator FacesCamera(0.f, -90.f, 0.f);
+
+	constexpr float CliffLipX = 1200.f;
+	constexpr float CliffSlopeDeg = 28.f;
+	constexpr float SportsWheelRadiusCm = 39.27f;
+
+	float GetCrashSlopeZ(const float LocalX)
+	{
+		if (LocalX <= CliffLipX)
+		{
+			return 0.f;
+		}
+		return -FMath::Tan(FMath::DegreesToRadians(CliffSlopeDeg)) * FMath::Min(LocalX - CliffLipX, 2400.f);
+	}
 
 	AActor* CreateSet(UWorld& World, AActor& Owner, const FVector& Position)
 	{
@@ -94,7 +117,40 @@ namespace
 		return Audio;
 	}
 
+	void TintSpeakerClothing(UCountyCharacterAppearanceComponent* Appearance, const FLinearColor& ShirtColor, const FLinearColor& PantsColor)
+	{
+		if (!Appearance || !Appearance->GetPresentationMesh())
+		{
+			return;
+		}
+		TArray<USceneComponent*> Attached;
+		Appearance->GetPresentationMesh()->GetChildrenComponents(false, Attached);
+		for (USceneComponent* Child : Attached)
+		{
+			if (USkeletalMeshComponent* Mesh = Cast<USkeletalMeshComponent>(Child))
+			{
+				const FString Name = Mesh->GetName();
+				if (Name.Contains(TEXT("Shirt")) || Name.Contains(TEXT("Top")) || Mesh->GetFName().ToString().Contains(TEXT("Clothing_0")))
+				{
+					if (UMaterialInstanceDynamic* Mat = Mesh->CreateAndSetMaterialInstanceDynamic(0))
+					{
+						Mat->SetVectorParameterValue(TEXT("BaseColorFactor"), ShirtColor);
+					}
+				}
+				else if (Name.Contains(TEXT("Pants")) || Name.Contains(TEXT("Clothing_1")))
+				{
+					if (UMaterialInstanceDynamic* Mat = Mesh->CreateAndSetMaterialInstanceDynamic(0))
+					{
+						Mat->SetVectorParameterValue(TEXT("BaseColorFactor"), PantsColor);
+					}
+				}
+			}
+		}
+	}
+
 	void StageSpeaker(AActor& Set, const FVector& Offset, FRotator Facing, int32 Body, int32 Face, int32 Hair,
+		int32 Shirt, int32 Pants, int32 Shoes, int32 Hat, const FLinearColor& ShirtColor, const FLinearColor& PantsColor,
+		int32 Outfit = static_cast<int32>(ECountyCharacterOutfitPreset::Custom),
 		UAnimSequence* SeatedAnimation = nullptr)
 	{
 		UClass* CharacterClass = LoadClass<ATP_ThirdPersonCharacter>(nullptr,
@@ -120,10 +176,9 @@ namespace
 			Speaker->FinishSpawning(Pose);
 			if (UCountyCharacterAppearanceComponent* Appearance = Speaker->GetAppearanceComponent())
 			{
-				Appearance->ApplyCustomizationIndices(Body, Face, Hair, 1, 3, 0, 0, false,
-					static_cast<int32>(ECountyCharacterOutfitPreset::Custom));
+				Appearance->ApplyCustomizationIndices(Body, Face, Hair, Shirt, Pants, Shoes, Hat, false, Outfit);
+				TintSpeakerClothing(Appearance, ShirtColor, PantsColor);
 			}
-			// Match the occupants to the seated pose used by County's drivable cars.
 			if (SeatedAnimation && Speaker->GetMesh())
 			{
 				Speaker->GetMesh()->SetAnimationMode(EAnimationMode::AnimationSingleNode);
@@ -145,6 +200,52 @@ void ACountyOpeningSequence::SetViewer(APlayerController& Player)
 	Viewer = &Player;
 }
 
+void ACountyOpeningSequence::ApplyLightingMood(const bool bDaylight)
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	for (TActorIterator<ADirectionalLight> It(World); It; ++It)
+	{
+		if (UDirectionalLightComponent* Sun = Cast<UDirectionalLightComponent>(It->GetLightComponent()))
+		{
+			if (bDaylight)
+			{
+				It->SetActorRotation(FRotator(-38.f, -35.f, 0.f));
+				Sun->SetIntensity(9.5f);
+				Sun->SetLightColor(FLinearColor(1.f, 0.96f, 0.89f));
+			}
+			else
+			{
+				// Readable moonlit dusk instead of pitch-black void.
+				It->SetActorRotation(FRotator(-22.f, -140.f, 0.f));
+				Sun->SetIntensity(0.75f);
+				Sun->SetLightColor(FLinearColor(0.55f, 0.68f, 1.f));
+			}
+		}
+	}
+	for (TActorIterator<ASkyLight> It(World); It; ++It)
+	{
+		if (USkyLightComponent* Sky = It->GetLightComponent())
+		{
+			Sky->SetIntensity(bDaylight ? 1.45f : 0.42f);
+			Sky->RecaptureSky();
+		}
+	}
+	for (TActorIterator<AExponentialHeightFog> It(World); It; ++It)
+	{
+		if (UExponentialHeightFogComponent* Fog = It->GetComponent())
+		{
+			Fog->SetFogDensity(bDaylight ? 0.004f : 0.012f);
+			Fog->SetFogInscatteringColor(bDaylight
+				? FLinearColor(0.55f, 0.72f, 0.95f)
+				: FLinearColor(0.05f, 0.08f, 0.16f));
+		}
+	}
+}
+
 bool ACountyOpeningSequence::Start(APlayerController& Player)
 {
 	Viewer = &Player;
@@ -153,9 +254,6 @@ bool ACountyOpeningSequence::Start(APlayerController& Player)
 	{
 		Visitor->SetActorHiddenInGame(true);
 	}
-	// The cinematic map uses the same game mode as the driving sandbox. Hide its
-	// default starter and parked vehicles so they cannot appear beside the staged
-	// parents' car at the crash-road origin.
 	for (TActorIterator<ATP_VehicleAdvPawn> It(GetWorld()); It; ++It)
 	{
 		ATP_VehicleAdvPawn* Vehicle = *It;
@@ -166,22 +264,19 @@ bool ACountyOpeningSequence::Start(APlayerController& Player)
 			Vehicle->SetActorTickEnabled(false);
 		}
 	}
-	// The funeral/crash scene is a separate map and does not run ShowHomeBathroom,
-	// so it needs its own camera before the opening shots can start.
 	Camera = GetWorld()->SpawnActor<ACameraActor>();
-
 	MakeOverlay(Player);
 	BuildSets();
-	if (!Camera || !Sets || !Coach || !CinematicAirport || !AccidentRoad || !AccidentCar || !AccidentDeer
-		|| !AccidentPolice)
+	if (!Camera || !Sets || !LawyerInterior || !CoachSet || !Coach || !CinematicAirport
+		|| !AccidentRoad || !AccidentCar || !AccidentDeer || !AccidentPolice)
 	{
 		UE_LOG(LogTP_VehicleAdv, Error,
-			TEXT("CountyOpening: cinematic setup failed (camera=%d sets=%d coach=%d airport=%d road=%d car=%d deer=%d police=%d)."),
-			IsValid(Camera), IsValid(Sets), IsValid(Coach), IsValid(CinematicAirport), IsValid(AccidentRoad),
-			IsValid(AccidentCar), IsValid(AccidentDeer), IsValid(AccidentPolice));
+			TEXT("CountyOpening: cinematic setup failed (camera=%d sets=%d lawyer=%d coachSet=%d coach=%d airport=%d road=%d car=%d deer=%d police=%d)."),
+			IsValid(Camera), IsValid(Sets), IsValid(LawyerInterior), IsValid(CoachSet), IsValid(Coach),
+			IsValid(CinematicAirport), IsValid(AccidentRoad), IsValid(AccidentCar), IsValid(AccidentDeer), IsValid(AccidentPolice));
 		return false;
 	}
-	UE_LOG(LogTP_VehicleAdv, Display, TEXT("CountyOpening: crash, funeral, lawyer, coach, and airport film is starting."));
+	UE_LOG(LogTP_VehicleAdv, Display, TEXT("CountyOpening: crash, phone, funeral, lawyer, coach, and airport film is starting."));
 	Player.SetViewTarget(Camera);
 	StartShot(0);
 	SetActorTickEnabled(true);
@@ -208,54 +303,60 @@ void ACountyOpeningSequence::ShowHomeBathroom(APlayerController& Player, ACounty
 	UMaterialInterface* Metal = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/County/Materials/MI_CountyDarkMetal.MI_CountyDarkMetal"));
 	ACountyRegionalAirport::AddMesh(*HomeBathroom, Cube, Porcelain, FVector(0, 0, -12), FVector(5, 4, .24));
 	ACountyRegionalAirport::AddMesh(*HomeBathroom, Cube, Porcelain, FVector(0, 180, 150), FVector(5, .25, 3));
+	ACountyRegionalAirport::AddMesh(*HomeBathroom, Cube, Porcelain, FVector(-240, 0, 150), FVector(.25, 4, 3));
+	ACountyRegionalAirport::AddMesh(*HomeBathroom, Cube, Porcelain, FVector(240, 0, 150), FVector(.25, 4, 3));
 	ACountyRegionalAirport::AddMesh(*HomeBathroom, Cube, Wood, FVector(62, 131, 48), FVector(2.5, .82, .96));
 	ACountyRegionalAirport::AddMesh(*HomeBathroom, Cube, Porcelain, FVector(62, 131, 101), FVector(2.59, .91, .1));
 	ACountyRegionalAirport::AddMesh(*HomeBathroom, Cube, Wood, FVector(88, 160, 186), FVector(1.8, .09, 1.48));
 	ACountyRegionalAirport::AddMesh(*HomeBathroom, Cube, Metal, FVector(88, 154, 186), FVector(1.69, .04, 1.37));
-	ACountyRegionalAirport::AddMesh(*HomeBathroom, Cube, Metal, FVector(-20, 116, 108), FVector(.65, .38, .04), FRotator(0, 23, 0));
-	UPointLightComponent* Sconce = NewObject<UPointLightComponent>(HomeBathroom);
-	Sconce->SetupAttachment(HomeBathroom->GetRootComponent());
-	Sconce->SetRelativeLocation(FVector(48, 54, 235));
-	Sconce->SetIntensity(1650.f);
-	Sconce->SetAttenuationRadius(490.f);
-	Sconce->SetLightColor(FLinearColor(.96f, .85f, .70f));
-	Sconce->RegisterComponent();
-	const FVector Eye = Home + FVector(-85, -220, 157);
-	Camera->SetActorLocationAndRotation(Eye, (Home + FVector(34, 151, 144) - Eye).Rotation());
+	UPointLightComponent* Light = NewObject<UPointLightComponent>(HomeBathroom);
+	Light->SetupAttachment(HomeBathroom->GetRootComponent());
+	Light->SetRelativeLocation(FVector(48, 54, 235));
+	Light->SetIntensity(1750.f);
+	Light->SetAttenuationRadius(520.f);
+	Light->SetLightColor(FLinearColor(.96f, .86f, .72f));
+	Light->RegisterComponent();
+
+	if (ATP_ThirdPersonCharacter* Visitor = Cast<ATP_ThirdPersonCharacter>(Player.GetPawn()))
+	{
+		Visitor->SetActorLocationAndRotation(Home + FVector(88, 48, 92), FRotator(0, 90, 0), false, nullptr,
+			ETeleportType::TeleportPhysics);
+		Visitor->SetActorHiddenInGame(false);
+		Visitor->GetCharacterMovement()->StopMovementImmediately();
+	}
+	Camera->SetActorLocationAndRotation(Home + FVector(88, -95, 162), FRotator(-6.f, 90.f, 0.f));
+	Camera->GetCameraComponent()->SetFieldOfView(46.f);
 	Player.SetViewTarget(Camera);
 }
 
 void ACountyOpeningSequence::MakeOverlay(APlayerController& Player)
 {
-	Overlay = CreateWidget<UCountyOpeningOverlay>(&Player);
+	if (Overlay)
+	{
+		return;
+	}
+	Overlay = CreateWidget<UCountyOpeningOverlay>(&Player, UCountyOpeningOverlay::StaticClass());
 	if (!Overlay || !Overlay->WidgetTree)
 	{
 		return;
 	}
-	UCanvasPanel* Canvas = Overlay->WidgetTree->ConstructWidget<UCanvasPanel>();
-	Overlay->WidgetTree->RootWidget = Canvas;
-	CaptionPanel = Overlay->WidgetTree->ConstructWidget<UBorder>();
-	CaptionPanel->SetBrushColor(FLinearColor(0.012f, 0.022f, 0.032f, .91f));
-	CaptionPanel->SetPadding(FMargin(21.f, 9.f, 21.f, 12.f));
-	UCanvasPanelSlot* PanelSlot = Canvas->AddChildToCanvas(CaptionPanel);
-	PanelSlot->SetAnchors(FAnchors(.19f, .82f, .81f, .945f));
-	PanelSlot->SetOffsets(FMargin(0.f));
-	UVerticalBox* Lines = Overlay->WidgetTree->ConstructWidget<UVerticalBox>();
+	UCanvasPanel* Root = Overlay->WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
+	Overlay->WidgetTree->RootWidget = Root;
+	CaptionPanel = Overlay->WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+	CaptionPanel->SetBrushColor(FLinearColor(.04f, .06f, .08f, .84f));
+	CaptionPanel->SetPadding(FMargin(28, 12));
+	CaptionPanel->SetVisibility(ESlateVisibility::Collapsed);
+	UCanvasPanelSlot* PanelSlot = Root->AddChildToCanvas(CaptionPanel);
+	PanelSlot->SetAnchors(FAnchors(.5f, .96f, .5f, .96f));
+	PanelSlot->SetAlignment(FVector2D(.5f, 1.f));
+	PanelSlot->SetSize(FVector2D(860.f, 88.f));
+	UVerticalBox* Lines = Overlay->WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 	CaptionPanel->SetContent(Lines);
-	Caption = Overlay->WidgetTree->ConstructWidget<UTextBlock>();
-	FSlateFontInfo CaptionFont = Caption->GetFont();
-	CaptionFont.Size = 19;
-	CaptionFont.TypefaceFontName = TEXT("Bold");
-	Caption->SetFont(CaptionFont);
-	Caption->SetColorAndOpacity(FLinearColor(.96f, .89f, .75f));
+	Caption = Overlay->WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 	Caption->SetJustification(ETextJustify::Center);
 	Caption->SetAutoWrapText(true);
 	Lines->AddChildToVerticalBox(Caption);
-	Detail = Overlay->WidgetTree->ConstructWidget<UTextBlock>();
-	FSlateFontInfo DetailFont = Detail->GetFont();
-	DetailFont.Size = 19;
-	Detail->SetFont(DetailFont);
-	Detail->SetColorAndOpacity(FLinearColor(.91f, .94f, 1.f));
+	Detail = Overlay->WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 	Detail->SetJustification(ETextJustify::Center);
 	Detail->SetAutoWrapText(true);
 	Lines->AddChildToVerticalBox(Detail);
@@ -288,13 +389,15 @@ void ACountyOpeningSequence::HideOverlay()
 
 void ACountyOpeningSequence::BuildSets()
 {
-	Sets = CreateSet(*GetWorld(), *this, SetOrigin);
-	Coach = CreateSet(*GetWorld(), *this, SetOrigin + FVector(2500, 1700, 0));
+	Sets = CreateSet(*GetWorld(), *this, FuneralOrigin);
+	LawyerInterior = CreateSet(*GetWorld(), *this, LawyerInteriorOrigin);
+	CoachSet = CreateSet(*GetWorld(), *this, CoachSetOrigin);
+	Coach = CreateSet(*GetWorld(), *this, CoachSetOrigin + FVector(-2800.f, 0.f, 0.f));
 	FActorSpawnParameters AirportSpawn;
 	AirportSpawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	CinematicAirport = GetWorld()->SpawnActor<ACountyRegionalAirport>(SecondAirportOrigin, FRotator::ZeroRotator,
 		AirportSpawn);
-	if (!Sets || !Coach || !CinematicAirport)
+	if (!Sets || !LawyerInterior || !CoachSet || !Coach || !CinematicAirport)
 	{
 		return;
 	}
@@ -310,8 +413,13 @@ void ACountyOpeningSequence::BuildSets()
 		TEXT("/Game/Vehicles/SportsCar/SM_SportsCar_Wheel.SM_SportsCar_Wheel"));
 	UMaterialInterface* SportsCarWheelMaterial = LoadObject<UMaterialInterface>(nullptr,
 		TEXT("/Game/Vehicles/SportsCar/Materials/MI_SportsCar_Wheel.MI_SportsCar_Wheel"));
+	UStaticMesh* BusMesh = LoadObject<UStaticMesh>(nullptr,
+		TEXT("/Game/County/Opening/Vehicles/SM_CountyGreyhoundBus.SM_CountyGreyhoundBus"));
+	UStaticMesh* PhoneMesh = LoadObject<UStaticMesh>(nullptr,
+		TEXT("/Game/County/Phone/SM_CountyPhone.SM_CountyPhone"));
 	UMaterialInterface* Wood = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/County/Environment/TownHall/MI_TownHall_Walnut.MI_TownHall_Walnut"));
 	UMaterialInterface* Stone = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/County/Environment/TownHall/MI_TownHall_Limestone.MI_TownHall_Limestone"));
+	UMaterialInterface* Plaster = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/County/Environment/TownHall/MI_TownHall_Plaster.MI_TownHall_Plaster"));
 	UMaterialInterface* Metal = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/County/Materials/MI_CountyDarkMetal.MI_CountyDarkMetal"));
 	UMaterialInterface* White = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/County/Environment/TownHall/MI_TownHall_Porcelain.MI_TownHall_Porcelain"));
 	UMaterialInterface* Brass = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/County/Environment/TownHall/MI_TownHall_Brass.MI_TownHall_Brass"));
@@ -319,137 +427,178 @@ void ACountyOpeningSequence::BuildSets()
 		TEXT("/Game/SM_Roads_05/Materials/Roads_05/MT00036-Asphalt/MI_MT00036_Asphalt.MI_MT00036_Asphalt"));
 	UMaterialInterface* GrassGround = LoadObject<UMaterialInterface>(nullptr,
 		TEXT("/Game/County/Materials/M_CountyGrassGround.M_CountyGrassGround"));
-	UMaterialInterface* Glow = LoadObject<UMaterialInterface>(nullptr,
-		TEXT("/Game/LevelPrototyping/Interactable/JumpPad/Assets/Materials/M_SimpleGlow.M_SimpleGlow"));
 	UStaticMesh* Flowers = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Foliage_Vol01/Meshs/SM_Bush_Flower1.SM_Bush_Flower1"));
 	UAnimSequence* DriverPose = LoadObject<UAnimSequence>(nullptr,
 		TEXT("/Game/County/Animation/Quaternius/Retargeted/AS_QuaterniusDrivingLoop_Quinn.AS_QuaterniusDrivingLoop_Quinn"));
 
-	// Recreate the phone-call bathroom in the cinematic world, so every scene in
-	// this film belongs to the dedicated map and is built at ground height.
-	HomeBathroom = CreateSet(*GetWorld(), *this, FVector(3000.f, 0.f, 8.f));
+	// ---- SHOT 1: Enclosed Bathroom + Real County Phone Prop ----
+	HomeBathroom = CreateSet(*GetWorld(), *this, BathroomOrigin);
 	if (HomeBathroom)
 	{
-		ACountyRegionalAirport::AddMesh(*HomeBathroom, Cube, White, FVector(0, 0, -12), FVector(5, 4, .24));
-		ACountyRegionalAirport::AddMesh(*HomeBathroom, Cube, White, FVector(0, 180, 150), FVector(5, .25, 3));
-		ACountyRegionalAirport::AddMesh(*HomeBathroom, Cube, Wood, FVector(62, 131, 48), FVector(2.5, .82, .96));
-		ACountyRegionalAirport::AddMesh(*HomeBathroom, Cube, White, FVector(62, 131, 101), FVector(2.59, .91, .1));
-		ACountyRegionalAirport::AddMesh(*HomeBathroom, Cube, Wood, FVector(88, 160, 186), FVector(1.8, .09, 1.48));
-		ACountyRegionalAirport::AddMesh(*HomeBathroom, Cube, Metal, FVector(88, 154, 186), FVector(1.69, .04, 1.37));
-		ACountyRegionalAirport::AddMesh(*HomeBathroom, Cube, Metal, FVector(-20, 116, 108), FVector(.65, .38, .04),
-			FRotator(0, 23, 0));
+		ACountyRegionalAirport::AddMesh(*HomeBathroom, Cube, White, FVector(0, 0, -12), FVector(5.2, 4.4, .24));
+		ACountyRegionalAirport::AddMesh(*HomeBathroom, Cube, Plaster, FVector(0, 185, 155), FVector(5.2, .24, 3.1));
+		ACountyRegionalAirport::AddMesh(*HomeBathroom, Cube, Plaster, FVector(-255, 0, 155), FVector(.24, 4.4, 3.1));
+		ACountyRegionalAirport::AddMesh(*HomeBathroom, Cube, Plaster, FVector(255, 0, 155), FVector(.24, 4.4, 3.1));
+		ACountyRegionalAirport::AddMesh(*HomeBathroom, Cube, Plaster, FVector(0, 0, 310), FVector(5.2, 4.4, .2));
+		ACountyRegionalAirport::AddMesh(*HomeBathroom, Cube, Wood, FVector(62, 131, 48), FVector(2.8, .86, .96));
+		ACountyRegionalAirport::AddMesh(*HomeBathroom, Cube, White, FVector(62, 131, 101), FVector(2.9, .95, .10));
+		ACountyRegionalAirport::AddMesh(*HomeBathroom, Cube, Wood, FVector(88, 162, 186), FVector(1.85, .09, 1.48));
+		ACountyRegionalAirport::AddMesh(*HomeBathroom, Cube, Metal, FVector(88, 156, 186), FVector(1.73, .04, 1.36));
+		if (PhoneMesh)
+		{
+			// Exact bounds: min Z = -0.72 cm; scale 2.4x rests cleanly on counter top (Z=106).
+			BathroomPhone = ACountyRegionalAirport::AddMesh(*HomeBathroom, PhoneMesh, nullptr,
+				FVector(-20.f, 118.f, 107.8f), FVector(2.4f), FRotator(0.f, 22.f, 0.f));
+		}
+		else
+		{
+			BathroomPhone = ACountyRegionalAirport::AddMesh(*HomeBathroom, Cube, Metal,
+				FVector(-20.f, 118.f, 108.f), FVector(.28f, .16f, .025f), FRotator(0.f, 22.f, 0.f));
+		}
 		UPointLightComponent* BathroomLight = NewObject<UPointLightComponent>(HomeBathroom);
 		BathroomLight->SetupAttachment(HomeBathroom->GetRootComponent());
-		BathroomLight->SetRelativeLocation(FVector(48, 54, 235));
-		BathroomLight->SetIntensity(1650.f);
-		BathroomLight->SetAttenuationRadius(490.f);
-		BathroomLight->SetLightColor(FLinearColor(.96f, .85f, .70f));
+		BathroomLight->SetRelativeLocation(FVector(20, 48, 240));
+		BathroomLight->SetIntensity(1850.f);
+		BathroomLight->SetAttenuationRadius(620.f);
+		BathroomLight->SetLightColor(FLinearColor(.96f, .86f, .72f));
 		BathroomLight->RegisterComponent();
 	}
 
-	// Stage the accident well away from the map's PlayerStart. The funeral,
-	// lawyer, coach, and destination airport each occupy their own film set too.
-	const FVector NightSet(-22000.f, 0.f, 8.f);
-	AccidentCar = CreateSet(*GetWorld(), *this, NightSet);
-	AccidentRoad = CreateSet(*GetWorld(), *this, NightSet);
-	AccidentDeer = CreateSet(*GetWorld(), *this, NightSet + FVector(1200, 320, 0));
-	AccidentPolice = CreateSet(*GetWorld(), *this, NightSet + FVector(-950, -160, 0));
+	// ---- SHOT 0: Parents' Mountain Road Crash + Deer + Seamless Cliff ----
+	AccidentCar = CreateSet(*GetWorld(), *this, CrashSetOrigin);
+	AccidentRoad = CreateSet(*GetWorld(), *this, CrashSetOrigin);
+	AccidentDeer = CreateSet(*GetWorld(), *this, CrashSetOrigin + FVector(520, 320, 0));
+	AccidentPolice = CreateSet(*GetWorld(), *this, CrashSetOrigin + FVector(-1450, -170, 0));
+	AccidentCarWheels.Reset();
+	AccidentPoliceWheels.Reset();
 	if (AccidentCar && AccidentDeer && AccidentPolice && AccidentRoad && SportsCar)
 	{
-		// The cinematic wreck uses County's existing car body, glazing, and four separate wheel meshes.
-		ACountyRegionalAirport::AddMesh(*AccidentCar, SportsCar, nullptr, FVector(0, 0, 18), FVector(1.0));
-		ACountyRegionalAirport::AddMesh(*AccidentPolice, SportsCar, nullptr, FVector(0, 0, 18), FVector(1.0));
+		// Exact bounds: SM_SportsCar min Z=-2.42, wheels min/max Z=±39.27 (axle already along Y!).
+		ACountyRegionalAirport::AddMesh(*AccidentCar, SportsCar, nullptr, FVector(0, 0, 18), FVector(1.0f));
+		ACountyRegionalAirport::AddMesh(*AccidentPolice, SportsCar, nullptr, FVector(0, 0, 18), FVector(1.0f));
 		if (SportsCarGlass)
 		{
-			ACountyRegionalAirport::AddMesh(*AccidentCar, SportsCarGlass, nullptr, FVector(0, 0, 18), FVector(1.0));
-			ACountyRegionalAirport::AddMesh(*AccidentPolice, SportsCarGlass, nullptr, FVector(0, 0, 18), FVector(1.0));
+			ACountyRegionalAirport::AddMesh(*AccidentCar, SportsCarGlass, nullptr, FVector(0, 0, 18), FVector(1.0f));
+			ACountyRegionalAirport::AddMesh(*AccidentPolice, SportsCarGlass, nullptr, FVector(0, 0, 18), FVector(1.0f));
 		}
 		if (SportsCarWheel)
 		{
-			for (const float X : {-137.f, 137.f})
+			// Upright wheels! Axle is along Y so Yaw=180 flips the left rim outward (NO Roll=90!).
+			const FVector WheelOffsets[] = {
+				FVector(142.f, -86.f, SportsWheelRadiusCm),
+				FVector(142.f,  86.f, SportsWheelRadiusCm),
+				FVector(-138.f, -86.f, SportsWheelRadiusCm),
+				FVector(-138.f,  86.f, SportsWheelRadiusCm),
+			};
+			for (const FVector& WheelLoc : WheelOffsets)
 			{
-				for (const float Side : {-1.f, 1.f})
+				const FRotator UprightRot(0.f, WheelLoc.Y < 0.f ? 180.f : 0.f, 0.f);
+				if (UStaticMeshComponent* W = ACountyRegionalAirport::AddMesh(*AccidentCar, SportsCarWheel,
+					SportsCarWheelMaterial, WheelLoc, FVector(1.0f), UprightRot))
 				{
-					const FVector WheelLocation(X, Side * 67.f, 35.f);
-					const FRotator WheelRotation(0.f, 0.f, 90.f);
-					ACountyRegionalAirport::AddMesh(*AccidentCar, SportsCarWheel, SportsCarWheelMaterial,
-						WheelLocation, FVector(1.0), WheelRotation);
-					ACountyRegionalAirport::AddMesh(*AccidentPolice, SportsCarWheel, SportsCarWheelMaterial,
-						WheelLocation, FVector(1.0), WheelRotation);
+					AccidentCarWheels.Add(W);
+				}
+				if (UStaticMeshComponent* PW = ACountyRegionalAirport::AddMesh(*AccidentPolice, SportsCarWheel,
+					SportsCarWheelMaterial, WheelLoc, FVector(1.0f), UprightRot))
+				{
+					AccidentPoliceWheels.Add(PW);
 				}
 			}
 		}
 		AccidentPolice->SetActorHiddenInGame(true);
-		for (const float Side : {-60.f, 60.f})
+		for (const float Side : {-56.f, 56.f})
 		{
 			ACountyRegionalAirport::AddMesh(*AccidentPolice, Cube, Metal,
-				FVector(-12.f, Side, 146.f), FVector(.42f, .18f, .07f));
+				FVector(-12.f, Side, 134.f), FVector(.40f, .18f, .07f));
 			ACountyRegionalAirport::AddMesh(*AccidentPolice, Cube, Side < 0.f ? Brass : White,
-				FVector(-12.f, Side, 156.f), FVector(.20f, .14f, .055f));
+				FVector(-12.f, Side, 144.f), FVector(.18f, .14f, .05f));
 		}
 		PoliceBeacon = NewObject<UPointLightComponent>(AccidentPolice);
 		PoliceBeacon->SetupAttachment(AccidentPolice->GetRootComponent());
-		PoliceBeacon->SetRelativeLocation(FVector(-25, 0, 170));
+		PoliceBeacon->SetRelativeLocation(FVector(-18.f, 0.f, 175.f));
 		PoliceBeacon->SetIntensity(0.f);
-		PoliceBeacon->SetAttenuationRadius(780.f);
+		PoliceBeacon->SetAttenuationRadius(1100.f);
 		PoliceBeacon->RegisterComponent();
+
 		for (const float Side : {-63.f, 63.f})
 		{
 			USpotLightComponent* Headlight = NewObject<USpotLightComponent>(AccidentCar);
 			Headlight->SetupAttachment(AccidentCar->GetRootComponent());
-			Headlight->SetRelativeLocation(FVector(218, Side, 72));
-			Headlight->SetRelativeRotation(FRotator(-8.f, 0.f, 0.f));
-			Headlight->SetIntensity(52000.f);
-			Headlight->SetAttenuationRadius(2800.f);
-			Headlight->SetOuterConeAngle(35.f);
+			Headlight->SetRelativeLocation(FVector(238, Side, 66));
+			Headlight->SetRelativeRotation(FRotator(-6.f, 0.f, 0.f));
+			Headlight->SetIntensity(68000.f);
+			Headlight->SetAttenuationRadius(3600.f);
+			Headlight->SetOuterConeAngle(36.f);
 			Headlight->RegisterComponent();
 		}
+		// Warm interior cabin dome light so Father and Mother read clearly through windshield glass.
+		UPointLightComponent* CabinLight = NewObject<UPointLightComponent>(AccidentCar);
+		CabinLight->SetupAttachment(AccidentCar->GetRootComponent());
+		CabinLight->SetRelativeLocation(FVector(-8.f, 0.f, 118.f));
+		CabinLight->SetIntensity(360.f);
+		CabinLight->SetAttenuationRadius(260.f);
+		CabinLight->SetLightColor(FLinearColor(1.f, 0.85f, 0.62f));
+		CabinLight->SetCastShadows(false);
+		CabinLight->RegisterComponent();
+
 		if (UStaticMesh* Deer = LoadObject<UStaticMesh>(nullptr,
 			TEXT("/Game/County/Opening/Wildlife/SM_OpeningWhiteTail.SM_OpeningWhiteTail")))
 		{
-			ACountyRegionalAirport::AddMesh(*AccidentDeer, Deer, nullptr, FVector::ZeroVector, FVector(1.0));
+			ACountyRegionalAirport::AddMesh(*AccidentDeer, Deer, nullptr, FVector::ZeroVector, FVector(1.05f));
 		}
 
-		// The driving surface and forest edge use assets already used in County gameplay.
+		// Continuous highway: X = [-4500, +1200] flat at Z=0, then seamless -28° slope down to Z=-1276 at X=+3600.
 		if (Plane)
 		{
-			ACountyRegionalAirport::AddMesh(*AccidentRoad, Plane, GrassGround, FVector(-400.f, 0.f, -22.f),
-				FVector(16.f, 18.f, 1.f));
-			ACountyRegionalAirport::AddMesh(*AccidentRoad, Plane, Asphalt, FVector(0, 0, -10), FVector(15.f, 6.8f, 1.f));
-			// The road continues onto a visible 35-degree hillside with its upper lip aligned to the pavement.
-			ACountyRegionalAirport::AddMesh(*AccidentRoad, Plane, Asphalt, FVector(2060.f, 0.f, -545.f),
-				FVector(19.f, 10.5f, 1.f), FRotator(-35.f, 0.f, 0.f));
-			ACountyRegionalAirport::AddMesh(*AccidentRoad, Plane, GrassGround, FVector(2200.f, 0.f, -1160.f),
-				FVector(16.f, 18.f, 1.f));
+			ACountyRegionalAirport::AddMesh(*AccidentRoad, Plane, GrassGround,
+				FVector(-1650.f, 0.f, -8.f), FVector(57.f, 44.f, 1.f));
+			ACountyRegionalAirport::AddMesh(*AccidentRoad, Plane, Asphalt,
+				FVector(-1650.f, 0.f, 0.f), FVector(57.f, 8.2f, 1.f));
+			const float SlopeRun = 2400.f;
+			const float SlopeDrop = SlopeRun * FMath::Tan(FMath::DegreesToRadians(CliffSlopeDeg));
+			const float SlopeLength = FMath::Sqrt(SlopeRun * SlopeRun + SlopeDrop * SlopeDrop);
+			ACountyRegionalAirport::AddMesh(*AccidentRoad, Plane, GrassGround,
+				FVector(CliffLipX + SlopeRun * 0.5f, 0.f, -SlopeDrop * 0.5f - 8.f),
+				FVector(SlopeLength / 100.f, 44.f, 1.f), FRotator(-CliffSlopeDeg, 0.f, 0.f));
+			ACountyRegionalAirport::AddMesh(*AccidentRoad, Plane, Asphalt,
+				FVector(CliffLipX + SlopeRun * 0.5f, 0.f, -SlopeDrop * 0.5f),
+				FVector(SlopeLength / 100.f, 8.6f, 1.f), FRotator(-CliffSlopeDeg, 0.f, 0.f));
+			ACountyRegionalAirport::AddMesh(*AccidentRoad, Plane, GrassGround,
+				FVector(CliffLipX + SlopeRun + 1800.f, 0.f, -SlopeDrop - 8.f),
+				FVector(38.f, 48.f, 1.f));
 		}
-		for (int32 X = -1300; X <= 850; X += 620)
+		for (int32 X = -3600; X <= 1000; X += 520)
 		{
 			ACountyRegionalAirport::AddMesh(*AccidentRoad, Cube, White,
-				FVector(static_cast<float>(X), 0.f, -1.f), FVector(1.6f, .055f, .02f));
+				FVector(static_cast<float>(X), 0.f, 1.f), FVector(2.2f, .09f, .02f));
 		}
-		UStaticMesh* CliffRockA = LoadObject<UStaticMesh>(nullptr,
-			TEXT("/Game/County/Environment/Meshes/Foliage/SM_CountyForest_Rock01.SM_CountyForest_Rock01"));
-		UStaticMesh* CliffRockB = LoadObject<UStaticMesh>(nullptr,
-			TEXT("/Game/County/Environment/Meshes/Foliage/SM_CountyForest_Rock02.SM_CountyForest_Rock02"));
-		UStaticMesh* CliffRockC = LoadObject<UStaticMesh>(nullptr,
-			TEXT("/Game/County/Environment/Meshes/Foliage/SM_CountyForest_Rock03.SM_CountyForest_Rock03"));
-		UStaticMesh* CliffRocks[] = {CliffRockA, CliffRockB, CliffRockC};
-		for (int32 Index = 0; Index < 3; ++Index)
+		// Highway guardrail along both sides of the flat approach up to the cliff lip.
+		for (const float Side : {-430.f, 430.f})
 		{
-			const float X = 1490.f + Index * 510.f;
-			const float Z = -545.f + (2060.f - X) * .70f;
+			ACountyRegionalAirport::AddMesh(*AccidentRoad, Cube, Metal,
+				FVector(-1650.f, Side, 62.f), FVector(57.f, .08f, .16f));
+		}
+		UStaticMesh* CliffRocks[] = {
+			LoadObject<UStaticMesh>(nullptr, TEXT("/Game/County/Environment/Meshes/Foliage/SM_CountyForest_Rock01.SM_CountyForest_Rock01")),
+			LoadObject<UStaticMesh>(nullptr, TEXT("/Game/County/Environment/Meshes/Foliage/SM_CountyForest_Rock02.SM_CountyForest_Rock02")),
+			LoadObject<UStaticMesh>(nullptr, TEXT("/Game/County/Environment/Meshes/Foliage/SM_CountyForest_Rock03.SM_CountyForest_Rock03")),
+		};
+		for (int32 Index = 0; Index < 4; ++Index)
+		{
+			const float X = CliffLipX + 260.f + Index * 560.f;
+			const float Z = GetCrashSlopeZ(X);
 			for (const float Side : {-1.f, 1.f})
 			{
-				if (CliffRocks[Index])
+				if (UStaticMesh* Rock = CliffRocks[Index % 3])
 				{
-					ACountyRegionalAirport::AddMesh(*AccidentRoad, CliffRocks[Index], nullptr,
-						FVector(X, Side * 1010.f, Z - 60.f), FVector(2.1f + Index * .24f), FRotator(0.f, Index * 37.f, 0.f));
+					ACountyRegionalAirport::AddMesh(*AccidentRoad, Rock, nullptr,
+						FVector(X, Side * 780.f, Z - 40.f), FVector(2.3f + Index * 0.2f), FRotator(0.f, Index * 41.f, 0.f));
 				}
 			}
 		}
-		for (int32 Index = 0; Index < 5; ++Index)
+		for (int32 Index = 0; Index < 7; ++Index)
 		{
-			const float X = -1100.f + Index * 450.f;
+			const float X = -3200.f + Index * 720.f;
 			const TCHAR* TreePath = (Index % 2 == 0)
 				? TEXT("/Game/County/Environment/Meshes/OptimizedFoliage/SM_CountyTree_04.SM_CountyTree_04")
 				: TEXT("/Game/County/Environment/Meshes/OptimizedFoliage/SM_CountyTree_07.SM_CountyTree_07");
@@ -457,42 +606,29 @@ void ACountyOpeningSequence::BuildSets()
 			{
 				for (const float Side : {-1.f, 1.f})
 				{
-					const float Scale = 1.05f + static_cast<float>(Index % 3) * .08f;
 					ACountyRegionalAirport::AddMesh(*AccidentRoad, Tree, nullptr,
-						FVector(X, Side * (1120.f + static_cast<float>(Index % 3) * 90.f), -8.f),
-						FVector(Scale), FRotator(0.f, Index * 13.f, 0.f));
+						FVector(X, Side * (860.f + (Index % 3) * 140.f), -6.f),
+						FVector(1.08f + (Index % 2) * 0.14f), FRotator(0.f, Index * 23.f, 0.f));
 				}
 			}
 		}
-		for (const FVector Position : {FVector(110, -400, 330), FVector(540, 180, 220), FVector(1020, 610, 260)})
-		{
-			UPointLightComponent* Light = NewObject<UPointLightComponent>(AccidentRoad);
-			Light->SetupAttachment(AccidentRoad->GetRootComponent());
-			Light->SetRelativeLocation(Position);
-			Light->SetIntensity(850.f);
-			Light->SetAttenuationRadius(1350.f);
-			Light->SetLightColor(FLinearColor(.40f, .53f, .83f));
-			Light->RegisterComponent();
-		}
 		NightFillLight = NewObject<UPointLightComponent>(AccidentRoad);
 		NightFillLight->SetupAttachment(AccidentRoad->GetRootComponent());
-		NightFillLight->SetRelativeLocation(FVector(110, -450, 560));
-		NightFillLight->SetIntensity(44000.f);
-		NightFillLight->SetAttenuationRadius(4800.f);
-		NightFillLight->SetLightColor(FLinearColor(.78f, .84f, 1.f));
+		NightFillLight->SetRelativeLocation(FVector(-300, -520, 620));
+		NightFillLight->SetIntensity(24000.f);
+		NightFillLight->SetAttenuationRadius(5200.f);
+		NightFillLight->SetLightColor(FLinearColor(.68f, .78f, 1.f));
 		NightFillLight->SetCastShadows(false);
 		NightFillLight->RegisterComponent();
 		NightRimLight = NewObject<UPointLightComponent>(AccidentRoad);
 		NightRimLight->SetupAttachment(AccidentRoad->GetRootComponent());
-		NightRimLight->SetRelativeLocation(FVector(-1050, 520, 390));
-		NightRimLight->SetIntensity(26000.f);
-		NightRimLight->SetAttenuationRadius(4200.f);
-		NightRimLight->SetLightColor(FLinearColor(1.f, .68f, .42f));
+		NightRimLight->SetRelativeLocation(FVector(1650, -780, 480));
+		NightRimLight->SetIntensity(20000.f);
+		NightRimLight->SetAttenuationRadius(4800.f);
+		NightRimLight->SetLightColor(FLinearColor(.75f, .82f, 1.f));
 		NightRimLight->SetCastShadows(false);
 		NightRimLight->RegisterComponent();
 
-		// Use the project's configured Niagara impact burst, then keep a short, readable
-		// emissive flash and burning wreck glow in the dark crash shot.
 		CrashImpactVFX = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Variant_Combat/VFX/NS_Damage.NS_Damage"));
 		UMaterialInterface* GlowMaterial = LoadObject<UMaterialInterface>(nullptr,
 			TEXT("/Game/LevelPrototyping/Interactable/JumpPad/Assets/Materials/M_SimpleGlow.M_SimpleGlow"));
@@ -504,19 +640,19 @@ void ACountyOpeningSequence::BuildSets()
 				FVector::ZeroVector, FVector(.01f), FRotator::ZeroRotator, false);
 			if (ExplosionFlash)
 			{
-				if (UMaterialInstanceDynamic* FlashMaterial = UMaterialInstanceDynamic::Create(GlowMaterial, ExplosionFlash))
+				if (UMaterialInstanceDynamic* Mat = UMaterialInstanceDynamic::Create(GlowMaterial, ExplosionFlash))
 				{
-					FlashMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.f, .22f, .025f, 1.f));
-					ExplosionFlash->SetMaterial(0, FlashMaterial);
+					Mat->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.f, .24f, .03f, 1.f));
+					ExplosionFlash->SetMaterial(0, Mat);
 				}
 				ExplosionFlash->SetVisibility(false);
 			}
 			if (WreckFire)
 			{
-				if (UMaterialInstanceDynamic* FireMaterial = UMaterialInstanceDynamic::Create(GlowMaterial, WreckFire))
+				if (UMaterialInstanceDynamic* Mat = UMaterialInstanceDynamic::Create(GlowMaterial, WreckFire))
 				{
-					FireMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.f, .065f, .006f, 1.f));
-					WreckFire->SetMaterial(0, FireMaterial);
+					Mat->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.f, .08f, .008f, 1.f));
+					WreckFire->SetMaterial(0, Mat);
 				}
 				WreckFire->SetVisibility(false);
 			}
@@ -524,74 +660,75 @@ void ACountyOpeningSequence::BuildSets()
 		ExplosionLight = NewObject<UPointLightComponent>(AccidentRoad);
 		ExplosionLight->SetupAttachment(AccidentRoad->GetRootComponent());
 		ExplosionLight->SetIntensity(0.f);
-		ExplosionLight->SetAttenuationRadius(1900.f);
-		ExplosionLight->SetLightColor(FLinearColor(1.f, .25f, .035f));
+		ExplosionLight->SetAttenuationRadius(2400.f);
+		ExplosionLight->SetLightColor(FLinearColor(1.f, .28f, .04f));
 		ExplosionLight->SetCastShadows(false);
 		ExplosionLight->RegisterComponent();
 		WreckFireLight = NewObject<UPointLightComponent>(AccidentRoad);
 		WreckFireLight->SetupAttachment(AccidentRoad->GetRootComponent());
 		WreckFireLight->SetIntensity(0.f);
-		WreckFireLight->SetAttenuationRadius(1250.f);
-		WreckFireLight->SetLightColor(FLinearColor(1.f, .18f, .025f));
+		WreckFireLight->SetAttenuationRadius(1600.f);
+		WreckFireLight->SetLightColor(FLinearColor(1.f, .22f, .03f));
 		WreckFireLight->SetCastShadows(false);
 		WreckFireLight->RegisterComponent();
-	}
-	if (AccidentCar)
-	{
-		// Father drives on the left; Mother rides in the passenger seat beside him.
-		StageSpeaker(*AccidentCar, FVector(-20.f, -30.f, 108.f), FRotator::ZeroRotator, 1, 8, 6, DriverPose);
-		StageSpeaker(*AccidentCar, FVector(-20.f, 30.f, 108.f), FRotator::ZeroRotator, 0, 5, 10, DriverPose);
+
+		// Distinct Father & Mother skins seated cleanly inside the car cabin.
+		StageSpeaker(*AccidentCar, FVector(-20.f, -32.f, 102.f), FRotator::ZeroRotator, 1, 1, 6, 3, 0, 0, 0,
+			FLinearColor(0.14f, 0.28f, 0.18f), FLinearColor(0.16f, 0.18f, 0.22f),
+			static_cast<int32>(ECountyCharacterOutfitPreset::Custom), DriverPose);
+		StageSpeaker(*AccidentCar, FVector(-20.f,  32.f, 102.f), FRotator::ZeroRotator, 0, 2, 4, 2, 0, 0, 0,
+			FLinearColor(0.48f, 0.13f, 0.18f), FLinearColor(0.18f, 0.20f, 0.26f),
+			static_cast<int32>(ECountyCharacterOutfitPreset::Custom), DriverPose);
 	}
 
-	// The funeral and lawyer's office share a backstage lot, with separate camera sightlines.
-	ACountyRegionalAirport::AddMesh(*Sets, Cube, Stone, FVector(-160, 0, -12), FVector(13, 10, .25));
-	ACountyRegionalAirport::AddMesh(*Sets, Cube, Wood, FVector(170, 430, 154), FVector(8.4, .3, 3.4));
-	ACountyRegionalAirport::AddMesh(*Sets, Cube, Stone, FVector(588, 96, 150), FVector(.24, 6.4, 3.3));
-	for (int32 Beam = -220; Beam < 565; Beam += 95)
+	// ---- SHOT 2: Enclosed Funeral Chapel (4 walls + ceiling + balanced lighting) ----
+	ACountyRegionalAirport::AddMesh(*Sets, Cube, Stone, FVector(0, 0, -12), FVector(16, 14, .24));
+	ACountyRegionalAirport::AddMesh(*Sets, Cube, Plaster, FVector(0, 0, 355), FVector(16, 14, .22));
+	ACountyRegionalAirport::AddMesh(*Sets, Cube, Wood, FVector(0, 520, 175), FVector(16, .28, 3.6));
+	ACountyRegionalAirport::AddMesh(*Sets, Cube, Plaster, FVector(-780, 0, 175), FVector(.28, 14, 3.6));
+	ACountyRegionalAirport::AddMesh(*Sets, Cube, Plaster, FVector(780, 0, 175), FVector(.28, 14, 3.6));
+	ACountyRegionalAirport::AddMesh(*Sets, Cube, Plaster, FVector(0, -680, 175), FVector(16, .28, 3.6));
+	for (int32 Beam = -660; Beam <= 660; Beam += 110)
 	{
-		ACountyRegionalAirport::AddMesh(*Sets, Cube, Wood, FVector(Beam, 404, 161), FVector(.055, .16, 3.f));
+		ACountyRegionalAirport::AddMesh(*Sets, Cube, Wood, FVector(Beam, 500, 175), FVector(.08f, .18f, 3.4f));
 	}
-	ACountyRegionalAirport::AddMesh(*Sets, Cube, Wood, FVector(-8, 267, 50), FVector(.82, .55, 1.f));
-	ACountyRegionalAirport::AddMesh(*Sets, Cube, Wood, FVector(-8, 267, 102), FVector(.96, .71, .1), FRotator(9, 0, 0));
-	ACountyRegionalAirport::AddMesh(*Sets, Cube, White, FVector(-8, 264, 109), FVector(.51, .38, .035), FRotator(9, 0, 0));
-		StageSpeaker(*Sets, FVector(-8, 324, 110), FRotator(0, -90, 0), 0, 5, 10);
-	for (const FVector& LightPosition : {FVector(-130, 270, 235), FVector(95, 210, 185)})
+	ACountyRegionalAirport::AddMesh(*Sets, Cube, Wood, FVector(0, 290, 50), FVector(.86, .58, 1.0));
+	ACountyRegionalAirport::AddMesh(*Sets, Cube, Wood, FVector(0, 290, 102), FVector(1.0, .74, .10), FRotator(9, 0, 0));
+	ACountyRegionalAirport::AddMesh(*Sets, Cube, White, FVector(0, 286, 109), FVector(.52, .38, .035), FRotator(9, 0, 0));
+	// Distinct Eulogist skin (different from Mother, Father, and Lawyer).
+	StageSpeaker(*Sets, FVector(0, 355, 92), FRotator(0, -90, 0), 0, 5, 1, 1, 3, 0, 0,
+		FLinearColor(0.08f, 0.08f, 0.10f), FLinearColor(0.06f, 0.06f, 0.08f));
+	for (const FVector& Pos : {FVector(-260, -180, 290), FVector(260, 160, 290), FVector(0, -340, 260)})
 	{
-		UPointLightComponent* FuneralLight = NewObject<UPointLightComponent>(Sets);
-		FuneralLight->SetupAttachment(Sets->GetRootComponent());
-		FuneralLight->SetRelativeLocation(LightPosition);
-		FuneralLight->SetIntensity(1050.f);
-		FuneralLight->SetAttenuationRadius(900.f);
-		FuneralLight->SetLightColor(FLinearColor(1.f, .86f, .71f));
-		FuneralLight->SetCastShadows(false);
-		FuneralLight->RegisterComponent();
+		UPointLightComponent* ChapelLight = NewObject<UPointLightComponent>(Sets);
+		ChapelLight->SetupAttachment(Sets->GetRootComponent());
+		ChapelLight->SetRelativeLocation(Pos);
+		ChapelLight->SetIntensity(950.f);
+		ChapelLight->SetAttenuationRadius(1250.f);
+		ChapelLight->SetLightColor(FLinearColor(1.f, .88f, .74f));
+		ChapelLight->SetCastShadows(false);
+		ChapelLight->RegisterComponent();
 	}
-	for (const float X : {-112.f, 112.f})
+	for (const float X : {-125.f, 125.f})
 	{
-		ACountyRegionalAirport::AddMesh(*Sets, Cube, Metal, FVector(X, 21, 17), FVector(.81, 1.71, .32));
-		ACountyRegionalAirport::AddMesh(*Sets, Cube, Wood, FVector(X, 21, 46), FVector(.74, 2.03, .34));
-		ACountyRegionalAirport::AddMesh(*Sets, Cube, Wood, FVector(X, 21, 67), FVector(.81, 2.13, .105));
-		ACountyRegionalAirport::AddMesh(*Sets, Cube, Brass, FVector(X, 21, 73), FVector(.81, 2.13, .011));
-		ACountyRegionalAirport::AddMesh(*Sets, Sphere, Wood, FVector(X, 21, 73), FVector(.8, 2.12, .36));
-		ACountyRegionalAirport::AddMesh(*Sets, Cube, Brass, FVector(X, -32, 88), FVector(.32, .17, .014));
-		for (const float Side : {-1.f, 1.f})
-		{
-			for (const float Y : {-50.f, 25.f, 94.f})
-			{
-				ACountyRegionalAirport::AddMesh(*Sets, Cube, Brass, FVector(X + Side * 38, Y, 50), FVector(.045, .23, .115));
-				ACountyRegionalAirport::AddMesh(*Sets, Cylinder, Brass, FVector(X + Side * 43, Y, 46), FVector(.05, .05, .4), FacesCamera + FRotator(90, 0, 0));
-			}
-		}
-		ACountyRegionalAirport::AddMesh(*Sets, Flowers, nullptr, FVector(X, 72, 89), FVector(.37, .32, .24));
-		ACountyRegionalAirport::AddMesh(*Sets, Flowers, nullptr, FVector(X - 12, 88, 85), FVector(.27, .29, .20), FRotator(0, 35, 0));
+		ACountyRegionalAirport::AddMesh(*Sets, Cube, Metal, FVector(X, 45, 17), FVector(.81, 1.71, .32));
+		ACountyRegionalAirport::AddMesh(*Sets, Cube, Wood, FVector(X, 45, 46), FVector(.74, 2.03, .34));
+		ACountyRegionalAirport::AddMesh(*Sets, Cube, Wood, FVector(X, 45, 67), FVector(.81, 2.13, .105));
+		ACountyRegionalAirport::AddMesh(*Sets, Cube, Brass, FVector(X, 45, 73), FVector(.81, 2.13, .011));
+		ACountyRegionalAirport::AddMesh(*Sets, Sphere, Wood, FVector(X, 45, 73), FVector(.8, 2.12, .36));
+		ACountyRegionalAirport::AddMesh(*Sets, Flowers, nullptr, FVector(X, 95, 89), FVector(.37, .32, .24));
 	}
 
-	const FVector Office(670, 900, 0);
-	// Reuse the already-integrated, attributed courthouse shell as the exterior
-	// establishing shot for the estate-law office.
-	// Keep the real courthouse facade on its own cinematic pad. The office interior
-	// stays at Office so the two sets cannot intersect in the lawyer camera.
-	const FVector LawyerExterior = Office + FVector(4700.f, 0.f, 0.f);
+	// ---- SHOT 3A: Lawyer Exterior (Real Building in Bright Daylight) ----
+	if (Plane)
+	{
+		ACountyRegionalAirport::AddMesh(*Sets, Plane, GrassGround,
+			LawyerExteriorOrigin - FuneralOrigin + FVector(0.f, 0.f, -18.f), FVector(220.f, 220.f, 1.f),
+			FRotator::ZeroRotator, false);
+		ACountyRegionalAirport::AddMesh(*Sets, Plane, Stone,
+			LawyerExteriorOrigin - FuneralOrigin + FVector(0.f, -450.f, -6.f), FVector(28.f, 26.f, 1.f),
+			FRotator::ZeroRotator, false);
+	}
 	if (UClass* CourthouseClass = LoadClass<AActor>(nullptr,
 		TEXT("/Game/Buildings04/Buildings/Bp_Building05.Bp_Building05_C")))
 	{
@@ -600,171 +737,123 @@ void ACountyOpeningSequence::BuildSets()
 		BuildingSpawn.ObjectFlags |= RF_Transient;
 		BuildingSpawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		LawyerBuilding = GetWorld()->SpawnActor<AActor>(CourthouseClass,
-			Sets->GetActorLocation() + LawyerExterior, FRotator(0.f, 90.f, 0.f), BuildingSpawn);
+			LawyerExteriorOrigin, FRotator(0.f, 90.f, 0.f), BuildingSpawn);
 		if (LawyerBuilding)
 		{
 			LawyerBuilding->SetActorScale3D(FVector(1.4f));
 			LawyerBuilding->SetActorEnableCollision(false);
-			LawyerBuilding->SetActorHiddenInGame(true);
-			ACountyRegionalAirport::AddMesh(*Sets, Cube, Stone, LawyerExterior + FVector(0, 0, -12), FVector(16, 18, .24f),
+			// Clean sign plaque mounted high above the front entry roofline.
+			ACountyRegionalAirport::AddMesh(*Sets, Cube, Wood,
+				LawyerExteriorOrigin - FuneralOrigin + FVector(0.f, -920.f, 610.f), FVector(6.2f, .22f, .95f),
 				FRotator::ZeroRotator, false);
 			ACountyRegionalAirport::AddSign(*Sets, TEXT("HARRIS & PIKE   |   ESTATE LAW"),
-				LawyerExterior + FVector(0, -1050, 405), 30.f, FacesCamera, FColor(53, 48, 39));
-			UPointLightComponent* FacadeFill = NewObject<UPointLightComponent>(Sets);
-			FacadeFill->SetupAttachment(Sets->GetRootComponent());
-			FacadeFill->SetRelativeLocation(LawyerExterior + FVector(0.f, -850.f, 1050.f));
-			FacadeFill->SetIntensity(18000.f);
-			FacadeFill->SetAttenuationRadius(5200.f);
-			FacadeFill->SetLightColor(FLinearColor(1.f, .91f, .77f));
-			FacadeFill->SetCastShadows(false);
-			FacadeFill->RegisterComponent();
+				LawyerExteriorOrigin - FuneralOrigin + FVector(0.f, -940.f, 610.f), 32.f, FacesCamera,
+				FColor(242, 225, 178));
 		}
 	}
-	else
-	{
-		UE_LOG(LogTP_VehicleAdv, Warning,
-			TEXT("CountyOpening: licensed Buildings04 courthouse shell could not be loaded for the lawyer exterior."));
-	}
-	// A full civic office room with a framed entry, proper side walls, ceiling,
-	// windows, steps, and a named estate-law practice replaces the bare box room.
-	ACountyRegionalAirport::AddMesh(*Sets, Cube, Stone, Office + FVector(0, 0, -12), FVector(8, 7, .25));
-	ACountyRegionalAirport::AddMesh(*Sets, Cube, Stone, Office + FVector(0, 0, 326), FVector(8.4, 7.4, .18));
+
+	// ---- SHOT 3B: Isolated Enclosed Lawyer's Office Interior (miles from bus stop!) ----
+	ACountyRegionalAirport::AddMesh(*LawyerInterior, Cube, Wood, FVector(0, 0, -12), FVector(12, 10, .24));
+	ACountyRegionalAirport::AddMesh(*LawyerInterior, Cube, Plaster, FVector(0, 0, 345), FVector(12.2, 10.2, .22));
+	ACountyRegionalAirport::AddMesh(*LawyerInterior, Cube, Plaster, FVector(0, 480, 170), FVector(12.2, .24, 3.5));
+	ACountyRegionalAirport::AddMesh(*LawyerInterior, Cube, Plaster, FVector(0, -480, 170), FVector(12.2, .24, 3.5));
+	ACountyRegionalAirport::AddMesh(*LawyerInterior, Cube, Plaster, FVector(-590, 0, 170), FVector(.24, 10.2, 3.5));
+	ACountyRegionalAirport::AddMesh(*LawyerInterior, Cube, Plaster, FVector(590, 0, 170), FVector(.24, 10.2, 3.5));
+	// Walnut wainscoting along back wall + framed diplomas
+	ACountyRegionalAirport::AddMesh(*LawyerInterior, Cube, Wood, FVector(0, 466, 62), FVector(11.6, .08, 1.24));
 	for (const float Side : {-1.f, 1.f})
 	{
-		ACountyRegionalAirport::AddMesh(*Sets, Cube, Stone,
-			Office + FVector(Side * 785.f, 0.f, 150.f), FVector(.22f, 7.f, 3.1f));
-		ACountyRegionalAirport::AddMesh(*Sets, Cube, Wood,
-			Office + FVector(Side * 710.f, -345.f, 150.f), FVector(1.5f, .26f, 3.1f));
-		ACountyRegionalAirport::AddMesh(*Sets, Cube, Stone,
-			Office + FVector(Side * 400.f, 308.f, 150.f), FVector(4.f, .23f, 3.1f));
-		ACountyRegionalAirport::AddMesh(*Sets, Cube, Metal,
-			Office + FVector(Side * 250.f, 283.f, 166.f), FVector(1.12f, .035f, 1.23f), FRotator::ZeroRotator, false);
-		ACountyRegionalAirport::AddMesh(*Sets, Cube, Brass,
-			Office + FVector(Side * 250.f, 263.f, 166.f), FVector(1.2f, .05f, 1.31f), FRotator::ZeroRotator, false);
+		ACountyRegionalAirport::AddMesh(*LawyerInterior, Cube, Brass, FVector(Side * 220.f, 462.f, 210.f), FVector(.95f, .04f, .72f), FRotator::ZeroRotator, false);
+		ACountyRegionalAirport::AddMesh(*LawyerInterior, Cube, White, FVector(Side * 220.f, 458.f, 210.f), FVector(.82f, .03f, .60f), FRotator::ZeroRotator, false);
+		// Client wingback chairs flanking the player view
+		ACountyRegionalAirport::AddMesh(*LawyerInterior, Cube, Wood, FVector(Side * 240.f, -95.f, 38.f), FVector(.78f, .72f, .76f));
+		ACountyRegionalAirport::AddMesh(*LawyerInterior, Cube, Wood, FVector(Side * 240.f, -95.f, 84.f), FVector(.84f, .78f, .09f));
 	}
-	ACountyRegionalAirport::AddMesh(*Sets, Cube, Stone, Office + FVector(0, 308, 20), FVector(4, .23, .4));
-	ACountyRegionalAirport::AddMesh(*Sets, Cube, Stone, Office + FVector(0, 308, 282), FVector(4, .23, .46));
-	ACountyRegionalAirport::AddMesh(*Sets, Cube, Wood, Office + FVector(0, -345, 296), FVector(8.25, .27, .28));
-	ACountyRegionalAirport::AddMesh(*Sets, Cube, Metal, Office + FVector(0, -355, 184), FVector(2.65, .08, .035), FRotator::ZeroRotator, false);
-	ACountyRegionalAirport::AddMesh(*Sets, Cube, Stone, Office + FVector(0, -500, -3), FVector(4.4, .75, .09));
-	ACountyRegionalAirport::AddMesh(*Sets, Cube, Stone, Office + FVector(0, -625, -9), FVector(5.1, .82, .08));
-	ACountyRegionalAirport::AddSign(*Sets, TEXT("WILLOW & PIKE   |   ESTATE LAW"),
-		Office + FVector(0, -375, 313), 22.f, FacesCamera, FColor(47, 43, 34));
-	ACountyRegionalAirport::AddMesh(*Sets, Cube, Wood, Office + FVector(0, 0, 41), FVector(2.1, .84, .86));
-	ACountyRegionalAirport::AddMesh(*Sets, Cube, White, Office + FVector(-18, -7, 85), FVector(.42, .27, .015));
-	ACountyRegionalAirport::AddMesh(*Sets, Cube, Brass, Office + FVector(-1, -19, 88), FVector(.148, .032, .023),
-		FRotator(0, -24, 0));
-	ACountyRegionalAirport::AddMesh(*Sets, Cylinder, Brass, Office + FVector(-8, -16, 88), FVector(.06, .06, .024));
-	ACountyRegionalAirport::AddMesh(*Sets, Cube, Brass, Office + FVector(5, -23, 88), FVector(.04, .053, .023));
-	ACountyRegionalAirport::AddMesh(*Sets, Cube, Metal, Office + FVector(-65, 20, 106), FVector(.044, .044, .41));
-	ACountyRegionalAirport::AddMesh(*Sets, Sphere, Brass, Office + FVector(90, 34, 119), FVector(.15, .15, .12));
-	// Client seating, a filing cabinet, certificates, and books give the room
-	// enough everyday detail to read as an occupied law practice.
-	for (const float Side : {-1.f, 1.f})
+	// Executive walnut desk + estate folder + brass key + banker lamp
+	ACountyRegionalAirport::AddMesh(*LawyerInterior, Cube, Wood, FVector(0, 65, 39), FVector(2.6, .95, .78));
+	ACountyRegionalAirport::AddMesh(*LawyerInterior, Cube, White, FVector(-30, 48, 80), FVector(.46, .30, .02));
+	ACountyRegionalAirport::AddMesh(*LawyerInterior, Cube, Brass, FVector(18, 46, 82), FVector(.16, .04, .025), FRotator(0, -24, 0));
+	ACountyRegionalAirport::AddMesh(*LawyerInterior, Cylinder, Brass, FVector(8, 50, 82), FVector(.065, .065, .025));
+	ACountyRegionalAirport::AddMesh(*LawyerInterior, Cylinder, Brass, FVector(-95, 78, 98), FVector(.07, .07, .36));
+	ACountyRegionalAirport::AddMesh(*LawyerInterior, Sphere, Brass, FVector(-95, 78, 118), FVector(.16, .16, .11));
+	// Tall bookcase with law volumes
+	ACountyRegionalAirport::AddMesh(*LawyerInterior, Cube, Wood, FVector(415, 420, 125), FVector(2.2, .45, 2.5));
+	for (int32 Shelf = 0; Shelf < 4; ++Shelf)
 	{
-		ACountyRegionalAirport::AddMesh(*Sets, Cube, Wood, Office + FVector(Side * 335.f, -35.f, 41.f), FVector(.8f, .72f, .82f));
-		ACountyRegionalAirport::AddMesh(*Sets, Cube, Wood, Office + FVector(Side * 335.f, -35.f, 88.f), FVector(.86f, .76f, .09f));
-		ACountyRegionalAirport::AddMesh(*Sets, Cube, Brass, Office + FVector(Side * 250.f, 308.f, 275.f), FVector(.72f, .025f, .57f), FRotator::ZeroRotator, false);
-	}
-	ACountyRegionalAirport::AddMesh(*Sets, Cube, Wood, Office + FVector(535.f, 228.f, 68.f), FVector(.76f, .42f, 1.3f));
-	for (int32 Shelf = 0; Shelf < 3; ++Shelf)
-	{
-		ACountyRegionalAirport::AddMesh(*Sets, Cube, Brass,
-			Office + FVector(535.f, 228.f, 29.f + Shelf * 38.f), FVector(.79f, .44f, .035f));
-		for (int32 Book = 0; Book < 5; ++Book)
+		for (int32 Book = 0; Book < 6; ++Book)
 		{
 			const FLinearColor BookColors[] = {FLinearColor(.18f, .29f, .24f), FLinearColor(.44f, .19f, .12f),
-				FLinearColor(.22f, .27f, .36f), FLinearColor(.66f, .47f, .22f), FLinearColor(.33f, .25f, .38f)};
-			UStaticMeshComponent* BookMesh = ACountyRegionalAirport::AddMesh(*Sets, Cube, Wood,
-				Office + FVector(485.f + Book * 22.f, 205.f, 47.f + Shelf * 38.f), FVector(.08f, .22f, .30f),
-				FRotator(0.f, 0.f, 0.f), false);
-			if (BookMesh)
+				FLinearColor(.22f, .27f, .36f), FLinearColor(.66f, .47f, .22f), FLinearColor(.33f, .25f, .38f), FLinearColor(.42f, .35f, .20f)};
+			if (UStaticMeshComponent* BookMesh = ACountyRegionalAirport::AddMesh(*LawyerInterior, Cube, White,
+				FVector(340.f + Book * 28.f, 400.f, 52.f + Shelf * 48.f), FVector(.14f, .28f, .36f), FRotator::ZeroRotator, false))
 			{
-				if (UMaterialInstanceDynamic* BookMaterial = UMaterialInstanceDynamic::Create(White, BookMesh))
+				if (UMaterialInstanceDynamic* BookMat = UMaterialInstanceDynamic::Create(White, BookMesh))
 				{
-					BookMaterial->SetVectorParameterValue(TEXT("BaseColor"), BookColors[Book]);
-					BookMaterial->SetVectorParameterValue(TEXT("Color"), BookColors[Book]);
-					BookMesh->SetMaterial(0, BookMaterial);
+					BookMat->SetVectorParameterValue(TEXT("BaseColor"), BookColors[Book]);
+					BookMat->SetVectorParameterValue(TEXT("Color"), BookColors[Book]);
+					BookMesh->SetMaterial(0, BookMat);
 				}
 			}
 		}
 	}
-	ACountyRegionalAirport::AddMesh(*Sets, Cylinder, Brass, Office + FVector(-78.f, -24.f, 89.f),
-		FVector(.09f, .09f, .15f), FRotator::ZeroRotator, false);
-	StageSpeaker(*Sets, Office + FVector(0, 110, 110), FRotator(0.f, -130.f, 0.f), 1, 8, 6);
-	UPointLightComponent* DeskLight = NewObject<UPointLightComponent>(Sets);
-	DeskLight->SetupAttachment(Sets->GetRootComponent());
-	DeskLight->SetRelativeLocation(Office + FVector(-130, -110, 235));
-	DeskLight->SetIntensity(420.f);
-	DeskLight->SetAttenuationRadius(1100.f);
-	DeskLight->SetLightColor(FLinearColor(1.f, .86f, .72f));
-	DeskLight->SetCastShadows(false);
-	DeskLight->RegisterComponent();
-
-	// The coach is staged outdoors in daylight: grass and pavement at wheel height,
-	// a blue sky horizon, distant County trees, and broad soft fill on the bus.
-	ACountyRegionalAirport::AddMesh(*Coach, Plane, GrassGround, FVector(0, 0, -24), FVector(78, 55, 1),
-		FRotator::ZeroRotator, false);
-	ACountyRegionalAirport::AddMesh(*Coach, Plane, Asphalt, FVector(0, 0, 0), FVector(27, 5.2, 1),
-		FRotator::ZeroRotator, false);
-	UStaticMeshComponent* DaySky = ACountyRegionalAirport::AddMesh(*Coach, Plane, Glow,
-		FVector(0, 3800, 1120), FVector(64, 30, 1), FRotator(90, 0, 0), false);
-	if (DaySky && Glow)
+	// Distinct male Estate Lawyer skin standing squarely on floor behind desk!
+	StageSpeaker(*LawyerInterior, FVector(0.f, 175.f, 92.f), FRotator(0.f, -90.f, 0.f), 1, 8, 7, 1, 3, 0, 0,
+		FLinearColor(0.09f, 0.16f, 0.30f), FLinearColor(0.08f, 0.10f, 0.14f));
+	for (const FVector& Pos : {FVector(-160, -140, 265), FVector(180, 160, 265)})
 	{
-		if (UMaterialInstanceDynamic* SkyMaterial = UMaterialInstanceDynamic::Create(Glow, DaySky))
-		{
-			SkyMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor(.12f, .31f, .58f, 1.f));
-			DaySky->SetMaterial(0, SkyMaterial);
-		}
+		UPointLightComponent* OfficeLight = NewObject<UPointLightComponent>(LawyerInterior);
+		OfficeLight->SetupAttachment(LawyerInterior->GetRootComponent());
+		OfficeLight->SetRelativeLocation(Pos);
+		OfficeLight->SetIntensity(1150.f);
+		OfficeLight->SetAttenuationRadius(1200.f);
+		OfficeLight->SetLightColor(FLinearColor(1.f, .90f, .76f));
+		OfficeLight->SetCastShadows(false);
+		OfficeLight->RegisterComponent();
 	}
-	for (const FVector& TreePosition : {FVector(-1180, 2550, 0), FVector(1260, 2680, 0),
-		FVector(-1860, 3060, 0), FVector(1820, 3190, 0)})
+
+	// ---- SHOT 4: Daytime Greyhound Coach Highway (STATIC scenery, MOVING Blender bus!) ----
+	if (Plane)
 	{
-		const TCHAR* TreePath = TreePosition.X < 0.f
+		ACountyRegionalAirport::AddMesh(*CoachSet, Plane, GrassGround, FVector(0, 0, -12), FVector(450.f, 450.f, 1.f),
+			FRotator::ZeroRotator, false);
+		ACountyRegionalAirport::AddMesh(*CoachSet, Plane, Asphalt, FVector(0, 0, 0), FVector(220.f, 9.5f, 1.f),
+			FRotator::ZeroRotator, false);
+	}
+	for (int32 X = -4500; X <= 4500; X += 620)
+	{
+		ACountyRegionalAirport::AddMesh(*CoachSet, Cube, White, FVector(static_cast<float>(X), 0.f, 1.f), FVector(2.4f, .10f, .02f));
+	}
+	// Paved sidewalk curb + modern bus shelter canopy + bench + sign + trees
+	ACountyRegionalAirport::AddMesh(*CoachSet, Cube, Stone, FVector(0, 560, 8), FVector(32.f, 3.2f, .24f), FRotator::ZeroRotator, false);
+	ACountyRegionalAirport::AddMesh(*CoachSet, Cube, Metal, FVector(0, 680, 185), FVector(14.f, .28f, 3.5f), FRotator::ZeroRotator, false);
+	ACountyRegionalAirport::AddMesh(*CoachSet, Cube, Metal, FVector(0, 540, 355), FVector(14.4f, 3.2f, .18f), FRotator::ZeroRotator, false);
+	ACountyRegionalAirport::AddMesh(*CoachSet, Cube, Wood, FVector(0, 610, 50), FVector(4.6f, .72f, .16f), FRotator::ZeroRotator, false);
+	ACountyRegionalAirport::AddSign(*CoachSet, TEXT("DEPARTURES   /   AIRPORT EXPRESS"), FVector(0, 662, 290), 34.f, FacesCamera,
+		FColor(240, 240, 240));
+	for (const FVector& TreePos : {FVector(-1400, 1080, -8), FVector(1350, 1140, -8), FVector(-2600, 1450, -8), FVector(2500, 1480, -8),
+		FVector(-750, 2200, -8), FVector(850, 2400, -8)})
+	{
+		const TCHAR* TreePath = TreePos.X < 0.f
 			? TEXT("/Game/County/Environment/Meshes/OptimizedFoliage/SM_CountyTree_04.SM_CountyTree_04")
 			: TEXT("/Game/County/Environment/Meshes/OptimizedFoliage/SM_CountyTree_07.SM_CountyTree_07");
 		if (UStaticMesh* Tree = LoadObject<UStaticMesh>(nullptr, TreePath))
 		{
-			ACountyRegionalAirport::AddMesh(*Coach, Tree, nullptr, TreePosition, FVector(1.1f),
-				FRotator(0.f, TreePosition.X * .03f, 0.f), false);
+			ACountyRegionalAirport::AddMesh(*CoachSet, Tree, nullptr, TreePos, FVector(1.18f),
+				FRotator(0.f, TreePos.X * 0.03f, 0.f), false);
 		}
 	}
-	for (const FVector& LightPosition : {FVector(-220, -550, 480), FVector(250, 120, 560), FVector(-260, 1000, 450)})
+
+	if (BusMesh)
 	{
-		UPointLightComponent* DayFill = NewObject<UPointLightComponent>(Coach);
-		DayFill->SetupAttachment(Coach->GetRootComponent());
-		DayFill->SetRelativeLocation(LightPosition);
-		DayFill->SetIntensity(2800.f);
-		DayFill->SetAttenuationRadius(3200.f);
-		DayFill->SetLightColor(FLinearColor(1.f, .91f, .78f));
-		DayFill->SetCastShadows(false);
-		DayFill->RegisterComponent();
+		// Blender-authored highway coach (1239 x 318 x 365 cm, +X forward, tires at Z=0).
+		ACountyRegionalAirport::AddMesh(*Coach, BusMesh, nullptr, FVector::ZeroVector, FVector(1.0f), FRotator::ZeroRotator, false);
 	}
-	ACountyRegionalAirport::AddMesh(*Coach, Cube, Metal, FVector(0, 0, 63), FVector(10.9, 2.35, .56));
-	ACountyRegionalAirport::AddMesh(*Coach, Cube, White, FVector(0, 0, 121), FVector(10.75, 2.37, 1.1));
-	ACountyRegionalAirport::AddMesh(*Coach, Cube, Metal, FVector(0, 0, 201), FVector(10.67, 2.3, .89));
-	ACountyRegionalAirport::AddMesh(*Coach, Sphere, White, FVector(15, 0, 244), FVector(10.75, 2.34, .63));
-	ACountyRegionalAirport::AddMesh(*Coach, Cube, White, FVector(8, 0, 182), FVector(10.6, 2.36, .06));
-	for (const float X : {-387.f, 350.f})
+	else
 	{
-		for (const float Y : {-101.f, 101.f})
-		{
-			ACountyRegionalAirport::AddMesh(*Coach, Cylinder, Metal, FVector(X, Y, 47), FVector(1, 1, .36),
-				FRotator(0, 0, 90));
-		}
+		UE_LOG(LogTP_VehicleAdv, Error, TEXT("CountyOpening: missing Blender coach mesh SM_CountyGreyhoundBus."));
+		ACountyRegionalAirport::AddMesh(*Coach, Cube, White, FVector(0, 0, 150), FVector(12, 2.5, 3));
 	}
-	for (int32 Frame = -485; Frame <= 460; Frame += 118)
-	{
-		ACountyRegionalAirport::AddMesh(*Coach, Cube, White, FVector(Frame, -115, 209), FVector(.07, .06, .75));
-	}
-	ACountyRegionalAirport::AddMesh(*Coach, Cube, Metal, FVector(375, -121, 116), FVector(.87, .065, 1.31));
-	ACountyRegionalAirport::AddSign(*Coach, TEXT("Greyhound"), FVector(-100, -121, 128), 51.f, FacesCamera,
-		FColor(36, 67, 119));
-	ACountyRegionalAirport::AddSign(*Coach, TEXT("AIRPORT EXPRESS"), FVector(489, -117, 211), 10.f, FacesCamera);
 	Coach->SetActorHiddenInGame(true);
-	ACountyRegionalAirport::AddMesh(*Sets, Cube, Stone, FVector(1300, 1580, -12), FVector(30, 8, .24));
-	ACountyRegionalAirport::AddMesh(*Sets, Cube, Metal, FVector(1570, 2150, 175), FVector(16, .36, 3.5));
-	ACountyRegionalAirport::AddSign(*Sets, TEXT("DEPARTURES  /  AIRPORT COACH"), FVector(1480, 2126, 290), 37.f, FacesCamera);
 }
 
 void ACountyOpeningSequence::StartShot(int32 Index)
@@ -797,6 +886,7 @@ void ACountyOpeningSequence::StartShot(int32 Index)
 	switch (Shot)
 	{
 	case 0:
+		ApplyLightingMood(false);
 		PlaceVisitor(FVector::ZeroVector, FVector::ZeroVector, false);
 		HideOverlay();
 		bMotherDriveLinePlayed = false;
@@ -805,8 +895,10 @@ void ACountyOpeningSequence::StartShot(int32 Index)
 		bCrashSkidPlayed = false;
 		bCrashImpactPlayed = false;
 		bCrashBurstPlayed = false;
+		WheelSpinAngle = 0.f;
 		break;
 	case 1:
+		ApplyLightingMood(false);
 		PlaceVisitor(FVector::ZeroVector, FVector::ZeroVector, false);
 		HideOverlay();
 		if (USoundBase* Ring = LoadObject<USoundBase>(nullptr, TEXT("/Game/County/Audio/SFX/SFX_Phone_Ring.SFX_Phone_Ring")))
@@ -815,9 +907,10 @@ void ACountyOpeningSequence::StartShot(int32 Index)
 		}
 		break;
 	case 2:
+		ApplyLightingMood(true);
 		PlaceVisitor(
-			Sets->GetActorLocation() + FVector(-245.f, -155.f, 110.f),
-			Sets->GetActorLocation() + FVector(-8.f, 324.f, 145.f),
+			FuneralOrigin + FVector(-245.f, -150.f, 92.f),
+			FuneralOrigin + FVector(0.f, 355.f, 145.f),
 			true);
 		bPlayedGrief = false;
 		ShowObjective(LOCTEXT("Eulogist", "Eulogist"), LOCTEXT("EulogyFirst",
@@ -825,21 +918,24 @@ void ACountyOpeningSequence::StartShot(int32 Index)
 		Voice = TEXT("VO_FuneralEulogy");
 		break;
 	case 3:
+		ApplyLightingMood(true);
 		PlaceVisitor(
-			Sets->GetActorLocation() + FVector(420.f, 735.f, 110.f),
-			Sets->GetActorLocation() + FVector(670.f, 1010.f, 150.f),
+			LawyerInteriorOrigin + FVector(-140.f, -130.f, 92.f),
+			LawyerInteriorOrigin + FVector(0.f, 175.f, 148.f),
 			true);
 		ShowObjective(LOCTEXT("Lawyer", "Estate lawyer"), LOCTEXT("LawyerFirst",
 			"I’m sorry. Both your parents died before they could finish selling the old shop. The estate is settled."));
 		Voice = TEXT("VO_LawyerInheritance");
 		break;
 	case 4:
+		ApplyLightingMood(true);
 		Coach->SetActorHiddenInGame(false);
-		Coach->SetActorLocation(Sets->GetActorLocation() + FVector(1070.f, 6000.f, 0.f));
+		Coach->SetActorLocation(CoachSetOrigin + FVector(-2800.f, 0.f, 0.f));
 		PlaceVisitor(FVector::ZeroVector, FVector::ZeroVector, false);
 		HideOverlay();
 		break;
 	case 5:
+		ApplyLightingMood(true);
 		Coach->SetActorHiddenInGame(true);
 		PlaceVisitor(FVector::ZeroVector, FVector::ZeroVector, false);
 		HideOverlay();
@@ -855,7 +951,7 @@ void ACountyOpeningSequence::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	APlayerController* Player = Viewer.Get();
-	if (!Player || !CinematicAirport || !Camera || !Sets || !Coach)
+	if (!Player || !CinematicAirport || !Camera || !Sets || !LawyerInterior || !CoachSet || !Coach)
 	{
 		FinishFilm();
 		return;
@@ -880,102 +976,107 @@ void ACountyOpeningSequence::Tick(float DeltaSeconds)
 	{
 	case 0:
 	{
-		const FVector Road = AccidentRoad ? AccidentRoad->GetActorLocation() : FVector(-22000.f, 0.f, 8.f);
-		const float Drive = FMath::SmoothStep(0.f, 1.f, FMath::Clamp(T / .58f, 0.f, 1.f));
-		const float Fall = FMath::SmoothStep(0.f, 1.f, FMath::Clamp((T - .58f) / .25f, 0.f, 1.f));
-		FVector CarPosition = Road + FVector(FMath::Lerp(-1450.f, 1280.f, Drive), 0.f, 0.f);
+		const FVector Road = AccidentRoad ? AccidentRoad->GetActorLocation() : CrashSetOrigin;
+		const float Drive = FMath::Clamp(T / .56f, 0.f, 1.f);
+		const float Fall = FMath::SmoothStep(0.f, 1.f, FMath::Clamp((T - .56f) / .28f, 0.f, 1.f));
+		FVector CarLocal = FVector(FMath::Lerp(-2900.f, CliffLipX, Drive), 0.f, 0.f);
 		if (AccidentCar && AccidentDeer && AccidentPolice)
 		{
-			const float ContactKick = FMath::Clamp((T - .515f) / .035f, 0.f, 1.f);
-			CarPosition += FVector(0.f, ContactKick * 52.f, FMath::Sin(ContactKick * PI) * 34.f);
-			if (T < .58f)
+			const float ContactKick = FMath::Clamp((T - .50f) / .04f, 0.f, 1.f);
+			if (T < .56f)
 			{
-				AccidentCar->SetActorLocationAndRotation(CarPosition, FRotator(0.f, 0.f, ContactKick * 9.f));
+				// Spin upright wheels while driving down the highway!
+				WheelSpinAngle += DeltaSeconds * 720.f;
+				for (UStaticMeshComponent* W : AccidentCarWheels)
+				{
+					if (W)
+					{
+						const float Yaw = W->GetRelativeLocation().Y < 0.f ? 180.f : 0.f;
+						W->SetRelativeRotation(FRotator(Yaw == 0.f ? -WheelSpinAngle : WheelSpinAngle, Yaw, 0.f));
+					}
+				}
+				CarLocal.Y = ContactKick * 70.f;
+				CarLocal.Z = FMath::Sin(ContactKick * PI) * 18.f;
+				AccidentCar->SetActorLocationAndRotation(Road + CarLocal, FRotator(0.f, ContactKick * 12.f, ContactKick * 6.f));
 			}
 			else
 			{
-				const FVector Downhill(FMath::Cos(FMath::DegreesToRadians(35.f)), 0.f,
-					-FMath::Sin(FMath::DegreesToRadians(35.f)));
-				CarPosition = Road + FVector(1280.f, 0.f, 0.f) + Downhill * (1850.f * Fall);
-				AccidentCar->SetActorLocationAndRotation(CarPosition,
-					FRotator(35.f + 13.f * FMath::Sin(Fall * PI * 3.f), Fall * 125.f, Fall * 950.f));
+				// Stay strictly ABOVE the downhill slope plane at all times (zero clipping!).
+				const float X = CliffLipX + FMath::Lerp(0.f, 2050.f, Fall);
+				const float SlopeZ = GetCrashSlopeZ(X);
+				const float AirborneArc = 160.f * FMath::Sin(FMath::Clamp(Fall * 2.2f, 0.f, 1.f) * PI) * (1.f - Fall);
+				CarLocal = FVector(X, FMath::Lerp(70.f, 20.f, Fall), SlopeZ + 82.f + AirborneArc);
+				// Nose-down (-28° pitch) following the cliff face with controlled barrel roll.
+				AccidentCar->SetActorLocationAndRotation(Road + CarLocal,
+					FRotator(-CliffSlopeDeg - 10.f * FMath::Sin(Fall * PI), Fall * 55.f, Fall * 180.f));
 			}
-			const float DeerCrossing = FMath::SmoothStep(.46f, .56f, T);
-			AccidentDeer->SetActorLocationAndRotation(Road + FVector(1200.f,
-				FMath::Lerp(330.f, -330.f, DeerCrossing), 0.f), FRotator(0.f, -90.f, 0.f));
-			const float PoliceArrival = FMath::Clamp((T - .82f) / .18f, 0.f, 1.f);
+			const float DeerCrossing = FMath::SmoothStep(.44f, .54f, T);
+			AccidentDeer->SetActorLocationAndRotation(
+				Road + FVector(520.f, FMath::Lerp(480.f, -260.f, DeerCrossing), 0.f),
+				FRotator(0.f, 0.f, 0.f));
+			const float PoliceArrival = FMath::Clamp((T - .80f) / .20f, 0.f, 1.f);
 			AccidentPolice->SetActorHiddenInGame(PoliceArrival <= 0.f);
-			AccidentPolice->SetActorLocation(Road + FVector(FMath::Lerp(-4200.f, -550.f, PoliceArrival), -160.f, 0.f));
+			AccidentPolice->SetActorLocation(Road + FVector(FMath::Lerp(-3600.f, -150.f, PoliceArrival), -160.f, 0.f));
 
-			if (!bCrashBurstPlayed && T >= .525f)
+			if (!bCrashBurstPlayed && T >= .515f)
 			{
 				bCrashBurstPlayed = true;
 				if (CrashImpactVFX)
 				{
 					CrashImpactComponent = UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, CrashImpactVFX,
-						CarPosition + FVector(100.f, 0.f, 125.f));
+						Road + CarLocal + FVector(120.f, 0.f, 100.f));
 				}
 			}
-			const bool bExplosionVisible = T >= .525f && T < .59f;
+			const bool bExplosionVisible = T >= .515f && T < .58f;
 			if (ExplosionFlash)
 			{
-				ExplosionFlash->SetWorldLocation(CarPosition + FVector(105.f, 0.f, 105.f));
+				ExplosionFlash->SetWorldLocation(Road + CarLocal + FVector(110.f, 0.f, 95.f));
 				ExplosionFlash->SetVisibility(bExplosionVisible);
-				const float FlashSize = FMath::Lerp(.15f, 3.6f, FMath::Clamp((T - .525f) / .04f, 0.f, 1.f));
-				ExplosionFlash->SetWorldScale3D(FVector(FlashSize));
+				ExplosionFlash->SetWorldScale3D(FVector(FMath::Lerp(.15f, 3.2f, FMath::Clamp((T - .515f) / .04f, 0.f, 1.f))));
 			}
 			if (ExplosionLight)
 			{
-				ExplosionLight->SetWorldLocation(CarPosition + FVector(80.f, 0.f, 150.f));
+				ExplosionLight->SetWorldLocation(Road + CarLocal + FVector(90.f, 0.f, 140.f));
 				ExplosionLight->SetIntensity(bExplosionVisible
-					? 56000.f * (1.f - FMath::Clamp((T - .525f) / .065f, 0.f, 1.f)) : 0.f);
+					? 48000.f * (1.f - FMath::Clamp((T - .515f) / .065f, 0.f, 1.f)) : 0.f);
 			}
-			const bool bWreckBurning = T >= .73f;
+			const bool bWreckBurning = T >= .72f;
 			if (WreckFire)
 			{
-				WreckFire->SetWorldLocation(CarPosition + FVector(45.f, 0.f, 125.f));
+				WreckFire->SetWorldLocation(Road + CarLocal + FVector(45.f, 0.f, 95.f));
 				WreckFire->SetVisibility(bWreckBurning);
-				const float Flicker = 2.15f + .42f * FMath::Sin(ShotTime * 14.f);
-				WreckFire->SetWorldScale3D(FVector(1.4f, 1.05f, Flicker));
+				WreckFire->SetWorldScale3D(FVector(1.3f, 1.0f, 1.9f + .38f * FMath::Sin(ShotTime * 14.f)));
 			}
 			if (WreckFireLight)
 			{
-				WreckFireLight->SetWorldLocation(CarPosition + FVector(35.f, 0.f, 185.f));
-				WreckFireLight->SetIntensity(bWreckBurning ? 7600.f + 1250.f * FMath::Sin(ShotTime * 12.f) : 0.f);
+				WreckFireLight->SetWorldLocation(Road + CarLocal + FVector(35.f, 0.f, 165.f));
+				WreckFireLight->SetIntensity(bWreckBurning ? 8400.f + 1400.f * FMath::Sin(ShotTime * 12.f) : 0.f);
 			}
 		}
+		const FVector CarWorld = Road + CarLocal;
 		if (T < .38f)
 		{
-			// A close front three-quarter view keeps the two parents readable through the windshield.
-			// Stay on the driver's-side window so the parents remain visible through
-			// the cabin glass instead of staring into the headlight glare.
-			Eye = CarPosition + FVector(-150.f, -760.f, 370.f);
-			Aim = CarPosition + FVector(-20.f, 0.f, 140.f);
-		FieldOfView = 69.f;
+			Eye = CarWorld + FVector(220.f, -520.f, 185.f);
+			Aim = CarWorld + FVector(20.f, 0.f, 88.f);
+			FieldOfView = 56.f;
 		}
-		else if (T < .58f)
+		else if (T < .56f)
 		{
-			Eye = Road + FVector(980.f, -1850.f, 760.f);
-			Aim = Road + FVector(FMath::Lerp(450.f, 1200.f, (T - .38f) / .20f), 0.f, 105.f);
-			FieldOfView = 62.f;
-		}
-		else if (T < .83f)
-		{
-			Eye = Road + FVector(2050.f, -2250.f, 1150.f);
-			Aim = CarPosition + FVector(80.f, 0.f, 100.f);
+			Eye = Road + FVector(120.f, -920.f, 260.f);
+			Aim = Road + FVector(FMath::Lerp(200.f, 900.f, (T - .38f) / .18f), 0.f, 70.f);
 			FieldOfView = 58.f;
 		}
 		else
 		{
-			Eye = Road + FVector(2050.f, -2250.f, 1150.f);
-			Aim = CarPosition + FVector(-80.f, -40.f, 120.f);
-			FieldOfView = 58.f;
+			Eye = Road + FVector(2100.f, -1950.f, 680.f);
+			Aim = CarWorld + FVector(-40.f, 0.f, 40.f);
+			FieldOfView = 56.f;
 		}
 		if (PoliceBeacon)
 		{
-			PoliceBeacon->SetIntensity(T > .82f ? 4200.f : 0.f);
+			PoliceBeacon->SetIntensity(T > .80f ? 6200.f : 0.f);
 			PoliceBeacon->SetLightColor(FMath::FloorToInt(ShotTime * 5.f) % 2
-				? FLinearColor(.09f, .22f, 1.f) : FLinearColor(1.f, .025f, .018f));
+				? FLinearColor(.09f, .24f, 1.f) : FLinearColor(1.f, .04f, .02f));
 		}
 		if (!bMotherDriveLinePlayed && ShotTime >= .70f)
 		{
@@ -992,7 +1093,7 @@ void ACountyOpeningSequence::Tick(float DeltaSeconds)
 		if (!bDeerReactionPlayed && ShotTime >= 6.55f)
 		{
 			bDeerReactionPlayed = true;
-			ShowObjective(LOCTEXT("DeerReactionSpeaker", "Mother"), LOCTEXT("DeerReactionCaption", "Oh—!") );
+			ShowObjective(LOCTEXT("DeerReactionSpeaker", "Mother"), LOCTEXT("DeerReactionCaption", "Oh—!"));
 			if (USoundBase* Reaction = LoadObject<USoundBase>(nullptr,
 				TEXT("/Game/County/Audio/SFX/SFX_OpeningDeerGasp.SFX_OpeningDeerGasp")))
 			{
@@ -1021,11 +1122,15 @@ void ACountyOpeningSequence::Tick(float DeltaSeconds)
 	}
 	case 1:
 	{
-		const FVector Counter = HomeBathroom
-			? HomeBathroom->GetActorLocation() : FVector(3000.f, 0.f, 8.f);
-		Eye = Counter + FVector(-102, -74 + 24 * Move, 186 - 12 * Move);
-		Aim = Counter + FVector(-20, 116, 105);
-		FieldOfView = 44.f;
+		const FVector Origin = HomeBathroom ? HomeBathroom->GetActorLocation() : BathroomOrigin;
+		if (BathroomPhone)
+		{
+			const float Vib = FMath::Sin(ShotTime * 42.f) * (ShotTime < 4.5f ? 0.55f : 0.f);
+			BathroomPhone->SetRelativeLocation(FVector(-20.f + Vib, 118.f, 107.8f));
+		}
+		Eye = Origin + FVector(-72.f, 46.f + 16.f * Move, 148.f - 10.f * Move);
+		Aim = Origin + FVector(-20.f, 118.f, 108.f);
+		FieldOfView = 42.f;
 		if (!bAdvancedSubtitle && ShotTime >= 1.5f)
 		{
 			bAdvancedSubtitle = true;
@@ -1036,9 +1141,9 @@ void ACountyOpeningSequence::Tick(float DeltaSeconds)
 		break;
 	}
 	case 2:
-		Eye = Sets->GetActorLocation() + FMath::Lerp(FVector(-560, -600, 265), FVector(-455, -490, 230), Move);
-		Aim = Sets->GetActorLocation() + FVector(-8, 205, 125);
-		FieldOfView = 56.f;
+		Eye = FuneralOrigin + FMath::Lerp(FVector(-500, -480, 225), FVector(-390, -370, 200), Move);
+		Aim = FuneralOrigin + FVector(0, 235, 132);
+		FieldOfView = 54.f;
 		if (!bAdvancedSubtitle && ShotTime >= 6.55f)
 		{
 			bAdvancedSubtitle = true;
@@ -1058,43 +1163,36 @@ void ACountyOpeningSequence::Tick(float DeltaSeconds)
 		break;
 	case 3:
 	{
-		const FVector Origin = Sets->GetActorLocation();
-		if (IsValid(LawyerBuilding))
+		if (T < .18f)
 		{
-			LawyerBuilding->SetActorHiddenInGame(T >= .1225f);
-		}
-		const FVector BuildingEye = IsValid(LawyerBuilding)
-			? LawyerBuilding->GetActorLocation() + FVector(0.f, -2600.f, 560.f)
-			: Origin + FVector(670.f, -1700.f, 560.f);
-		const FVector BuildingFocus = IsValid(LawyerBuilding)
-			? LawyerBuilding->GetActorLocation() + FVector(0.f, 0.f, 260.f)
-			: Origin + FVector(670.f, 900.f, 260.f);
-		const FVector LawyerOfficeOrigin = Origin + FVector(670.f, 900.f, 0.f);
-		const FVector LawyerFocus = LawyerOfficeOrigin + FVector(0.f, 110.f, 148.f);
-		const FVector LawyerWideEye = LawyerOfficeOrigin + FVector(-430.f, -210.f, 245.f);
-		const FVector LawyerCloseEye = LawyerOfficeOrigin + FVector(-320.f, -100.f, 178.f);
-		const FVector PlayerFocus = VisitorPawn.IsValid()
-			? VisitorPawn->GetActorLocation() + FVector(0.f, 0.f, 132.f)
-			: Origin + FVector(1090.f, 1635.f, 132.f);
-		const FVector PlayerEye = LawyerOfficeOrigin + FVector(-350.f, -210.f, 205.f);
-		const float ReturnToPlayer = FMath::SmoothStep(.62f, .91f, T);
-		if (T < .1225f)
-		{
-			Eye = BuildingEye;
-			Aim = BuildingFocus;
-			FieldOfView = 53.f;
+			// Bright daylight exterior establishing shot of the real courthouse/office building.
+			Eye = LawyerExteriorOrigin + FMath::Lerp(FVector(0.f, -2600.f, 520.f), FVector(0.f, -2200.f, 440.f), T / .18f);
+			Aim = LawyerExteriorOrigin + FVector(0.f, -100.f, 310.f);
+			FieldOfView = 52.f;
 		}
 		else
 		{
-			Eye = FMath::Lerp(LawyerWideEye, LawyerCloseEye, FMath::SmoothStep(.14f, .52f, T));
-			Aim = LawyerFocus;
+			// Smooth interior camera strictly inside the room walls and well below the ceiling!
+			const float InT = (T - .18f) / .82f;
+			const FVector WideEye = LawyerInteriorOrigin + FVector(-290.f, -240.f, 195.f);
+			const FVector CloseEye = LawyerInteriorOrigin + FVector(-175.f, -140.f, 168.f);
+			const FVector LawyerFocus = LawyerInteriorOrigin + FVector(0.f, 175.f, 152.f);
+			const FVector PlayerFocus = LawyerInteriorOrigin + FVector(-140.f, -130.f, 145.f);
+			const FVector SideEye = LawyerInteriorOrigin + FVector(210.f, -230.f, 182.f);
+			if (InT < .60f)
+			{
+				const float Alpha = FMath::SmoothStep(0.f, 1.f, InT / .60f);
+				Eye = FMath::Lerp(WideEye, CloseEye, Alpha);
+				Aim = LawyerFocus;
+			}
+			else
+			{
+				const float Alpha = FMath::SmoothStep(0.f, 1.f, (InT - .60f) / .40f);
+				Eye = FMath::Lerp(CloseEye, SideEye, Alpha);
+				Aim = FMath::Lerp(LawyerFocus, PlayerFocus, Alpha * 0.45f);
+			}
+			FieldOfView = 52.f;
 		}
-		if (T > .62f)
-		{
-			Eye = FMath::Lerp(LawyerCloseEye, PlayerEye, ReturnToPlayer);
-			Aim = FMath::Lerp(LawyerFocus, PlayerFocus, ReturnToPlayer);
-		}
-		FieldOfView = FMath::Lerp(48.f, 54.f, ReturnToPlayer);
 		if (!bAdvancedSubtitle && ShotTime >= 7.f)
 		{
 			bAdvancedSubtitle = true;
@@ -1104,31 +1202,37 @@ void ACountyOpeningSequence::Tick(float DeltaSeconds)
 		break;
 	}
 	case 4:
-		Coach->SetActorLocation(Sets->GetActorLocation() + FVector(1070.f + 645.f * Move, 6000.f, 0.f));
-		Eye = Coach->GetActorLocation() + FVector(0.f, -2300.f, 320.f);
-		Aim = Coach->GetActorLocation() + FVector(0.f, -25.f, 135.f);
-		FieldOfView = 65.f;
+	{
+		// Bright daytime Greyhound coach driving smoothly past the static bus shelter!
+		const float BusX = FMath::Lerp(-2800.f, 2200.f, Move);
+		Coach->SetActorLocation(CoachSetOrigin + FVector(BusX, 0.f, 0.f));
+		Eye = CoachSetOrigin + FVector(450.f, -1550.f, 290.f);
+		Aim = CoachSetOrigin + FVector(BusX * 0.85f, 0.f, 165.f);
+		FieldOfView = 52.f;
 		break;
+	}
 	default:
+	{
 		CinematicAirport->SetAircraftApproach(T);
-		Aim = CinematicAirport->GetAircraftPosition();
-		Eye = Aim + FMath::Lerp(FVector(1150, 1720, 780), FVector(1580, 1280, 480), Move);
-		FieldOfView = 57.f;
+		const FVector PlanePos = CinematicAirport->GetAircraftPosition();
+		Aim = PlanePos + FVector(0.f, 0.f, 240.f);
+		Eye = PlanePos + FMath::Lerp(FVector(2400.f, -2600.f, 650.f), FVector(2100.f, -2000.f, 420.f), Move);
+		FieldOfView = 54.f;
 		break;
+	}
 	}
 	Camera->SetActorLocationAndRotation(Eye, (Aim - Eye).Rotation());
 	Camera->GetCameraComponent()->SetFieldOfView(FieldOfView);
 	Camera->GetCameraComponent()->PostProcessSettings.bOverride_AutoExposureBias = true;
 	Camera->GetCameraComponent()->PostProcessSettings.AutoExposureBias = 0.f;
 	Camera->GetCameraComponent()->PostProcessSettings.bOverride_ColorGain = Shot == 0;
-	Camera->GetCameraComponent()->PostProcessSettings.ColorGain = FVector4(.72f, .80f, 1.f, 1.f);
+	Camera->GetCameraComponent()->PostProcessSettings.ColorGain = FVector4(.82f, .88f, 1.f, 1.f);
 	if (Player->PlayerCameraManager)
 	{
 		float Fade = FMath::Max(1.f - ShotTime / .42f, 1.f - (ShotLengths[Shot] - ShotTime) / .42f);
 		if (Shot == 3)
 		{
-			// Briefly cover the exterior-to-interior cut so it reads as a clean edit.
-			Fade = FMath::Max(Fade, 1.f - FMath::Abs(T - .1225f) / .0175f);
+			Fade = FMath::Max(Fade, 1.f - FMath::Abs(T - .18f) / .025f);
 		}
 		Player->PlayerCameraManager->SetManualCameraFade(FMath::Clamp(Fade, 0.f, 1.f), FLinearColor::Black, false);
 	}
@@ -1162,29 +1266,35 @@ void ACountyOpeningSequence::FinishFilm()
 	{
 		GriefAudio->Stop();
 	}
-	if (Sets)
+	for (AActor* Parent : {Sets.Get(), LawyerInterior.Get(), CoachSet.Get()})
 	{
-		TArray<AActor*> Attached;
-		Sets->GetAttachedActors(Attached);
-		for (AActor* Actor : Attached)
+		if (Parent)
 		{
-			Actor->Destroy();
+			TArray<AActor*> Attached;
+			Parent->GetAttachedActors(Attached);
+			for (AActor* Child : Attached)
+			{
+				Child->Destroy();
+			}
+			Parent->Destroy();
 		}
-		Sets->Destroy();
-		Sets = nullptr;
 	}
-	if (Coach)
+	Sets = nullptr;
+	LawyerInterior = nullptr;
+	CoachSet = nullptr;
+	if (LawyerBuilding)
 	{
-		Coach->Destroy();
-		Coach = nullptr;
+		LawyerBuilding->Destroy();
+		LawyerBuilding = nullptr;
 	}
-	for (AActor* Actor : {AccidentCar.Get(), AccidentDeer.Get(), AccidentPolice.Get(), AccidentRoad.Get(), HomeBathroom.Get()})
+	for (AActor* Actor : {Coach.Get(), AccidentCar.Get(), AccidentDeer.Get(), AccidentPolice.Get(), AccidentRoad.Get(), HomeBathroom.Get()})
 	{
 		if (Actor)
 		{
 			Actor->Destroy();
 		}
 	}
+	Coach = nullptr;
 	if (CinematicAirport)
 	{
 		CinematicAirport->Destroy();
