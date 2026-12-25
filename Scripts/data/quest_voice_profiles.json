@@ -35,7 +35,6 @@
   "crisis_coordinator": "A fictional adult American county emergency coordinator, man in his fifties, clear even voice, reassuring, directs aid without describing harmful acts.",
   "judge": "A fictional adult American county judge, woman in her late fifties, deliberate clear voice, impartial, composed, attentive to evidence and appeal rights.",
   "candidate": "A fictional adult American local council candidate, nonpartisan, thoughtful mid-register, sincere, listens before speaking and avoids campaign slogans.",
-  "len": "A fictional adult American carpenter, man in his fifties, resonant low-mid register, patient, tactile and direct, with a little dry humor.",
   "pat": "A fictional adult American county maintenance worker, man in his late fifties, gravelly but clear mid-low register, laconic, decent and observant.",
   "player": "A fictional adult American protagonist voice, neutral mid-register, natural conversational delivery, emotionally flexible but not theatrical; not based on any real performer.",
   "reed": "A fictional adult American former courier, man in his forties, light dry mid-register, guarded and thoughtful, a person who chooses words carefully.",
@@ -43,5 +42,9 @@
   "tess": "A fictional adult American apprentice mechanic, woman in her twenties, lively clear mid-high register, capable, curious and sincere, no exaggerated youthfulness.",
   "vale": "A fictional adult American fixer, man in his fifties, smooth low-mid register, restrained and guarded, calm with a hint of old regret, never menacing caricature.",
   "warden": "A fictional adult American county custody officer, man in his forties, even mid-low voice, firm and procedural, humane without softness.",
-  "default": "A fictional adult American speaker with natural, clear conversational diction and a neutral mid-register."
+  "default": "A fictional adult American speaker with natural, clear conversational diction and a neutral mid-register.",
+  "maeve": "A fictional adult American woman in her sixties running a family roadside motel, warm weathered alto, practical and caring, steady small-town pacing.",
+  "toby": "A fictional young American man in his early twenties working as a motel bellhop, upbeat clear mid-register, eager and genuine.",
+  "diane": "A fictional adult American woman in her late forties serving as a county health inspector, crisp measured voice, fair and observant.",
+  "vic": "A fictional adult American man in his forties, smooth commercial property developer, confident low-mid baritone, polite with a sharp edge."
 }

@@ -384,6 +384,12 @@ protected:
 	void EquipAxePressed();
 
 	UFUNCTION()
+	void OpenEstateRollPressed();
+
+	UFUNCTION()
+	void WorkMechanicShiftPressed();
+
+	UFUNCTION()
 	void ToggleIntroAutoCruise();
 
 	UFUNCTION()

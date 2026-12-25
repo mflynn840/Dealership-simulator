@@ -11,6 +11,7 @@
 #include "Combat/CountyEquipmentComponent.h"
 #include "Combat/CountyHealthComponent.h"
 #include "Combat/CountyPoliceController.h"
+#include "Lifecycle/CountyPlayerLifeSubsystem.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Pawn.h"
@@ -222,6 +223,13 @@ void UCountyCombatLifeComponent::HandleDeath(const FCountyDamageEvent& FatalDama
 			if (UCountyEquipmentComponent* Equipment = PC->FindComponentByClass<UCountyEquipmentComponent>())
 			{
 				Equipment->HolsterCurrentWeapon();
+			}
+			if (UWorld* W = GetWorld())
+			{
+				if (UCountyPlayerLifeSubsystem* Life = W->GetSubsystem<UCountyPlayerLifeSubsystem>())
+				{
+					Life->TriggerPlayerDeathPipeline(PC, TEXT("Fatal Combat Injury"));
+				}
 			}
 		}
 		else if (AAIController* AI = Cast<AAIController>(Pawn->GetController()))

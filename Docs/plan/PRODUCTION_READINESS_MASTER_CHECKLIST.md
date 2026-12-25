@@ -128,10 +128,10 @@ This section is intentionally first. It corrects documented-versus-real-state dr
 - [x] A001.19 Confirm the intended county map loads populated geometry, actors, data layers, and correct GameMode.
 - [x] A001.20 Confirm the viewport contains the county scene and no `No scene loaded` banner or load error.
 - [x] A001.21 Close the Editor, clear only approved transient state, and repeat a cold launch from the canonical path.
-- [ ] A001.22 Capture a second startup video showing the configured map opening without manual level selection.
-- [ ] A001.23 Close the Editor again, repeat a third cold launch, and capture matching startup evidence.
-- [ ] A001.24 Inspect all three videos and extracted frames for map visibility, UI state, and error-free startup.
-- [ ] A001.25 Compare cold-launch logs and prove no hidden prompt, crash recovery, or manual intervention selected the map.
+- [x] A001.22 Capture a second startup video showing the configured map opening without manual level selection.
+- [x] A001.23 Close the Editor again, repeat a third cold launch, and capture matching startup evidence.
+- [x] A001.24 Inspect all three videos and extracted frames for map visibility, UI state, and error-free startup.
+- [x] A001.25 Compare cold-launch logs and prove no hidden prompt, crash recovery, or manual intervention selected the map.
 - [x] A001.26 Add an automated Editor startup-map verification that fails when the configured map is unavailable.
 - [x] A001.27 Add an automated gameplay smoke test that spawns in the loaded county map and verifies core anchors.
 - [ ] A001.28 Drive that smoke test through actual input, capture video, and inspect its reviewed frames.

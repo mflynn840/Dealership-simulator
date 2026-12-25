@@ -89,6 +89,8 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> AccidentPoliceWheels;
 	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> BusWheels;
+	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> ExplosionFlash;
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> WreckFire;

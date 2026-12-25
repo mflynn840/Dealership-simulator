@@ -240,8 +240,12 @@ void ACountyRegionalAirport::SetAircraftApproach(float Progress)
 	FVector Position = FMath::Lerp(FVector(-14500.f, 4730.f, 4.f), FVector(-1800.f, 4730.f, 4.f), Flight);
 	Position.Z += 1650.f * FMath::Square(1.f - Flight);
 	Position = FMath::Lerp(Position, FVector(GateParking.X, GateParking.Y, 4.f), Rollout);
-	const float PitchDeg = (Flight < 0.98f) ? FMath::Lerp(-3.5f, 4.5f, Flight) : FMath::Lerp(4.5f, 0.f, FMath::Clamp((T - 0.60f) / 0.14f, 0.f, 1.f));
-	const float TurnYawDeg = -28.f * FMath::Sin(Rollout * PI);
+	// Smooth approach (-2.8 deg), gentle flare right before touchdown (+3.2 deg), level rollout (0 deg)!
+	float PitchDeg = 0.f;
+	if (Flight < 0.80f) { PitchDeg = -2.8f; }
+	else if (Flight < 0.98f) { PitchDeg = FMath::Lerp(-2.8f, 3.2f, (Flight - 0.80f) / 0.18f); }
+	else { PitchDeg = FMath::Lerp(3.2f, 0.f, FMath::Clamp(Rollout / 0.30f, 0.f, 1.f)); }
+	const float TurnYawDeg = -18.f * FMath::Sin(Rollout * PI);
 	Aircraft->SetActorLocationAndRotation(ToWorld(Position), FRotator(PitchDeg, TurnYawDeg, 0.f));
 }
 

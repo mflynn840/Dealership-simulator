@@ -13,6 +13,7 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Kismet/GameplayStatics.h"
+#include "Lifecycle/CountyPlayerLifeSubsystem.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Net/UnrealNetwork.h"
@@ -1026,7 +1027,21 @@ void UCountyEquipmentComponent::PerformMeleeAttack()
 		ActiveMeleeWeapon == ECountyMeleeWeapon::Knife ? -0.8f : 0.6f);
 	if (bHit && Hit.GetActor() && Hit.GetActor() != Character)
 	{
+		if (UCountyPlayerLifeSubsystem* Life = World->GetSubsystem<UCountyPlayerLifeSubsystem>())
+		{
+			Damage *= Life->GetMeleeDamageMultiplier();
+		}
 		UGameplayStatics::ApplyPointDamage(Hit.GetActor(), Damage, Dir, Hit, PC, Character, UDamageType::StaticClass());
+		// Crisp Hit Stop feel on heavy Axe / Knife impact
+		if (ActiveMeleeWeapon == ECountyMeleeWeapon::Axe || ActiveMeleeWeapon == ECountyMeleeWeapon::Knife)
+		{
+			UGameplayStatics::SetGlobalTimeDilation(World, 0.25f);
+			FTimerHandle HitStopHandle;
+			World->GetTimerManager().SetTimer(HitStopHandle, [World]()
+			{
+				if (IsValid(World)) UGameplayStatics::SetGlobalTimeDilation(World, 1.0f);
+			}, 0.014f, false);
+		}
 		if (UCountyCombatSubsystem* Combat = World->GetSubsystem<UCountyCombatSubsystem>())
 		{
 			Combat->ReportInjuryIncident(Hit.GetActor(), Character, Hit.ImpactPoint,

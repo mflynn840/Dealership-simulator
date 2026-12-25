@@ -39,6 +39,7 @@
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
+#include "Lifecycle/CountyPlayerLifeSubsystem.h"
 #include "Opening/CountyRegionalAirport.h"
 #include "Sound/SoundBase.h"
 #include "TP_ThirdPersonCharacter.h"
@@ -891,6 +892,23 @@ void ACountyOpeningSequence::BuildSets()
 	{
 		// Blender-authored highway coach (1239 x 318 x 365 cm, +X forward, tires at Z=0).
 		ACountyRegionalAirport::AddMesh(*Coach, BusMesh, nullptr, FVector::ZeroVector, FVector(1.0f), FRotator::ZeroRotator, false);
+		// Add 6 spinning exterior tire rims matching the coach wheel wells so the Greyhound rolls physically!
+		if (UStaticMesh* TireWheel = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Vehicles/SportsCar/SM_SportsCar_Wheel.SM_SportsCar_Wheel")))
+		{
+			const float Axles[] = {365.f, -245.f, -385.f};
+			for (const float Ax : Axles)
+			{
+				for (const float Side : {-158.f, 158.f})
+				{
+					const FRotator RimRot(0.f, Side < 0.f ? 180.f : 0.f, 0.f);
+					if (UStaticMeshComponent* BW = ACountyRegionalAirport::AddMesh(*Coach, TireWheel, nullptr,
+						FVector(Ax, Side, 52.f), FVector(1.28f), RimRot, false))
+					{
+						BusWheels.Add(BW);
+					}
+				}
+			}
+		}
 	}
 	else
 	{
@@ -1086,10 +1104,14 @@ void ACountyOpeningSequence::Tick(float DeltaSeconds)
 			// Deer dashes HEAD-FIRST (Yaw=180 faces -Y!) across the headlight beam into the car's path at (X=480, Y=0)!
 			if (T < .48f)
 			{
+				// Rhythmic galloping deer stride (leap arc + forward pitch + subtle lateral sway, NOT sliding!)
 				const float Run = FMath::Clamp((T - .34f) / .14f, 0.f, 1.f);
+				const float Phase = Run * PI * 6.5f;
 				const float DeerY = FMath::Lerp(580.f, 0.f, Run);
-				const float DeerHop = FMath::Abs(FMath::Sin(Run * PI * 3.f)) * 22.f;
-				AccidentDeer->SetActorLocationAndRotation(Road + FVector(480.f, DeerY, DeerHop), FRotator(0.f, 180.f, 0.f));
+				const float DeerHop = FMath::Abs(FMath::Sin(Phase)) * 34.f;
+				const float PitchGallop = FMath::Cos(Phase) * 14.f;
+				const float RollSway = FMath::Sin(Phase * 0.5f) * 5.5f;
+				AccidentDeer->SetActorLocationAndRotation(Road + FVector(480.f, DeerY, DeerHop), FRotator(PitchGallop, 180.f, RollSway));
 			}
 			else
 			{
@@ -1293,6 +1315,15 @@ void ACountyOpeningSequence::Tick(float DeltaSeconds)
 		// Bright daytime Greyhound coach driving smoothly past the static bus shelter!
 		const float BusX = FMath::Lerp(-2800.f, 2200.f, Move);
 		Coach->SetActorLocation(CoachSetOrigin + FVector(BusX, 0.f, 0.f));
+		const float BusWheelDeg = (BusX / 52.f) * 57.29578f;
+		for (UStaticMeshComponent* BW : BusWheels)
+		{
+			if (BW)
+			{
+				const bool bLeft = BW->GetRelativeLocation().Y < 0.f;
+				BW->SetRelativeRotation(FRotator(bLeft ? BusWheelDeg : -BusWheelDeg, bLeft ? 180.f : 0.f, 0.f));
+			}
+		}
 		Eye = CoachSetOrigin + FVector(450.f, -1550.f, 290.f);
 		Aim = CoachSetOrigin + FVector(BusX * 0.85f, 0.f, 165.f);
 		FieldOfView = 52.f;

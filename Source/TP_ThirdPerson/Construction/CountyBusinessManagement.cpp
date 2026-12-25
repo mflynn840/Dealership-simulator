@@ -4,6 +4,7 @@
 
 #include "Construction/CountyBuildActors.h"
 #include "Construction/CountyBusinessActors.h"
+#include "Construction/CountyMotelAndJobs.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -1715,6 +1716,13 @@ void UCountyConstructionSubsystem::SpawnDealershipShowroom(UWorld& InWorld)
 		}
 		FirstCarLot->Tags.AddUnique(TEXT("HeartlandFirstCarLot"));
 		FirstCarLot->BuildShowroom(StarterCars);
+	}
+	// Physical modular Sunset Pines Motel (2->12 rooms, customizable via Phone, Bellhop/Desk/Cleaner/Owner roles!)
+	const FVector MotelLoc(-18800.0f, 1250.0f, 585.0f);
+	if (ACountyMotelBuilding* Motel = InWorld.SpawnActor<ACountyMotelBuilding>(
+		ACountyMotelBuilding::StaticClass(), MotelLoc, FRotator::ZeroRotator, SP))
+	{
+		Motel->Tags.AddUnique(TEXT("SunsetPinesMotel"));
 	}
 }
 

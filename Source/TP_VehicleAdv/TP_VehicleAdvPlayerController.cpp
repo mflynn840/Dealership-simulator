@@ -3,6 +3,8 @@
 
 
 #include "TP_VehicleAdvPlayerController.h"
+#include "Lifecycle/CountyPlayerLifeSubsystem.h"
+#include "Construction/CountyConstructionSubsystem.h"
 #include "Opening/CountyOpeningSequence.h"
 #include "TP_VehicleAdvGameMode.h"
 #include "TP_VehicleAdvPawn.h"
@@ -179,6 +181,8 @@ void ATP_VehicleAdvPlayerController::SetupInputComponent()
 	InputComponent->BindKey(EKeys::One, IE_Pressed, this, &ATP_VehicleAdvPlayerController::EquipFistsPressed);
 	InputComponent->BindKey(EKeys::Two, IE_Pressed, this, &ATP_VehicleAdvPlayerController::EquipKnifePressed);
 	InputComponent->BindKey(EKeys::Three, IE_Pressed, this, &ATP_VehicleAdvPlayerController::EquipAxePressed);
+	InputComponent->BindKey(EKeys::F6, IE_Pressed, this, &ATP_VehicleAdvPlayerController::OpenEstateRollPressed);
+	InputComponent->BindKey(EKeys::J, IE_Pressed, this, &ATP_VehicleAdvPlayerController::WorkMechanicShiftPressed);
 	InputComponent->BindKey(EKeys::G, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleIntroAutoCruise);
 	InputComponent->BindKey(EKeys::C, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleVehicleCamera);
 	InputComponent->BindKey(EKeys::P, IE_Pressed, this, &ATP_VehicleAdvPlayerController::TogglePhone);
@@ -1888,4 +1892,32 @@ void ATP_VehicleAdvPlayerController::EquipKnifePressed()
 void ATP_VehicleAdvPlayerController::EquipAxePressed()
 {
 	if (CombatEquipment && !IsPhoneOpen()) { CombatEquipment->SelectMeleeWeapon(ECountyMeleeWeapon::Axe); }
+}
+
+void ATP_VehicleAdvPlayerController::OpenEstateRollPressed()
+{
+	if (UWorld* W = GetWorld())
+	{
+		if (UCountyPlayerLifeSubsystem* Life = W->GetSubsystem<UCountyPlayerLifeSubsystem>())
+		{
+			Life->OpenLawyerRollUI(this);
+		}
+	}
+}
+
+void ATP_VehicleAdvPlayerController::WorkMechanicShiftPressed()
+{
+	if (UWorld* W = GetWorld())
+	{
+		float Mult = 1.0f;
+		if (UCountyPlayerLifeSubsystem* Life = W->GetSubsystem<UCountyPlayerLifeSubsystem>())
+		{
+			Mult = Life->GetMechanicPayoutMultiplier();
+		}
+		if (UCountyConstructionSubsystem* Con = W->GetSubsystem<UCountyConstructionSubsystem>())
+		{
+			const int64 Pay = FMath::RoundToInt64(FMath::RandRange(220, 480) * 100 * Mult);
+			Con->CreditPlayerRevenue(Pay, TEXT("Mechanic Bay Diagnostic & Repair Shift"));
+		}
+	}
 }

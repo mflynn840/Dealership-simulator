@@ -28,7 +28,8 @@ public class TP_ThirdPerson : ModuleRules
 			"Slate",
 			"Sockets",
 			"Networking",
-			"ApplicationCore"
+			"ApplicationCore",
+			"SQLiteCore"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] {
