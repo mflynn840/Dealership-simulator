@@ -83,6 +83,33 @@ struct TP_THIRDPERSON_API FCountyMotelRoomRecord
 	int32 NightlyRateCents = 8500;
 };
 
+USTRUCT(BlueprintType)
+struct TP_THIRDPERSON_API FCountyRestaurantTableDBRecord
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Restaurant")
+	int32 TableNumber = 1;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Restaurant")
+	FString MenuTier = TEXT("DinerClassics");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Restaurant")
+	bool bOccupied = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Restaurant")
+	bool bOrderTaken = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Restaurant")
+	bool bFoodReady = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Restaurant")
+	bool bDirty = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Restaurant")
+	int32 PriceCents = 2800;
+};
+
 /**
  * Authoritative SQLite 3 + WAL durable store for Enterprise County.
  * Enforces schema migrations, idempotent economy receipts, monotonic revisions,
@@ -100,7 +127,12 @@ public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
 
+	/** Opens (or re-opens) the SQLite store at an explicit path, e.g. for isolated automation tests. */
+	bool OpenAtPath(const FString& InDatabasePath);
+	void CloseDatabase();
+
 	bool IsDatabaseOpen() const { return bOpen; }
+	FString GetJournalMode() const;
 	FString GetDatabasePath() const { return DatabasePath; }
 	int64 GetCurrentRevision() const { return CurrentRevision; }
 	bool RunIntegrityCheck() const;
@@ -109,12 +141,17 @@ public:
 	/** Records an atomic, idempotent economy receipt. Returns false if duplicate key already committed. */
 	bool RecordEconomyReceipt(const FString& IdempotencyKey, const FString& Category, int64 AmountCents, const FString& Memo);
 	bool HasReceipt(const FString& IdempotencyKey) const;
+	int64 GetEconomyReceiptCount() const;
+	int64 GetTotalEconomyDeltaCents() const;
 
 	bool SaveDynasty(const FCountyDynastyRecord& Record);
 	bool LoadDynasty(FCountyDynastyRecord& OutRecord) const;
 
 	bool SaveMotelRoom(const FCountyMotelRoomRecord& Room);
 	TArray<FCountyMotelRoomRecord> LoadMotelRooms() const;
+
+	bool SaveRestaurantTable(const FCountyRestaurantTableDBRecord& Table);
+	TArray<FCountyRestaurantTableDBRecord> LoadRestaurantTables() const;
 
 	bool SetKeyValue(const FString& Key, const FString& Value);
 	FString GetKeyValue(const FString& Key, const FString& DefaultValue = FString()) const;

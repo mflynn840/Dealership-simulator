@@ -90,7 +90,7 @@ void UCountyLawyerRollWidget::UpdateDisplay(const FCountyDynastyRecord& Record, 
 	if (RollSummaryText)
 	{
 		const FString BizLine = Record.InheritedBusiness == TEXT("None")
-			? TEXT("Business: None (Start as Mechanic, Salesman, or Motel Worker)")
+			? TEXT("Business: None (Start as Mechanic, Car Salesman, Motel Worker, or Diner Worker)")
 			: FString::Printf(TEXT("Inherited Business: %s!"), *Record.InheritedBusiness);
 		RollSummaryText->SetText(FText::FromString(FString::Printf(
 			TEXT("Inheritance Cash: $%lld\n%s"), Record.InheritanceCents / 100, *BizLine)));
@@ -191,10 +191,62 @@ float UCountyPlayerLifeSubsystem::GetParamedicReviveChance() const
 
 FString UCountyPlayerLifeSubsystem::ComputeRarityLabel(const int64 InheritanceCents, const FString& Business)
 {
-	if (InheritanceCents >= 25000000 && Business != TEXT("None")) return TEXT("DYNASTY JACKPOT");
-	if (InheritanceCents >= 15000000 || Business != TEXT("None")) return TEXT("PROSPEROUS ESTATE");
+	const bool bHasBusiness = !Business.IsEmpty() && !Business.Equals(TEXT("None"), ESearchCase::IgnoreCase);
+	if (InheritanceCents >= 25000000 && bHasBusiness) return TEXT("DYNASTY JACKPOT");
+	if (InheritanceCents >= 15000000 || bHasBusiness) return TEXT("PROSPEROUS ESTATE");
 	if (InheritanceCents >= 5000000) return TEXT("MODEST LEGACY");
 	return TEXT("HARD SCRABBLE");
+}
+
+FString UCountyPlayerLifeSubsystem::GetStartingMissionObjectiveForBusiness(const FString& Business)
+{
+	if (Business == TEXT("Car Dealership (Lot 01)"))
+	{
+		return TEXT("Inherited Business: Car Dealership (Lot 01)\nMeet Mara at Lot 01 on Main Street and head to Heartland Auto Mall for your first car ($6,500).");
+	}
+	if (Business == TEXT("Sunset Pines Motel"))
+	{
+		return TEXT("Inherited Business: Sunset Pines Motel\nVisit the motel front desk, order supplies, clean Room 1, and expand modular rooms.");
+	}
+	if (Business == TEXT("Enterprise Diner & Kitchen"))
+	{
+		return TEXT("Inherited Business: Enterprise Diner & Kitchen\nOrder food supplies, seat waiting guests, cook tickets, and serve hot plates.");
+	}
+	return TEXT("No Inherited Business — Fresh Start\nWork shifts as a Mechanic [J], Car Salesman, Motel Worker, or Diner Staff to earn your first car ($6,500) or business.");
+}
+
+FString UCountyPlayerLifeSubsystem::GetStartingMissionSpeakerForBusiness(const FString& Business)
+{
+	if (Business == TEXT("Car Dealership (Lot 01)"))
+	{
+		return TEXT("Mara, lot mentor");
+	}
+	if (Business == TEXT("Sunset Pines Motel"))
+	{
+		return TEXT("Maeve, Sunset Pines desk");
+	}
+	if (Business == TEXT("Enterprise Diner & Kitchen"))
+	{
+		return TEXT("Chef Marco, Enterprise Diner");
+	}
+	return TEXT("Mara, town career desk");
+}
+
+FString UCountyPlayerLifeSubsystem::GetStartingMissionCallTextForBusiness(const FString& Business)
+{
+	if (Business == TEXT("Car Dealership (Lot 01)"))
+	{
+		return TEXT("Ward said you made it home. Meet me at Lot 01 on Main Street. Once your lot is started, we will head over to Heartland Auto Mall so you can buy your first basic car ($6,500).");
+	}
+	if (Business == TEXT("Sunset Pines Motel"))
+	{
+		return TEXT("Welcome to Sunset Pines Motel! The keys are waiting at the front desk. Order housekeeping supplies, get Room 1 spotless for tonight's check-in, and start expanding modular rooms.");
+	}
+	if (Business == TEXT("Enterprise Diner & Kitchen"))
+	{
+		return TEXT("Enterprise Diner & Kitchen is officially yours! Come in to order food supplies, seat waiting guests, cook incoming tickets on the grill, and serve hot plates before they cool.");
+	}
+	return TEXT("Ward mentioned you are building from scratch—respect. Pick up shifts as a Mechanic [J], Car Salesman, Motel Worker, or Diner Staff until you save $6,500 for your first car or buy a business.");
 }
 
 bool UCountyPlayerLifeSubsystem::RollInheritance()
@@ -217,8 +269,9 @@ bool UCountyPlayerLifeSubsystem::RollInheritance()
 	else                   { Dynasty.InheritanceCents = FMath::RandRange(10, 24) * 100000LL; }
 
 	const float BizRoll = FMath::FRand();
-	if (BizRoll > 0.68f)      Dynasty.InheritedBusiness = TEXT("Car Dealership (Lot 01)");
-	else if (BizRoll > 0.42f) Dynasty.InheritedBusiness = TEXT("Sunset Pines Motel");
+	if (BizRoll > 0.72f)      Dynasty.InheritedBusiness = TEXT("Car Dealership (Lot 01)");
+	else if (BizRoll > 0.48f) Dynasty.InheritedBusiness = TEXT("Sunset Pines Motel");
+	else if (BizRoll > 0.24f) Dynasty.InheritedBusiness = TEXT("Enterprise Diner & Kitchen");
 	else                      Dynasty.InheritedBusiness = TEXT("None");
 
 	PersistDynasty();

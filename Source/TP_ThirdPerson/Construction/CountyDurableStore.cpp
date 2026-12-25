@@ -19,15 +19,42 @@ void UCountyDurableStore::Initialize(FSubsystemCollectionBase& Collection)
 	OpenAndMigrate();
 }
 
+bool UCountyDurableStore::OpenAtPath(const FString& InDatabasePath)
+{
+	if (bOpen || Database.IsValid())
+	{
+		CloseDatabase();
+	}
+	if (InDatabasePath.IsEmpty())
+	{
+		return false;
+	}
+	DatabasePath = FPaths::ConvertRelativePathToFull(InDatabasePath);
+	IFileManager::Get().MakeDirectory(*FPaths::GetPath(DatabasePath), true);
+	CurrentRevision = 0;
+	return OpenAndMigrate();
+}
+
+void UCountyDurableStore::CloseDatabase()
+{
+	if (Database.IsValid())
+	{
+		if (bOpen)
+		{
+			Database->Close();
+		}
+		Database.Reset();
+	}
+	bOpen = false;
+}
+
 void UCountyDurableStore::Deinitialize()
 {
 	if (bOpen && Database.IsValid())
 	{
 		CreateBackupSnapshot();
-		Database->Close();
 	}
-	Database.Reset();
-	bOpen = false;
+	CloseDatabase();
 	Super::Deinitialize();
 }
 
@@ -86,6 +113,15 @@ bool UCountyDurableStore::OpenAndMigrate()
 		"  luggage_pending INTEGER NOT NULL,"
 		"  nightly_rate_cents INTEGER NOT NULL"
 		");"
+		"CREATE TABLE IF NOT EXISTS restaurant_tables ("
+		"  table_number INTEGER PRIMARY KEY,"
+		"  menu_tier TEXT NOT NULL,"
+		"  occupied INTEGER NOT NULL,"
+		"  order_taken INTEGER NOT NULL,"
+		"  food_ready INTEGER NOT NULL,"
+		"  dirty INTEGER NOT NULL,"
+		"  price_cents INTEGER NOT NULL"
+		");"
 	);
 	if (!ExecuteSQL(SchemaSQL))
 	{
@@ -98,7 +134,11 @@ bool UCountyDurableStore::OpenAndMigrate()
 		TEXT("INSERT OR IGNORE INTO schema_migrations (version, applied_utc) VALUES (1, '%s');"), *NowUtc));
 
 	// Restore monotonic revision counter.
-	FSQLitePreparedStatement Stmt = Database->PrepareStatement(TEXT("SELECT COALESCE(MAX(revision), 0) FROM economy_ledger;"));
+	FSQLitePreparedStatement Stmt = Database->PrepareStatement(
+		TEXT("SELECT COALESCE(MAX(rev), 0) FROM ("
+		     "SELECT COALESCE(MAX(revision), 0) AS rev FROM economy_ledger "
+		     "UNION ALL SELECT COALESCE(MAX(revision), 0) AS rev FROM player_dynasty "
+		     "UNION ALL SELECT COALESCE(MAX(revision), 0) AS rev FROM kv_store);"));
 	if (Stmt.IsValid() && Stmt.Step() == ESQLitePreparedStatementStepResult::Row)
 	{
 		Stmt.GetColumnValueByIndex(0, CurrentRevision);
@@ -106,6 +146,22 @@ bool UCountyDurableStore::OpenAndMigrate()
 	UE_LOG(LogTemp, Display, TEXT("CountyDurableStore: SQLite WAL opened at %s (revision=%lld, integrity=%s)."),
 		*DatabasePath, CurrentRevision, RunIntegrityCheck() ? TEXT("OK") : TEXT("FAIL"));
 	return true;
+}
+
+FString UCountyDurableStore::GetJournalMode() const
+{
+	if (!bOpen || !Database.IsValid())
+	{
+		return FString();
+	}
+	FSQLitePreparedStatement Stmt = Database->PrepareStatement(TEXT("PRAGMA journal_mode;"));
+	if (!Stmt.IsValid() || Stmt.Step() != ESQLitePreparedStatementStepResult::Row)
+	{
+		return FString();
+	}
+	FString Mode;
+	Stmt.GetColumnValueByIndex(0, Mode);
+	return Mode;
 }
 
 bool UCountyDurableStore::RunIntegrityCheck() const
@@ -148,6 +204,38 @@ bool UCountyDurableStore::HasReceipt(const FString& IdempotencyKey) const
 	if (!Stmt.IsValid()) return false;
 	Stmt.SetBindingValueByName(TEXT("$k"), IdempotencyKey);
 	return Stmt.Step() == ESQLitePreparedStatementStepResult::Row;
+}
+
+int64 UCountyDurableStore::GetEconomyReceiptCount() const
+{
+	if (!bOpen || !Database.IsValid())
+	{
+		return 0;
+	}
+	FSQLitePreparedStatement Stmt = Database->PrepareStatement(TEXT("SELECT COUNT(*) FROM economy_ledger;"));
+	if (!Stmt.IsValid() || Stmt.Step() != ESQLitePreparedStatementStepResult::Row)
+	{
+		return 0;
+	}
+	int64 Count = 0;
+	Stmt.GetColumnValueByIndex(0, Count);
+	return Count;
+}
+
+int64 UCountyDurableStore::GetTotalEconomyDeltaCents() const
+{
+	if (!bOpen || !Database.IsValid())
+	{
+		return 0;
+	}
+	FSQLitePreparedStatement Stmt = Database->PrepareStatement(TEXT("SELECT COALESCE(SUM(amount_cents), 0) FROM economy_ledger;"));
+	if (!Stmt.IsValid() || Stmt.Step() != ESQLitePreparedStatementStepResult::Row)
+	{
+		return 0;
+	}
+	int64 Total = 0;
+	Stmt.GetColumnValueByIndex(0, Total);
+	return Total;
 }
 
 bool UCountyDurableStore::RecordEconomyReceipt(
@@ -269,6 +357,52 @@ TArray<FCountyMotelRoomRecord> UCountyDurableStore::LoadMotelRooms() const
 		R.bDirty = Dirty != 0;
 		R.bLuggagePending = Lug != 0;
 		Out.Add(R);
+	}
+	return Out;
+}
+
+bool UCountyDurableStore::SaveRestaurantTable(const FCountyRestaurantTableDBRecord& Table)
+{
+	if (!bOpen || !Database.IsValid()) return false;
+	FSQLitePreparedStatement Stmt = Database->PrepareStatement(
+		TEXT("INSERT OR REPLACE INTO restaurant_tables "
+		     "(table_number, menu_tier, occupied, order_taken, food_ready, dirty, price_cents) "
+		     "VALUES ($num, $tier, $occ, $ord, $rdy, $dirty, $price);"));
+	if (!Stmt.IsValid()) return false;
+	Stmt.SetBindingValueByName(TEXT("$num"), Table.TableNumber);
+	Stmt.SetBindingValueByName(TEXT("$tier"), Table.MenuTier);
+	Stmt.SetBindingValueByName(TEXT("$occ"), Table.bOccupied ? 1 : 0);
+	Stmt.SetBindingValueByName(TEXT("$ord"), Table.bOrderTaken ? 1 : 0);
+	Stmt.SetBindingValueByName(TEXT("$rdy"), Table.bFoodReady ? 1 : 0);
+	Stmt.SetBindingValueByName(TEXT("$dirty"), Table.bDirty ? 1 : 0);
+	Stmt.SetBindingValueByName(TEXT("$price"), Table.PriceCents);
+	return Stmt.Execute();
+}
+
+TArray<FCountyRestaurantTableDBRecord> UCountyDurableStore::LoadRestaurantTables() const
+{
+	TArray<FCountyRestaurantTableDBRecord> Out;
+	if (!bOpen || !Database.IsValid()) return Out;
+	FSQLitePreparedStatement Stmt = Database->PrepareStatement(
+		TEXT("SELECT table_number, menu_tier, occupied, order_taken, food_ready, dirty, price_cents "
+		     "FROM restaurant_tables ORDER BY table_number ASC;"));
+	if (!Stmt.IsValid()) return Out;
+	while (Stmt.Step() == ESQLitePreparedStatementStepResult::Row)
+	{
+		FCountyRestaurantTableDBRecord T;
+		int32 Occ = 0, Ord = 0, Rdy = 0, Dirty = 0;
+		Stmt.GetColumnValueByIndex(0, T.TableNumber);
+		Stmt.GetColumnValueByIndex(1, T.MenuTier);
+		Stmt.GetColumnValueByIndex(2, Occ);
+		Stmt.GetColumnValueByIndex(3, Ord);
+		Stmt.GetColumnValueByIndex(4, Rdy);
+		Stmt.GetColumnValueByIndex(5, Dirty);
+		Stmt.GetColumnValueByIndex(6, T.PriceCents);
+		T.bOccupied = Occ != 0;
+		T.bOrderTaken = Ord != 0;
+		T.bFoodReady = Rdy != 0;
+		T.bDirty = Dirty != 0;
+		Out.Add(T);
 	}
 	return Out;
 }

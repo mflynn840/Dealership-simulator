@@ -87,6 +87,7 @@ public:
 
 	UFUNCTION(BlueprintPure, Category="Player|Dynasty")
 	const FCountyDynastyRecord& GetDynasty() const { return Dynasty; }
+	void SetDynastyForTesting(const FCountyDynastyRecord& InRecord) { Dynasty = InRecord; }
 
 	UFUNCTION(BlueprintPure, Category="Player|Stats")
 	float GetMeleeDamageMultiplier() const { return 0.75f + Dynasty.Stats.Strength * 0.08f; }
@@ -122,6 +123,9 @@ public:
 	void ChooseRerollBloodline(APlayerController* PC);
 
 	static FString ComputeRarityLabel(int64 InheritanceCents, const FString& Business);
+	static FString GetStartingMissionObjectiveForBusiness(const FString& Business);
+	static FString GetStartingMissionSpeakerForBusiness(const FString& Business);
+	static FString GetStartingMissionCallTextForBusiness(const FString& Business);
 
 private:
 	void SpawnAmbulanceAndParamedic(const FVector& NearLocation);

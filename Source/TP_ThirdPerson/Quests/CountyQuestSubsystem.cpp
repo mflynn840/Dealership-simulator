@@ -6,6 +6,7 @@
 #include "Construction/CountySaveSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Construction/CountyConstructionSubsystem.h"
+#include "Lifecycle/CountyPlayerLifeSubsystem.h"
 #include "Engine/World.h"
 #include "Engine/TargetPoint.h"
 #include "EngineUtils.h"
@@ -276,14 +277,39 @@ void UCountyQuestSubsystem::TriggerMayorArrivalGreeting(APlayerController* Playe
 	{
 		return;
 	}
+	FString InheritedBusiness = TEXT("Car Dealership (Lot 01)");
+	if (const UCountyPlayerLifeSubsystem* Life = GetWorld()->GetSubsystem<UCountyPlayerLifeSubsystem>())
+	{
+		InheritedBusiness = Life->GetDynasty().InheritedBusiness;
+	}
+
 	ACountyQuestContact* Mayor = FindContact(TEXT("mayor"));
 	APawn* Pawn = Player ? Player->GetPawn() : nullptr;
 	FCountyQuestLine Greeting;
 	Greeting.Speaker = TEXT("mayor");
-	Greeting.VoiceId = TEXT("mayor-startup-greeting");
-	Greeting.Text = TEXT("Welcome home! Your parents meant a great deal to this town. I told Mara you arrived—head to Lot 01 on Main Street and she will help you set up shop and buy your first car.");
+	if (InheritedBusiness == TEXT("Car Dealership (Lot 01)"))
+	{
+		Greeting.VoiceId = TEXT("mayor-startup-greeting");
+		Greeting.Text = TEXT("Welcome home! Your parents meant a great deal to this town. I told Mara you arrived—head to Lot 01 on Main Street and she will help you set up shop and buy your first car.");
+	}
+	else if (InheritedBusiness == TEXT("Sunset Pines Motel"))
+	{
+		Greeting.VoiceId = NAME_None;
+		Greeting.Text = TEXT("Welcome home! Sunset Pines Motel is officially in your name. Head to the motel front desk—Maeve has the keys, supplies list, and Room 1 ready for you.");
+	}
+	else if (InheritedBusiness == TEXT("Enterprise Diner & Kitchen"))
+	{
+		Greeting.VoiceId = NAME_None;
+		Greeting.Text = TEXT("Welcome home! Enterprise Diner & Kitchen has been waiting for its next owner. Chef Marco is firing up the grill—head over to stock supplies and run the rush.");
+	}
+	else
+	{
+		Greeting.VoiceId = NAME_None;
+		Greeting.Text = TEXT("Welcome to Enterprise County! Every big legacy here starts with an honest shift. Mara will call with job openings so you can earn your first car ($6,500) and a business of your own.");
+	}
 	DialoguePawn = Pawn;
 	PlayDialogueLine(Greeting, Mayor, true, TEXT("Opening"));
+	ConversationLog.Add(UCountyPlayerLifeSubsystem::GetStartingMissionObjectiveForBusiness(InheritedBusiness));
 	StartupMentorStage = EStartupMentorStage::Accepted;
 	MainStep = 1;
 	Tracked = Catalog->Dealership[MainStep].Id;
@@ -296,7 +322,8 @@ void UCountyQuestSubsystem::TriggerMayorArrivalGreeting(APlayerController* Playe
 	GetWorld()->GetTimerManager().SetTimer(MentorRingTimer, this, &UCountyQuestSubsystem::PlayAutoMaraCall, CallDelay);
 	++Revision;
 	RequestMissionCheckpoint(GetWorld());
-	UE_LOG(LogTemp, Display, TEXT("County startup: Mayor greeted player outdoors; mission %s auto-activated, Mara call queued in %.1fs."), *Tracked.ToString(), CallDelay);
+	UE_LOG(LogTemp, Display, TEXT("County startup: Mayor greeted player (business='%s'); mission %s auto-activated, follow-up call queued in %.1fs."),
+		*InheritedBusiness, *Tracked.ToString(), CallDelay);
 }
 
 void UCountyQuestSubsystem::PlayAutoMaraCall()
@@ -305,21 +332,55 @@ void UCountyQuestSubsystem::PlayAutoMaraCall()
 	{
 		return;
 	}
+	FString InheritedBusiness = TEXT("Car Dealership (Lot 01)");
+	if (const UCountyPlayerLifeSubsystem* Life = GetWorld()->GetSubsystem<UCountyPlayerLifeSubsystem>())
+	{
+		InheritedBusiness = Life->GetDynasty().InheritedBusiness;
+	}
 	FCountyQuestLine Call;
-	Call.Speaker = TEXT("mara");
-	Call.VoiceId = TEXT("mara-startup-call");
-	Call.Text = TEXT("Ward said you made it home. Meet me at Lot 01 on Main Street. Once your lot is started, we will head over to Heartland Auto Mall so you can buy your first basic car ($6,500).");
+	Call.Speaker = FName(*UCountyPlayerLifeSubsystem::GetStartingMissionSpeakerForBusiness(InheritedBusiness));
+	Call.Text = UCountyPlayerLifeSubsystem::GetStartingMissionCallTextForBusiness(InheritedBusiness);
 	if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
 	{
 		DialoguePawn = PC->GetPawn();
 	}
-	PlayDialogueLine(Call, nullptr, true, TEXT("Opening"));
+	if (InheritedBusiness == TEXT("Car Dealership (Lot 01)"))
+	{
+		Call.VoiceId = TEXT("mara-startup-call");
+		PlayDialogueLine(Call, nullptr, true, TEXT("Opening"));
+	}
+	else if (InheritedBusiness == TEXT("Sunset Pines Motel"))
+	{
+		Call.VoiceId = NAME_None;
+		PlayDialogueLine(Call, nullptr, true, TEXT("Motel"));
+		if (USoundWave* MotelVO = LoadObject<USoundWave>(nullptr,
+			TEXT("/Game/County/Audio/Motel/VO_Motel01_Keys.VO_Motel01_Keys"), nullptr, LOAD_NoWarn))
+		{
+			if (UAudioComponent* Existing = DialogueAudio.Get())
+			{
+				Existing->Stop();
+			}
+			DialogueAudio = UGameplayStatics::SpawnSound2D(GetWorld(), MotelVO);
+			SubtitleUntil = GetWorld()->GetTimeSeconds() + FMath::Max(4.0, static_cast<double>(MotelVO->GetDuration()) + 0.5);
+		}
+	}
+	else if (InheritedBusiness == TEXT("Enterprise Diner & Kitchen"))
+	{
+		Call.VoiceId = NAME_None;
+		PlayDialogueLine(Call, nullptr, true, TEXT("Restaurant"));
+	}
+	else
+	{
+		Call.VoiceId = NAME_None;
+		PlayDialogueLine(Call, nullptr, true, TEXT("Opening"));
+	}
 	if (UAudioComponent* Audio = DialogueAudio.Get())
 	{
 		Audio->SetLowPassFilterEnabled(true);
 		Audio->SetLowPassFilterFrequency(3600.0f);
 	}
-	UE_LOG(LogTemp, Display, TEXT("County startup: Mara auto-call played guiding player to Lot 01 and Heartland Auto Mall."));
+	UE_LOG(LogTemp, Display, TEXT("County startup: branching auto-call played for business='%s' speaker='%s'."),
+		*InheritedBusiness, *Call.Speaker.ToString());
 }
 
 bool UCountyQuestSubsystem::IsStartupMentorHandoffPending() const
