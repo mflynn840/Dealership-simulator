@@ -38,6 +38,7 @@ public:
 	void SetVehicleSeatPoseTargets(const FCountyVehicleSeatPoseTargets& Targets);
 	void SetWeaponPoseTargets(const FCountyWeaponPoseTargets& Targets);
 	void SetPhonePoseTargets(const FCountyWeaponPoseTargets& Targets);
+	void SetHandNormalization(bool bMale, float Height01);
 
 protected:
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;

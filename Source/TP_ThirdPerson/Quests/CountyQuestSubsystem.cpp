@@ -270,6 +270,58 @@ void UCountyQuestSubsystem::NotifyIntroTaxiArrival()
 	}
 }
 
+void UCountyQuestSubsystem::TriggerMayorArrivalGreeting(APlayerController* Player)
+{
+	if (!GetWorld() || GetWorld()->GetNetMode() != NM_Standalone || !Catalog || !Catalog->Dealership.IsValidIndex(1))
+	{
+		return;
+	}
+	ACountyQuestContact* Mayor = FindContact(TEXT("mayor"));
+	APawn* Pawn = Player ? Player->GetPawn() : nullptr;
+	FCountyQuestLine Greeting;
+	Greeting.Speaker = TEXT("mayor");
+	Greeting.VoiceId = TEXT("mayor-startup-greeting");
+	Greeting.Text = TEXT("Welcome home! Your parents meant a great deal to this town. I told Mara you arrived—head to Lot 01 on Main Street and she will help you set up shop and buy your first car.");
+	DialoguePawn = Pawn;
+	PlayDialogueLine(Greeting, Mayor, true, TEXT("Opening"));
+	StartupMentorStage = EStartupMentorStage::Accepted;
+	MainStep = 1;
+	Tracked = Catalog->Dealership[MainStep].Id;
+	if (UCountyRadioBroadcastSubsystem* Radio = GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>())
+	{
+		Radio->CompleteResidentRegistration(Pawn);
+	}
+	const float CallDelay = FMath::Clamp(static_cast<float>(SubtitleUntil - GetWorld()->GetTimeSeconds()) + 0.35f, 4.5f, 12.0f);
+	GetWorld()->GetTimerManager().ClearTimer(MentorRingTimer);
+	GetWorld()->GetTimerManager().SetTimer(MentorRingTimer, this, &UCountyQuestSubsystem::PlayAutoMaraCall, CallDelay);
+	++Revision;
+	RequestMissionCheckpoint(GetWorld());
+	UE_LOG(LogTemp, Display, TEXT("County startup: Mayor greeted player outdoors; mission %s auto-activated, Mara call queued in %.1fs."), *Tracked.ToString(), CallDelay);
+}
+
+void UCountyQuestSubsystem::PlayAutoMaraCall()
+{
+	if (!GetWorld() || !Catalog || !Catalog->Dealership.IsValidIndex(1))
+	{
+		return;
+	}
+	FCountyQuestLine Call;
+	Call.Speaker = TEXT("mara");
+	Call.VoiceId = TEXT("mara-startup-call");
+	Call.Text = TEXT("Ward said you made it home. Meet me at Lot 01 on Main Street. Once your lot is started, we will head over to Heartland Auto Mall so you can buy your first basic car ($6,500).");
+	if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
+	{
+		DialoguePawn = PC->GetPawn();
+	}
+	PlayDialogueLine(Call, nullptr, true, TEXT("Opening"));
+	if (UAudioComponent* Audio = DialogueAudio.Get())
+	{
+		Audio->SetLowPassFilterEnabled(true);
+		Audio->SetLowPassFilterFrequency(3600.0f);
+	}
+	UE_LOG(LogTemp, Display, TEXT("County startup: Mara auto-call played guiding player to Lot 01 and Heartland Auto Mall."));
+}
+
 bool UCountyQuestSubsystem::IsStartupMentorHandoffPending() const
 {
 	return StartupMentorStage != EStartupMentorStage::Inactive && StartupMentorStage != EStartupMentorStage::Accepted;

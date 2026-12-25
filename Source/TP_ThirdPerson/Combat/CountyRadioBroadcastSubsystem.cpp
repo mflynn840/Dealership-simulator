@@ -778,13 +778,15 @@ void UCountyRadioBroadcastSubsystem::Tick(const float DeltaTime)
 		}
 		if (CurrentSegmentElapsed >= CurrentSegmentDuration)
 		{
+			// Trim trailing EC987_Seg06 (~27s sign-off) so the intro broadcast ends
+			// ~30 seconds shorter after Seg05 wraps up cleanly.
 			if (CurrentSegmentIndex + 1 < 5)
 			{
 				StartSegment(CurrentSegmentIndex + 1);
 			}
 			else
 			{
-				StartSegment(5);
+				FinishBroadcast(false);
 			}
 		}
 		break;

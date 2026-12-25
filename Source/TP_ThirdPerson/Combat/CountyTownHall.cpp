@@ -8,6 +8,8 @@
 #include "Components/TextRenderComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/Character.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Quests/CountyQuestSubsystem.h"
@@ -15,7 +17,7 @@
 
 ACountyTownHall::ACountyTownHall()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;
 	bReplicates = true;
 
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("TownHallRoot"));
@@ -77,6 +79,62 @@ ACountyTownHall::ACountyTownHall()
 	ClerkSignText->SetWorldSize(24.0f);
 	ClerkSignText->SetTextRenderColor(FColor(250, 215, 110, 255));
 	ClerkSignText->SetText(FText::FromString(TEXT("TOWN HALL RECEPTION\n[E] Register as Resident")));
+
+	// Working sliding glass/oak double doors framing the grand lobby entrance.
+	AutoDoorLeft = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("TownHallAutoDoorLeft"));
+	AutoDoorLeft->SetupAttachment(Root);
+	AutoDoorRight = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("TownHallAutoDoorRight"));
+	AutoDoorRight->SetupAttachment(Root);
+	if (CubeMesh.Succeeded())
+	{
+		AutoDoorLeft->SetStaticMesh(CubeMesh.Object);
+		AutoDoorRight->SetStaticMesh(CubeMesh.Object);
+	}
+	AutoDoorLeft->SetRelativeLocation(FVector(580.0f, -68.0f, 130.0f));
+	AutoDoorLeft->SetRelativeScale3D(FVector(0.10f, 1.32f, 2.55f));
+	AutoDoorLeft->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+	AutoDoorRight->SetRelativeLocation(FVector(580.0f, 68.0f, 130.0f));
+	AutoDoorRight->SetRelativeScale3D(FVector(0.10f, 1.32f, 2.55f));
+	AutoDoorRight->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+	if (BasicMat.Succeeded() && BasicMat.Object)
+	{
+		if (UMaterialInstanceDynamic* DoorMat = UMaterialInstanceDynamic::Create(BasicMat.Object, this, TEXT("TownHallDoorMat")))
+		{
+			DoorMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.28f, 0.20f, 0.13f, 1.0f));
+			AutoDoorLeft->SetMaterial(0, DoorMat);
+			AutoDoorRight->SetMaterial(0, DoorMat);
+		}
+	}
+}
+
+void ACountyTownHall::Tick(const float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	bool bSomeoneNear = false;
+	if (UWorld* World = GetWorld())
+	{
+		const FVector DoorWorld = GetActorTransform().TransformPosition(FVector(580.0f, 0.0f, 110.0f));
+		for (TActorIterator<ACharacter> It(World); It; ++It)
+		{
+			if (IsValid(*It) && !It->IsHidden() && FVector::DistSquared2D(It->GetActorLocation(), DoorWorld) < FMath::Square(520.0f))
+			{
+				bSomeoneNear = true;
+				break;
+			}
+		}
+	}
+	DoorOpenAlpha = FMath::FInterpTo(DoorOpenAlpha, bSomeoneNear ? 1.0f : 0.0f, DeltaSeconds, 4.5f);
+	const float Slide = 112.0f * DoorOpenAlpha;
+	if (AutoDoorLeft)
+	{
+		AutoDoorLeft->SetRelativeLocation(FVector(580.0f, -68.0f - Slide, 130.0f));
+		AutoDoorLeft->SetCollisionEnabled(DoorOpenAlpha > 0.35f ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics);
+	}
+	if (AutoDoorRight)
+	{
+		AutoDoorRight->SetRelativeLocation(FVector(580.0f, 68.0f + Slide, 130.0f));
+		AutoDoorRight->SetCollisionEnabled(DoorOpenAlpha > 0.35f ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics);
+	}
 }
 
 void ACountyTownHall::BeginPlay()

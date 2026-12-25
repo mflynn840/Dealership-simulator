@@ -14,6 +14,14 @@ class USpringArmComponent;
 struct FCountySavedEquipment;
 
 UENUM(BlueprintType)
+enum class ECountyMeleeWeapon : uint8
+{
+	Unarmed,
+	Knife,
+	Axe
+};
+
+UENUM(BlueprintType)
 enum class ECountySprintState : uint8
 {
 	Inactive,
@@ -103,6 +111,15 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Equipment")
 	void HolsterCurrentWeapon();
 
+	UFUNCTION(BlueprintCallable, Category="Equipment|Melee")
+	void SelectMeleeWeapon(ECountyMeleeWeapon NewMelee);
+
+	UFUNCTION(BlueprintPure, Category="Equipment|Melee")
+	ECountyMeleeWeapon GetActiveMeleeWeapon() const { return ActiveMeleeWeapon; }
+
+	UFUNCTION(BlueprintPure, Category="Equipment|Melee")
+	FText GetActiveMeleeDisplayName() const;
+
 	UFUNCTION(BlueprintCallable, Category="Equipment|Sprint")
 	void SetSprintingRequested(bool bRequested);
 
@@ -149,6 +166,9 @@ protected:
 	UPROPERTY(VisibleInstanceOnly, Replicated, BlueprintReadOnly, Category="Equipment")
 	bool bWeaponObstructed = false;
 
+	UPROPERTY(VisibleInstanceOnly, ReplicatedUsing=OnRep_MeleeWeapon, BlueprintReadOnly, Category="Equipment|Melee")
+	ECountyMeleeWeapon ActiveMeleeWeapon = ECountyMeleeWeapon::Unarmed;
+
 private:
 	static constexpr int32 MaximumWeaponCount = 5;
 	static constexpr int32 MaximumReserveAmmoPerType = 999;
@@ -193,6 +213,19 @@ private:
 
 	UFUNCTION(Server, Reliable)
 	void ServerDropCurrentWeapon();
+
+	UFUNCTION(Server, Reliable)
+	void ServerSelectMeleeWeapon(ECountyMeleeWeapon NewMelee);
+
+	UFUNCTION()
+	void OnRep_MeleeWeapon();
+
+	void PerformMeleeAttack();
+	void RefreshMeleeVisualAttachment();
+	void ClearMeleeVisuals();
+	double NextMeleeAttackTime = 0.0;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> MeleeVisualParts;
 
 	UFUNCTION(Server, Reliable)
 	void ServerSetSprintingRequested(bool bRequested);

@@ -21,8 +21,10 @@ enum class ECountyTrafficStopState : uint8
 {
 	None,
 	PullOverOrdered,
+	OfficerApproaching,
 	CitationIssued,
-	Evading
+	Evading,
+	HostileShootout
 };
 
 USTRUCT(BlueprintType)
@@ -92,6 +94,9 @@ private:
 	float CitationDisplayRemainingSeconds = 0.0f;
 	int32 LastTicketCents = 0;
 	TWeakObjectPtr<AActor> TrafficStopCruiser;
+	TWeakObjectPtr<ATP_ThirdPersonCharacter> TrafficStopOfficer;
+	float CruiserWheelSpinDeg = 0.0f;
+	float OfficerExitWaitSeconds = 0.0f;
 	TWeakObjectPtr<AActor> CurrentSuspect;
 	TArray<TWeakObjectPtr<ATP_ThirdPersonCharacter>> DispatchedOfficers;
 	TArray<TWeakObjectPtr<AActor>> DispatchedCruisers;
@@ -110,5 +115,8 @@ private:
 	void TickDispatchMonitor();
 	void TickTrafficMonitor();
 	void ClearTrafficStopOnly();
+	bool IsPlayerAimingAtPolice(const AActor* PlayerOrVehicle) const;
+	void EscalateTrafficStopToShootout(AActor* Suspect, const FText& Reason);
+	void GroundAndOrientCruiser(AActor* Cruiser, const FVector& TargetPos, float DeltaSeconds, float MaxSpeedCmS, const AActor* IgnoreActor);
 	void BroadcastWantedState();
 };

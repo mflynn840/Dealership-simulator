@@ -40,6 +40,9 @@ public:
 
 	FCountyCharacterPresetApplyRequested OnPreviewSelection;
 	FSimpleMulticastDelegate OnPreviewClosed;
+	TMulticastDelegate<void(int32)> OnPreviewFocusChanged;
+	TMulticastDelegate<void(int32)> OnPresetApplied;
+	int32 GetSelectedPresetIndex() const { return SelectedPresetIndex; }
 
 	UPROPERTY(BlueprintAssignable, Category="Character")
 	FCountyCharacterPresetApplyRequested OnApplyRequested;
@@ -50,6 +53,12 @@ public:
 protected:
 	virtual FReply NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
 
+	UFUNCTION() void SelectPreviousPreset();
+	UFUNCTION() void SelectNextPreset();
+	UFUNCTION() void FocusFullBody();
+	UFUNCTION() void FocusFaceZoom();
+	UFUNCTION() void FocusUpperBody();
+	UFUNCTION() void FocusLowerBody();
 	UFUNCTION() void SelectPreviousBody();
 	UFUNCTION() void SelectNextBody();
 	UFUNCTION() void SelectPreviousFace();
@@ -75,6 +84,7 @@ private:
 	void RefreshSelectionLabels();
 	static int32 WrapIndex(int32 Value, int32 Count);
 
+	int32 SelectedPresetIndex = 0;
 	int32 SelectedBodyIndex = 1;
 	int32 SelectedFaceIndex = 0;
 	int32 SelectedHairIndex = 7;
@@ -92,6 +102,7 @@ private:
 	TObjectPtr<UTextBlock> CharacterNameLabel;
 	TObjectPtr<UEditableTextBox> CharacterNameInput;
 	TObjectPtr<UTextBlock> ApplyLabel;
+	TObjectPtr<class UTextBlock> PresetSelectionLabel;
 	TObjectPtr<class UTextBlock> BodySelectionLabel;
 	TObjectPtr<class UTextBlock> FaceSelectionLabel;
 	TObjectPtr<class UTextBlock> HairSelectionLabel;

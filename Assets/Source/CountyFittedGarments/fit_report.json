@@ -1,0 +1,72 @@
+[
+  {
+    "name": "SK_CountyHumanTShirt.glb",
+    "verts": 902,
+    "moved": 245,
+    "min_before_mm": 2.99,
+    "min_after_mm": 11.0
+  },
+  {
+    "name": "SK_CountyHumanShirt.glb",
+    "verts": 1603,
+    "moved": 506,
+    "min_before_mm": 2.68,
+    "min_after_mm": 11.0
+  },
+  {
+    "name": "SK_CountyHumanHoodie.glb",
+    "verts": 1793,
+    "moved": 66,
+    "min_before_mm": 5.67,
+    "min_after_mm": 11.0
+  },
+  {
+    "name": "SK_CountyHumanJacket.glb",
+    "verts": 2153,
+    "moved": 10,
+    "min_before_mm": 4.98,
+    "min_after_mm": 11.0
+  },
+  {
+    "name": "SK_CountyHumanPolo.glb",
+    "verts": 2349,
+    "moved": 479,
+    "min_before_mm": 2.74,
+    "min_after_mm": 11.0
+  },
+  {
+    "name": "SK_CountyHumanJeans.glb",
+    "verts": 950,
+    "moved": 351,
+    "min_before_mm": 2.87,
+    "min_after_mm": 11.0
+  },
+  {
+    "name": "SK_CountyHumanShorts.glb",
+    "verts": 503,
+    "moved": 224,
+    "min_before_mm": 3.08,
+    "min_after_mm": 11.0
+  },
+  {
+    "name": "SK_CountyHumanCargoPants.glb",
+    "verts": 232,
+    "moved": 76,
+    "min_before_mm": 4.08,
+    "min_after_mm": 11.0
+  },
+  {
+    "name": "SK_CountyHumanWoolPants.glb",
+    "verts": 1540,
+    "moved": 814,
+    "min_before_mm": 0.59,
+    "min_after_mm": 11.0
+  },
+  {
+    "name": "SK_CountyHumanHaremPants.glb",
+    "verts": 5942,
+    "moved": 3249,
+    "min_before_mm": 2.28,
+    "min_after_mm": 11.0
+  }
+]

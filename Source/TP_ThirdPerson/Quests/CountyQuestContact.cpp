@@ -186,15 +186,15 @@ void ACountyQuestContact::Configure(FName InContactId, const FString& Name)
 			{
 				if (USkeletalMeshComponent* Cloth = Cast<USkeletalMeshComponent>(Child))
 				{
-					const FString Name = Cloth->GetName();
-					if (Name.Contains(TEXT("Shirt")) || Name.Contains(TEXT("Top")) || Name.Contains(TEXT("Clothing_0")))
+					const FString ClothName = Cloth->GetName();
+					if (ClothName.Contains(TEXT("Shirt")) || ClothName.Contains(TEXT("Top")) || ClothName.Contains(TEXT("Clothing_0")))
 					{
 						if (UMaterialInstanceDynamic* Mat = Cloth->CreateAndSetMaterialInstanceDynamic(0))
 						{
 							Mat->SetVectorParameterValue(TEXT("BaseColorFactor"), ShirtColor);
 						}
 					}
-					else if (Name.Contains(TEXT("Pants")) || Name.Contains(TEXT("Clothing_1")))
+					else if (ClothName.Contains(TEXT("Pants")) || ClothName.Contains(TEXT("Clothing_1")))
 					{
 						if (UMaterialInstanceDynamic* Mat = Cloth->CreateAndSetMaterialInstanceDynamic(0))
 						{

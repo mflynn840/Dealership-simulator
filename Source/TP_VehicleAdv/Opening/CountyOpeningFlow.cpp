@@ -22,8 +22,11 @@
 #include "Kismet/GameplayStatics.h"
 #include "Math/RotationMatrix.h"
 #include "Materials/MaterialInterface.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Opening/CountyOpeningSequence.h"
 #include "Opening/CountyRegionalAirport.h"
+#include "Quests/CountyQuestContact.h"
 #include "Quests/CountyQuestSubsystem.h"
 #include "TP_ThirdPersonCharacter.h"
 #include "TP_VehicleAdv.h"
@@ -34,7 +37,28 @@
 bool ATP_VehicleAdvPlayerController::IsOpeningOverlayBlockingPlay() const
 {
 	return OpeningStep == EOpeningStep::Film || OpeningStep == EOpeningStep::CharacterCreation
-		|| OpeningStep == EOpeningStep::Taxi;
+		|| OpeningStep == EOpeningStep::AirportLanding || OpeningStep == EOpeningStep::TaxiWalk
+		|| OpeningStep == EOpeningStep::Taxi || OpeningStep == EOpeningStep::MayorGreeting;
+}
+
+bool ATP_VehicleAdvPlayerController::CheckOpeningDoubleSpace(const FText& PromptText)
+{
+	if (!WasInputKeyJustPressed(EKeys::SpaceBar) || !GetWorld())
+	{
+		return false;
+	}
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now - OpeningLastSpaceTime <= 0.65)
+	{
+		OpeningLastSpaceTime = -10.0;
+		return true;
+	}
+	OpeningLastSpaceTime = Now;
+	if (ACountyOpeningSequence* Sequence = OpeningSequence.Get())
+	{
+		Sequence->ShowObjective(PromptText, LOCTEXT("DoubleSpaceHint", "Press SPACE again to skip."));
+	}
+	return false;
 }
 
 bool ATP_VehicleAdvPlayerController::SpawnOpeningTaxi()
@@ -181,15 +205,23 @@ bool ATP_VehicleAdvPlayerController::BeginOpeningTaxiRide()
 
 	if (ACountyOpeningSequence* Sequence = OpeningSequence.Get())
 	{
+		Sequence->OnSkipAudioRequested.BindUObject(this, &ATP_VehicleAdvPlayerController::SkipIntroBroadcast);
 		Sequence->ShowObjective(
-			LOCTEXT("TaxiRideObjective", "Your driver is taking you to Town Hall."),
-			LOCTEXT("TaxiRideRadio", "EC 98.7 FM is playing in the taxi."));
+			LOCTEXT("TaxiRideObjective", "Your driver is taking you to Town Hall.  (Press SPACE twice to skip)"),
+			LOCTEXT("TaxiRideRadio", "EC 98.7 FM is playing in the taxi.  Press [X] or click Skip Audio to mute.")); 
+		Sequence->SetSkipAudioVisible(true, LOCTEXT("SkipAudioTaxi", "Skip Audio [X]"));
 	}
+	SetShowMouseCursor(true);
+	FInputModeGameAndUI TaxiMode;
+	TaxiMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	TaxiMode.SetHideCursorDuringCapture(false);
+	SetInputMode(TaxiMode);
 
 	if (UCountyRadioBroadcastSubsystem* Radio = GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>())
 	{
 		Radio->BeginTaxiIntro(Taxi);
 	}
+	OpeningLastSpaceTime = -10.0;
 	OpeningStep = EOpeningStep::Taxi;
 	UE_LOG(LogTP_VehicleAdv, Display,
 		TEXT("CountyOpening: passenger boarded the County Taxi with its NPC chauffeur; EC 98.7 radio started for the automatic Town Hall ride."));
@@ -338,33 +370,18 @@ void ATP_VehicleAdvPlayerController::CompleteOpeningTaxiRide()
 	Passenger->SetActorHiddenInGame(false);
 	Passenger->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 	Passenger->GetCharacterMovement()->StopMovementImmediately();
-	SetIgnoreMoveInput(false);
-	SetIgnoreLookInput(false);
-	SetOnFootMappingsActive(true);
-	ReleaseIntroCamera();
-
+	SetShowMouseCursor(false);
+	SetInputMode(FInputModeGameOnly());
+	if (ACountyOpeningSequence* Sequence = OpeningSequence.Get())
+	{
+		Sequence->SetSkipAudioVisible(false);
+	}
 	if (UCountyRadioBroadcastSubsystem* Radio = GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>())
 	{
 		Radio->EndTaxiIntro();
 	}
-	if (CombatHUD)
-	{
-		CombatHUD->SetVisibility(ESlateVisibility::Visible);
-	}
-	OpeningStep = EOpeningStep::Inactive;
-	if (UCountyQuestSubsystem* Quests = GetWorld()->GetSubsystem<UCountyQuestSubsystem>())
-	{
-		Quests->NotifyIntroTaxiArrival();
-	}
-	if (UCountySaveSubsystem* Saves = GetGameInstance()->GetSubsystem<UCountySaveSubsystem>())
-	{
-		Saves->RequestAutosave(GetWorld());
-	}
-	if (ACountyOpeningSequence* Sequence = OpeningSequence.Get())
-	{
-		Sequence->Destroy();
-	}
-	UE_LOG(LogTP_VehicleAdv, Display, TEXT("CountyOpening: passenger exited the NPC-driven taxi at Town Hall; opening radio segment was playing during the ride."));
+	BeginMayorArrivalGreeting();
+	UE_LOG(LogTP_VehicleAdv, Display, TEXT("CountyOpening: passenger exited the NPC-driven taxi at Town Hall; Mayor Ward greeting started."));
 }
 
 void ATP_VehicleAdvPlayerController::UpdateCountyOpening(const float DeltaSeconds)
@@ -511,12 +528,32 @@ void ATP_VehicleAdvPlayerController::UpdateCountyOpening(const float DeltaSecond
 			ToggleCharacterCustomization();
 		}
 		break;
+	case EOpeningStep::AirportLanding:
+		UpdateTownAirportLanding(DeltaSeconds);
+		break;
+	case EOpeningStep::TaxiWalk:
+		UpdateTaxiWalkBoarding(DeltaSeconds);
+		break;
 	case EOpeningStep::Taxi:
+		if (CheckOpeningDoubleSpace(LOCTEXT("TaxiSkipTitle", "Skip taxi ride?")))
+		{
+			if (ATP_VehicleAdvPawn* Taxi = OpeningTaxi.Get())
+			{
+				const FVector StallPos = UCountyRadioBroadcastSubsystem::GetTownHallParkingLocation() + FVector(0.0f, 0.0f, 35.0f);
+				const FRotator FacingHall = (UCountyRadioBroadcastSubsystem::GetTownHallDeskLocation() - StallPos).GetSafeNormal2D().Rotation();
+				Taxi->SetActorLocationAndRotation(StallPos, FacingHall, false, nullptr, ETeleportType::TeleportPhysics);
+			}
+			CompleteOpeningTaxiRide();
+			break;
+		}
 		UpdateOpeningTaxiRide(DeltaSeconds);
 		if (Radio && Radio->HasTaxiReachedTownHall())
 		{
 			CompleteOpeningTaxiRide();
 		}
+		break;
+	case EOpeningStep::MayorGreeting:
+		UpdateMayorArrivalGreeting(DeltaSeconds);
 		break;
 	default:
 		break;
@@ -544,7 +581,277 @@ void ATP_VehicleAdvPlayerController::FinishCountyOpeningFilm()
 	{
 		Saves->ConsumeOpeningFilm(GetWorld());
 	}
-	BeginOpeningTaxiRide();
+	BeginTownAirportLanding();
+}
+
+void ATP_VehicleAdvPlayerController::BeginTownAirportLanding()
+{
+	ACountyRegionalAirport* Airport = OpeningAirport.Get();
+	if (!Airport)
+	{
+		BeginTaxiWalkBoarding();
+		return;
+	}
+	if (!OpeningStageCamera.IsValid() && GetWorld())
+	{
+		OpeningStageCamera = GetWorld()->SpawnActor<ACameraActor>();
+	}
+	if (ACameraActor* Cam = OpeningStageCamera.Get())
+	{
+		SetViewTarget(Cam);
+	}
+	if (APawn* Visitor = GetPawn())
+	{
+		Visitor->SetActorHiddenInGame(true);
+	}
+	Airport->SetAircraftApproach(0.0f);
+	SetIgnoreMoveInput(true);
+	SetIgnoreLookInput(true);
+	OpeningStageTimer = 0.0f;
+	OpeningLastSpaceTime = -10.0;
+	OpeningStep = EOpeningStep::AirportLanding;
+	if (ACountyOpeningSequence* Sequence = OpeningSequence.Get())
+	{
+		Sequence->SetSkipAudioVisible(false);
+		Sequence->ShowObjective(
+			LOCTEXT("LandingTitle", "Arriving at Enterprise County Regional Airport"),
+			LOCTEXT("LandingSub", "Press SPACE twice to skip.")); 
+	}
+	UE_LOG(LogTP_VehicleAdv, Display, TEXT("CountyOpening: staging airliner landing on the real town airport runway."));
+}
+
+void ATP_VehicleAdvPlayerController::UpdateTownAirportLanding(const float DeltaSeconds)
+{
+	ACountyRegionalAirport* Airport = OpeningAirport.Get();
+	ACameraActor* Cam = OpeningStageCamera.Get();
+	if (!Airport || !Cam || CheckOpeningDoubleSpace(LOCTEXT("SkipLanding", "Skip landing?")))
+	{
+		if (Airport) Airport->SetAircraftApproach(1.0f);
+		BeginTaxiWalkBoarding();
+		return;
+	}
+	constexpr float LandingDuration = 7.0f;
+	OpeningStageTimer += DeltaSeconds;
+	const float T = FMath::Clamp(OpeningStageTimer / LandingDuration, 0.0f, 1.0f);
+	Airport->SetAircraftApproach(T);
+	const FVector PlanePos = Airport->GetAircraftPosition();
+	const FVector Eye = PlanePos + FMath::Lerp(FVector(1250.f, -1350.f, 390.f), FVector(1050.f, -1100.f, 300.f), FMath::SmoothStep(0.f, 1.f, T));
+	const FVector Aim = PlanePos + FVector(0.f, 0.f, 220.f);
+	Cam->SetActorLocationAndRotation(Eye, (Aim - Eye).Rotation());
+	Cam->GetCameraComponent()->SetFieldOfView(54.0f);
+	if (T >= 1.0f)
+	{
+		BeginTaxiWalkBoarding();
+	}
+}
+
+void ATP_VehicleAdvPlayerController::BeginTaxiWalkBoarding()
+{
+	if (!SpawnOpeningTaxi() || !OpeningAirport.IsValid() || !OpeningTaxi.IsValid())
+	{
+		BeginOpeningTaxiRide();
+		return;
+	}
+	ATP_VehicleAdvPawn* Taxi = OpeningTaxi.Get();
+	ATP_ThirdPersonCharacter* Visitor = Cast<ATP_ThirdPersonCharacter>(GetPawn());
+	if (!Visitor)
+	{
+		BeginOpeningTaxiRide();
+		return;
+	}
+	const FVector Right = Taxi->GetActorRightVector().GetSafeNormal2D();
+	TaxiWalkEnd = Taxi->GetActorLocation() + Right * 165.0f;
+	TaxiWalkStart = TaxiWalkEnd + Right * 460.0f;
+	FCollisionQueryParams GroundParams(SCENE_QUERY_STAT(CountyTaxiWalkGround), false);
+	GroundParams.AddIgnoredActor(Taxi);
+	GroundParams.AddIgnoredActor(Visitor);
+	auto SnapGround = [this, &GroundParams, Visitor](FVector& Pos)
+	{
+		FHitResult Hit;
+		const float HalfH = Visitor->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+		if (GetWorld()->LineTraceSingleByChannel(Hit, Pos + FVector(0, 0, 350.f), Pos - FVector(0, 0, 800.f), ECC_Visibility, GroundParams))
+		{
+			Pos.Z = Hit.Location.Z + HalfH;
+		}
+		else
+		{
+			Pos.Z = OpeningTaxi.Get()->GetActorLocation().Z + HalfH;
+		}
+	};
+	SnapGround(TaxiWalkStart);
+	SnapGround(TaxiWalkEnd);
+	if (UCountyCharacterAppearanceComponent* App = Visitor->GetAppearanceComponent())
+	{
+		App->SetCutsceneHeadVisible(true);
+	}
+	const FRotator WalkFace = (TaxiWalkEnd - TaxiWalkStart).GetSafeNormal2D().Rotation();
+	Visitor->SetActorLocationAndRotation(TaxiWalkStart, WalkFace, false, nullptr, ETeleportType::TeleportPhysics);
+	Visitor->SetActorHiddenInGame(false);
+	Visitor->SetActorEnableCollision(false);
+	Visitor->GetCharacterMovement()->StopMovementImmediately();
+	if (!OpeningStageCamera.IsValid())
+	{
+		OpeningStageCamera = GetWorld()->SpawnActor<ACameraActor>();
+	}
+	if (ACameraActor* Cam = OpeningStageCamera.Get())
+	{
+		SetViewTarget(Cam);
+	}
+	OpeningStageTimer = 0.0f;
+	OpeningLastSpaceTime = -10.0;
+	OpeningStep = EOpeningStep::TaxiWalk;
+	if (ACountyOpeningSequence* Sequence = OpeningSequence.Get())
+	{
+		Sequence->ShowObjective(
+			LOCTEXT("TaxiWalkTitle", "Walking to your waiting cab..."),
+			LOCTEXT("TaxiWalkSub", "Press SPACE twice to skip.")); 
+	}
+	UE_LOG(LogTP_VehicleAdv, Display, TEXT("CountyOpening: player visibly walking from airport curb to taxi."));
+}
+
+void ATP_VehicleAdvPlayerController::UpdateTaxiWalkBoarding(const float DeltaSeconds)
+{
+	ATP_ThirdPersonCharacter* Visitor = Cast<ATP_ThirdPersonCharacter>(GetPawn());
+	ATP_VehicleAdvPawn* Taxi = OpeningTaxi.Get();
+	ACameraActor* Cam = OpeningStageCamera.Get();
+	if (!Visitor || !Taxi || !Cam || CheckOpeningDoubleSpace(LOCTEXT("SkipWalk", "Skip boarding?")))
+	{
+		BeginOpeningTaxiRide();
+		return;
+	}
+	constexpr float WalkDuration = 3.6f;
+	OpeningStageTimer += DeltaSeconds;
+	const float T = FMath::Clamp(OpeningStageTimer / WalkDuration, 0.0f, 1.0f);
+	const float S = FMath::SmoothStep(0.0f, 1.0f, T);
+	FVector Pos = FMath::Lerp(TaxiWalkStart, TaxiWalkEnd, S);
+	// Subtle walking bob so the approach reads as walking rather than sliding.
+	Pos.Z += FMath::Abs(FMath::Sin(OpeningStageTimer * 7.2f)) * 4.5f;
+	const FRotator Face = (TaxiWalkEnd - TaxiWalkStart).GetSafeNormal2D().Rotation();
+	Visitor->SetActorLocationAndRotation(Pos, Face, false, nullptr, ETeleportType::TeleportPhysics);
+	const FVector Fwd = Taxi->GetActorForwardVector().GetSafeNormal2D();
+	const FVector Right = Taxi->GetActorRightVector().GetSafeNormal2D();
+	const FVector Eye = Taxi->GetActorLocation() + Right * 560.0f - Fwd * 240.0f + FVector(0.0f, 0.0f, 210.0f);
+	const FVector Aim = FMath::Lerp(Pos + FVector(0.0f, 0.0f, 55.0f), Taxi->GetActorLocation() + FVector(0.0f, 0.0f, 95.0f), S * 0.45f);
+	Cam->SetActorLocationAndRotation(Eye, (Aim - Eye).Rotation());
+	Cam->GetCameraComponent()->SetFieldOfView(50.0f);
+	if (T >= 1.0f)
+	{
+		BeginOpeningTaxiRide();
+	}
+}
+
+void ATP_VehicleAdvPlayerController::BeginMayorArrivalGreeting()
+{
+	ATP_ThirdPersonCharacter* Visitor = Cast<ATP_ThirdPersonCharacter>(GetPawn());
+	UCountyQuestSubsystem* Quests = GetWorld() ? GetWorld()->GetSubsystem<UCountyQuestSubsystem>() : nullptr;
+	if (!Visitor || !Quests)
+	{
+		FinishMayorArrivalGreeting();
+		return;
+	}
+	if (UCountyCharacterAppearanceComponent* App = Visitor->GetAppearanceComponent())
+	{
+		App->SetCutsceneHeadVisible(true);
+	}
+	if (ACountyQuestContact* Mayor = Quests->FindContact(TEXT("mayor")))
+	{
+		// Walk Mayor Evelyn Ward from inside Town Hall lobby out through the sliding front doors!
+		MayorStartLocation = UCountyRadioBroadcastSubsystem::GetTownHallDeskLocation() + FVector(220.0f, 0.0f, 0.0f);
+		MayorGreetLocation = Visitor->GetActorLocation() + (MayorStartLocation - Visitor->GetActorLocation()).GetSafeNormal2D() * 210.0f;
+		MayorGreetLocation.Z = Visitor->GetActorLocation().Z;
+		Mayor->SetActorLocationAndRotation(MayorStartLocation, (Visitor->GetActorLocation() - MayorStartLocation).GetSafeNormal2D().Rotation());
+	}
+	if (!OpeningStageCamera.IsValid())
+	{
+		OpeningStageCamera = GetWorld()->SpawnActor<ACameraActor>();
+	}
+	if (ACameraActor* Cam = OpeningStageCamera.Get())
+	{
+		SetViewTarget(Cam);
+	}
+	Quests->TriggerMayorArrivalGreeting(this);
+	OpeningStageTimer = 0.0f;
+	OpeningLastSpaceTime = -10.0;
+	OpeningStep = EOpeningStep::MayorGreeting;
+	if (ACountyOpeningSequence* Sequence = OpeningSequence.Get())
+	{
+		Sequence->ShowObjective(
+			LOCTEXT("MayorGreetingTitle", "Mayor Evelyn Ward"),
+			LOCTEXT("MayorGreetingSub", "Welcome home to Enterprise County!  (Press SPACE twice to start playing)"));
+	}
+}
+
+void ATP_VehicleAdvPlayerController::UpdateMayorArrivalGreeting(const float DeltaSeconds)
+{
+	ATP_ThirdPersonCharacter* Visitor = Cast<ATP_ThirdPersonCharacter>(GetPawn());
+	UCountyQuestSubsystem* Quests = GetWorld() ? GetWorld()->GetSubsystem<UCountyQuestSubsystem>() : nullptr;
+	ACameraActor* Cam = OpeningStageCamera.Get();
+	if (!Visitor || !Cam || CheckOpeningDoubleSpace(LOCTEXT("SkipMayor", "Skip greeting?")))
+	{
+		FinishMayorArrivalGreeting();
+		return;
+	}
+	constexpr float GreetDuration = 7.5f;
+	OpeningStageTimer += DeltaSeconds;
+	const float WalkT = FMath::SmoothStep(0.0f, 1.0f, FMath::Clamp(OpeningStageTimer / 2.6f, 0.0f, 1.0f));
+	FVector MayorPos = MayorGreetLocation;
+	if (Quests)
+	{
+		if (ACountyQuestContact* Mayor = Quests->FindContact(TEXT("mayor")))
+		{
+			MayorPos = FMath::Lerp(MayorStartLocation, MayorGreetLocation, WalkT);
+			Mayor->SetActorLocationAndRotation(MayorPos, (Visitor->GetActorLocation() - MayorPos).GetSafeNormal2D().Rotation());
+		}
+	}
+	const FVector Mid = (Visitor->GetActorLocation() + MayorPos) * 0.5f + FVector(0.0f, 0.0f, 52.0f);
+	const FVector ToMayor = (MayorPos - Visitor->GetActorLocation()).GetSafeNormal2D();
+	const FVector Side = FVector::CrossProduct(FVector::UpVector, ToMayor).GetSafeNormal2D();
+	const FVector Eye = Mid - ToMayor * 420.0f + Side * 240.0f + FVector(0.0f, 0.0f, 145.0f);
+	Cam->SetActorLocationAndRotation(Eye, (Mid - Eye).Rotation());
+	Cam->GetCameraComponent()->SetFieldOfView(50.0f);
+	if (OpeningStageTimer >= GreetDuration)
+	{
+		FinishMayorArrivalGreeting();
+	}
+}
+
+void ATP_VehicleAdvPlayerController::FinishMayorArrivalGreeting()
+{
+	if (ATP_ThirdPersonCharacter* Visitor = Cast<ATP_ThirdPersonCharacter>(GetPawn()))
+	{
+		if (UCountyCharacterAppearanceComponent* App = Visitor->GetAppearanceComponent())
+		{
+			App->SetCutsceneHeadVisible(false);
+		}
+		Visitor->SetActorEnableCollision(true);
+		Visitor->SetActorHiddenInGame(false);
+		Visitor->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+		Visitor->GetCharacterMovement()->StopMovementImmediately();
+		SetViewTarget(Visitor);
+	}
+	if (ACameraActor* Cam = OpeningStageCamera.Get())
+	{
+		Cam->Destroy();
+		OpeningStageCamera = nullptr;
+	}
+	SetIgnoreMoveInput(false);
+	SetIgnoreLookInput(false);
+	SetOnFootMappingsActive(true);
+	ReleaseIntroCamera();
+	if (CombatHUD)
+	{
+		CombatHUD->SetVisibility(ESlateVisibility::Visible);
+	}
+	OpeningStep = EOpeningStep::Inactive;
+	if (UCountySaveSubsystem* Saves = GetGameInstance()->GetSubsystem<UCountySaveSubsystem>())
+	{
+		Saves->RequestAutosave(GetWorld());
+	}
+	if (ACountyOpeningSequence* Sequence = OpeningSequence.Get())
+	{
+		Sequence->Destroy();
+	}
+	UE_LOG(LogTP_VehicleAdv, Display, TEXT("CountyOpening: Mayor greeting complete; player has full control with Lot 01 mission active."));
 }
 
 void ATP_VehicleAdvPlayerController::PlayCountyOpeningFilm()
@@ -594,7 +901,10 @@ bool ATP_VehicleAdvPlayerController::TryOpeningInteraction()
 	{
 	case EOpeningStep::CharacterCreation:
 	case EOpeningStep::Film:
+	case EOpeningStep::AirportLanding:
+	case EOpeningStep::TaxiWalk:
 	case EOpeningStep::Taxi:
+	case EOpeningStep::MayorGreeting:
 		return true;
 	default:
 		return false;

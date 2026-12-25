@@ -97,6 +97,12 @@ private:
 	void HandleCycleUnderbarrelClicked();
 	UFUNCTION()
 	void HandleCycleMagClicked();
+	UFUNCTION()
+	void HandleSelectFistsClicked();
+	UFUNCTION()
+	void HandleSelectKnifeClicked();
+	UFUNCTION()
+	void HandleSelectAxeClicked();
 	void HandleCatalogWeaponSelected(FString WeaponIdStr);
 	void RefreshArsenalAndAttachments();
 };

@@ -121,9 +121,10 @@ public:
 
 	static constexpr int32 BodyPresetCount = 2;
 	static constexpr int32 FacePresetCount = 10;
-	static constexpr int32 HairStyleCount = 11; // ten CC0 styles plus the bald/no-hair option
-	static constexpr int32 ShirtStyleCount = 5;
-	static constexpr int32 PantsStyleCount = 5;
+	static constexpr int32 CharacterPresetCount = 10; // 5 male + 5 female named presets
+	static constexpr int32 HairStyleCount = 21; // 20 styles (10 base + 10 textured variants) plus bald
+	static constexpr int32 ShirtStyleCount = 15; // 5 base + 10 PBR-textured styles
+	static constexpr int32 PantsStyleCount = 15; // 5 base + 10 PBR-textured styles
 	static constexpr int32 ShoesStyleCount = 5;
 	static constexpr int32 HatStyleCount = 6; // five CC0 hats plus no hat
 	static const FName AppearanceSaveSlot;
@@ -163,6 +164,10 @@ public:
 	void SetVehicleSeatPoseTargets(const FCountyVehicleSeatPoseTargets& Targets);
 	/** Shows the animated arms to the owning player and hides their head/hair in first person. */
 	void SetFirstPersonCameraPresentation(bool bFirstPerson);
+	/** Forces head/hair visible during third-person cutscenes (funeral, lawyer, taxi, mayor intro). */
+	void SetCutsceneHeadVisible(bool bVisible);
+	bool ApplyCharacterPreset(int32 PresetIndex, bool bSave = false);
+	static FText GetCharacterPresetDisplayName(int32 PresetIndex);
 
 	/** Restores the normal on-foot retarget source when the character leaves a vehicle. */
 	void EndVehiclePosePresentation();
@@ -225,6 +230,9 @@ private:
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, SaveGame, Category="Character|Appearance", meta=(AllowPrivateAccess="true"))
 	FCountyCharacterAppearance Appearance;
 
+	int32 ActiveSkinToneIndex = 1;
+	int32 ActiveEyeColorIndex = 0;
+
 	UPROPERTY(Transient)
 	TObjectPtr<USkeletalMeshComponent> PresentationMesh;
 
@@ -255,6 +263,7 @@ private:
 
 	UPROPERTY(Transient)
 	bool bVehiclePosePresentationActive = false;
+	bool bCutsceneForceHeadVisible = false;
 
 };
 

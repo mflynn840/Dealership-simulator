@@ -5,6 +5,8 @@
 #include "Character/CountyCharacterAppearanceComponent.h"
 #include "Combat/CountyCombatLifeComponent.h"
 #include "Combat/CountyCombatSubsystem.h"
+#include "Combat/CountyEquipmentComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Combat/CountyFirearm.h"
 #include "Combat/CountyFirearmDefinition.h"
 #include "Combat/CountyHealthComponent.h"
@@ -28,6 +30,8 @@ namespace
 	constexpr TCHAR SheriffHandgunPath[] = TEXT("/Game/County/Combat/Weapons/DA_TrainingHandgun.DA_TrainingHandgun");
 	constexpr TCHAR SheriffRiflePath[] = TEXT("/Game/County/Combat/Weapons/DA_TrainingRifle.DA_TrainingRifle");
 
+	constexpr float CruiserWheelRadiusCm = 39.27f;
+
 	AActor* SpawnCruiserProp(
 		UWorld* World,
 		const FVector& Location,
@@ -40,7 +44,7 @@ namespace
 			return nullptr;
 		}
 		FActorSpawnParameters Params;
-		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		AActor* Cruiser = World->SpawnActor<AActor>(AActor::StaticClass(), Location, Rotation, Params);
 		if (!Cruiser)
 		{
@@ -51,24 +55,36 @@ namespace
 		Cruiser->SetRootComponent(Root);
 		Root->RegisterComponent();
 
+		UStaticMesh* BodyMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Vehicles/SportsCar/SM_SportsCar.SM_SportsCar"));
+		UStaticMesh* WheelMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Vehicles/SportsCar/SM_SportsCar_Wheel.SM_SportsCar_Wheel"));
 		UStaticMesh* CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
 		UMaterialInterface* BaseMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 		UMaterialInterface* EmissiveMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial"));
 
-		auto AddPart = [&](const FName Name, const FVector& RelLoc, const FVector& Scale, const FLinearColor& Color, bool bEmissive)
+		auto AddMeshPart = [&](const FName Name, UStaticMesh* Mesh, const FVector& RelLoc, const FRotator& RelRot,
+			const FVector& Scale, const FLinearColor& Color, bool bEmissive, bool bCollision)
 		{
+			if (!Mesh) return static_cast<UStaticMeshComponent*>(nullptr);
 			UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(Cruiser, Name);
 			Comp->SetMobility(EComponentMobility::Movable);
-			Comp->SetStaticMesh(CubeMesh);
-			Comp->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+			Comp->SetStaticMesh(Mesh);
+			Comp->SetCollisionEnabled(bCollision ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+			if (bCollision) Comp->SetCollisionResponseToAllChannels(ECR_Block);
 			Comp->SetupAttachment(Root);
-			Comp->SetRelativeLocation(RelLoc);
+			Comp->SetRelativeLocationAndRotation(RelLoc, RelRot);
 			Comp->SetRelativeScale3D(Scale);
 			Comp->RegisterComponent();
-			UMaterialInterface* MatParent = (bEmissive && EmissiveMat) ? EmissiveMat : BaseMat;
-			if (MatParent)
+			if (bEmissive && EmissiveMat)
 			{
-				if (UMaterialInstanceDynamic* Mat = UMaterialInstanceDynamic::Create(MatParent, Comp))
+				if (UMaterialInstanceDynamic* Mat = UMaterialInstanceDynamic::Create(EmissiveMat, Comp))
+				{
+					Mat->SetVectorParameterValue(TEXT("Color"), Color);
+					Comp->SetMaterial(0, Mat);
+				}
+			}
+			else if (Mesh == CubeMesh && BaseMat)
+			{
+				if (UMaterialInstanceDynamic* Mat = UMaterialInstanceDynamic::Create(BaseMat, Comp))
 				{
 					Mat->SetVectorParameterValue(TEXT("Color"), Color);
 					Comp->SetMaterial(0, Mat);
@@ -77,40 +93,81 @@ namespace
 			return Comp;
 		};
 
-		AddPart(TEXT("Chassis"), FVector(0.0f, 0.0f, 55.0f), FVector(4.4f, 1.85f, 0.72f), FLinearColor(0.05f, 0.09f, 0.16f, 1.0f), false);
-		AddPart(TEXT("Cabin"), FVector(-15.0f, 0.0f, 112.0f), FVector(2.2f, 1.70f, 0.56f), FLinearColor(0.88f, 0.90f, 0.94f, 1.0f), false);
-		AddPart(TEXT("LightbarBase"), FVector(-15.0f, 0.0f, 145.0f), FVector(0.24f, 1.10f, 0.10f), FLinearColor(0.04f, 0.04f, 0.05f, 1.0f), false);
-		AddPart(TEXT("LightbarRed"), FVector(-15.0f, -32.0f, 152.0f), FVector(0.22f, 0.44f, 0.10f), FLinearColor(14.0f, 0.6f, 0.6f, 1.0f), true);
-		AddPart(TEXT("LightbarBlue"), FVector(-15.0f, 32.0f, 152.0f), FVector(0.22f, 0.44f, 0.10f), FLinearColor(0.6f, 2.2f, 15.0f, 1.0f), true);
+		// Real automotive body mesh (SM_SportsCar, +X forward, wheels resting strictly at Z=0!)
+		if (BodyMesh)
+		{
+			UStaticMeshComponent* Body = AddMeshPart(TEXT("PoliceBody"), BodyMesh, FVector(0.0f, 0.0f, 0.0f),
+				FRotator::ZeroRotator, FVector(1.0f), FLinearColor(0.04f, 0.06f, 0.12f, 1.0f), false, true);
+			if (Body && BaseMat)
+			{
+				if (UMaterialInstanceDynamic* Paint = Body->CreateAndSetMaterialInstanceDynamic(0))
+				{
+					Paint->SetVectorParameterValue(TEXT("PaintColor"), FLinearColor(0.04f, 0.07f, 0.14f, 1.0f));
+					Paint->SetVectorParameterValue(TEXT("BaseColorFactor"), FLinearColor(0.04f, 0.07f, 0.14f, 1.0f));
+				}
+			}
+		}
+		else
+		{
+			AddMeshPart(TEXT("ChassisFallback"), CubeMesh, FVector(0.0f, 0.0f, 55.0f), FRotator::ZeroRotator,
+				FVector(4.4f, 1.85f, 0.72f), FLinearColor(0.05f, 0.09f, 0.16f, 1.0f), false, true);
+		}
+
+		// Four upright spinning wheels resting flush on the asphalt (no sideways or floating wheels!)
+		const FVector WheelOffsets[] = {
+			FVector(143.f, -84.f, CruiserWheelRadiusCm), FVector(143.f, 84.f, CruiserWheelRadiusCm),
+			FVector(-127.f, -84.f, CruiserWheelRadiusCm), FVector(-127.f, 84.f, CruiserWheelRadiusCm)
+		};
+		for (int32 WIdx = 0; WIdx < 4; ++WIdx)
+		{
+			const FVector& WPos = WheelOffsets[WIdx];
+			const FRotator UprightRot(0.0f, WPos.Y < 0.0f ? 180.0f : 0.0f, 0.0f);
+			AddMeshPart(*FString::Printf(TEXT("CruiserWheel_%d"), WIdx), WheelMesh, WPos, UprightRot,
+				FVector(1.0f), FLinearColor::White, false, false);
+		}
+
+		// Front push-bar bumper + roof-mounted low-profile police lightbar
+		AddMeshPart(TEXT("PushBar"), CubeMesh, FVector(226.f, 0.f, 52.f), FRotator::ZeroRotator,
+			FVector(0.14f, 1.15f, 0.34f), FLinearColor(0.06f, 0.06f, 0.07f, 1.0f), false, false);
+		AddMeshPart(TEXT("LightbarBase"), CubeMesh, FVector(-18.f, 0.f, 134.f), FRotator::ZeroRotator,
+			FVector(0.22f, 1.05f, 0.08f), FLinearColor(0.04f, 0.04f, 0.05f, 1.0f), false, false);
+		AddMeshPart(TEXT("LightbarRed"), CubeMesh, FVector(-18.f, -30.f, 141.f), FRotator::ZeroRotator,
+			FVector(0.20f, 0.42f, 0.09f), FLinearColor(16.0f, 0.6f, 0.6f, 1.0f), true, false);
+		AddMeshPart(TEXT("LightbarBlue"), CubeMesh, FVector(-18.f, 30.f, 141.f), FRotator::ZeroRotator,
+			FVector(0.20f, 0.42f, 0.09f), FLinearColor(0.6f, 2.5f, 18.0f, 1.0f), true, false);
 
 		UPointLightComponent* RedLight = NewObject<UPointLightComponent>(Cruiser, TEXT("RedBeacon"));
 		RedLight->SetupAttachment(Root);
-		RedLight->SetRelativeLocation(FVector(-15.0f, -45.0f, 170.0f));
+		RedLight->SetRelativeLocation(FVector(-18.f, -45.f, 165.f));
 		RedLight->SetLightColor(FLinearColor(1.0f, 0.08f, 0.08f));
-		RedLight->SetIntensity(18000.0f);
-		RedLight->SetAttenuationRadius(1400.0f);
+		RedLight->SetIntensity(20000.0f);
+		RedLight->SetAttenuationRadius(1500.0f);
 		RedLight->SetCastShadows(false);
 		RedLight->RegisterComponent();
 		OutRedLights.Add(RedLight);
 
 		UPointLightComponent* BlueLight = NewObject<UPointLightComponent>(Cruiser, TEXT("BlueBeacon"));
 		BlueLight->SetupAttachment(Root);
-		BlueLight->SetRelativeLocation(FVector(-15.0f, 45.0f, 170.0f));
+		BlueLight->SetRelativeLocation(FVector(-18.f, 45.f, 165.f));
 		BlueLight->SetLightColor(FLinearColor(0.10f, 0.35f, 1.0f));
 		BlueLight->SetIntensity(0.0f);
-		BlueLight->SetAttenuationRadius(1400.0f);
+		BlueLight->SetAttenuationRadius(1500.0f);
 		BlueLight->SetCastShadows(false);
 		BlueLight->RegisterComponent();
 		OutBlueLights.Add(BlueLight);
 
-		UTextRenderComponent* Label = NewObject<UTextRenderComponent>(Cruiser, TEXT("SheriffSign"));
-		Label->SetupAttachment(Root);
-		Label->SetRelativeLocation(FVector(0.0f, 0.0f, 185.0f));
-		Label->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
-		Label->SetWorldSize(36.0f);
-		Label->SetTextRenderColor(FColor(235, 240, 250));
-		Label->SetText(FText::FromString(TEXT("COUNTY SHERIFF")));
-		Label->RegisterComponent();
+		// Side-mounted Sheriff markings (readable from both sides)
+		for (const float Side : {-1.f, 1.f})
+		{
+			UTextRenderComponent* Label = NewObject<UTextRenderComponent>(Cruiser, *FString::Printf(TEXT("SheriffSide_%s"), Side < 0 ? TEXT("L") : TEXT("R")));
+			Label->SetupAttachment(Root);
+			Label->SetRelativeLocationAndRotation(FVector(-10.f, Side * 98.f, 78.f), FRotator(0.f, Side < 0 ? -90.f : 90.f, 0.f));
+			Label->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
+			Label->SetWorldSize(18.0f);
+			Label->SetTextRenderColor(FColor(242, 232, 185));
+			Label->SetText(FText::FromString(TEXT("SHERIFF")));
+			Label->RegisterComponent();
+		}
 		return Cruiser;
 	}
 }
@@ -285,7 +342,7 @@ void UCountyPoliceDispatchSubsystem::DispatchSquadAround(const FVector& Incident
 	const FVector CruiserPos = ResolveGroundLocation(Anchor + CruiserDir * 2400.0f);
 	if (DispatchedCruisers.Num() < 2)
 	{
-		const FRotator CruiserYaw(0.0f, (-CruiserDir).Rotation().Yaw + 90.0f, 0.0f);
+		const FRotator CruiserYaw(0.0f, (-CruiserDir).Rotation().Yaw, 0.0f);
 		if (AActor* Cruiser = SpawnCruiserProp(World, CruiserPos, CruiserYaw, RedLights, BlueLights))
 		{
 			DispatchedCruisers.Add(Cruiser);
@@ -424,12 +481,147 @@ void UCountyPoliceDispatchSubsystem::ClearTrafficStopOnly()
 	{
 		TrafficStopCruiser->Destroy();
 	}
+	if (TrafficStopOfficer.IsValid())
+	{
+		if (ACountyPoliceController* AI = Cast<ACountyPoliceController>(TrafficStopOfficer->GetController()))
+		{
+			AI->Destroy();
+		}
+		TrafficStopOfficer->Destroy();
+	}
 	TrafficStopCruiser.Reset();
+	TrafficStopOfficer.Reset();
 	TrafficStopState = ECountyTrafficStopState::None;
 	TrafficStopStatusText = FText::GetEmpty();
 	OverSpeedLimitSeconds = 0.0f;
 	StoppedForStopSeconds = 0.0f;
 	TrafficStopElapsedSeconds = 0.0f;
+	OfficerExitWaitSeconds = 0.0f;
+}
+
+bool UCountyPoliceDispatchSubsystem::IsPlayerAimingAtPolice(const AActor* PlayerOrVehicle) const
+{
+	UWorld* World = GetWorld();
+	APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+	if (!PC) return false;
+	const UCountyEquipmentComponent* Eq = PC->FindComponentByClass<UCountyEquipmentComponent>();
+	if (!Eq || !Eq->IsAiming() || !Eq->GetCurrentWeapon()) return false;
+
+	FVector EyeLoc;
+	FRotator EyeRot;
+	PC->GetPlayerViewPoint(EyeLoc, EyeRot);
+	const FVector LookDir = EyeRot.Vector().GetSafeNormal();
+	auto LookingAt = [&](const AActor* Target)
+	{
+		if (!IsValid(Target)) return false;
+		const FVector ToTarget = Target->GetActorLocation() + FVector(0, 0, 75.f) - EyeLoc;
+		const float Dist = ToTarget.Size();
+		return Dist <= 4200.f && FVector::DotProduct(LookDir, ToTarget.GetSafeNormal()) > 0.88f;
+	};
+	if (LookingAt(TrafficStopOfficer.Get()) || LookingAt(TrafficStopCruiser.Get()))
+	{
+		return true;
+	}
+	for (const TWeakObjectPtr<ATP_ThirdPersonCharacter>& Off : DispatchedOfficers)
+	{
+		if (LookingAt(Off.Get())) return true;
+	}
+	return false;
+}
+
+void UCountyPoliceDispatchSubsystem::EscalateTrafficStopToShootout(AActor* Suspect, const FText& Reason)
+{
+	UWorld* World = GetWorld();
+	if (!World || TrafficStopState == ECountyTrafficStopState::HostileShootout) return;
+	TrafficStopState = ECountyTrafficStopState::HostileShootout;
+	TrafficStopStatusText = Reason;
+	AActor* Target = IsValid(Suspect) ? Suspect : UGameplayStatics::GetPlayerPawn(World, 0);
+	if (ATP_ThirdPersonCharacter* Deputy = TrafficStopOfficer.Get())
+	{
+		ACountyPoliceController* AI = Cast<ACountyPoliceController>(Deputy->GetController());
+		if (!AI)
+		{
+			AI = World->SpawnActor<ACountyPoliceController>(ACountyPoliceController::StaticClass(),
+				Deputy->GetActorLocation(), Deputy->GetActorRotation());
+			if (AI) AI->Possess(Deputy);
+		}
+		if (AI)
+		{
+			AI->SetTargetSuspect(Target);
+			UCountyFirearmDefinition* HandgunDef = LoadObject<UCountyFirearmDefinition>(nullptr, SheriffHandgunPath);
+			if (HandgunDef)
+			{
+				ACountyFirearm* Gun = World->SpawnActor<ACountyFirearm>(ACountyFirearm::StaticClass(),
+					Deputy->GetActorLocation() + FVector(0, 0, 80.f), Deputy->GetActorRotation());
+				if (Gun)
+				{
+					Gun->SetDefinition(HandgunDef);
+					Gun->SetEquipped(Deputy, true);
+					AI->SetAssignedWeapon(Gun);
+				}
+			}
+		}
+		DispatchedOfficers.AddUnique(Deputy);
+	}
+	TriggerDispatchAlert(Target ? Target->GetActorLocation() : FVector::ZeroVector, Target);
+	UE_LOG(LogTemp, Warning, TEXT("CountyPolice: traffic stop escalated to SHOOTOUT! %s"), *Reason.ToString());
+}
+
+void UCountyPoliceDispatchSubsystem::GroundAndOrientCruiser(AActor* Cruiser, const FVector& TargetPos,
+	const float DeltaSeconds, const float MaxSpeedCmS, const AActor* IgnoreActor)
+{
+	if (!IsValid(Cruiser) || !GetWorld()) return;
+	const FVector Current = Cruiser->GetActorLocation();
+	FVector ToTarget = TargetPos - Current;
+	ToTarget.Z = 0.0f;
+	const float Dist = ToTarget.Size();
+	FVector NextXY = Current;
+	float MoveDist = 0.0f;
+	float DesiredYaw = Cruiser->GetActorRotation().Yaw;
+	if (Dist > 40.0f)
+	{
+		const FVector Dir = ToTarget / Dist;
+		DesiredYaw = Dir.Rotation().Yaw;
+		const float Step = FMath::Min(Dist, MaxSpeedCmS * DeltaSeconds);
+		NextXY = Current + Dir * Step;
+		MoveDist = Step;
+	}
+	// Multi-point ground trace so the cruiser ALWAYS hugs the asphalt & slopes naturally (never flies!).
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(CountyCruiserGround), true, Cruiser);
+	if (IgnoreActor) Params.AddIgnoredActor(IgnoreActor);
+	if (TrafficStopOfficer.IsValid()) Params.AddIgnoredActor(TrafficStopOfficer.Get());
+	auto TraceZ = [&](const FVector& P) -> float
+	{
+		FHitResult Hit;
+		if (GetWorld()->LineTraceSingleByChannel(Hit, P + FVector(0, 0, 1200.f), P - FVector(0, 0, 2200.f), ECC_WorldStatic, Params))
+		{
+			return Hit.ImpactPoint.Z;
+		}
+		return P.Z;
+	};
+	const float NewYaw = FMath::FInterpTo(Cruiser->GetActorRotation().Yaw, DesiredYaw, DeltaSeconds, 3.8f);
+	const FVector Fwd = FRotator(0.f, NewYaw, 0.f).Vector().GetSafeNormal2D();
+	const float CenterZ = TraceZ(NextXY);
+	const float FrontZ = TraceZ(NextXY + Fwd * 145.f);
+	const float RearZ = TraceZ(NextXY - Fwd * 145.f);
+	const float PitchDeg = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(FrontZ - RearZ, 290.f)), -18.f, 18.f);
+	Cruiser->SetActorLocationAndRotation(FVector(NextXY.X, NextXY.Y, CenterZ + 2.0f), FRotator(PitchDeg, NewYaw, 0.0f));
+
+	// Spin all four wheels strictly proportional to horizontal ground distance!
+	if (MoveDist > 0.1f)
+	{
+		CruiserWheelSpinDeg = FMath::Fmod(CruiserWheelSpinDeg + (MoveDist / CruiserWheelRadiusCm) * 57.29578f, 360.0f);
+		TArray<UStaticMeshComponent*> Comps;
+		Cruiser->GetComponents<UStaticMeshComponent>(Comps);
+		for (UStaticMeshComponent* C : Comps)
+		{
+			if (C && C->GetName().StartsWith(TEXT("CruiserWheel_")))
+			{
+				const bool bLeft = C->GetRelativeLocation().Y < 0.0f;
+				C->SetRelativeRotation(FRotator(bLeft ? CruiserWheelSpinDeg : -CruiserWheelSpinDeg, bLeft ? 180.0f : 0.0f, 0.0f));
+			}
+		}
+	}
 }
 
 void UCountyPoliceDispatchSubsystem::TickTrafficMonitor()
@@ -446,7 +638,7 @@ void UCountyPoliceDispatchSubsystem::TickTrafficMonitor()
 		{
 			EvaluateVehicleTrafficStep(nullptr, 0.0f, 0.25f);
 		}
-		else if (TrafficStopState == ECountyTrafficStopState::PullOverOrdered)
+		else if (TrafficStopState == ECountyTrafficStopState::PullOverOrdered || TrafficStopState == ECountyTrafficStopState::OfficerApproaching)
 		{
 			// Stepping out during a pull-over leaves the officer nearby; if wanted level=0, keep short timer
 			EvaluateVehicleTrafficStep(PlayerPawn, 0.0f, 0.25f);
@@ -505,7 +697,7 @@ void UCountyPoliceDispatchSubsystem::EvaluateVehicleTrafficStep(AActor* VehicleA
 
 			const FVector BackDir = -VehicleActor->GetActorForwardVector().GetSafeNormal2D();
 			const FVector CruiserLoc = ResolveGroundLocation(VehicleActor->GetActorLocation() + BackDir * 1250.0f);
-			const FRotator CruiserYaw(0.0f, (VehicleActor->GetActorLocation() - CruiserLoc).Rotation().Yaw + 90.0f, 0.0f);
+			const FRotator CruiserYaw(0.0f, (VehicleActor->GetActorLocation() - CruiserLoc).Rotation().Yaw, 0.0f);
 			if (!TrafficStopCruiser.IsValid())
 			{
 				TrafficStopCruiser = SpawnCruiserProp(World, CruiserLoc, CruiserYaw, RedLights, BlueLights);
@@ -517,58 +709,116 @@ void UCountyPoliceDispatchSubsystem::EvaluateVehicleTrafficStep(AActor* VehicleA
 		return;
 	}
 
+	// Check at ANY time during a stop if player aims a firearm at the officer or cruiser!
+	if ((TrafficStopState == ECountyTrafficStopState::PullOverOrdered || TrafficStopState == ECountyTrafficStopState::OfficerApproaching)
+		&& IsPlayerAimingAtPolice(VehicleActor))
+	{
+		EscalateTrafficStopToShootout(UGameplayStatics::GetPlayerPawn(World, 0),
+			FText::FromString(TEXT("WEAPON DRAWN ON DEPUTY — LETHAL FORCE AUTHORIZED!")));
+		return;
+	}
+
 	if (TrafficStopState == ECountyTrafficStopState::PullOverOrdered)
 	{
 		TrafficStopElapsedSeconds += DeltaSeconds;
 		bBeaconPhaseRed = !bBeaconPhaseRed;
 		for (const TWeakObjectPtr<UPointLightComponent>& Light : RedLights)
 		{
-			if (Light.IsValid()) Light->SetIntensity(bBeaconPhaseRed ? 18000.0f : 0.0f);
+			if (Light.IsValid()) Light->SetIntensity(bBeaconPhaseRed ? 20000.0f : 0.0f);
 		}
 		for (const TWeakObjectPtr<UPointLightComponent>& Light : BlueLights)
 		{
-			if (Light.IsValid()) Light->SetIntensity(bBeaconPhaseRed ? 0.0f : 18000.0f);
+			if (Light.IsValid()) Light->SetIntensity(bBeaconPhaseRed ? 0.0f : 20000.0f);
 		}
-
 		if (TrafficStopCruiser.IsValid())
 		{
-			const FVector DesiredPos = ResolveGroundLocation(
-				VehicleActor->GetActorLocation() - VehicleActor->GetActorForwardVector().GetSafeNormal2D() * 950.0f);
-			const FVector NextPos = FMath::VInterpTo(TrafficStopCruiser->GetActorLocation(), DesiredPos, DeltaSeconds, 2.2f);
-			const FRotator YawRot(0.0f, (VehicleActor->GetActorLocation() - NextPos).Rotation().Yaw + 90.0f, 0.0f);
-			TrafficStopCruiser->SetActorLocationAndRotation(NextPos, YawRot);
+			// Ground-hug behind the player's bumper (never clip, never fly!)
+			const FVector DesiredPos = VehicleActor->GetActorLocation() - VehicleActor->GetActorForwardVector().GetSafeNormal2D() * 820.0f;
+			const float TargetSpeed = FMath::Clamp(SpeedMPH * 44.704f + 420.0f, 320.0f, 2600.0f);
+			GroundAndOrientCruiser(TrafficStopCruiser.Get(), DesiredPos, DeltaSeconds, TargetSpeed, VehicleActor);
 		}
-
 		if (SpeedMPH <= 4.5f)
 		{
 			StoppedForStopSeconds += DeltaSeconds;
-			TrafficStopStatusText = FText::FromString(TEXT("HOLD VEHICLE STOPPED — SHERIFF APPROACHING..."));
-			if (StoppedForStopSeconds >= 1.5f)
+			TrafficStopStatusText = FText::FromString(TEXT("HOLD STILL — DEPUTY STEPPING OUT OF CRUISER..."));
+			if (StoppedForStopSeconds >= 0.9f && TrafficStopCruiser.IsValid())
 			{
-				const int32 OverMph = FMath::Max(1, FMath::RoundToInt(RecordedViolationMPH - TrafficStopLimitMPH));
-				LastTicketCents = FMath::Clamp(15000 + OverMph * 1000, 15000, 50000);
-				if (UCountyConstructionSubsystem* ConSys = World->GetSubsystem<UCountyConstructionSubsystem>())
+				UClass* OfficerClass = LoadClass<ATP_ThirdPersonCharacter>(nullptr, SheriffCharClassPath);
+				if (OfficerClass)
 				{
-					ConSys->DebitPlayer(LastTicketCents, FString::Printf(TEXT("Speeding Citation (%d/%d MPH)"), FMath::RoundToInt(RecordedViolationMPH), FMath::RoundToInt(TrafficStopLimitMPH)));
+					const FVector DoorPos = ResolveGroundLocation(
+						TrafficStopCruiser->GetActorLocation() - TrafficStopCruiser->GetActorRightVector() * 145.0f) + FVector(0, 0, 95.f);
+					const FRotator FaceCar(0.f, (VehicleActor->GetActorLocation() - DoorPos).Rotation().Yaw, 0.f);
+					FActorSpawnParameters SP;
+					SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+					if (ATP_ThirdPersonCharacter* Deputy = World->SpawnActor<ATP_ThirdPersonCharacter>(OfficerClass, DoorPos, FaceCar, SP))
+					{
+						if (UCountyCharacterAppearanceComponent* App = Deputy->GetAppearanceComponent())
+						{
+							App->ApplyCustomizationIndices(0, 0, 7, 3, 2, 1, 5, false, 0);
+						}
+						TrafficStopOfficer = Deputy;
+					}
 				}
-				TrafficStopState = ECountyTrafficStopState::CitationIssued;
-				CitationDisplayRemainingSeconds = 3.5f;
-				TrafficStopStatusText = FText::FromString(FString::Printf(
-					TEXT("SPEEDING TICKET PAID ($%d) — DRIVE SAFELY"), LastTicketCents / 100));
-				RecordedViolationMPH = 0.0f;
+				TrafficStopState = ECountyTrafficStopState::OfficerApproaching;
+				OfficerExitWaitSeconds = 0.0f;
 			}
 		}
 		else
 		{
 			StoppedForStopSeconds = 0.0f;
-			const bool bHighSpeedFlee = (SpeedMPH > Zone.SpeedLimitMPH + 28.0f && TrafficStopElapsedSeconds >= 2.5f);
+			const bool bHighSpeedFlee = (SpeedMPH > Zone.SpeedLimitMPH + 25.0f && TrafficStopElapsedSeconds >= 2.2f);
 			if (TrafficStopElapsedSeconds >= 12.0f || bHighSpeedFlee)
 			{
-				TrafficStopState = ECountyTrafficStopState::Evading;
-				TrafficStopStatusText = FText::FromString(TEXT("EVADING TRAFFIC STOP — SHERIFF PURSUIT INITIATED!"));
-				TriggerDispatchAlert(VehicleActor->GetActorLocation(), VehicleActor);
+				EscalateTrafficStopToShootout(VehicleActor,
+					FText::FromString(TEXT("EVADING TRAFFIC STOP — SHOTS FIRED / PURSUIT ACTIVE!")));
 			}
 		}
+	}
+	else if (TrafficStopState == ECountyTrafficStopState::OfficerApproaching)
+	{
+		OfficerExitWaitSeconds += DeltaSeconds;
+		bBeaconPhaseRed = !bBeaconPhaseRed;
+		for (const TWeakObjectPtr<UPointLightComponent>& Light : RedLights) { if (Light.IsValid()) Light->SetIntensity(bBeaconPhaseRed ? 20000.0f : 0.0f); }
+		for (const TWeakObjectPtr<UPointLightComponent>& Light : BlueLights) { if (Light.IsValid()) Light->SetIntensity(bBeaconPhaseRed ? 0.0f : 20000.0f); }
+
+		// If player drives away while deputy is walking up -> IMMEDIATE gunfire & pursuit!
+		if (SpeedMPH > 12.0f || (TrafficStopOfficer.IsValid() && FVector::Dist2D(TrafficStopOfficer->GetActorLocation(), VehicleActor->GetActorLocation()) > 1600.0f))
+		{
+			EscalateTrafficStopToShootout(VehicleActor,
+				FText::FromString(TEXT("FLEEING FROM OFFICER — DEPUTIES OPENING FIRE!")));
+			return;
+		}
+
+		ATP_ThirdPersonCharacter* Deputy = TrafficStopOfficer.Get();
+		if (IsValid(Deputy))
+		{
+			const FVector WindowPos = VehicleActor->GetActorLocation() - VehicleActor->GetActorRightVector().GetSafeNormal2D() * 195.0f;
+			FVector ToWindow = WindowPos - Deputy->GetActorLocation();
+			ToWindow.Z = 0.0f;
+			const float Dist = ToWindow.Size();
+			if (Dist > 120.0f && OfficerExitWaitSeconds < 5.5f)
+			{
+				const FVector StepDir = ToWindow / Dist;
+				const FVector NextLoc = ResolveGroundLocation(Deputy->GetActorLocation() + StepDir * FMath::Min(Dist, 210.0f * DeltaSeconds)) + FVector(0, 0, 95.f);
+				Deputy->SetActorLocationAndRotation(NextLoc, FRotator(0.f, StepDir.Rotation().Yaw, 0.f));
+				TrafficStopStatusText = FText::FromString(TEXT("DEPUTY WALKING TO YOUR WINDOW... (DON'T DRIVE AWAY)"));
+				return;
+			}
+		}
+		// Deputy reached the window -> issue speeding ticket!
+		const int32 OverMph = FMath::Max(1, FMath::RoundToInt(RecordedViolationMPH - TrafficStopLimitMPH));
+		LastTicketCents = FMath::Clamp(15000 + OverMph * 1000, 15000, 50000);
+		if (UCountyConstructionSubsystem* ConSys = World->GetSubsystem<UCountyConstructionSubsystem>())
+		{
+			ConSys->DebitPlayer(LastTicketCents, FString::Printf(TEXT("Speeding Citation (%d/%d MPH)"),
+				FMath::RoundToInt(RecordedViolationMPH), FMath::RoundToInt(TrafficStopLimitMPH)));
+		}
+		TrafficStopState = ECountyTrafficStopState::CitationIssued;
+		CitationDisplayRemainingSeconds = 4.0f;
+		TrafficStopStatusText = FText::FromString(FString::Printf(
+			TEXT("SPEEDING TICKET ISSUED ($%d) — DEPUTY RETURNING TO CRUISER"), LastTicketCents / 100));
+		RecordedViolationMPH = 0.0f;
 	}
 }
 

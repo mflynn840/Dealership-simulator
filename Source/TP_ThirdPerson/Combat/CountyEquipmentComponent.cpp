@@ -7,8 +7,14 @@
 #include "Combat/CountyFirearm.h"
 #include "Combat/CountyHealthComponent.h"
 #include "CountySimUI/LocalPresentationPreferences.h"
+#include "Combat/CountyCombatSubsystem.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
 #include "Net/UnrealNetwork.h"
 #include "TP_ThirdPersonCharacter.h"
 #include "TimerManager.h"
@@ -41,6 +47,7 @@ void UCountyEquipmentComponent::GetLifetimeReplicatedProps(TArray<FLifetimePrope
 	DOREPLIFETIME_CONDITION(UCountyEquipmentComponent, bAiming, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(UCountyEquipmentComponent, bWeaponObstructed, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(UCountyEquipmentComponent, SprintState, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(UCountyEquipmentComponent, ActiveMeleeWeapon, COND_OwnerOnly);
 }
 
 int32 UCountyEquipmentComponent::GetReserveAmmo(const FName AmmunitionType) const
@@ -101,7 +108,7 @@ int32 UCountyEquipmentComponent::AddReserveAmmo(const FName AmmunitionType, cons
 void UCountyEquipmentComponent::StartFire()
 {
 	APlayerController* PC = Cast<APlayerController>(GetOwner());
-	if (!PC || !PC->IsLocalController() || PC->IsMoveInputIgnored() || !CanUseEquippedWeapon())
+	if (!PC || !PC->IsLocalController() || PC->IsMoveInputIgnored() || !CanEquipWeapons())
 	{
 		return;
 	}
@@ -390,7 +397,12 @@ void UCountyEquipmentComponent::ResetForDevelopmentRange()
 
 void UCountyEquipmentComponent::ServerStartFire_Implementation()
 {
-	if (bTriggerHeld || !CanUseEquippedWeapon() || !CurrentWeapon || CurrentWeapon->GetFirearmState() == ECountyFirearmState::Reloading)
+	if (!CurrentWeapon)
+	{
+		PerformMeleeAttack();
+		return;
+	}
+	if (bTriggerHeld || !CanUseEquippedWeapon() || CurrentWeapon->GetFirearmState() == ECountyFirearmState::Reloading)
 	{
 		return;
 	}
@@ -697,6 +709,7 @@ void UCountyEquipmentComponent::EquipWeapon(ACountyFirearm* Weapon)
 		CurrentWeapon->SetStored();
 	}
 	bRequireExplicitEquip = false;
+	ClearMeleeVisuals();
 	CurrentWeapon = Weapon;
 	Weapon->SetOwner(GetOwner());
 	if (APlayerController* PC = Cast<APlayerController>(GetOwner()))
@@ -848,3 +861,177 @@ void UCountyEquipmentComponent::CycleCurrentWeaponMagazine()
 	BroadcastEquipmentChanged();
 }
 
+
+FText UCountyEquipmentComponent::GetActiveMeleeDisplayName() const
+{
+	switch (ActiveMeleeWeapon)
+	{
+	case ECountyMeleeWeapon::Knife: return FText::FromString(TEXT("Combat Knife"));
+	case ECountyMeleeWeapon::Axe:   return FText::FromString(TEXT("Fire Axe"));
+	default:                        return FText::FromString(TEXT("Fists (Unarmed)"));
+	}
+}
+
+void UCountyEquipmentComponent::SelectMeleeWeapon(const ECountyMeleeWeapon NewMelee)
+{
+	APlayerController* PC = Cast<APlayerController>(GetOwner());
+	if (!PC || !PC->IsLocalController() || PC->IsMoveInputIgnored() || !IsControlledCharacterAlive())
+	{
+		return;
+	}
+	if (PC->HasAuthority())
+	{
+		ServerSelectMeleeWeapon_Implementation(NewMelee);
+	}
+	else
+	{
+		ServerSelectMeleeWeapon(NewMelee);
+	}
+}
+
+void UCountyEquipmentComponent::ServerSelectMeleeWeapon_Implementation(const ECountyMeleeWeapon NewMelee)
+{
+	if (!CanEquipWeapons())
+	{
+		return;
+	}
+	ActiveMeleeWeapon = NewMelee;
+	HolsterCurrentWeapon();
+	RefreshMeleeVisualAttachment();
+	BroadcastEquipmentChanged();
+}
+
+void UCountyEquipmentComponent::OnRep_MeleeWeapon()
+{
+	RefreshMeleeVisualAttachment();
+	BroadcastEquipmentChanged();
+}
+
+void UCountyEquipmentComponent::ClearMeleeVisuals()
+{
+	for (UStaticMeshComponent* Comp : MeleeVisualParts)
+	{
+		if (IsValid(Comp))
+		{
+			Comp->DestroyComponent();
+		}
+	}
+	MeleeVisualParts.Reset();
+}
+
+void UCountyEquipmentComponent::RefreshMeleeVisualAttachment()
+{
+	ClearMeleeVisuals();
+	if (CurrentWeapon || ActiveMeleeWeapon == ECountyMeleeWeapon::Unarmed)
+	{
+		return;
+	}
+	APlayerController* PC = Cast<APlayerController>(GetOwner());
+	ATP_ThirdPersonCharacter* Character = PC ? Cast<ATP_ThirdPersonCharacter>(PC->GetPawn()) : nullptr;
+	if (!Character)
+	{
+		return;
+	}
+	USkeletalMeshComponent* HandOwner = Character->GetMesh();
+	if (UCountyCharacterAppearanceComponent* App = Character->GetAppearanceComponent())
+	{
+		if (App->GetPresentationMesh())
+		{
+			HandOwner = App->GetPresentationMesh();
+		}
+	}
+	if (!HandOwner)
+	{
+		return;
+	}
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UMaterialInterface* BaseMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	if (!Cube)
+	{
+		return;
+	}
+	auto AddPart = [&](const FName Name, const FVector& Loc, const FRotator& Rot, const FVector& Scale, const FLinearColor& Color)
+	{
+		UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(Character, Name);
+		Part->SetStaticMesh(Cube);
+		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Part->SetupAttachment(HandOwner, TEXT("hand_r"));
+		Part->SetRelativeLocationAndRotation(Loc, Rot);
+		Part->SetRelativeScale3D(Scale);
+		Part->RegisterComponent();
+		if (BaseMat)
+		{
+			if (UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(BaseMat, Part))
+			{
+				MID->SetVectorParameterValue(TEXT("Color"), Color);
+				Part->SetMaterial(0, MID);
+			}
+		}
+		MeleeVisualParts.Add(Part);
+	};
+	if (ActiveMeleeWeapon == ECountyMeleeWeapon::Knife)
+	{
+		// Tactical combat knife: matte handle + brass guard + gleaming steel blade.
+		AddPart(TEXT("MeleeKnifeGrip"),  FVector(4.f, 0.f, 0.f),    FRotator(0.f, 0.f, 0.f),  FVector(0.11f, 0.032f, 0.024f), FLinearColor(0.08f, 0.08f, 0.09f));
+		AddPart(TEXT("MeleeKnifeGuard"), FVector(10.f, 0.f, 0.f),   FRotator(0.f, 0.f, 0.f),  FVector(0.015f, 0.085f, 0.028f), FLinearColor(0.62f, 0.50f, 0.24f));
+		AddPart(TEXT("MeleeKnifeBlade"), FVector(21.f, 0.f, 0.f),   FRotator(0.f, 0.f, 0.f),  FVector(0.22f, 0.036f, 0.008f), FLinearColor(0.76f, 0.80f, 0.84f));
+	}
+	else if (ActiveMeleeWeapon == ECountyMeleeWeapon::Axe)
+	{
+		// Fireman / woodcutter axe: hickory handle + steel/red wedge axe head.
+		AddPart(TEXT("MeleeAxeHandle"),  FVector(24.f, 0.f, 0.f),   FRotator(0.f, 0.f, 0.f),  FVector(0.62f, 0.042f, 0.028f), FLinearColor(0.38f, 0.22f, 0.10f));
+		AddPart(TEXT("MeleeAxeHead"),    FVector(52.f, 5.f, 0.f),   FRotator(0.f, 0.f, 0.f),  FVector(0.12f, 0.18f, 0.034f), FLinearColor(0.68f, 0.12f, 0.10f));
+		AddPart(TEXT("MeleeAxeEdge"),    FVector(52.f, 15.f, 0.f),  FRotator(0.f, 0.f, 0.f),  FVector(0.135f, 0.035f, 0.014f), FLinearColor(0.84f, 0.86f, 0.90f));
+	}
+}
+
+void UCountyEquipmentComponent::PerformMeleeAttack()
+{
+	UWorld* World = GetWorld();
+	APlayerController* PC = Cast<APlayerController>(GetOwner());
+	ATP_ThirdPersonCharacter* Character = PC ? Cast<ATP_ThirdPersonCharacter>(PC->GetPawn()) : nullptr;
+	if (!World || !PC || !Character || !CanEquipWeapons())
+	{
+		return;
+	}
+	const double Now = World->GetTimeSeconds();
+	if (Now < NextMeleeAttackTime)
+	{
+		return;
+	}
+	float Cooldown = 0.46f;
+	float Reach = 175.0f;
+	float Damage = 18.0f;
+	const TCHAR* Kind = TEXT("melee_punch");
+	if (ActiveMeleeWeapon == ECountyMeleeWeapon::Knife)
+	{
+		Cooldown = 0.34f; Reach = 205.0f; Damage = 32.0f; Kind = TEXT("melee_knife");
+	}
+	else if (ActiveMeleeWeapon == ECountyMeleeWeapon::Axe)
+	{
+		Cooldown = 0.76f; Reach = 250.0f; Damage = 58.0f; Kind = TEXT("melee_axe");
+	}
+	NextMeleeAttackTime = Now + Cooldown;
+
+	FVector EyeLoc;
+	FRotator EyeRot;
+	PC->GetPlayerViewPoint(EyeLoc, EyeRot);
+	const FVector Dir = EyeRot.Vector().GetSafeNormal();
+	const FVector TraceEnd = EyeLoc + Dir * Reach;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(CountyMeleeSwing), false, Character);
+	FHitResult Hit;
+	const bool bHit = World->SweepSingleByChannel(
+		Hit, EyeLoc, TraceEnd, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeSphere(32.0f), Params);
+	ClientApplyRecoil(ActiveMeleeWeapon == ECountyMeleeWeapon::Axe ? 2.4f : 1.0f,
+		ActiveMeleeWeapon == ECountyMeleeWeapon::Knife ? -0.8f : 0.6f);
+	if (bHit && Hit.GetActor() && Hit.GetActor() != Character)
+	{
+		UGameplayStatics::ApplyPointDamage(Hit.GetActor(), Damage, Dir, Hit, PC, Character, UDamageType::StaticClass());
+		if (UCountyCombatSubsystem* Combat = World->GetSubsystem<UCountyCombatSubsystem>())
+		{
+			Combat->ReportInjuryIncident(Hit.GetActor(), Character, Hit.ImpactPoint,
+				FString::Printf(TEXT("%s_%lld"), Kind, static_cast<long long>(Now * 100.0)), false);
+		}
+		UE_LOG(LogTemp, Display, TEXT("CountyMelee: %s hit %s for %.0f damage."), Kind, *GetNameSafe(Hit.GetActor()), Damage);
+	}
+}

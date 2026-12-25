@@ -15,6 +15,7 @@ class UNiagaraComponent;
 class UNiagaraSystem;
 class UAudioComponent;
 class UBorder;
+class UButton;
 class UPointLightComponent;
 class UStaticMeshComponent;
 class UTextBlock;
@@ -23,6 +24,12 @@ UCLASS()
 class UCountyOpeningOverlay final : public UUserWidget
 {
 	GENERATED_BODY()
+
+public:
+	FSimpleDelegate OnSkipAudioClicked;
+
+	UFUNCTION()
+	void HandleSkipAudioClicked();
 };
 
 /** Local, real-time staging for the one-time opening. It never creates gameplay state. */
@@ -37,9 +44,11 @@ public:
 	void ShowHomeBathroom(APlayerController& Player, ACountyRegionalAirport& Airport);
 	void SetViewer(APlayerController& Player);
 	void ShowObjective(const FText& Goal, const FText& Action = FText());
+	void SetSkipAudioVisible(bool bVisible, const FText& ButtonLabel = FText());
 	void HideOverlay();
 	void FinishFilm();
 	FSimpleDelegate OnFilmFinished;
+	FSimpleDelegate OnSkipAudioRequested;
 
 protected:
 	virtual void Tick(float DeltaSeconds) override;
@@ -111,6 +120,10 @@ private:
 	TObjectPtr<UTextBlock> Caption;
 	UPROPERTY()
 	TObjectPtr<UTextBlock> Detail;
+	UPROPERTY()
+	TObjectPtr<UButton> SkipAudioButton;
+	UPROPERTY()
+	TObjectPtr<UTextBlock> SkipAudioLabel;
 
 	TWeakObjectPtr<APlayerController> Viewer;
 	TWeakObjectPtr<APawn> VisitorPawn;

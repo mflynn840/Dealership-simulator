@@ -11,6 +11,7 @@
 #include "Character/CountyCharacterAppearanceComponent.h"
 #include "Components/AudioComponent.h"
 #include "Components/Border.h"
+#include "Components/Button.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/DirectionalLightComponent.h"
@@ -48,7 +49,8 @@
 
 namespace
 {
-	constexpr float ShotLengths[] = {15.f, 10.5f, 17.f, 17.f, 7.5f, 11.f};
+	// Plane landing now plays on the actual town airport in Lvl_CountyDrivingSandbox!
+	constexpr float ShotLengths[] = {15.f, 10.5f, 17.f, 17.f, 7.5f};
 	// Each film set sits far apart so zero background props ever bleed into another shot.
 	const FVector CrashSetOrigin(-24000.f, 0.f, 8.f);
 	const FVector BathroomOrigin(3000.f, 0.f, 8.f);
@@ -59,17 +61,18 @@ namespace
 	const FVector SecondAirportOrigin(100000.f, 0.f, 0.f);
 	const FRotator FacesCamera(0.f, -90.f, 0.f);
 
-	constexpr float CliffLipX = 1200.f;
-	constexpr float CliffSlopeDeg = 28.f;
+	constexpr float BankEdgeY = -440.f;
+	constexpr float BankSlopeDeg = 26.f;
 	constexpr float SportsWheelRadiusCm = 39.27f;
 
-	float GetCrashSlopeZ(const float LocalX)
+	// Side embankment slopes steeply DOWN along -Y off the side of the straight highway!
+	float GetSideBankZ(const float LocalY)
 	{
-		if (LocalX <= CliffLipX)
+		if (LocalY >= BankEdgeY)
 		{
 			return 0.f;
 		}
-		return -FMath::Tan(FMath::DegreesToRadians(CliffSlopeDeg)) * FMath::Min(LocalX - CliffLipX, 2400.f);
+		return -FMath::Tan(FMath::DegreesToRadians(BankSlopeDeg)) * FMath::Min(BankEdgeY - LocalY, 2400.f);
 	}
 
 	AActor* CreateSet(UWorld& World, AActor& Owner, const FVector& Position)
@@ -329,39 +332,77 @@ void ACountyOpeningSequence::ShowHomeBathroom(APlayerController& Player, ACounty
 	Player.SetViewTarget(Camera);
 }
 
+void UCountyOpeningOverlay::HandleSkipAudioClicked()
+{
+	OnSkipAudioClicked.ExecuteIfBound();
+}
+
 void ACountyOpeningSequence::MakeOverlay(APlayerController& Player)
 {
 	if (Overlay)
 	{
 		return;
 	}
-	Overlay = CreateWidget<UCountyOpeningOverlay>(&Player, UCountyOpeningOverlay::StaticClass());
-	if (!Overlay || !Overlay->WidgetTree)
+	UCountyOpeningOverlay* TypedOverlay = CreateWidget<UCountyOpeningOverlay>(&Player, UCountyOpeningOverlay::StaticClass());
+	Overlay = TypedOverlay;
+	if (!TypedOverlay || !TypedOverlay->WidgetTree)
 	{
 		return;
 	}
-	UCanvasPanel* Root = Overlay->WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
-	Overlay->WidgetTree->RootWidget = Root;
-	CaptionPanel = Overlay->WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-	CaptionPanel->SetBrushColor(FLinearColor(.04f, .06f, .08f, .84f));
+	UCanvasPanel* Root = TypedOverlay->WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
+	TypedOverlay->WidgetTree->RootWidget = Root;
+	CaptionPanel = TypedOverlay->WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+	CaptionPanel->SetBrushColor(FLinearColor(.04f, .06f, .08f, .86f));
 	CaptionPanel->SetPadding(FMargin(28, 12));
 	CaptionPanel->SetVisibility(ESlateVisibility::Collapsed);
 	UCanvasPanelSlot* PanelSlot = Root->AddChildToCanvas(CaptionPanel);
 	PanelSlot->SetAnchors(FAnchors(.5f, .96f, .5f, .96f));
 	PanelSlot->SetAlignment(FVector2D(.5f, 1.f));
-	PanelSlot->SetSize(FVector2D(860.f, 88.f));
-	UVerticalBox* Lines = Overlay->WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+	PanelSlot->SetSize(FVector2D(860.f, 120.f));
+	UVerticalBox* Lines = TypedOverlay->WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 	CaptionPanel->SetContent(Lines);
-	Caption = Overlay->WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+	Caption = TypedOverlay->WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 	Caption->SetJustification(ETextJustify::Center);
 	Caption->SetAutoWrapText(true);
 	Lines->AddChildToVerticalBox(Caption);
-	Detail = Overlay->WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+	Detail = TypedOverlay->WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 	Detail->SetJustification(ETextJustify::Center);
 	Detail->SetAutoWrapText(true);
 	Lines->AddChildToVerticalBox(Detail);
-	Overlay->SetVisibility(ESlateVisibility::HitTestInvisible);
-	Overlay->AddToViewport(27);
+
+	SkipAudioButton = TypedOverlay->WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
+	SkipAudioButton->SetBackgroundColor(FLinearColor(0.84f, 0.56f, 0.14f, 0.96f));
+	SkipAudioLabel = TypedOverlay->WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+	SkipAudioLabel->SetText(LOCTEXT("SkipAudioBtn", "Skip Audio [X]"));
+	SkipAudioLabel->SetJustification(ETextJustify::Center);
+	SkipAudioLabel->SetColorAndOpacity(FSlateColor(FLinearColor(0.05f, 0.05f, 0.06f, 1.0f)));
+	SkipAudioButton->SetContent(SkipAudioLabel);
+	SkipAudioButton->OnClicked.AddDynamic(TypedOverlay, &UCountyOpeningOverlay::HandleSkipAudioClicked);
+	TypedOverlay->OnSkipAudioClicked.BindLambda([this]() { OnSkipAudioRequested.ExecuteIfBound(); });
+	SkipAudioButton->SetVisibility(ESlateVisibility::Collapsed);
+	UCanvasPanelSlot* SkipSlot = Root->AddChildToCanvas(SkipAudioButton);
+	SkipSlot->SetAnchors(FAnchors(0.97f, 0.95f, 0.97f, 0.95f));
+	SkipSlot->SetAlignment(FVector2D(1.0f, 1.0f));
+	SkipSlot->SetSize(FVector2D(196.f, 48.f));
+
+	TypedOverlay->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+	TypedOverlay->AddToViewport(27);
+}
+
+void ACountyOpeningSequence::SetSkipAudioVisible(const bool bVisible, const FText& ButtonLabel)
+{
+	if (!Overlay && Viewer.IsValid())
+	{
+		MakeOverlay(*Viewer.Get());
+	}
+	if (SkipAudioButton)
+	{
+		SkipAudioButton->SetVisibility(bVisible ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	}
+	if (SkipAudioLabel && !ButtonLabel.IsEmpty())
+	{
+		SkipAudioLabel->SetText(ButtonLabel);
+	}
 }
 
 void ACountyOpeningSequence::ShowObjective(const FText& Goal, const FText& Action)
@@ -384,6 +425,10 @@ void ACountyOpeningSequence::HideOverlay()
 	if (CaptionPanel)
 	{
 		CaptionPanel->SetVisibility(ESlateVisibility::Collapsed);
+	}
+	if (SkipAudioButton)
+	{
+		SkipAudioButton->SetVisibility(ESlateVisibility::Collapsed);
 	}
 }
 
@@ -547,53 +592,51 @@ void ACountyOpeningSequence::BuildSets()
 			ACountyRegionalAirport::AddMesh(*AccidentDeer, Deer, nullptr, FVector::ZeroVector, FVector(1.05f));
 		}
 
-		// Continuous highway: X = [-4500, +1200] flat at Z=0, then seamless -28° slope down to Z=-1276 at X=+3600.
+		// Continuous straight highway stretching into the distance (NO cliff straight ahead!)
+		// plus a steep wooded SIDE embankment dropping off Y < -440!
 		if (Plane)
 		{
-			ACountyRegionalAirport::AddMesh(*AccidentRoad, Plane, GrassGround,
-				FVector(-1650.f, 0.f, -8.f), FVector(57.f, 44.f, 1.f));
+			// Intact straight highway from X=-4800 to X=+6000
 			ACountyRegionalAirport::AddMesh(*AccidentRoad, Plane, Asphalt,
-				FVector(-1650.f, 0.f, 0.f), FVector(57.f, 8.2f, 1.f));
-			const float SlopeRun = 2400.f;
-			const float SlopeDrop = SlopeRun * FMath::Tan(FMath::DegreesToRadians(CliffSlopeDeg));
-			const float SlopeLength = FMath::Sqrt(SlopeRun * SlopeRun + SlopeDrop * SlopeDrop);
+				FVector(600.f, 0.f, 0.f), FVector(108.f, 8.8f, 1.f));
+			// Level shoulder & forest floor on the +Y (right/far) side of the highway
 			ACountyRegionalAirport::AddMesh(*AccidentRoad, Plane, GrassGround,
-				FVector(CliffLipX + SlopeRun * 0.5f, 0.f, -SlopeDrop * 0.5f - 8.f),
-				FVector(SlopeLength / 100.f, 44.f, 1.f), FRotator(-CliffSlopeDeg, 0.f, 0.f));
-			ACountyRegionalAirport::AddMesh(*AccidentRoad, Plane, Asphalt,
-				FVector(CliffLipX + SlopeRun * 0.5f, 0.f, -SlopeDrop * 0.5f),
-				FVector(SlopeLength / 100.f, 8.6f, 1.f), FRotator(-CliffSlopeDeg, 0.f, 0.f));
+				FVector(600.f, 2400.f, -6.f), FVector(120.f, 40.f, 1.f));
+			// Steep wooded SIDE embankment dropping from Y=-440 down to Y=-2840
+			const float BankRun = 2400.f;
+			const float BankDrop = BankRun * FMath::Tan(FMath::DegreesToRadians(BankSlopeDeg));
+			const float BankWidth = FMath::Sqrt(BankRun * BankRun + BankDrop * BankDrop);
 			ACountyRegionalAirport::AddMesh(*AccidentRoad, Plane, GrassGround,
-				FVector(CliffLipX + SlopeRun + 1800.f, 0.f, -SlopeDrop - 8.f),
-				FVector(38.f, 48.f, 1.f));
+				FVector(600.f, BankEdgeY - BankRun * 0.5f, -BankDrop * 0.5f - 6.f),
+				FVector(120.f, BankWidth / 100.f, 1.f), FRotator(0.f, 0.f, -BankSlopeDeg));
+			// Ravine floor below the side embankment
+			ACountyRegionalAirport::AddMesh(*AccidentRoad, Plane, GrassGround,
+				FVector(600.f, BankEdgeY - BankRun - 1600.f, -BankDrop - 6.f),
+				FVector(130.f, 34.f, 1.f));
 		}
-		for (int32 X = -3600; X <= 1000; X += 520)
+		for (int32 X = -4200; X <= 5400; X += 520)
 		{
 			ACountyRegionalAirport::AddMesh(*AccidentRoad, Cube, White,
 				FVector(static_cast<float>(X), 0.f, 1.f), FVector(2.2f, .09f, .02f));
 		}
-		// Highway guardrail along both sides of the flat approach up to the cliff lip.
-		for (const float Side : {-430.f, 430.f})
-		{
-			ACountyRegionalAirport::AddMesh(*AccidentRoad, Cube, Metal,
-				FVector(-1650.f, Side, 62.f), FVector(57.f, .08f, .16f));
-		}
+		// Intact far-side guardrail (+Y=+440) and broken near-side guardrail (-Y=-440) opening where car skids off!
+		ACountyRegionalAirport::AddMesh(*AccidentRoad, Cube, Metal, FVector(600.f, 445.f, 62.f), FVector(108.f, .08f, .16f));
+		ACountyRegionalAirport::AddMesh(*AccidentRoad, Cube, Metal, FVector(-2200.f, -445.f, 62.f), FVector(52.f, .08f, .16f));
+		ACountyRegionalAirport::AddMesh(*AccidentRoad, Cube, Metal, FVector(3700.f, -445.f, 62.f), FVector(45.f, .08f, .16f));
 		UStaticMesh* CliffRocks[] = {
 			LoadObject<UStaticMesh>(nullptr, TEXT("/Game/County/Environment/Meshes/Foliage/SM_CountyForest_Rock01.SM_CountyForest_Rock01")),
 			LoadObject<UStaticMesh>(nullptr, TEXT("/Game/County/Environment/Meshes/Foliage/SM_CountyForest_Rock02.SM_CountyForest_Rock02")),
 			LoadObject<UStaticMesh>(nullptr, TEXT("/Game/County/Environment/Meshes/Foliage/SM_CountyForest_Rock03.SM_CountyForest_Rock03")),
 		};
-		for (int32 Index = 0; Index < 4; ++Index)
+		for (int32 Index = 0; Index < 5; ++Index)
 		{
-			const float X = CliffLipX + 260.f + Index * 560.f;
-			const float Z = GetCrashSlopeZ(X);
-			for (const float Side : {-1.f, 1.f})
+			const float RX = 180.f + Index * 420.f;
+			const float RY = -920.f - (Index % 3) * 410.f;
+			const float RZ = GetSideBankZ(RY);
+			if (UStaticMesh* Rock = CliffRocks[Index % 3])
 			{
-				if (UStaticMesh* Rock = CliffRocks[Index % 3])
-				{
-					ACountyRegionalAirport::AddMesh(*AccidentRoad, Rock, nullptr,
-						FVector(X, Side * 780.f, Z - 40.f), FVector(2.3f + Index * 0.2f), FRotator(0.f, Index * 41.f, 0.f));
-				}
+				ACountyRegionalAirport::AddMesh(*AccidentRoad, Rock, nullptr,
+					FVector(RX, RY, RZ - 35.f), FVector(1.8f + (Index % 2) * 0.45f), FRotator(0.f, Index * 47.f, 0.f));
 			}
 		}
 		for (int32 Index = 0; Index < 7; ++Index)
@@ -692,9 +735,10 @@ void ACountyOpeningSequence::BuildSets()
 	{
 		ACountyRegionalAirport::AddMesh(*Sets, Cube, Wood, FVector(Beam, 500, 175), FVector(.08f, .18f, 3.4f));
 	}
+	// Podium angled squarely toward the pews & player (-Y): wide along X, tilted down toward -Y!
 	ACountyRegionalAirport::AddMesh(*Sets, Cube, Wood, FVector(0, 290, 50), FVector(.86, .58, 1.0));
-	ACountyRegionalAirport::AddMesh(*Sets, Cube, Wood, FVector(0, 290, 102), FVector(1.0, .74, .10), FRotator(9, 0, 0));
-	ACountyRegionalAirport::AddMesh(*Sets, Cube, White, FVector(0, 286, 109), FVector(.52, .38, .035), FRotator(9, 0, 0));
+	ACountyRegionalAirport::AddMesh(*Sets, Cube, Wood, FVector(0, 290, 102), FVector(1.0, .74, .10), FRotator(-9, 0, 0));
+	ACountyRegionalAirport::AddMesh(*Sets, Cube, White, FVector(0, 286, 109), FVector(.52, .38, .035), FRotator(-9, 0, 0));
 	// Distinct Eulogist skin (different from Mother, Father, and Lawyer).
 	StageSpeaker(*Sets, FVector(0, 355, 92), FRotator(0, -90, 0), 0, 5, 1, 1, 3, 0, 0,
 		FLinearColor(0.08f, 0.08f, 0.10f), FLinearColor(0.06f, 0.06f, 0.08f));
@@ -870,6 +914,13 @@ void ACountyOpeningSequence::StartShot(int32 Index)
 			return;
 		}
 		Visitor->SetActorHiddenInGame(!bVisible);
+		if (ATP_ThirdPersonCharacter* ThirdPersonVisitor = Cast<ATP_ThirdPersonCharacter>(Visitor))
+		{
+			if (UCountyCharacterAppearanceComponent* App = ThirdPersonVisitor->GetAppearanceComponent())
+			{
+				App->SetCutsceneHeadVisible(bVisible);
+			}
+		}
 		if (bVisible)
 		{
 			Visitor->SetActorEnableCollision(false);
@@ -957,6 +1008,22 @@ void ACountyOpeningSequence::Tick(float DeltaSeconds)
 		return;
 	}
 
+	// Press SPACE twice within 0.65s to skip the opening film cleanly.
+	static double LastSpaceTime = -10.0;
+	if (Player->WasInputKeyJustPressed(EKeys::SpaceBar))
+	{
+		const double Now = GetWorld()->GetTimeSeconds();
+		if (Now - LastSpaceTime <= 0.65)
+		{
+			LastSpaceTime = -10.0;
+			UE_LOG(LogTemp, Display, TEXT("CountyOpening: film skipped via double-SPACE."));
+			FinishFilm();
+			return;
+		}
+		LastSpaceTime = Now;
+		ShowObjective(LOCTEXT("SkipPrompt", "Press SPACE again to skip"));
+	}
+
 	ShotTime += DeltaSeconds;
 	if (ShotTime >= ShotLengths[Shot])
 	{
@@ -977,16 +1044,16 @@ void ACountyOpeningSequence::Tick(float DeltaSeconds)
 	case 0:
 	{
 		const FVector Road = AccidentRoad ? AccidentRoad->GetActorLocation() : CrashSetOrigin;
-		const float Drive = FMath::Clamp(T / .56f, 0.f, 1.f);
-		const float Fall = FMath::SmoothStep(0.f, 1.f, FMath::Clamp((T - .56f) / .28f, 0.f, 1.f));
-		FVector CarLocal = FVector(FMath::Lerp(-2900.f, CliffLipX, Drive), 0.f, 0.f);
+		// Realistic deer collision + diagonal skid OFF THE SIDE of the intact straight road down the wooded bank!
+		const float Cruise = FMath::Clamp(T / .48f, 0.f, 1.f);
+		const float Skid = FMath::SmoothStep(0.f, 1.f, FMath::Clamp((T - .48f) / .16f, 0.f, 1.f));
+		const float BankFall = FMath::SmoothStep(0.f, 1.f, FMath::Clamp((T - .64f) / .24f, 0.f, 1.f));
+		FVector CarLocal = FVector::ZeroVector;
 		if (AccidentCar && AccidentDeer && AccidentPolice)
 		{
-			const float ContactKick = FMath::Clamp((T - .50f) / .04f, 0.f, 1.f);
-			if (T < .56f)
+			if (T < .48f)
 			{
-				// Spin upright wheels while driving down the highway!
-				WheelSpinAngle += DeltaSeconds * 720.f;
+				WheelSpinAngle += DeltaSeconds * 760.f;
 				for (UStaticMeshComponent* W : AccidentCarWheels)
 				{
 					if (W)
@@ -995,28 +1062,48 @@ void ACountyOpeningSequence::Tick(float DeltaSeconds)
 						W->SetRelativeRotation(FRotator(Yaw == 0.f ? -WheelSpinAngle : WheelSpinAngle, Yaw, 0.f));
 					}
 				}
-				CarLocal.Y = ContactKick * 70.f;
-				CarLocal.Z = FMath::Sin(ContactKick * PI) * 18.f;
-				AccidentCar->SetActorLocationAndRotation(Road + CarLocal, FRotator(0.f, ContactKick * 12.f, ContactKick * 6.f));
+				CarLocal = FVector(FMath::Lerp(-2600.f, 440.f, Cruise), 0.f, 0.f);
+				AccidentCar->SetActorLocationAndRotation(Road + CarLocal, FRotator::ZeroRotator);
+			}
+			else if (T < .64f)
+			{
+				// Hard swerve / fishtail sideways across the asphalt off the -Y road edge through broken guardrail!
+				CarLocal = FVector(FMath::Lerp(440.f, 1080.f, Skid), FMath::Lerp(0.f, BankEdgeY - 40.f, Skid), FMath::Sin(Skid * PI) * 14.f);
+				AccidentCar->SetActorLocationAndRotation(Road + CarLocal, FRotator(0.f, -52.f * Skid, -10.f * Skid));
 			}
 			else
 			{
-				// Stay strictly ABOVE the downhill slope plane at all times (zero clipping!).
-				const float X = CliffLipX + FMath::Lerp(0.f, 2050.f, Fall);
-				const float SlopeZ = GetCrashSlopeZ(X);
-				const float AirborneArc = 160.f * FMath::Sin(FMath::Clamp(Fall * 2.2f, 0.f, 1.f) * PI) * (1.f - Fall);
-				CarLocal = FVector(X, FMath::Lerp(70.f, 20.f, Fall), SlopeZ + 82.f + AirborneArc);
-				// Nose-down (-28° pitch) following the cliff face with controlled barrel roll.
+				// Tumble & slide down the steep wooded side bank strictly ABOVE GetSideBankZ(Y)!
+				const float X = FMath::Lerp(1080.f, 1460.f, BankFall);
+				const float Y = FMath::Lerp(BankEdgeY - 40.f, -1720.f, BankFall);
+				const float BankZ = GetSideBankZ(Y);
+				const float Arc = 110.f * FMath::Sin(FMath::Clamp(BankFall * 2.0f, 0.f, 1.f) * PI) * (1.f - BankFall);
+				CarLocal = FVector(X, Y, BankZ + 78.f + Arc);
 				AccidentCar->SetActorLocationAndRotation(Road + CarLocal,
-					FRotator(-CliffSlopeDeg - 10.f * FMath::Sin(Fall * PI), Fall * 55.f, Fall * 180.f));
+					FRotator(-8.f * BankFall, -58.f - 65.f * BankFall, -BankSlopeDeg - 160.f * BankFall));
 			}
-			const float DeerCrossing = FMath::SmoothStep(.44f, .54f, T);
-			AccidentDeer->SetActorLocationAndRotation(
-				Road + FVector(520.f, FMath::Lerp(480.f, -260.f, DeerCrossing), 0.f),
-				FRotator(0.f, 0.f, 0.f));
+
+			// Deer dashes HEAD-FIRST (Yaw=180 faces -Y!) across the headlight beam into the car's path at (X=480, Y=0)!
+			if (T < .48f)
+			{
+				const float Run = FMath::Clamp((T - .34f) / .14f, 0.f, 1.f);
+				const float DeerY = FMath::Lerp(580.f, 0.f, Run);
+				const float DeerHop = FMath::Abs(FMath::Sin(Run * PI * 3.f)) * 22.f;
+				AccidentDeer->SetActorLocationAndRotation(Road + FVector(480.f, DeerY, DeerHop), FRotator(0.f, 180.f, 0.f));
+			}
+			else
+			{
+				// Actual deer strike knockback! Tumbled forward & onto the right shoulder, never backing up!
+				const float HitT = FMath::Clamp((T - .48f) / .12f, 0.f, 1.f);
+				const FVector DeerHitPos(FMath::Lerp(480.f, 960.f, HitT), FMath::Lerp(0.f, 220.f, HitT),
+					FMath::Sin(HitT * PI) * 145.f);
+				AccidentDeer->SetActorLocationAndRotation(Road + DeerHitPos,
+					FRotator(HitT * 65.f, 180.f + HitT * 95.f, HitT * 88.f));
+			}
+
 			const float PoliceArrival = FMath::Clamp((T - .80f) / .20f, 0.f, 1.f);
 			AccidentPolice->SetActorHiddenInGame(PoliceArrival <= 0.f);
-			AccidentPolice->SetActorLocation(Road + FVector(FMath::Lerp(-3600.f, -150.f, PoliceArrival), -160.f, 0.f));
+			AccidentPolice->SetActorLocation(Road + FVector(FMath::Lerp(-3200.f, 260.f, PoliceArrival), -120.f, 0.f));
 
 			if (!bCrashBurstPlayed && T >= .515f)
 			{
@@ -1032,13 +1119,13 @@ void ACountyOpeningSequence::Tick(float DeltaSeconds)
 			{
 				ExplosionFlash->SetWorldLocation(Road + CarLocal + FVector(110.f, 0.f, 95.f));
 				ExplosionFlash->SetVisibility(bExplosionVisible);
-				ExplosionFlash->SetWorldScale3D(FVector(FMath::Lerp(.15f, 3.2f, FMath::Clamp((T - .515f) / .04f, 0.f, 1.f))));
+				ExplosionFlash->SetWorldScale3D(FVector(FMath::Lerp(.15f, 1.85f, FMath::Clamp((T - .515f) / .04f, 0.f, 1.f))));
 			}
 			if (ExplosionLight)
 			{
 				ExplosionLight->SetWorldLocation(Road + CarLocal + FVector(90.f, 0.f, 140.f));
 				ExplosionLight->SetIntensity(bExplosionVisible
-					? 48000.f * (1.f - FMath::Clamp((T - .515f) / .065f, 0.f, 1.f)) : 0.f);
+					? 18000.f * (1.f - FMath::Clamp((T - .515f) / .065f, 0.f, 1.f)) : 0.f);
 			}
 			const bool bWreckBurning = T >= .72f;
 			if (WreckFire)
@@ -1054,21 +1141,21 @@ void ACountyOpeningSequence::Tick(float DeltaSeconds)
 			}
 		}
 		const FVector CarWorld = Road + CarLocal;
-		if (T < .38f)
+		if (T < .34f)
 		{
-			Eye = CarWorld + FVector(220.f, -520.f, 185.f);
+			Eye = CarWorld + FVector(240.f, -520.f, 185.f);
 			Aim = CarWorld + FVector(20.f, 0.f, 88.f);
 			FieldOfView = 56.f;
 		}
-		else if (T < .56f)
+		else if (T < .62f)
 		{
-			Eye = Road + FVector(120.f, -920.f, 260.f);
-			Aim = Road + FVector(FMath::Lerp(200.f, 900.f, (T - .38f) / .18f), 0.f, 70.f);
-			FieldOfView = 58.f;
+			Eye = Road + FVector(450.f, -1080.f, 290.f);
+			Aim = Road + FVector(FMath::Lerp(420.f, 980.f, (T - .34f) / .28f), -60.f, 75.f);
+			FieldOfView = 60.f;
 		}
 		else
 		{
-			Eye = Road + FVector(2100.f, -1950.f, 680.f);
+			Eye = Road + FVector(1950.f, -2150.f, 560.f);
 			Aim = CarWorld + FVector(-40.f, 0.f, 40.f);
 			FieldOfView = 56.f;
 		}
@@ -1103,10 +1190,10 @@ void ACountyOpeningSequence::Tick(float DeltaSeconds)
 		if (!bCrashSkidPlayed && ShotTime >= 7.12f)
 		{
 			bCrashSkidPlayed = true;
-			if (USoundBase* Skid = LoadObject<USoundBase>(nullptr,
+			if (USoundBase* SkidSfx = LoadObject<USoundBase>(nullptr,
 				TEXT("/Game/County/Audio/SFX/SFX_OpeningCrashSkid.SFX_OpeningCrashSkid")))
 			{
-				UGameplayStatics::PlaySound2D(this, Skid);
+				UGameplayStatics::PlaySound2D(this, SkidSfx);
 			}
 		}
 		if (!bCrashImpactPlayed && ShotTime >= 7.94f)

@@ -3,6 +3,7 @@
 
 
 #include "TP_VehicleAdvPlayerController.h"
+#include "Opening/CountyOpeningSequence.h"
 #include "TP_VehicleAdvGameMode.h"
 #include "TP_VehicleAdvPawn.h"
 #include "TP_VehicleAdvUI.h"
@@ -174,6 +175,10 @@ void ATP_VehicleAdvPlayerController::SetupInputComponent()
 	InputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleWeaponWheel);
 	InputComponent->BindKey(EKeys::T, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleTutorialTourPause);
 	InputComponent->BindKey(EKeys::K, IE_Pressed, this, &ATP_VehicleAdvPlayerController::SkipIntroBroadcast);
+	InputComponent->BindKey(EKeys::X, IE_Pressed, this, &ATP_VehicleAdvPlayerController::SkipIntroBroadcast);
+	InputComponent->BindKey(EKeys::One, IE_Pressed, this, &ATP_VehicleAdvPlayerController::EquipFistsPressed);
+	InputComponent->BindKey(EKeys::Two, IE_Pressed, this, &ATP_VehicleAdvPlayerController::EquipKnifePressed);
+	InputComponent->BindKey(EKeys::Three, IE_Pressed, this, &ATP_VehicleAdvPlayerController::EquipAxePressed);
 	InputComponent->BindKey(EKeys::G, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleIntroAutoCruise);
 	InputComponent->BindKey(EKeys::C, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleVehicleCamera);
 	InputComponent->BindKey(EKeys::P, IE_Pressed, this, &ATP_VehicleAdvPlayerController::TogglePhone);
@@ -433,10 +438,11 @@ void ATP_VehicleAdvPlayerController::SkipIntroBroadcast()
 	}
 	if (UCountyRadioBroadcastSubsystem* Radio = GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>())
 	{
-		if (GIsAutomationTesting)
-		{
-			Radio->SkipIntroBroadcast();
-		}
+		Radio->SkipIntroBroadcast();
+	}
+	if (ACountyOpeningSequence* Sequence = OpeningSequence.Get())
+	{
+		Sequence->SetSkipAudioVisible(false);
 	}
 }
 
@@ -1867,4 +1873,19 @@ void ATP_VehicleAdvPlayerController::ToggleTutorialTourPause()
 	{
 		Guide->RegisterTourPause(!Guide->IsTourPaused());
 	}
+}
+
+void ATP_VehicleAdvPlayerController::EquipFistsPressed()
+{
+	if (CombatEquipment && !IsPhoneOpen()) { CombatEquipment->SelectMeleeWeapon(ECountyMeleeWeapon::Unarmed); }
+}
+
+void ATP_VehicleAdvPlayerController::EquipKnifePressed()
+{
+	if (CombatEquipment && !IsPhoneOpen()) { CombatEquipment->SelectMeleeWeapon(ECountyMeleeWeapon::Knife); }
+}
+
+void ATP_VehicleAdvPlayerController::EquipAxePressed()
+{
+	if (CombatEquipment && !IsPhoneOpen()) { CombatEquipment->SelectMeleeWeapon(ECountyMeleeWeapon::Axe); }
 }

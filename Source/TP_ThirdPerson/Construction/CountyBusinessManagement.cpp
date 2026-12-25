@@ -1614,6 +1614,7 @@ void UCountyConstructionSubsystem::InitDealershipAndProductCatalog()
 	};
 
 	// Public sports and utility showroom: 8 sport models and 9 useful personal/work vehicles.
+	AddCar(TEXT("car_county_compact"),    TEXT("County Civic Compact"),         TEXT("Starter"),      650000, 125,  0, FLinearColor(0.28f, 0.46f, 0.68f, 1.0f), TEXT("CitySport02"), false);
 	AddCar(TEXT("car_trail_buggy"),       TEXT("County Trail 4x4"),             TEXT("Utility"),     1250000, 195,  0, FLinearColor(0.54f, 0.48f, 0.30f, 1.0f), TEXT("OffroadBuggy"), false);
 	AddCar(TEXT("car_apex_coupe"),        TEXT("Apex GT Sports Coupe"),         TEXT("Sport"),       4200000, 440,  1, FLinearColor(0.78f, 0.08f, 0.08f, 1.0f), TEXT("SportsCar"), false);
 	AddCar(TEXT("car_midnight_gt"),       TEXT("Midnight Track GT"),            TEXT("Sport"),       5800000, 560,  2, FLinearColor(0.08f, 0.09f, 0.11f, 1.0f), TEXT("CitySport05"), false);
@@ -1698,6 +1699,22 @@ void UCountyConstructionSubsystem::SpawnDealershipShowroom(UWorld& InWorld)
 	{
 		Showroom->BuildShowroom(DealershipCars);
 		DealershipShowroomActor = Showroom;
+	}
+	// Second retail dealership lot ("Heartland Auto Mall") where new players buy their first basic car as a customer!
+	const FVector RetailLoc(-16400.0f, 3950.0f, 585.0f);
+	if (ACountyDealershipShowroom* FirstCarLot = InWorld.SpawnActor<ACountyDealershipShowroom>(
+		ACountyDealershipShowroom::StaticClass(), RetailLoc, FRotator(0.0f, -90.0f, 0.0f), SP))
+	{
+		TArray<FCountyDealershipCarSpec> StarterCars;
+		for (const FCountyDealershipCarSpec& Spec : DealershipCars)
+		{
+			if (Spec.CarId == TEXT("car_county_compact") || Spec.CarId == TEXT("car_trail_buggy") || Spec.CarId == TEXT("car_townline_hatch"))
+			{
+				StarterCars.Add(Spec);
+			}
+		}
+		FirstCarLot->Tags.AddUnique(TEXT("HeartlandFirstCarLot"));
+		FirstCarLot->BuildShowroom(StarterCars);
 	}
 }
 

@@ -19,24 +19,25 @@
 
 namespace
 {
-	constexpr int32 PreviewWidth = 512;
-	constexpr int32 PreviewHeight = 768;
+	constexpr int32 PreviewWidth = 768;
+	constexpr int32 PreviewHeight = 1024;
 	const FVector PreviewLocation(0.0, 0.0, 100000.0);
-	const FVector CameraOffset(410.0, 88.0, 18.0);
+	const FVector FullCameraOffset(400.0, 82.0, 14.0);
+	const FVector FaceCameraOffset(240.0, 26.0, 4.0);
 }
 
 ACountyCharacterPreview::ACountyCharacterPreview()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.TickGroup = TG_PostUpdateWork;
-	PrimaryActorTick.TickInterval = 1.0f / 20.0f;
+	PrimaryActorTick.TickInterval = 1.0f / 30.0f;
 	bReplicates = false;
 
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("StudioRoot")));
 	Capture = CreateDefaultSubobject<USceneCaptureComponent2D>(TEXT("PreviewCamera"));
 	Capture->SetupAttachment(GetRootComponent());
 	Capture->ProjectionType = ECameraProjectionMode::Orthographic;
-	Capture->OrthoWidth = 145.0f;
+	Capture->OrthoWidth = 165.0f;
 	Capture->PrimitiveRenderMode = ESceneCapturePrimitiveRenderMode::PRM_UseShowOnlyList;
 	Capture->CaptureSource = SCS_FinalColorLDR;
 	Capture->bCaptureEveryFrame = false;
@@ -63,12 +64,12 @@ ACountyCharacterPreview::ACountyCharacterPreview()
 		Light->SetLightColor(Color);
 		Light->SetIntensityUnits(ELightUnits::Candelas);
 		Light->SetIntensity(Intensity);
-		Light->SetAttenuationRadius(600.0f);
+		Light->SetAttenuationRadius(700.0f);
 		Light->SetCastShadows(false);
 	};
-	AddLight(TEXT("KeyLight"), FVector(190.0, -125.0, 185.0), 78.0f, FLinearColor(1.0f, 0.93f, 0.85f));
-	AddLight(TEXT("FillLight"), FVector(160.0, 160.0, 40.0), 44.0f, FLinearColor(0.77f, 0.87f, 1.0f));
-	AddLight(TEXT("RimLight"), FVector(-160.0, 40.0, 156.0), 56.0f, FLinearColor(0.83f, 0.92f, 1.0f));
+	AddLight(TEXT("KeyLight"), FVector(210.0, -110.0, 175.0), 22.0f, FLinearColor(1.0f, 0.92f, 0.84f));
+	AddLight(TEXT("FillLight"), FVector(180.0, 150.0, 65.0), 12.0f, FLinearColor(0.84f, 0.90f, 1.0f));
+	AddLight(TEXT("RimLight"), FVector(-150.0, 35.0, 155.0), 15.0f, FLinearColor(0.88f, 0.93f, 1.0f));
 
 	static ConstructorHelpers::FClassFinder<ATP_ThirdPersonCharacter> GameCharacter(
 		TEXT("/Game/ThirdPerson/Blueprints/BP_ThirdPersonCharacter"));
@@ -144,16 +145,32 @@ bool ACountyCharacterPreview::Initialize(UCharacterCustomizationWidget& Widget)
 
 	RenderTarget = NewObject<UTextureRenderTarget2D>(this, NAME_None, RF_Transient);
 	RenderTarget->RenderTargetFormat = RTF_RGBA8_SRGB;
-	RenderTarget->ClearColor = FLinearColor::Black;
+	RenderTarget->ClearColor = FLinearColor(0.05f, 0.065f, 0.09f, 1.0f);
 	RenderTarget->InitAutoFormat(PreviewWidth, PreviewHeight);
 	Capture->TextureTarget = RenderTarget;
 
 	OwnerWidget = &Widget;
 	Widget.OnPreviewSelection.AddUniqueDynamic(this, &ACountyCharacterPreview::UpdateAppearance);
 	Widget.OnPreviewClosed.AddUObject(this, &ACountyCharacterPreview::HandlePreviewClosed);
+	Widget.OnPreviewFocusChanged.AddUObject(this, &ACountyCharacterPreview::HandleFocusChanged);
+	Widget.OnPresetApplied.AddUObject(this, &ACountyCharacterPreview::HandlePresetSelected);
 	Widget.PublishPreviewSelection();
 	Widget.SetPreviewTexture(RenderTarget);
 	return true;
+}
+
+void ACountyCharacterPreview::HandleFocusChanged(const int32 FocusMode)
+{
+	ActiveFocusMode = FocusMode;
+	UpdateCameraTarget(0.0f, true);
+}
+
+void ACountyCharacterPreview::HandlePresetSelected(const int32 PresetIndex)
+{
+	if (UCountyCharacterAppearanceComponent* Appearance = PreviewBody ? PreviewBody->GetAppearanceComponent() : nullptr)
+	{
+		Appearance->ApplyCharacterPreset(PresetIndex, false);
+	}
 }
 
 void ACountyCharacterPreview::UpdateAppearance(int32 Body, int32 Face, int32 Hair, int32 Shirt, int32 Pants, int32 Shoes, int32 Hat, int32 Outfit)
@@ -163,6 +180,7 @@ void ACountyCharacterPreview::UpdateAppearance(int32 Body, int32 Face, int32 Hai
 	{
 		return;
 	}
+	Appearance->SetCutsceneHeadVisible(true);
 	Capture->ClearShowOnlyComponents();
 	TInlineComponentArray<USkeletalMeshComponent*> Meshes(PreviewBody);
 	for (USkeletalMeshComponent* Mesh : Meshes)
@@ -174,14 +192,62 @@ void ACountyCharacterPreview::UpdateAppearance(int32 Body, int32 Face, int32 Hai
 		Capture->ShowOnlyComponent(Mesh);
 	}
 
-	FVector Focus = GetActorLocation();
-	if (USkeletalMeshComponent* BodyMesh = Appearance->GetPresentationMesh())
+	UpdateCameraTarget(0.0f, CurrentFocusPos.IsNearlyZero());
+	Capture->CaptureScene();
+}
+
+void ACountyCharacterPreview::UpdateCameraTarget(const float DeltaSeconds, const bool bSnap)
+{
+	UCountyCharacterAppearanceComponent* Appearance = PreviewBody ? PreviewBody->GetAppearanceComponent() : nullptr;
+	USkeletalMeshComponent* BodyMesh = Appearance ? Appearance->GetPresentationMesh() : nullptr;
+	if (!BodyMesh)
 	{
-		BodyMesh->UpdateBounds();
-		Focus = BodyMesh->Bounds.Origin;
+		return;
 	}
-	const FVector ViewLocation = Focus + CameraOffset;
-	Capture->SetWorldLocationAndRotation(ViewLocation, (Focus - ViewLocation).Rotation());
+	BodyMesh->UpdateBounds();
+	FVector TargetFocus = BodyMesh->Bounds.Origin;
+	float TargetWidth = 165.0f;
+	FVector Offset = FullCameraOffset;
+
+	const FVector BoundsMin = BodyMesh->Bounds.GetBox().Min;
+	const FVector BoundsMax = BodyMesh->Bounds.GetBox().Max;
+	const float Height = FMath::Max(100.0f, BoundsMax.Z - BoundsMin.Z);
+
+	if (ActiveFocusMode == 1) // FACE ZOOM!
+	{
+		const int32 HeadIdx = BodyMesh->GetBoneIndex(TEXT("head"));
+		TargetFocus = (HeadIdx != INDEX_NONE)
+			? BodyMesh->GetBoneLocation(TEXT("head")) + FVector(0.0f, 0.0f, 11.0f)
+			: FVector(BodyMesh->Bounds.Origin.X, BodyMesh->Bounds.Origin.Y, BoundsMax.Z - Height * 0.11f);
+		TargetWidth = 36.0f;
+		Offset = FaceCameraOffset;
+	}
+	else if (ActiveFocusMode == 2) // Upper body / shirt
+	{
+		TargetFocus.Z = BoundsMin.Z + Height * 0.68f;
+		TargetWidth = 86.0f;
+		Offset = FullCameraOffset * 0.72f;
+	}
+	else if (ActiveFocusMode == 3) // Lower body / pants & shoes
+	{
+		TargetFocus.Z = BoundsMin.Z + Height * 0.30f;
+		TargetWidth = 96.0f;
+		Offset = FullCameraOffset * 0.76f;
+	}
+
+	if (bSnap || DeltaSeconds <= 0.0f)
+	{
+		CurrentFocusPos = TargetFocus;
+		CurrentOrthoWidth = TargetWidth;
+	}
+	else
+	{
+		CurrentFocusPos = FMath::VInterpTo(CurrentFocusPos, TargetFocus, DeltaSeconds, 9.0f);
+		CurrentOrthoWidth = FMath::FInterpTo(CurrentOrthoWidth, TargetWidth, DeltaSeconds, 9.0f);
+	}
+	Capture->OrthoWidth = CurrentOrthoWidth;
+	const FVector ViewLocation = CurrentFocusPos + Offset;
+	Capture->SetWorldLocationAndRotation(ViewLocation, (CurrentFocusPos - ViewLocation).Rotation());
 }
 
 void ACountyCharacterPreview::Tick(float DeltaSeconds)
@@ -191,6 +257,7 @@ void ACountyCharacterPreview::Tick(float DeltaSeconds)
 	if (Widget && Widget->IsInViewport())
 	{
 		bWasDisplayed = true;
+		UpdateCameraTarget(DeltaSeconds, false);
 		Capture->CaptureSceneDeferred();
 	}
 	else if (!Widget || bWasDisplayed)
@@ -210,6 +277,8 @@ void ACountyCharacterPreview::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	{
 		Widget->OnPreviewSelection.RemoveDynamic(this, &ACountyCharacterPreview::UpdateAppearance);
 		Widget->OnPreviewClosed.RemoveAll(this);
+		Widget->OnPreviewFocusChanged.RemoveAll(this);
+		Widget->OnPresetApplied.RemoveAll(this);
 		Widget->SetPreviewTexture(nullptr);
 	}
 	if (IsValid(PreviewBody) && EndPlayReason == EEndPlayReason::Destroyed)

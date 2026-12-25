@@ -72,9 +72,9 @@ bool FCountyCharacterAppearanceCatalogTest::RunTest(const FString& Parameters)
 {
 	TestEqual(TEXT("Two body silhouettes are selectable"), UCountyCharacterAppearanceComponent::BodyPresetCount, 2);
 	TestEqual(TEXT("Ten face sculpt presets are selectable"), UCountyCharacterAppearanceComponent::FacePresetCount, 10);
-	TestEqual(TEXT("Ten hairstyles plus bald are selectable"), UCountyCharacterAppearanceComponent::HairStyleCount, 11);
-	TestEqual(TEXT("At least five shirts are selectable"), UCountyCharacterAppearanceComponent::ShirtStyleCount, 5);
-	TestEqual(TEXT("At least five pairs of pants are selectable"), UCountyCharacterAppearanceComponent::PantsStyleCount, 5);
+	TestEqual(TEXT("Twenty hairstyles plus bald are selectable"), UCountyCharacterAppearanceComponent::HairStyleCount, 21);
+	TestEqual(TEXT("Fifteen shirts are selectable"), UCountyCharacterAppearanceComponent::ShirtStyleCount, 15);
+	TestEqual(TEXT("Fifteen pairs of pants are selectable"), UCountyCharacterAppearanceComponent::PantsStyleCount, 15);
 	TestEqual(TEXT("At least five pairs of shoes are selectable"), UCountyCharacterAppearanceComponent::ShoesStyleCount, 5);
 	TestEqual(TEXT("Five hats plus no-hat are selectable"), UCountyCharacterAppearanceComponent::HatStyleCount, 6);
 	TSet<FName> WardrobeStyleIds;
@@ -105,7 +105,7 @@ bool FCountyCharacterAppearanceCatalogTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Female body preset is valid"), UCountyCharacterAppearanceComponent::IsValidBodyPresetIndex(1));
 	TestFalse(TEXT("Unknown body preset is rejected"), UCountyCharacterAppearanceComponent::IsValidBodyPresetIndex(2));
 	TestFalse(TEXT("Negative face preset is rejected"), UCountyCharacterAppearanceComponent::IsValidFacePresetIndex(-1));
-	TestFalse(TEXT("Unknown hair preset is rejected"), UCountyCharacterAppearanceComponent::IsValidHairStyleIndex(11));
+	TestFalse(TEXT("Unknown hair preset is rejected"), UCountyCharacterAppearanceComponent::IsValidHairStyleIndex(UCountyCharacterAppearanceComponent::HairStyleCount));
 	TestEqual(TEXT("Male body has a stable ID"), UCountyCharacterAppearanceComponent::GetBodyPresetIdForIndex(0), FName(TEXT("county.body.male")));
 	TestEqual(TEXT("Female body has a stable ID"), UCountyCharacterAppearanceComponent::GetBodyPresetIdForIndex(1), FName(TEXT("county.body.female")));
 	TestEqual(TEXT("Bald option has a stable ID"), UCountyCharacterAppearanceComponent::GetHairStyleIdForIndex(0), FName(TEXT("county.hair.none")));

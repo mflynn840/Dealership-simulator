@@ -216,7 +216,7 @@ protected:
 	bool CanEnterArrivalVehicle(AActor* Vehicle) const;
 	void StartArrivalDriveIfReady(ATP_VehicleAdvPawn* Car);
 
-	enum class EOpeningStep : uint8 { Uninitialized, Inactive, Film, CharacterCreation, Taxi };
+	enum class EOpeningStep : uint8 { Uninitialized, Inactive, Film, CharacterCreation, AirportLanding, TaxiWalk, Taxi, MayorGreeting };
 	EOpeningStep OpeningStep = EOpeningStep::Uninitialized;
 	bool bWritingOpeningSave = false;
 	TWeakObjectPtr<ACountyRegionalAirport> OpeningAirport;
@@ -230,10 +230,25 @@ protected:
 	bool TryOpeningInteraction();
 	void OnOpeningSaveFinished(ECountySaveSlot Slot, bool bSuccess);
 	bool SpawnOpeningTaxi();
+	void BeginTownAirportLanding();
+	void UpdateTownAirportLanding(float DeltaSeconds);
+	void BeginTaxiWalkBoarding();
+	void UpdateTaxiWalkBoarding(float DeltaSeconds);
 	bool BeginOpeningTaxiRide();
 	void UpdateOpeningTaxiRide(float DeltaSeconds);
 	void CompleteOpeningTaxiRide();
+	void BeginMayorArrivalGreeting();
+	void UpdateMayorArrivalGreeting(float DeltaSeconds);
+	void FinishMayorArrivalGreeting();
+	bool CheckOpeningDoubleSpace(const FText& PromptText);
 	bool IsOpeningOverlayBlockingPlay() const;
+	float OpeningStageTimer = 0.0f;
+	double OpeningLastSpaceTime = -10.0;
+	TWeakObjectPtr<class ACameraActor> OpeningStageCamera;
+	FVector TaxiWalkStart = FVector::ZeroVector;
+	FVector TaxiWalkEnd = FVector::ZeroVector;
+	FVector MayorStartLocation = FVector::ZeroVector;
+	FVector MayorGreetLocation = FVector::ZeroVector;
 
 	UPROPERTY(Transient)
 	TObjectPtr<ACountyTrainingRange> TrainingRange;
@@ -358,6 +373,15 @@ protected:
 
 	UFUNCTION()
 	void SkipIntroBroadcast();
+
+	UFUNCTION()
+	void EquipFistsPressed();
+
+	UFUNCTION()
+	void EquipKnifePressed();
+
+	UFUNCTION()
+	void EquipAxePressed();
 
 	UFUNCTION()
 	void ToggleIntroAutoCruise();

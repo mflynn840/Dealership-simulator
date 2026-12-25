@@ -166,6 +166,26 @@ void UCountyWeaponWheelWidget::BuildWidgetTree()
 	MakeAttBtn(TEXT("BtnUnder"), TEXT("Grip/Laser"))->OnClicked.AddUniqueDynamic(this, &UCountyWeaponWheelWidget::HandleCycleUnderbarrelClicked);
 	MakeAttBtn(TEXT("BtnMag"), TEXT("Mag"))->OnClicked.AddUniqueDynamic(this, &UCountyWeaponWheelWidget::HandleCycleMagClicked);
 
+	UTextBlock* MeleeHdr = MakeText(TEXT("MeleeHeader"), 12, WheelAccentText);
+	MeleeHdr->SetJustification(ETextJustify::Left);
+	MeleeHdr->SetText(FText::FromString(TEXT("MELEE & UNARMED  [1 Fists · 2 Knife · 3 Axe]")));
+	PanelRoot->AddChild(MeleeHdr);
+	UHorizontalBox* MeleeRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("MeleeRow"));
+	PanelRoot->AddChild(MeleeRow);
+	auto MakeMeleeBtn = [&](const TCHAR* Name, const TCHAR* Label) -> UButton*
+	{
+		UButton* B = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), Name);
+		B->SetBackgroundColor(FLinearColor(0.22f, 0.16f, 0.12f, 0.95f));
+		UTextBlock* T = MakeText(*FString::Printf(TEXT("%s_Lbl"), Name), 11, WheelPrimaryText);
+		T->SetText(FText::FromString(Label));
+		B->SetContent(T);
+		MeleeRow->AddChild(B);
+		return B;
+	};
+	MakeMeleeBtn(TEXT("BtnMeleeFists"), TEXT("Fists [1]"))->OnClicked.AddUniqueDynamic(this, &UCountyWeaponWheelWidget::HandleSelectFistsClicked);
+	MakeMeleeBtn(TEXT("BtnMeleeKnife"), TEXT("Knife [2]"))->OnClicked.AddUniqueDynamic(this, &UCountyWeaponWheelWidget::HandleSelectKnifeClicked);
+	MakeMeleeBtn(TEXT("BtnMeleeAxe"),   TEXT("Axe [3]"))->OnClicked.AddUniqueDynamic(this, &UCountyWeaponWheelWidget::HandleSelectAxeClicked);
+
 	UScrollBox* Scroll = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass(), TEXT("ArsenalScroll"));
 	ArsenalListBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("ArsenalListBox"));
 	Scroll->AddChild(ArsenalListBox);
@@ -428,4 +448,22 @@ void UCountyWeaponWheelWidget::RefreshArsenalAndAttachments()
 		}
 		ArsenalListBox->AddChild(Btn);
 	}
+}
+
+void UCountyWeaponWheelWidget::HandleSelectFistsClicked()
+{
+	if (UCountyEquipmentComponent* Eq = BoundEquipment.Get()) { Eq->SelectMeleeWeapon(ECountyMeleeWeapon::Unarmed); }
+	OnClosed.Broadcast();
+}
+
+void UCountyWeaponWheelWidget::HandleSelectKnifeClicked()
+{
+	if (UCountyEquipmentComponent* Eq = BoundEquipment.Get()) { Eq->SelectMeleeWeapon(ECountyMeleeWeapon::Knife); }
+	OnClosed.Broadcast();
+}
+
+void UCountyWeaponWheelWidget::HandleSelectAxeClicked()
+{
+	if (UCountyEquipmentComponent* Eq = BoundEquipment.Get()) { Eq->SelectMeleeWeapon(ECountyMeleeWeapon::Axe); }
+	OnClosed.Broadcast();
 }

@@ -91,6 +91,8 @@ public:
 	bool Talk(ACountyQuestContact& Contact, AActor* Interactor);
 	void StartMentorHandoff();
 	void NotifyIntroTaxiArrival();
+	void TriggerMayorArrivalGreeting(APlayerController* Player);
+	ACountyQuestContact* FindContact(FName Id) const;
 	bool IsAwaitingIntroTaxi() const { return StartupMentorStage == EStartupMentorStage::AwaitingTaxi; }
 	bool IsAwaitingMayorGreeting() const { return StartupMentorStage == EStartupMentorStage::AwaitingMayor; }
 	bool HasIncomingMentorCall(const APlayerController* Player) const;
@@ -118,6 +120,7 @@ private:
 	};
 	bool IsStartupMentorHandoffPending() const;
 	void RingMentorCall();
+	void PlayAutoMaraCall();
 	const TArray<FCountyCampaignChapterDef>& GetCampaignChapters() const;
 	void LoadCampaignCatalog();
 
@@ -138,7 +141,6 @@ private:
 	TWeakObjectPtr<UAudioComponent> MentorRingAudio;
 	FTimerHandle DialogueTimer;
 	FTimerHandle MentorRingTimer;
-	ACountyQuestContact* FindContact(FName Id) const;
 	TArray<TWeakObjectPtr<ACountyQuestContact>> Contacts;
 	TMap<FName, int32> SideProgress;
 	TMap<FName, int32> CampaignProgress;

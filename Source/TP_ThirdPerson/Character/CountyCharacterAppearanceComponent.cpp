@@ -12,6 +12,7 @@
 #include "GameFramework/Character.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
+#include "Engine/Texture2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 #include "TP_ThirdPersonCharacter.h"
@@ -23,7 +24,7 @@ namespace CountyCharacterAppearance
 {
 	constexpr TCHAR BodyMeshPath[] = TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanBase/SkeletalMeshes/SK_CountyHuman.SK_CountyHuman");
 	constexpr TCHAR RetargeterPath[] = TEXT("/Game/County/Characters/MakeHuman/Runtime/RTG_CountyHumanFromQuinn.RTG_CountyHumanFromQuinn");
-	constexpr TCHAR HairMeshPaths[10][200] = {
+	constexpr TCHAR HairMeshPaths[20][200] = {
 		TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanAfro01/SkeletalMeshes/SK_CountyHumanAfro01.SK_CountyHumanAfro01"),
 		TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanBob01/SkeletalMeshes/SK_CountyHumanBob01.SK_CountyHumanBob01"),
 		TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanBob02/SkeletalMeshes/SK_CountyHumanBob02.SK_CountyHumanBob02"),
@@ -33,7 +34,17 @@ namespace CountyCharacterAppearance
 		TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanShort01/SkeletalMeshes/SK_CountyHumanShort01.SK_CountyHumanShort01"),
 		TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanShort02/SkeletalMeshes/SK_CountyHumanShort02.SK_CountyHumanShort02"),
 		TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanShort03/SkeletalMeshes/SK_CountyHumanShort03.SK_CountyHumanShort03"),
-		TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanShort04/SkeletalMeshes/SK_CountyHumanShort04.SK_CountyHumanShort04")
+		TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanShort04/SkeletalMeshes/SK_CountyHumanShort04.SK_CountyHumanShort04"),
+		TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanLong01/SkeletalMeshes/SK_CountyHumanLong01.SK_CountyHumanLong01"),
+		TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanBob01/SkeletalMeshes/SK_CountyHumanBob01.SK_CountyHumanBob01"),
+		TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanPonytail01/SkeletalMeshes/SK_CountyHumanPonytail01.SK_CountyHumanPonytail01"),
+		TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanBob02/SkeletalMeshes/SK_CountyHumanBob02.SK_CountyHumanBob02"),
+		TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanBraid01/SkeletalMeshes/SK_CountyHumanBraid01.SK_CountyHumanBraid01"),
+		TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanShort02/SkeletalMeshes/SK_CountyHumanShort02.SK_CountyHumanShort02"),
+		TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanShort03/SkeletalMeshes/SK_CountyHumanShort03.SK_CountyHumanShort03"),
+		TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanAfro01/SkeletalMeshes/SK_CountyHumanAfro01.SK_CountyHumanAfro01"),
+		TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanShort04/SkeletalMeshes/SK_CountyHumanShort04.SK_CountyHumanShort04"),
+		TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanShort01/SkeletalMeshes/SK_CountyHumanShort01.SK_CountyHumanShort01")
 	};
 	struct FStyleOption
 	{
@@ -46,14 +57,34 @@ namespace CountyCharacterAppearance
 		{TEXT("county.shirt.button_up"), TEXT("Button-up"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanShirt/SkeletalMeshes/SK_CountyHumanShirt.SK_CountyHumanShirt")},
 		{TEXT("county.shirt.hoodie"), TEXT("Hoodie"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanHoodie/SkeletalMeshes/SK_CountyHumanHoodie.SK_CountyHumanHoodie")},
 		{TEXT("county.shirt.jacket"), TEXT("Jacket"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanJacket/SkeletalMeshes/SK_CountyHumanJacket.SK_CountyHumanJacket")},
-		{TEXT("county.shirt.polo"), TEXT("Polo"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanPolo/SkeletalMeshes/SK_CountyHumanPolo.SK_CountyHumanPolo")}
+		{TEXT("county.shirt.polo"), TEXT("Polo"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanPolo/SkeletalMeshes/SK_CountyHumanPolo.SK_CountyHumanPolo")},
+		{TEXT("county.shirt.flannel"), TEXT("Flannel Button-Up"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanShirt/SkeletalMeshes/SK_CountyHumanShirt.SK_CountyHumanShirt")},
+		{TEXT("county.shirt.denim_jacket"), TEXT("Denim Jacket"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanJacket/SkeletalMeshes/SK_CountyHumanJacket.SK_CountyHumanJacket")},
+		{TEXT("county.shirt.leather_jacket"), TEXT("Leather Biker Jacket"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanJacket/SkeletalMeshes/SK_CountyHumanJacket.SK_CountyHumanJacket")},
+		{TEXT("county.shirt.varsity_jacket"), TEXT("Varsity Jacket"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanJacket/SkeletalMeshes/SK_CountyHumanJacket.SK_CountyHumanJacket")},
+		{TEXT("county.shirt.crewneck"), TEXT("Crewneck Sweatshirt"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanHoodie/SkeletalMeshes/SK_CountyHumanHoodie.SK_CountyHumanHoodie")},
+		{TEXT("county.shirt.graphic_tee"), TEXT("Vintage Graphic Tee"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanTShirt/SkeletalMeshes/SK_CountyHumanTShirt.SK_CountyHumanTShirt")},
+		{TEXT("county.shirt.turtleneck"), TEXT("Ribbed Turtleneck"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanHoodie/SkeletalMeshes/SK_CountyHumanHoodie.SK_CountyHumanHoodie")},
+		{TEXT("county.shirt.blazer"), TEXT("Tailored Navy Blazer"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanJacket/SkeletalMeshes/SK_CountyHumanJacket.SK_CountyHumanJacket")},
+		{TEXT("county.shirt.utility"), TEXT("Olive Utility Shirt"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanShirt/SkeletalMeshes/SK_CountyHumanShirt.SK_CountyHumanShirt")},
+		{TEXT("county.shirt.striped_polo"), TEXT("Striped Rugby Polo"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanPolo/SkeletalMeshes/SK_CountyHumanPolo.SK_CountyHumanPolo")}
 	};
 	constexpr FStyleOption PantsOptions[] = {
 		{TEXT("county.pants.jeans"), TEXT("Jeans"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanJeans/SkeletalMeshes/SK_CountyHumanJeans.SK_CountyHumanJeans")},
 		{TEXT("county.pants.shorts"), TEXT("Shorts"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanShorts/SkeletalMeshes/SK_CountyHumanShorts.SK_CountyHumanShorts")},
 		{TEXT("county.pants.cargo"), TEXT("Cargo pants"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanCargoPants/SkeletalMeshes/SK_CountyHumanCargoPants.SK_CountyHumanCargoPants")},
 		{TEXT("county.pants.wool"), TEXT("Wool trousers"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanWoolPants/SkeletalMeshes/SK_CountyHumanWoolPants.SK_CountyHumanWoolPants")},
-		{TEXT("county.pants.harem"), TEXT("Harem pants"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanHaremPants/SkeletalMeshes/SK_CountyHumanHaremPants.SK_CountyHumanHaremPants")}
+		{TEXT("county.pants.harem"), TEXT("Harem pants"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanHaremPants/SkeletalMeshes/SK_CountyHumanHaremPants.SK_CountyHumanHaremPants")},
+		{TEXT("county.pants.dark_indigo"), TEXT("Dark Indigo Jeans"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanJeans/SkeletalMeshes/SK_CountyHumanJeans.SK_CountyHumanJeans")},
+		{TEXT("county.pants.light_wash"), TEXT("Stonewash Jeans"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanJeans/SkeletalMeshes/SK_CountyHumanJeans.SK_CountyHumanJeans")},
+		{TEXT("county.pants.khaki_chinos"), TEXT("Khaki Chinos"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanWoolPants/SkeletalMeshes/SK_CountyHumanWoolPants.SK_CountyHumanWoolPants")},
+		{TEXT("county.pants.olive_cargo"), TEXT("Olive Cargo Pants"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanCargoPants/SkeletalMeshes/SK_CountyHumanCargoPants.SK_CountyHumanCargoPants")},
+		{TEXT("county.pants.black_trousers"), TEXT("Black Slim Trousers"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanWoolPants/SkeletalMeshes/SK_CountyHumanWoolPants.SK_CountyHumanWoolPants")},
+		{TEXT("county.pants.charcoal_slacks"), TEXT("Charcoal Slacks"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanWoolPants/SkeletalMeshes/SK_CountyHumanWoolPants.SK_CountyHumanWoolPants")},
+		{TEXT("county.pants.camo"), TEXT("Woodland Camo Pants"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanCargoPants/SkeletalMeshes/SK_CountyHumanCargoPants.SK_CountyHumanCargoPants")},
+		{TEXT("county.pants.joggers"), TEXT("Athletic Joggers"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanHaremPants/SkeletalMeshes/SK_CountyHumanHaremPants.SK_CountyHumanHaremPants")},
+		{TEXT("county.pants.corduroy"), TEXT("Rust Corduroy Pants"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanJeans/SkeletalMeshes/SK_CountyHumanJeans.SK_CountyHumanJeans")},
+		{TEXT("county.pants.cream_linen"), TEXT("Cream Linen Trousers"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanWoolPants/SkeletalMeshes/SK_CountyHumanWoolPants.SK_CountyHumanWoolPants")}
 	};
 	constexpr FStyleOption ShoesOptions[] = {
 		{TEXT("county.shoes.shoes"), TEXT("Shoes"), TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanShoes/SkeletalMeshes/SK_CountyHumanShoes.SK_CountyHumanShoes")},
@@ -82,7 +113,12 @@ namespace CountyCharacterAppearance
 		TEXT("county.hair.none"), TEXT("county.hair.afro01"), TEXT("county.hair.bob01"),
 		TEXT("county.hair.bob02"), TEXT("county.hair.braid01"), TEXT("county.hair.long01"),
 		TEXT("county.hair.ponytail01"), TEXT("county.hair.short01"), TEXT("county.hair.short02"),
-		TEXT("county.hair.short03"), TEXT("county.hair.short04")
+		TEXT("county.hair.short03"), TEXT("county.hair.short04"),
+		TEXT("county.hair.wavy_auburn"), TEXT("county.hair.platinum_bob"),
+		TEXT("county.hair.espresso_ponytail"), TEXT("county.hair.golden_bob"),
+		TEXT("county.hair.midnight_braids"), TEXT("county.hair.silver_crop"),
+		TEXT("county.hair.chestnut_short"), TEXT("county.hair.copper_afro"),
+		TEXT("county.hair.sandy_part"), TEXT("county.hair.jet_undercut")
 	};
 
 	// Values correspond to nose width/length/height, jaw, chin, cheekbones, eye size/spacing/tilt,
@@ -316,7 +352,7 @@ void UCountyCharacterAppearanceComponent::SetFirstPersonCameraPresentation(const
 {
 	const APawn* OwnerPawn = Cast<APawn>(GetOwner());
 	const bool bIsAiControlled = OwnerPawn && OwnerPawn->GetController() && !OwnerPawn->IsPlayerControlled();
-	const bool bShouldHideHead = bFirstPerson && !bIsAiControlled && (!OwnerPawn || !OwnerPawn->GetName().Contains(TEXT("Citizen")));
+	const bool bShouldHideHead = bFirstPerson && !bCutsceneForceHeadVisible && !bIsAiControlled && (!OwnerPawn || !OwnerPawn->GetName().Contains(TEXT("Citizen")));
 	if (PresentationMesh)
 	{
 		// Only hide the local player's head in first-person; world NPCs must always keep visible heads!
@@ -788,6 +824,36 @@ void UCountyCharacterAppearanceComponent::ApplyBodyMaterials()
 		if (SlotIndex != INDEX_NONE && BodyMaterials[Index])
 		{
 			PresentationMesh->SetMaterial(SlotIndex, BodyMaterials[Index]);
+			if (Index == 0 || Index == 4)
+			{
+				if (UMaterialInstanceDynamic* MID = PresentationMesh->CreateAndSetMaterialInstanceDynamic(SlotIndex))
+				{
+					if (Index == 0)
+					{
+						static const FLinearColor SkinTones[] = {
+							FLinearColor(1.00f, 0.90f, 0.84f),
+							FLinearColor(0.95f, 0.83f, 0.72f),
+							FLinearColor(0.84f, 0.68f, 0.54f),
+							FLinearColor(0.62f, 0.44f, 0.32f),
+							FLinearColor(0.38f, 0.25f, 0.18f),
+						};
+						MID->SetVectorParameterValue(TEXT("BaseColorFactor"), SkinTones[FMath::Clamp(ActiveSkinToneIndex, 0, 4)]);
+						MID->SetScalarParameterValue(TEXT("RoughnessFactor"), 0.46f);
+						MID->SetScalarParameterValue(TEXT("MetallicFactor"), 0.0f);
+					}
+					else
+					{
+						static const FLinearColor EyeColors[] = {
+							FLinearColor(0.30f, 0.52f, 0.76f),
+							FLinearColor(0.36f, 0.22f, 0.12f),
+							FLinearColor(0.28f, 0.46f, 0.30f),
+							FLinearColor(0.46f, 0.38f, 0.22f),
+						};
+						MID->SetVectorParameterValue(TEXT("BaseColorFactor"), EyeColors[FMath::Clamp(ActiveEyeColorIndex, 0, 3)]);
+						MID->SetScalarParameterValue(TEXT("RoughnessFactor"), 0.12f);
+					}
+				}
+			}
 		}
 	}
 }
@@ -833,6 +899,62 @@ void UCountyCharacterAppearanceComponent::ApplyBodyAndFaceMorphs()
 			ApplyMorphsToMesh(ClothingMesh, true);
 		}
 	}
+	if (PresentationMesh)
+	{
+		if (UCountyCharacterRetargetAnimInstance* RetargetAnim = Cast<UCountyCharacterRetargetAnimInstance>(PresentationMesh->GetAnimInstance()))
+		{
+			RetargetAnim->SetHandNormalization(Appearance.BodyPreset == ECountyCharacterBodyPreset::Male, Appearance.Height);
+		}
+	}
+}
+
+namespace
+{
+}
+
+namespace
+{
+	const TCHAR* ShirtTexPaths[] = {
+		nullptr, nullptr, nullptr, nullptr, nullptr,
+		TEXT("/Game/County/Characters/WardrobeTextures/Shirts/T_Shirt_Flannel.T_Shirt_Flannel"),
+		TEXT("/Game/County/Characters/WardrobeTextures/Shirts/T_Shirt_DenimJacket.T_Shirt_DenimJacket"),
+		TEXT("/Game/County/Characters/WardrobeTextures/Shirts/T_Shirt_LeatherJacket.T_Shirt_LeatherJacket"),
+		TEXT("/Game/County/Characters/WardrobeTextures/Shirts/T_Shirt_VarsityJacket.T_Shirt_VarsityJacket"),
+		TEXT("/Game/County/Characters/WardrobeTextures/Shirts/T_Shirt_Crewneck.T_Shirt_Crewneck"),
+		TEXT("/Game/County/Characters/WardrobeTextures/Shirts/T_Shirt_GraphicTee.T_Shirt_GraphicTee"),
+		TEXT("/Game/County/Characters/WardrobeTextures/Shirts/T_Shirt_Turtleneck.T_Shirt_Turtleneck"),
+		TEXT("/Game/County/Characters/WardrobeTextures/Shirts/T_Shirt_Blazer.T_Shirt_Blazer"),
+		TEXT("/Game/County/Characters/WardrobeTextures/Shirts/T_Shirt_Utility.T_Shirt_Utility"),
+		TEXT("/Game/County/Characters/WardrobeTextures/Shirts/T_Shirt_StripedPolo.T_Shirt_StripedPolo")
+	};
+
+	const TCHAR* PantsTexPaths[] = {
+		nullptr, nullptr, nullptr, nullptr, nullptr,
+		TEXT("/Game/County/Characters/WardrobeTextures/Pants/T_Pants_DarkIndigo.T_Pants_DarkIndigo"),
+		TEXT("/Game/County/Characters/WardrobeTextures/Pants/T_Pants_LightWash.T_Pants_LightWash"),
+		TEXT("/Game/County/Characters/WardrobeTextures/Pants/T_Pants_KhakiChinos.T_Pants_KhakiChinos"),
+		TEXT("/Game/County/Characters/WardrobeTextures/Pants/T_Pants_OliveCargo.T_Pants_OliveCargo"),
+		TEXT("/Game/County/Characters/WardrobeTextures/Pants/T_Pants_BlackTrousers.T_Pants_BlackTrousers"),
+		TEXT("/Game/County/Characters/WardrobeTextures/Pants/T_Pants_CharcoalSlacks.T_Pants_CharcoalSlacks"),
+		TEXT("/Game/County/Characters/WardrobeTextures/Pants/T_Pants_Camo.T_Pants_Camo"),
+		TEXT("/Game/County/Characters/WardrobeTextures/Pants/T_Pants_Joggers.T_Pants_Joggers"),
+		TEXT("/Game/County/Characters/WardrobeTextures/Pants/T_Pants_Corduroy.T_Pants_Corduroy"),
+		TEXT("/Game/County/Characters/WardrobeTextures/Pants/T_Pants_CreamLinen.T_Pants_CreamLinen")
+	};
+
+	const TCHAR* HairTexPaths[] = {
+		nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+		TEXT("/Game/County/Characters/WardrobeTextures/Hair/T_Hair_Auburn.T_Hair_Auburn"),
+		TEXT("/Game/County/Characters/WardrobeTextures/Hair/T_Hair_Platinum.T_Hair_Platinum"),
+		TEXT("/Game/County/Characters/WardrobeTextures/Hair/T_Hair_Espresso.T_Hair_Espresso"),
+		TEXT("/Game/County/Characters/WardrobeTextures/Hair/T_Hair_HoneyBlonde.T_Hair_HoneyBlonde"),
+		TEXT("/Game/County/Characters/WardrobeTextures/Hair/T_Hair_Midnight.T_Hair_Midnight"),
+		TEXT("/Game/County/Characters/WardrobeTextures/Hair/T_Hair_Silver.T_Hair_Silver"),
+		TEXT("/Game/County/Characters/WardrobeTextures/Hair/T_Hair_Chestnut.T_Hair_Chestnut"),
+		TEXT("/Game/County/Characters/WardrobeTextures/Hair/T_Hair_Copper.T_Hair_Copper"),
+		TEXT("/Game/County/Characters/WardrobeTextures/Hair/T_Hair_SandyBlonde.T_Hair_SandyBlonde"),
+		TEXT("/Game/County/Characters/WardrobeTextures/Hair/T_Hair_JetBlack.T_Hair_JetBlack")
+	};
 }
 
 void UCountyCharacterAppearanceComponent::ApplyHairStyle()
@@ -856,6 +978,18 @@ void UCountyCharacterAppearanceComponent::ApplyHairStyle()
 	if (HairIndex > 0 && !bWearingHat)
 	{
 		ApplyMorphsToMesh(HairMesh, false);
+		if (HairIndex < UE_ARRAY_COUNT(HairTexPaths) && HairTexPaths[HairIndex])
+		{
+			if (UTexture2D* HairTex = LoadObject<UTexture2D>(nullptr, HairTexPaths[HairIndex]))
+			{
+				if (UMaterialInstanceDynamic* MID = HairMesh->CreateAndSetMaterialInstanceDynamic(0))
+				{
+					MID->SetTextureParameterValue(TEXT("BaseColorTexture"), HairTex);
+					MID->SetVectorParameterValue(TEXT("BaseColorFactor"), FLinearColor::White);
+					MID->SetScalarParameterValue(TEXT("RoughnessFactor"), 0.42f);
+				}
+			}
+		}
 	}
 }
 
@@ -895,11 +1029,34 @@ void UCountyCharacterAppearanceComponent::ApplySelectedClothing()
 		FLinearColor OutfitColor;
 		if (ClothingAsset && CountyCharacterAppearance::GetOccupationClothingColor(Appearance.OutfitPreset, Index, OutfitColor))
 		{
-			// The role mesh's added badges, reflective tape, and robe/jabot materials
-			// are authored accents. Tint only the original cloth material slot.
 			if (UMaterialInstanceDynamic* DynamicMaterial = ClothingMesh->CreateAndSetMaterialInstanceDynamic(0))
 			{
 				DynamicMaterial->SetVectorParameterValue(TEXT("BaseColorFactor"), OutfitColor);
+				DynamicMaterial->SetScalarParameterValue(TEXT("RoughnessFactor"), 0.80f);
+			}
+		}
+		else if (ClothingAsset && Index == 0 && GetShirtStyleIndex() < UE_ARRAY_COUNT(ShirtTexPaths) && ShirtTexPaths[GetShirtStyleIndex()])
+		{
+			if (UTexture2D* Tex = LoadObject<UTexture2D>(nullptr, ShirtTexPaths[GetShirtStyleIndex()]))
+			{
+				if (UMaterialInstanceDynamic* MID = ClothingMesh->CreateAndSetMaterialInstanceDynamic(0))
+				{
+					MID->SetTextureParameterValue(TEXT("BaseColorTexture"), Tex);
+					MID->SetVectorParameterValue(TEXT("BaseColorFactor"), FLinearColor::White);
+					MID->SetScalarParameterValue(TEXT("RoughnessFactor"), GetShirtStyleIndex() == 7 ? 0.36f : 0.82f);
+				}
+			}
+		}
+		else if (ClothingAsset && Index == 1 && GetPantsStyleIndex() < UE_ARRAY_COUNT(PantsTexPaths) && PantsTexPaths[GetPantsStyleIndex()])
+		{
+			if (UTexture2D* Tex = LoadObject<UTexture2D>(nullptr, PantsTexPaths[GetPantsStyleIndex()]))
+			{
+				if (UMaterialInstanceDynamic* MID = ClothingMesh->CreateAndSetMaterialInstanceDynamic(0))
+				{
+					MID->SetTextureParameterValue(TEXT("BaseColorTexture"), Tex);
+					MID->SetVectorParameterValue(TEXT("BaseColorFactor"), FLinearColor::White);
+					MID->SetScalarParameterValue(TEXT("RoughnessFactor"), 0.85f);
+				}
 			}
 		}
 	}
@@ -1024,3 +1181,76 @@ bool UCountyCharacterAppearanceComponent::LoadPlayerAppearance()
 	return ApplyAppearance(LoadedAppearance);
 }
 
+
+
+namespace
+{
+	struct FCharacterPresetDef
+	{
+		const TCHAR* Name;
+		int32 Body;
+		int32 Face;
+		int32 Hair;
+		int32 Shirt;
+		int32 Pants;
+		int32 Shoes;
+		int32 Hat;
+		int32 SkinTone;
+		int32 EyeColor;
+		float Height;
+		float BodyFat;
+		float Muscularity;
+	};
+
+	constexpr FCharacterPresetDef CharacterPresets[10] = {
+		// 5 Male Presets
+		{TEXT("Marcus (M)"),  0, 0, 7,  7,  5, 1, 0, 4, 1, 0.72f, 0.48f, 0.72f},
+		{TEXT("Liam (M)"),    0, 5, 17, 5,  7, 1, 0, 0, 0, 0.65f, 0.42f, 0.56f},
+		{TEXT("Mateo (M)"),   0, 1, 19, 14, 9, 0, 0, 2, 2, 0.58f, 0.50f, 0.62f},
+		{TEXT("Kenji (M)"),   0, 7, 20, 9,  8, 3, 0, 1, 1, 0.52f, 0.36f, 0.52f},
+		{TEXT("Devon (M)"),   0, 4, 18, 8, 12, 4, 0, 3, 1, 0.78f, 0.54f, 0.70f},
+		// 5 Female Presets
+		{TEXT("Elena (F)"),   1, 8, 11, 12, 9, 3, 0, 2, 2, 0.48f, 0.38f, 0.42f},
+		{TEXT("Maya (F)"),    1, 6, 15, 9,  5, 1, 0, 3, 1, 0.44f, 0.42f, 0.45f},
+		{TEXT("Hannah (F)"),  1, 2, 14, 11, 10, 2, 0, 0, 0, 0.40f, 0.40f, 0.36f},
+		{TEXT("Chloe (F)"),   1, 9, 13, 6,  1, 0, 0, 0, 3, 0.38f, 0.36f, 0.38f},
+		{TEXT("Nadia (F)"),   1, 3, 12, 13, 8, 1, 0, 4, 1, 0.52f, 0.44f, 0.50f},
+	};
+
+}
+
+void UCountyCharacterAppearanceComponent::SetCutsceneHeadVisible(const bool bVisible)
+{
+	bCutsceneForceHeadVisible = bVisible;
+	if (bVisible)
+	{
+		SetFirstPersonCameraPresentation(false);
+	}
+}
+
+FText UCountyCharacterAppearanceComponent::GetCharacterPresetDisplayName(const int32 PresetIndex)
+{
+	if (PresetIndex >= 0 && PresetIndex < UE_ARRAY_COUNT(CharacterPresets))
+	{
+		return FText::FromString(CharacterPresets[PresetIndex].Name);
+	}
+	return FText::FromString(TEXT("Custom"));
+}
+
+bool UCountyCharacterAppearanceComponent::ApplyCharacterPreset(const int32 PresetIndex, const bool bSave)
+{
+	if (PresetIndex < 0 || PresetIndex >= UE_ARRAY_COUNT(CharacterPresets))
+	{
+		return false;
+	}
+	const FCharacterPresetDef& P = CharacterPresets[PresetIndex];
+	ActiveSkinToneIndex = P.SkinTone;
+	ActiveEyeColorIndex = P.EyeColor;
+	Appearance.Height = P.Height;
+	Appearance.BodyFat = P.BodyFat;
+	Appearance.Muscularity = P.Muscularity;
+	const bool bOk = ApplyCustomizationIndices(P.Body, P.Face, P.Hair, P.Shirt, P.Pants, P.Shoes, P.Hat, bSave,
+		static_cast<int32>(ECountyCharacterOutfitPreset::Custom));
+	ApplyBodyMaterials();
+	return bOk;
+}

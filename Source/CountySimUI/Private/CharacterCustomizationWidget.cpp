@@ -34,12 +34,39 @@ namespace CharacterCustomizationUI
 		TEXT("Classic"), TEXT("Broad"), TEXT("Soft"), TEXT("Angular"), TEXT("Round"),
 		TEXT("Sharp"), TEXT("Wide eyes"), TEXT("Narrow features"), TEXT("High cheekbones"), TEXT("Button nose")
 	};
+	struct FPresetEntry { const TCHAR* Name; int32 Body; int32 Face; int32 Hair; int32 Shirt; int32 Pants; int32 Shoes; int32 Hat; };
+	const FPresetEntry PresetEntries[] = {
+		{TEXT("Marcus (Man)"),  0, 0, 7,  7,  5, 1, 0},
+		{TEXT("Liam (Man)"),    0, 5, 17, 5,  7, 1, 0},
+		{TEXT("Mateo (Man)"),   0, 1, 19, 14, 9, 0, 0},
+		{TEXT("Kenji (Man)"),   0, 7, 20, 9,  8, 3, 0},
+		{TEXT("Devon (Man)"),   0, 4, 18, 8, 12, 4, 0},
+		{TEXT("Elena (Woman)"), 1, 8, 11, 12, 9, 3, 0},
+		{TEXT("Maya (Woman)"),  1, 6, 15, 9,  5, 1, 0},
+		{TEXT("Hannah (Woman)"),1, 2, 14, 11, 10, 2, 0},
+		{TEXT("Chloe (Woman)"), 1, 9, 13, 6,  1, 0, 0},
+		{TEXT("Nadia (Woman)"), 1, 3, 12, 13, 8, 1, 0},
+	};
+	constexpr int32 PresetCount = UE_ARRAY_COUNT(PresetEntries);
 	const TCHAR* HairNames[] = {
 		TEXT("Bald / no hair"), TEXT("Afro"), TEXT("Bob 1"), TEXT("Bob 2"), TEXT("Braids"),
-		TEXT("Long"), TEXT("Ponytail"), TEXT("Buzz cut"), TEXT("Short 1"), TEXT("Short crop"), TEXT("Short 2")
+		TEXT("Long"), TEXT("Ponytail"), TEXT("Buzz cut"), TEXT("Short 1"), TEXT("Short crop"), TEXT("Short 2"),
+		TEXT("Wavy Auburn Long"), TEXT("Platinum Sleek Bob"), TEXT("Espresso Ponytail"), TEXT("Golden Bob"),
+		TEXT("Midnight Braids"), TEXT("Silver Short Crop"), TEXT("Chestnut Textured"), TEXT("Copper Afro"),
+		TEXT("Sandy Side Part"), TEXT("Jet Black Undercut")
 	};
-	const TCHAR* ShirtNames[] = {TEXT("T-shirt"), TEXT("Button-up"), TEXT("Hoodie"), TEXT("Jacket"), TEXT("Polo")};
-	const TCHAR* PantsNames[] = {TEXT("Jeans"), TEXT("Shorts"), TEXT("Cargo pants"), TEXT("Wool trousers"), TEXT("Harem pants")};
+	const TCHAR* ShirtNames[] = {
+		TEXT("T-shirt"), TEXT("Button-up"), TEXT("Hoodie"), TEXT("Jacket"), TEXT("Polo"),
+		TEXT("Flannel Button-Up"), TEXT("Denim Jacket"), TEXT("Leather Biker Jacket"), TEXT("Varsity Jacket"),
+		TEXT("Crewneck Sweatshirt"), TEXT("Vintage Graphic Tee"), TEXT("Ribbed Turtleneck"),
+		TEXT("Tailored Navy Blazer"), TEXT("Olive Utility Shirt"), TEXT("Striped Rugby Polo")
+	};
+	const TCHAR* PantsNames[] = {
+		TEXT("Jeans"), TEXT("Shorts"), TEXT("Cargo pants"), TEXT("Wool trousers"), TEXT("Harem pants"),
+		TEXT("Dark Indigo Jeans"), TEXT("Stonewash Jeans"), TEXT("Khaki Chinos"), TEXT("Olive Cargo Pants"),
+		TEXT("Black Slim Trousers"), TEXT("Charcoal Slacks"), TEXT("Woodland Camo Pants"),
+		TEXT("Athletic Joggers"), TEXT("Rust Corduroy Pants"), TEXT("Cream Linen Trousers")
+	};
 	const TCHAR* ShoesNames[] = {TEXT("Shoes"), TEXT("Boots"), TEXT("T-bar shoes"), TEXT("Ankle boots"), TEXT("Hero boots")};
 	const TCHAR* HatNames[] = {TEXT("None"), TEXT("Cloche hat"), TEXT("Wide-brim hat"), TEXT("Knit cap"), TEXT("Newsboy cap"), TEXT("Baseball cap")};
 	const TCHAR* OutfitNames[] = {TEXT("Everyday"), TEXT("Police officer"), TEXT("Paramedic"), TEXT("Judge"), TEXT("Criminal"), TEXT("Custom")};
@@ -342,6 +369,32 @@ void UCharacterCustomizationWidget::BuildMenu()
 			TPair<UButton*, UButton*>(PreviousButton, NextButton), SelectionLabel);
 	};
 
+	// Quick camera zoom buttons so players can closely inspect face/clothing details
+	UHorizontalBox* ZoomRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("CameraZoomRow"));
+	UVerticalBoxSlot* ZoomSlot = Content->AddChildToVerticalBox(ZoomRow);
+	ZoomSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 8.0f));
+	auto AddZoomBtn = [this, ZoomRow, &MakeText](const FName Name, const TCHAR* Label)
+	{
+		UButton* Btn = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), Name);
+		Btn->SetBackgroundColor(FLinearColor(0.08f, 0.16f, 0.25f, 1.0f));
+		UTextBlock* Txt = MakeText(*FString::Printf(TEXT("%sTxt"), *Name.ToString()), FText::FromString(Label), 13, CharacterCustomizationUI::PrimaryTextColor);
+		Txt->SetJustification(ETextJustify::Center);
+		Btn->SetContent(Txt);
+		UHorizontalBoxSlot* S = ZoomRow->AddChildToHorizontalBox(Btn);
+		S->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		S->SetPadding(FMargin(3.0f, 0.0f));
+		return Btn;
+	};
+	AddZoomBtn(TEXT("ZoomFullBtn"), TEXT("Full Body"))->OnClicked.AddDynamic(this, &UCharacterCustomizationWidget::FocusFullBody);
+	AddZoomBtn(TEXT("ZoomFaceBtn"), TEXT("Zoom Face"))->OnClicked.AddDynamic(this, &UCharacterCustomizationWidget::FocusFaceZoom);
+	AddZoomBtn(TEXT("ZoomTopBtn"), TEXT("Upper Body"))->OnClicked.AddDynamic(this, &UCharacterCustomizationWidget::FocusUpperBody);
+	AddZoomBtn(TEXT("ZoomBottomBtn"), TEXT("Lower Body"))->OnClicked.AddDynamic(this, &UCharacterCustomizationWidget::FocusLowerBody);
+
+	const auto PresetRow = AddSelectorRow(TEXT("PresetSelector"), FText::FromString(TEXT("Preset")));
+	PresetSelectionLabel = PresetRow.Value;
+	PresetRow.Key.Key->OnClicked.AddDynamic(this, &UCharacterCustomizationWidget::SelectPreviousPreset);
+	PresetRow.Key.Value->OnClicked.AddDynamic(this, &UCharacterCustomizationWidget::SelectNextPreset);
+
 	const auto BodyRow = AddSelectorRow(TEXT("BodySelector"), FText::FromString(TEXT("Body")));
 	BodySelectionLabel = BodyRow.Value;
 	const TPair<UButton*, UButton*>& BodyButtons = BodyRow.Key;
@@ -409,6 +462,10 @@ void UCharacterCustomizationWidget::BuildMenu()
 
 void UCharacterCustomizationWidget::RefreshSelectionLabels()
 {
+	if (PresetSelectionLabel)
+	{
+		PresetSelectionLabel->SetText(FText::FromString(CharacterCustomizationUI::PresetEntries[SelectedPresetIndex].Name));
+	}
 	if (BodySelectionLabel)
 	{
 		BodySelectionLabel->SetText(FText::FromString(CharacterCustomizationUI::BodyNames[SelectedBodyIndex]));
@@ -437,20 +494,46 @@ void UCharacterCustomizationWidget::RefreshSelectionLabels()
 	PublishPreviewSelection();
 }
 
-void UCharacterCustomizationWidget::SelectPreviousBody() { SelectedBodyIndex = WrapIndex(SelectedBodyIndex - 1, CharacterCustomizationUI::BodyCount); RefreshSelectionLabels(); SetStatus(FText::GetEmpty()); }
-void UCharacterCustomizationWidget::SelectNextBody() { SelectedBodyIndex = WrapIndex(SelectedBodyIndex + 1, CharacterCustomizationUI::BodyCount); RefreshSelectionLabels(); SetStatus(FText::GetEmpty()); }
-void UCharacterCustomizationWidget::SelectPreviousFace() { SelectedFaceIndex = WrapIndex(SelectedFaceIndex - 1, CharacterCustomizationUI::FaceCount); RefreshSelectionLabels(); SetStatus(FText::GetEmpty()); }
-void UCharacterCustomizationWidget::SelectNextFace() { SelectedFaceIndex = WrapIndex(SelectedFaceIndex + 1, CharacterCustomizationUI::FaceCount); RefreshSelectionLabels(); SetStatus(FText::GetEmpty()); }
-void UCharacterCustomizationWidget::SelectPreviousHair() { SelectedHairIndex = WrapIndex(SelectedHairIndex - 1, CharacterCustomizationUI::HairCount); RefreshSelectionLabels(); SetStatus(FText::GetEmpty()); }
-void UCharacterCustomizationWidget::SelectNextHair() { SelectedHairIndex = WrapIndex(SelectedHairIndex + 1, CharacterCustomizationUI::HairCount); RefreshSelectionLabels(); SetStatus(FText::GetEmpty()); }
-void UCharacterCustomizationWidget::SelectPreviousShirt() { SelectedShirtIndex = WrapIndex(SelectedShirtIndex - 1, CharacterCustomizationUI::ShirtCount); SelectedOutfitIndex = CharacterCustomizationUI::OutfitCount - 1; RefreshSelectionLabels(); SetStatus(FText::GetEmpty()); }
-void UCharacterCustomizationWidget::SelectNextShirt() { SelectedShirtIndex = WrapIndex(SelectedShirtIndex + 1, CharacterCustomizationUI::ShirtCount); SelectedOutfitIndex = CharacterCustomizationUI::OutfitCount - 1; RefreshSelectionLabels(); SetStatus(FText::GetEmpty()); }
-void UCharacterCustomizationWidget::SelectPreviousPants() { SelectedPantsIndex = WrapIndex(SelectedPantsIndex - 1, CharacterCustomizationUI::PantsCount); SelectedOutfitIndex = CharacterCustomizationUI::OutfitCount - 1; RefreshSelectionLabels(); SetStatus(FText::GetEmpty()); }
-void UCharacterCustomizationWidget::SelectNextPants() { SelectedPantsIndex = WrapIndex(SelectedPantsIndex + 1, CharacterCustomizationUI::PantsCount); SelectedOutfitIndex = CharacterCustomizationUI::OutfitCount - 1; RefreshSelectionLabels(); SetStatus(FText::GetEmpty()); }
-void UCharacterCustomizationWidget::SelectPreviousShoes() { SelectedShoesIndex = WrapIndex(SelectedShoesIndex - 1, CharacterCustomizationUI::ShoesCount); SelectedOutfitIndex = CharacterCustomizationUI::OutfitCount - 1; RefreshSelectionLabels(); SetStatus(FText::GetEmpty()); }
-void UCharacterCustomizationWidget::SelectNextShoes() { SelectedShoesIndex = WrapIndex(SelectedShoesIndex + 1, CharacterCustomizationUI::ShoesCount); SelectedOutfitIndex = CharacterCustomizationUI::OutfitCount - 1; RefreshSelectionLabels(); SetStatus(FText::GetEmpty()); }
-void UCharacterCustomizationWidget::SelectPreviousHat() { SelectedHatIndex = WrapIndex(SelectedHatIndex - 1, CharacterCustomizationUI::HatCount); SelectedOutfitIndex = CharacterCustomizationUI::OutfitCount - 1; RefreshSelectionLabels(); SetStatus(FText::GetEmpty()); }
-void UCharacterCustomizationWidget::SelectNextHat() { SelectedHatIndex = WrapIndex(SelectedHatIndex + 1, CharacterCustomizationUI::HatCount); SelectedOutfitIndex = CharacterCustomizationUI::OutfitCount - 1; RefreshSelectionLabels(); SetStatus(FText::GetEmpty()); }
+void UCharacterCustomizationWidget::FocusFullBody() { OnPreviewFocusChanged.Broadcast(0); }
+void UCharacterCustomizationWidget::FocusFaceZoom() { OnPreviewFocusChanged.Broadcast(1); }
+void UCharacterCustomizationWidget::FocusUpperBody() { OnPreviewFocusChanged.Broadcast(2); }
+void UCharacterCustomizationWidget::FocusLowerBody() { OnPreviewFocusChanged.Broadcast(3); }
+void UCharacterCustomizationWidget::SelectPreviousPreset()
+{
+	SelectedPresetIndex = WrapIndex(SelectedPresetIndex - 1, CharacterCustomizationUI::PresetCount);
+	const auto& P = CharacterCustomizationUI::PresetEntries[SelectedPresetIndex];
+	SelectedBodyIndex = P.Body; SelectedFaceIndex = P.Face; SelectedHairIndex = P.Hair;
+	SelectedShirtIndex = P.Shirt; SelectedPantsIndex = P.Pants; SelectedShoesIndex = P.Shoes; SelectedHatIndex = P.Hat;
+	SelectedOutfitIndex = CharacterCustomizationUI::OutfitCount - 1;
+	OnPresetApplied.Broadcast(SelectedPresetIndex);
+	OnPreviewFocusChanged.Broadcast(0);
+	RefreshSelectionLabels(); SetStatus(FText::GetEmpty());
+}
+void UCharacterCustomizationWidget::SelectNextPreset()
+{
+	SelectedPresetIndex = WrapIndex(SelectedPresetIndex + 1, CharacterCustomizationUI::PresetCount);
+	const auto& P = CharacterCustomizationUI::PresetEntries[SelectedPresetIndex];
+	SelectedBodyIndex = P.Body; SelectedFaceIndex = P.Face; SelectedHairIndex = P.Hair;
+	SelectedShirtIndex = P.Shirt; SelectedPantsIndex = P.Pants; SelectedShoesIndex = P.Shoes; SelectedHatIndex = P.Hat;
+	SelectedOutfitIndex = CharacterCustomizationUI::OutfitCount - 1;
+	OnPresetApplied.Broadcast(SelectedPresetIndex);
+	OnPreviewFocusChanged.Broadcast(0);
+	RefreshSelectionLabels(); SetStatus(FText::GetEmpty());
+}
+void UCharacterCustomizationWidget::SelectPreviousBody() { SelectedBodyIndex = WrapIndex(SelectedBodyIndex - 1, CharacterCustomizationUI::BodyCount); OnPreviewFocusChanged.Broadcast(0); RefreshSelectionLabels(); SetStatus(FText::GetEmpty()); }
+void UCharacterCustomizationWidget::SelectNextBody() { SelectedBodyIndex = WrapIndex(SelectedBodyIndex + 1, CharacterCustomizationUI::BodyCount); OnPreviewFocusChanged.Broadcast(0); RefreshSelectionLabels(); SetStatus(FText::GetEmpty()); }
+void UCharacterCustomizationWidget::SelectPreviousFace() { SelectedFaceIndex = WrapIndex(SelectedFaceIndex - 1, CharacterCustomizationUI::FaceCount); OnPreviewFocusChanged.Broadcast(1); RefreshSelectionLabels(); SetStatus(FText::GetEmpty()); }
+void UCharacterCustomizationWidget::SelectNextFace() { SelectedFaceIndex = WrapIndex(SelectedFaceIndex + 1, CharacterCustomizationUI::FaceCount); OnPreviewFocusChanged.Broadcast(1); RefreshSelectionLabels(); SetStatus(FText::GetEmpty()); }
+void UCharacterCustomizationWidget::SelectPreviousHair() { SelectedHairIndex = WrapIndex(SelectedHairIndex - 1, CharacterCustomizationUI::HairCount); OnPreviewFocusChanged.Broadcast(1); RefreshSelectionLabels(); SetStatus(FText::GetEmpty()); }
+void UCharacterCustomizationWidget::SelectNextHair() { SelectedHairIndex = WrapIndex(SelectedHairIndex + 1, CharacterCustomizationUI::HairCount); OnPreviewFocusChanged.Broadcast(1); RefreshSelectionLabels(); SetStatus(FText::GetEmpty()); }
+void UCharacterCustomizationWidget::SelectPreviousShirt() { SelectedShirtIndex = WrapIndex(SelectedShirtIndex - 1, CharacterCustomizationUI::ShirtCount); SelectedOutfitIndex = CharacterCustomizationUI::OutfitCount - 1; OnPreviewFocusChanged.Broadcast(2); RefreshSelectionLabels(); SetStatus(FText::GetEmpty()); }
+void UCharacterCustomizationWidget::SelectNextShirt() { SelectedShirtIndex = WrapIndex(SelectedShirtIndex + 1, CharacterCustomizationUI::ShirtCount); SelectedOutfitIndex = CharacterCustomizationUI::OutfitCount - 1; OnPreviewFocusChanged.Broadcast(2); RefreshSelectionLabels(); SetStatus(FText::GetEmpty()); }
+void UCharacterCustomizationWidget::SelectPreviousPants() { SelectedPantsIndex = WrapIndex(SelectedPantsIndex - 1, CharacterCustomizationUI::PantsCount); SelectedOutfitIndex = CharacterCustomizationUI::OutfitCount - 1; OnPreviewFocusChanged.Broadcast(3); RefreshSelectionLabels(); SetStatus(FText::GetEmpty()); }
+void UCharacterCustomizationWidget::SelectNextPants() { SelectedPantsIndex = WrapIndex(SelectedPantsIndex + 1, CharacterCustomizationUI::PantsCount); SelectedOutfitIndex = CharacterCustomizationUI::OutfitCount - 1; OnPreviewFocusChanged.Broadcast(3); RefreshSelectionLabels(); SetStatus(FText::GetEmpty()); }
+void UCharacterCustomizationWidget::SelectPreviousShoes() { SelectedShoesIndex = WrapIndex(SelectedShoesIndex - 1, CharacterCustomizationUI::ShoesCount); SelectedOutfitIndex = CharacterCustomizationUI::OutfitCount - 1; OnPreviewFocusChanged.Broadcast(3); RefreshSelectionLabels(); SetStatus(FText::GetEmpty()); }
+void UCharacterCustomizationWidget::SelectNextShoes() { SelectedShoesIndex = WrapIndex(SelectedShoesIndex + 1, CharacterCustomizationUI::ShoesCount); SelectedOutfitIndex = CharacterCustomizationUI::OutfitCount - 1; OnPreviewFocusChanged.Broadcast(3); RefreshSelectionLabels(); SetStatus(FText::GetEmpty()); }
+void UCharacterCustomizationWidget::SelectPreviousHat() { SelectedHatIndex = WrapIndex(SelectedHatIndex - 1, CharacterCustomizationUI::HatCount); SelectedOutfitIndex = CharacterCustomizationUI::OutfitCount - 1; OnPreviewFocusChanged.Broadcast(1); RefreshSelectionLabels(); SetStatus(FText::GetEmpty()); }
+void UCharacterCustomizationWidget::SelectNextHat() { SelectedHatIndex = WrapIndex(SelectedHatIndex + 1, CharacterCustomizationUI::HatCount); SelectedOutfitIndex = CharacterCustomizationUI::OutfitCount - 1; OnPreviewFocusChanged.Broadcast(1); RefreshSelectionLabels(); SetStatus(FText::GetEmpty()); }
 
 void UCharacterCustomizationWidget::SelectPreviousOutfit()
 {

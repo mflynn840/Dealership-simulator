@@ -878,9 +878,18 @@ void ACountyDealershipShowroom::BuildShowroom(const TArray<FCountyDealershipCarS
 
 	if (KioskText)
 	{
-		KioskText->SetText(FText::FromString(FString::Printf(
-			TEXT("ENTERPRISE AUTO · %d SPORT & UTILITY MODELS\n%d COUNTY FLEET SPECIAL ORDERS · Press [E] or Phone [P] -> Dealership"),
-			CachedCars.Num(), SpecialOrderCount)));
+		if (Tags.Contains(TEXT("HeartlandFirstCarLot")))
+		{
+			KioskText->SetTextRenderColor(FColor(255, 226, 120));
+			KioskText->SetText(FText::FromString(TEXT(
+				"HEARTLAND AUTO MALL · FIRST CAR LOT\nCounty Civic Compact ($6,500) · Press [E] to Buy Your First Car")));
+		}
+		else
+		{
+			KioskText->SetText(FText::FromString(FString::Printf(
+				TEXT("ENTERPRISE AUTO · %d SPORT & UTILITY MODELS\n%d COUNTY FLEET SPECIAL ORDERS · Press [E] or Phone [P] -> Dealership"),
+				CachedCars.Num(), SpecialOrderCount)));
+		}
 	}
 }
 
@@ -889,6 +898,12 @@ FText ACountyDealershipShowroom::GetInteractionPrompt_Implementation(AActor* /*I
 	if (CachedCars.IsValidIndex(SelectedIndex))
 	{
 		const FCountyDealershipCarSpec& C = CachedCars[SelectedIndex];
+		if (Tags.Contains(TEXT("HeartlandFirstCarLot")))
+		{
+			return FText::FromString(FString::Printf(
+				TEXT("E  Buy First Car at Heartland Auto Mall: %s ($%lld)"),
+				*C.DisplayName, C.PriceCents / 100));
+		}
 		return FText::FromString(FString::Printf(
 			TEXT("E  Buy %s ($%lld) · Or open Phone [P] -> Dealership"),
 			*C.DisplayName, C.PriceCents / 100));
@@ -909,9 +924,13 @@ bool ACountyDealershipShowroom::Interact_Implementation(AActor* /*Interactor*/)
 	if (KioskText && CachedCars.IsValidIndex(SelectedIndex))
 	{
 		const FCountyDealershipCarSpec& Next = CachedCars[SelectedIndex];
+		const TCHAR* LotTitle = Tags.Contains(TEXT("HeartlandFirstCarLot"))
+			? TEXT("HEARTLAND AUTO MALL · FIRST CAR LOT")
+			: TEXT("ENTERPRISE AUTO DEALERSHIP");
+		const FString StatusPrefix = bOk ? TEXT("SOLD! Delivered to handover pad. ") : TEXT("");
 		KioskText->SetText(FText::FromString(FString::Printf(
-			TEXT("ENTERPRISE AUTO DEALERSHIP · NEXT SHOWCASE:\n%s ($%lld · %d HP)\nPress [E] to Purchase or Phone [P] -> Dealership"),
-			*Next.DisplayName, Next.PriceCents / 100, Next.Horsepower)));
+			TEXT("%s%s · NEXT:\n%s ($%lld · %d HP)\nPress [E] to Purchase or Phone [P] -> Dealership"),
+			*StatusPrefix, LotTitle, *Next.DisplayName, Next.PriceCents / 100, Next.Horsepower)));
 	}
 	return bOk;
 }

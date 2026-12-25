@@ -442,11 +442,12 @@ void UCountyCombatHUDWidget::UpdateDisplayedState()
 				FText::AsNumber(Weapon->GetMagazineAmmo()),
 				FText::AsNumber(Weapon->GetEffectiveMagazineCapacity()),
 				FText::AsNumber(Equipment->GetCurrentWeaponReserveAmmo()))
-			: FText::GetEmpty());
+			: (Equipment ? FText::Format(NSLOCTEXT("CountyCombatHUD", "MeleeReadout", "{0}   [LMB] Attack · [1/2/3] Melee"),
+				Equipment->GetActiveMeleeDisplayName()) : FText::GetEmpty()));
 	}
 	if (ReticleText)
 	{
-		ReticleText->SetText(Weapon ? FText::FromString(TEXT("+")) : FText::GetEmpty());
+		ReticleText->SetText(FText::FromString(Weapon ? TEXT("+") : TEXT("·")));
 		ReticleText->SetColorAndOpacity(FSlateColor(Equipment && Equipment->IsWeaponObstructed() ? HudWarningColor : HudTextColor));
 	}
 	if (InteractionText)

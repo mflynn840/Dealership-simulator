@@ -31,6 +31,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
 
 private:
 	UPROPERTY(VisibleAnywhere, Category="Components")
@@ -47,6 +48,14 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TObjectPtr<UTextRenderComponent> ClerkSignText;
+
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<UStaticMeshComponent> AutoDoorLeft;
+
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<UStaticMeshComponent> AutoDoorRight;
+
+	float DoorOpenAlpha = 0.0f;
 
 	UPROPERTY(VisibleAnywhere, Category="EnterpriseCounty|TownHall")
 	bool bResidentRegistered = false;

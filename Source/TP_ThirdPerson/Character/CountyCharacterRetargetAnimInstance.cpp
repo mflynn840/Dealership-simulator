@@ -11,6 +11,52 @@
 
 namespace
 {
+	void StabilizeHandsAndFingers(FPoseContext& Output, const bool bNormalizeScale, const float HandScale)
+	{
+		const FBoneContainer& BoneContainer = Output.Pose.GetBoneContainer();
+		const FReferenceSkeleton& RefSkeleton = BoneContainer.GetReferenceSkeleton();
+		static const FName FingerNames[] = {
+			TEXT("thumb_01_l"), TEXT("thumb_02_l"), TEXT("thumb_03_l"),
+			TEXT("index_01_l"), TEXT("index_02_l"), TEXT("index_03_l"),
+			TEXT("middle_01_l"), TEXT("middle_02_l"), TEXT("middle_03_l"),
+			TEXT("ring_01_l"), TEXT("ring_02_l"), TEXT("ring_03_l"),
+			TEXT("pinky_01_l"), TEXT("pinky_02_l"), TEXT("pinky_03_l"),
+			TEXT("thumb_01_r"), TEXT("thumb_02_r"), TEXT("thumb_03_r"),
+			TEXT("index_01_r"), TEXT("index_02_r"), TEXT("index_03_r"),
+			TEXT("middle_01_r"), TEXT("middle_02_r"), TEXT("middle_03_r"),
+			TEXT("ring_01_r"), TEXT("ring_02_r"), TEXT("ring_03_r"),
+			TEXT("pinky_01_r"), TEXT("pinky_02_r"), TEXT("pinky_03_r"),
+		};
+		const TArray<FTransform>& RefPoses = RefSkeleton.GetRefBonePose();
+		for (const FName BoneName : FingerNames)
+		{
+			const int32 MeshIdx = RefSkeleton.FindBoneIndex(BoneName);
+			if (MeshIdx == INDEX_NONE || !RefPoses.IsValidIndex(MeshIdx))
+			{
+				continue;
+			}
+			const FCompactPoseBoneIndex CompactIdx = BoneContainer.MakeCompactPoseIndex(FMeshPoseBoneIndex(MeshIdx));
+			if (CompactIdx.IsValid())
+			{
+				// Replace twisted IKRetargeter finger rotations with the clean anatomical MakeHuman rest pose.
+				Output.Pose[CompactIdx].SetRotation(RefPoses[MeshIdx].GetRotation());
+			}
+		}
+		if (bNormalizeScale && !FMath::IsNearlyEqual(HandScale, 1.0f, 0.005f))
+		{
+			for (const FName HandName : {FName(TEXT("hand_l")), FName(TEXT("hand_r"))})
+			{
+				const int32 MeshIdx = RefSkeleton.FindBoneIndex(HandName);
+				if (MeshIdx == INDEX_NONE) continue;
+				const FCompactPoseBoneIndex CompactIdx = BoneContainer.MakeCompactPoseIndex(FMeshPoseBoneIndex(MeshIdx));
+				if (CompactIdx.IsValid())
+				{
+					Output.Pose[CompactIdx].SetScale3D(FVector(HandScale));
+				}
+			}
+		}
+	}
+
 	bool SolvePoseLimb(FPoseContext& Output, const FName RootName, const FName JointName, const FName EndName,
 		const FVector& JointTarget, const FVector& EffectorTarget, const FRotator& EffectorRotation,
 		const bool bApplyEffectorRotation = true)
@@ -140,6 +186,8 @@ namespace
 				SolvePoseLimb(Output, TEXT("upperarm_r"), TEXT("lowerarm_r"), TEXT("hand_r"),
 					PhonePoseTargets.RightElbowPole, PhonePoseTargets.RightHandTarget, PhonePoseTargets.RightHandRotation, false);
 			}
+			// Always stabilize retargeted fingers & compensate oversized male/tall hand morphs!
+			StabilizeHandsAndFingers(Output, bNormalizeHandScale, NormalizedHandScale);
 			return true;
 		}
 
@@ -226,6 +274,11 @@ namespace
 		FCountyVehicleSeatPoseTargets SeatPoseTargets;
 		FCountyWeaponPoseTargets WeaponPoseTargets;
 		FCountyWeaponPoseTargets PhonePoseTargets;
+		bool bNormalizeHandScale = true;
+		float NormalizedHandScale = 0.88f;
+	public:
+		void ApplyHandNormalization(const bool bNorm, const float Scale) { bNormalizeHandScale = bNorm; NormalizedHandScale = Scale; }
+	private:
 	};
 }
 
@@ -256,3 +309,17 @@ FAnimInstanceProxy* UCountyCharacterRetargetAnimInstance::CreateAnimInstanceProx
 	return new FCountyCharacterRetargetAnimInstanceProxy(this, &RetargetPoseNode);
 }
 
+
+void UCountyCharacterRetargetAnimInstance::SetHandNormalization(const bool bMale, const float Height01)
+{
+	// Blender measurement of SK_CountyHumanBase.glb:
+	//   gender_male expands hand span +11% (0.1684 -> 0.1875),
+	//   height_tall expands hand span +40% (0.1684 -> 0.2331).
+	// Normalize cleanly so hands stay natural human proportions for all presets.
+	const float ClampedH = FMath::Clamp(Height01, 0.0f, 1.0f);
+	const float GenderComp = bMale ? 0.88f : 0.96f;
+	const float TallComp = FMath::Lerp(1.0f, 0.82f, FMath::Max(0.0f, (ClampedH - 0.5f) * 2.0f));
+	const float Scale = FMath::Clamp(GenderComp * TallComp, 0.74f, 1.0f);
+	FCountyCharacterRetargetAnimInstanceProxy& Proxy = GetProxyOnGameThread<FCountyCharacterRetargetAnimInstanceProxy>();
+	Proxy.ApplyHandNormalization(true, Scale);
+}

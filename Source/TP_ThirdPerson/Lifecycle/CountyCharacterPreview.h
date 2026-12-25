@@ -13,14 +13,13 @@ class UTextureRenderTarget2D;
 class USceneCaptureComponent2D;
 class USkeletalMesh;
 
-/** The native character is abstract. This concrete pawn runs appearance without gameplay Blueprint events. */
 UCLASS(NotBlueprintable, Transient)
 class ACountyPreviewBody final : public ATP_ThirdPersonCharacter
 {
 	GENERATED_BODY()
 };
 
-/** Temporary local scene for reviewing the same appearance that will be used in play. */
+/** Temporary local studio for crisp full-body & zoomed face/wardrobe preview. */
 UCLASS(NotBlueprintable)
 class TP_THIRDPERSON_API ACountyCharacterPreview final : public AActor
 {
@@ -37,6 +36,9 @@ protected:
 private:
 	bool Initialize(UCharacterCustomizationWidget& Widget);
 	void HandlePreviewClosed();
+	void HandleFocusChanged(int32 FocusMode);
+	void HandlePresetSelected(int32 PresetIndex);
+	void UpdateCameraTarget(float DeltaSeconds, bool bSnap);
 
 	UFUNCTION()
 	void UpdateAppearance(int32 Body, int32 Face, int32 Hair, int32 Shirt, int32 Pants, int32 Shoes, int32 Hat, int32 Outfit);
@@ -58,5 +60,8 @@ private:
 
 	FTransform PoseSourceTransform;
 	TWeakObjectPtr<UCharacterCustomizationWidget> OwnerWidget;
+	int32 ActiveFocusMode = 0; // 0=Full, 1=Face, 2=UpperBody, 3=LowerBody
+	FVector CurrentFocusPos = FVector::ZeroVector;
+	float CurrentOrthoWidth = 165.0f;
 	bool bWasDisplayed = false;
 };
