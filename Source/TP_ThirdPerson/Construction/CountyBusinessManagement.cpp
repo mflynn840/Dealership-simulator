@@ -5,6 +5,7 @@
 #include "Construction/CountyBuildActors.h"
 #include "Construction/CountyBusinessActors.h"
 #include "Construction/CountyMotelAndJobs.h"
+#include "Construction/CountyRestaurantAndDineOut.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -1723,6 +1724,13 @@ void UCountyConstructionSubsystem::SpawnDealershipShowroom(UWorld& InWorld)
 		ACountyMotelBuilding::StaticClass(), MotelLoc, FRotator::ZeroRotator, SP))
 	{
 		Motel->Tags.AddUnique(TEXT("SunsetPinesMotel"));
+	}
+	// Physical modular Enterprise Diner & Kitchen (Sims Dine Out restaurant loop: 2->10 tables!)
+	const FVector DinerLoc(-15600.0f, 1250.0f, 585.0f);
+	if (ACountyRestaurantBuilding* Diner = InWorld.SpawnActor<ACountyRestaurantBuilding>(
+		ACountyRestaurantBuilding::StaticClass(), DinerLoc, FRotator::ZeroRotator, SP))
+	{
+		Diner->Tags.AddUnique(TEXT("EnterpriseDinerAndKitchen"));
 	}
 }
 

@@ -299,7 +299,7 @@ def _trace_ground_at(world, x: float, y: float, start_z: float, end_z: float, ig
                 hit_comp = ht[10]
                 if _is_blocking_ignore_actor(hit_actor):
                     if blocker_to_skip is None and hit_actor is not None:
-                        blocker_to_skip = hit_acto
+                        blocker_to_skip = hit_actor
                     continue
                 if _is_road_hit(hit_actor, hit_comp):
                     saw_road = True

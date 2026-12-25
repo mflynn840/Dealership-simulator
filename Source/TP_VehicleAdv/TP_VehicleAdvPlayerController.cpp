@@ -4,6 +4,7 @@
 
 #include "TP_VehicleAdvPlayerController.h"
 #include "Lifecycle/CountyPlayerLifeSubsystem.h"
+#include "Lifecycle/CountyGraphicsDirectorSubsystem.h"
 #include "Construction/CountyConstructionSubsystem.h"
 #include "Opening/CountyOpeningSequence.h"
 #include "TP_VehicleAdvGameMode.h"
@@ -183,6 +184,8 @@ void ATP_VehicleAdvPlayerController::SetupInputComponent()
 	InputComponent->BindKey(EKeys::Three, IE_Pressed, this, &ATP_VehicleAdvPlayerController::EquipAxePressed);
 	InputComponent->BindKey(EKeys::F6, IE_Pressed, this, &ATP_VehicleAdvPlayerController::OpenEstateRollPressed);
 	InputComponent->BindKey(EKeys::J, IE_Pressed, this, &ATP_VehicleAdvPlayerController::WorkMechanicShiftPressed);
+	InputComponent->BindKey(EKeys::F7, IE_Pressed, this, &ATP_VehicleAdvPlayerController::CycleGraphicsTierPressed);
+	InputComponent->BindKey(EKeys::F8, IE_Pressed, this, &ATP_VehicleAdvPlayerController::CycleWeatherPressed);
 	InputComponent->BindKey(EKeys::G, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleIntroAutoCruise);
 	InputComponent->BindKey(EKeys::C, IE_Pressed, this, &ATP_VehicleAdvPlayerController::ToggleVehicleCamera);
 	InputComponent->BindKey(EKeys::P, IE_Pressed, this, &ATP_VehicleAdvPlayerController::TogglePhone);
@@ -1918,6 +1921,30 @@ void ATP_VehicleAdvPlayerController::WorkMechanicShiftPressed()
 		{
 			const int64 Pay = FMath::RoundToInt64(FMath::RandRange(220, 480) * 100 * Mult);
 			Con->CreditPlayerRevenue(Pay, TEXT("Mechanic Bay Diagnostic & Repair Shift"));
+		}
+	}
+}
+
+void ATP_VehicleAdvPlayerController::CycleGraphicsTierPressed()
+{
+	if (UWorld* W = GetWorld())
+	{
+		if (UCountyGraphicsDirectorSubsystem* GD = W->GetSubsystem<UCountyGraphicsDirectorSubsystem>())
+		{
+			const int32 Next = (static_cast<int32>(GD->GetGraphicsTier()) + 1) % 5;
+			GD->SetGraphicsTier(static_cast<ECountyGraphicsTier>(Next));
+		}
+	}
+}
+
+void ATP_VehicleAdvPlayerController::CycleWeatherPressed()
+{
+	if (UWorld* W = GetWorld())
+	{
+		if (UCountyGraphicsDirectorSubsystem* GD = W->GetSubsystem<UCountyGraphicsDirectorSubsystem>())
+		{
+			const int32 Next = (static_cast<int32>(GD->GetWeatherState()) + 1) % 6;
+			GD->SetWeatherState(static_cast<ECountyWeatherState>(Next));
 		}
 	}
 }

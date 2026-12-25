@@ -78,55 +78,79 @@ bool UCountyDurableStore::OpenAndMigrate()
 	bOpen = true;
 
 	// Enforce WAL durability, full sync, and foreign keys per PERSISTENCE_DESIGN.md.
-	ExecuteSQL(TEXT("PRAGMA journal_mode=WAL;"));
+	// PRAGMA journal_mode=WAL returns a row in SQLite, so step it via a prepared statement.
+	{
+		FSQLitePreparedStatement WalStmt = Database->PrepareStatement(TEXT("PRAGMA journal_mode=WAL;"));
+		if (WalStmt.IsValid())
+		{
+			if (WalStmt.Step() == ESQLitePreparedStatementStepResult::Row)
+			{
+				FString ActualMode;
+				WalStmt.GetColumnValueByIndex(0, ActualMode);
+				if (!ActualMode.Equals(TEXT("wal"), ESearchCase::IgnoreCase))
+				{
+					UE_LOG(LogTemp, Display, TEXT("CountyDurableStore: UE SQLiteCore custom VFS reported journal_mode='%s' (WAL requires VFS shared-memory support); using synchronous=FULL rollback journal."), *ActualMode);
+				}
+			}
+		}
+		else
+		{
+			ExecuteSQL(TEXT("PRAGMA journal_mode=WAL;"));
+		}
+	}
 	ExecuteSQL(TEXT("PRAGMA synchronous=FULL;"));
 	ExecuteSQL(TEXT("PRAGMA foreign_keys=ON;"));
 
-	const TCHAR* SchemaSQL = TEXT(
-		"CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_utc TEXT NOT NULL);"
-		"CREATE TABLE IF NOT EXISTS kv_store (k TEXT PRIMARY KEY, v TEXT NOT NULL, revision INTEGER NOT NULL);"
-		"CREATE TABLE IF NOT EXISTS economy_ledger ("
-		"  idempotency_key TEXT PRIMARY KEY,"
-		"  revision INTEGER NOT NULL,"
-		"  category TEXT NOT NULL,"
-		"  amount_cents INTEGER NOT NULL,"
-		"  memo TEXT NOT NULL,"
-		"  created_utc TEXT NOT NULL"
-		");"
-		"CREATE TABLE IF NOT EXISTS player_dynasty ("
-		"  id INTEGER PRIMARY KEY CHECK (id = 1),"
-		"  generation INTEGER NOT NULL,"
-		"  inheritance_cents INTEGER NOT NULL,"
-		"  inherited_business TEXT NOT NULL,"
-		"  rolls_remaining INTEGER NOT NULL,"
-		"  estate_confirmed INTEGER NOT NULL,"
-		"  death_count INTEGER NOT NULL,"
-		"  str_stat INTEGER NOT NULL, int_stat INTEGER NOT NULL, cha_stat INTEGER NOT NULL,"
-		"  lck_stat INTEGER NOT NULL, dex_stat INTEGER NOT NULL, end_stat INTEGER NOT NULL,"
-		"  revision INTEGER NOT NULL"
-		");"
-		"CREATE TABLE IF NOT EXISTS motel_rooms ("
-		"  room_number INTEGER PRIMARY KEY,"
-		"  theme TEXT NOT NULL,"
-		"  occupied INTEGER NOT NULL,"
-		"  dirty INTEGER NOT NULL,"
-		"  luggage_pending INTEGER NOT NULL,"
-		"  nightly_rate_cents INTEGER NOT NULL"
-		");"
-		"CREATE TABLE IF NOT EXISTS restaurant_tables ("
-		"  table_number INTEGER PRIMARY KEY,"
-		"  menu_tier TEXT NOT NULL,"
-		"  occupied INTEGER NOT NULL,"
-		"  order_taken INTEGER NOT NULL,"
-		"  food_ready INTEGER NOT NULL,"
-		"  dirty INTEGER NOT NULL,"
-		"  price_cents INTEGER NOT NULL"
-		");"
-	);
-	if (!ExecuteSQL(SchemaSQL))
+	// FSQLiteDatabase::Execute runs a single statement per call in UE SQLiteCore,
+	// so execute each CREATE TABLE statement individually.
+	static const TCHAR* SchemaStatements[] = {
+		TEXT("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_utc TEXT NOT NULL);"),
+		TEXT("CREATE TABLE IF NOT EXISTS kv_store (k TEXT PRIMARY KEY, v TEXT NOT NULL, revision INTEGER NOT NULL);"),
+		TEXT("CREATE TABLE IF NOT EXISTS economy_ledger ("
+		     "  idempotency_key TEXT PRIMARY KEY,"
+		     "  revision INTEGER NOT NULL,"
+		     "  category TEXT NOT NULL,"
+		     "  amount_cents INTEGER NOT NULL,"
+		     "  memo TEXT NOT NULL,"
+		     "  created_utc TEXT NOT NULL"
+		     ");"),
+		TEXT("CREATE TABLE IF NOT EXISTS player_dynasty ("
+		     "  id INTEGER PRIMARY KEY CHECK (id = 1),"
+		     "  generation INTEGER NOT NULL,"
+		     "  inheritance_cents INTEGER NOT NULL,"
+		     "  inherited_business TEXT NOT NULL,"
+		     "  rolls_remaining INTEGER NOT NULL,"
+		     "  estate_confirmed INTEGER NOT NULL,"
+		     "  death_count INTEGER NOT NULL,"
+		     "  str_stat INTEGER NOT NULL, int_stat INTEGER NOT NULL, cha_stat INTEGER NOT NULL,"
+		     "  lck_stat INTEGER NOT NULL, dex_stat INTEGER NOT NULL, end_stat INTEGER NOT NULL,"
+		     "  revision INTEGER NOT NULL"
+		     ");"),
+		TEXT("CREATE TABLE IF NOT EXISTS motel_rooms ("
+		     "  room_number INTEGER PRIMARY KEY,"
+		     "  theme TEXT NOT NULL,"
+		     "  occupied INTEGER NOT NULL,"
+		     "  dirty INTEGER NOT NULL,"
+		     "  luggage_pending INTEGER NOT NULL,"
+		     "  nightly_rate_cents INTEGER NOT NULL"
+		     ");"),
+		TEXT("CREATE TABLE IF NOT EXISTS restaurant_tables ("
+		     "  table_number INTEGER PRIMARY KEY,"
+		     "  menu_tier TEXT NOT NULL,"
+		     "  occupied INTEGER NOT NULL,"
+		     "  order_taken INTEGER NOT NULL,"
+		     "  food_ready INTEGER NOT NULL,"
+		     "  dirty INTEGER NOT NULL,"
+		     "  price_cents INTEGER NOT NULL"
+		     ");"),
+	};
+	for (const TCHAR* StmtSQL : SchemaStatements)
 	{
-		UE_LOG(LogTemp, Error, TEXT("CountyDurableStore: schema migration failed."));
-		return false;
+		if (!ExecuteSQL(StmtSQL))
+		{
+			UE_LOG(LogTemp, Error, TEXT("CountyDurableStore: schema migration failed on: %s"), StmtSQL);
+			return false;
+		}
 	}
 
 	const FString NowUtc = FDateTime::UtcNow().ToIso8601();
@@ -143,8 +167,8 @@ bool UCountyDurableStore::OpenAndMigrate()
 	{
 		Stmt.GetColumnValueByIndex(0, CurrentRevision);
 	}
-	UE_LOG(LogTemp, Display, TEXT("CountyDurableStore: SQLite WAL opened at %s (revision=%lld, integrity=%s)."),
-		*DatabasePath, CurrentRevision, RunIntegrityCheck() ? TEXT("OK") : TEXT("FAIL"));
+	UE_LOG(LogTemp, Display, TEXT("CountyDurableStore: SQLite opened at %s (journal_mode=%s, revision=%lld, integrity=%s)."),
+		*DatabasePath, *GetJournalMode(), CurrentRevision, RunIntegrityCheck() ? TEXT("OK") : TEXT("FAIL"));
 	return true;
 }
 

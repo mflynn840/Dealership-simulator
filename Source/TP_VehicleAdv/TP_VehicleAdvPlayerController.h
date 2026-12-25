@@ -390,6 +390,12 @@ protected:
 	void WorkMechanicShiftPressed();
 
 	UFUNCTION()
+	void CycleGraphicsTierPressed();
+
+	UFUNCTION()
+	void CycleWeatherPressed();
+
+	UFUNCTION()
 	void ToggleIntroAutoCruise();
 
 	UFUNCTION()
