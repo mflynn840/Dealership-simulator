@@ -21,6 +21,7 @@
 #include "Kismet/KismetSystemLibrary.h"
 #include "Lifecycle/CountyGameMenu.h"
 #include "Lifecycle/CountyLanSessionSubsystem.h"
+#include "Lifecycle/CountyPlayerLifeSubsystem.h"
 #include "Opening/CountyOpeningSequence.h"
 #include "Phone/CountyPhoneScreenComponent.h"
 #include "TP_ThirdPersonCharacter.h"
@@ -239,14 +240,19 @@ void ATP_VehicleAdvPlayerController::UpdateCountyGameOver()
 	if (ObservedDeadPawn != PlayerCharacter)
 	{
 		ObservedDeadPawn = PlayerCharacter;
-		GameOverAt = GetWorld()->GetRealTimeSeconds() + 1.4;
+		GameOverAt = 0.0;
 		CloseMenus();
 		PlayerCharacter->SetFirstPersonOnFootView_Implementation(false, true);
-	}
-	if (GameOverAt > 0.0 && GetWorld()->GetRealTimeSeconds() >= GameOverAt)
-	{
-		GameOverAt = 0.0;
-		ShowCountyMenu(ECountyMenuContext::GameOver);
+		if (UWorld* W = GetWorld())
+		{
+			if (UCountyPlayerLifeSubsystem* Life = W->GetSubsystem<UCountyPlayerLifeSubsystem>())
+			{
+				if (Life->GetDeathStage() == ECountyDeathPipelineStage::Alive)
+				{
+					Life->TriggerPlayerDeathPipeline(this, TEXT("Fatal Injury"));
+				}
+			}
+		}
 	}
 }
 
@@ -327,37 +333,23 @@ bool ATP_VehicleAdvPlayerController::IsPhoneOpen() const
 	return PhoneWidget && (PhoneWidget->IsInViewport() || IsValid(PhoneScreen));
 }
 
-void ATP_VehicleAdvPlayerController::SetPhoneSurface(bool bPhysicalScreen)
+void ATP_VehicleAdvPlayerController::SetPhoneSurface(bool /*bPhysicalScreen*/)
 {
 	if (!PhoneWidget)
 	{
 		return;
 	}
 	ClosePhoneSurface();
-	PhoneWidget->SetDeviceScreenMode(bPhysicalScreen);
-	if (bPhysicalScreen)
-	{
-		if (ATP_ThirdPersonCharacter* PlayerCharacter = Cast<ATP_ThirdPersonCharacter>(GetPawn()))
-		{
-			PhoneScreen = NewObject<UCountyPhoneScreenComponent>(PlayerCharacter, TEXT("LocalPhoneDisplay"));
-			PhoneScreen->SetWorldTransform(UCountyPhoneScreenComponent::GetDisplayTransform(*PlayerCharacter));
-			PhoneScreen->SetWidget(PhoneWidget);
-			PhoneScreen->RegisterComponent();
-		}
-	}
-	if (!PhoneScreen)
-	{
-		PhoneWidget->SetDeviceScreenMode(false);
-		PhoneWidget->AddToViewport(55);
-	}
+	// Always render the interactive phone as a stationary, fully clickable 2D viewport overlay.
+	// Mounting onto a 3D WidgetComponent without a WidgetInteractionComponent swallowed all clicks and jittered while walking.
+	PhoneWidget->SetDeviceScreenMode(false);
+	PhoneWidget->AddToViewport(55);
 	FInputModeGameAndUI Mode;
-	if (!PhoneScreen)
-	{
-		Mode.SetWidgetToFocus(PhoneWidget->TakeWidget());
-	}
+	Mode.SetWidgetToFocus(PhoneWidget->TakeWidget());
 	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 	Mode.SetHideCursorDuringCapture(false);
 	SetInputMode(Mode);
+	SetShowMouseCursor(true);
 }
 
 void ATP_VehicleAdvPlayerController::UpdatePhoneSurface()
@@ -366,15 +358,9 @@ void ATP_VehicleAdvPlayerController::UpdatePhoneSurface()
 	{
 		return;
 	}
-	const ATP_ThirdPersonCharacter* PlayerCharacter = Cast<ATP_ThirdPersonCharacter>(GetPawn());
-	const bool bPhysicalScreen = PlayerCharacter && PlayerCharacter->IsFirstPersonView();
-	if (bPhysicalScreen != IsValid(PhoneScreen))
+	if (IsValid(PhoneScreen))
 	{
-		SetPhoneSurface(bPhysicalScreen);
-	}
-	else if (PhoneScreen && PlayerCharacter)
-	{
-		PhoneScreen->SetWorldTransform(UCountyPhoneScreenComponent::GetDisplayTransform(*PlayerCharacter));
+		SetPhoneSurface(false);
 	}
 }
 

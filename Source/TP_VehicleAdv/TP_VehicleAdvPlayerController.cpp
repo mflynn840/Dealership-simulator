@@ -555,10 +555,8 @@ void ATP_VehicleAdvPlayerController::TogglePhone()
 		PlayerCharacter->SetPhoneRequested(true);
 	}
 	PhoneWidget->RefreshUI();
-	const ATP_ThirdPersonCharacter* PlayerCharacter = Cast<ATP_ThirdPersonCharacter>(GetPawn());
-	SetPhoneSurface(PlayerCharacter && PlayerCharacter->IsFirstPersonView());
+	SetPhoneSurface(false);
 	SetShowMouseCursor(true);
-	SetIgnoreMoveInput(PlayerCharacter == nullptr);
 	SetIgnoreLookInput(true);
 }
 
@@ -1071,8 +1069,8 @@ void ATP_VehicleAdvPlayerController::CloseMenus()
 	}
 
 	SetShowMouseCursor(false);
-	SetIgnoreMoveInput(false);
-	SetIgnoreLookInput(false);
+	ResetIgnoreMoveInput();
+	ResetIgnoreLookInput();
 	FInputModeGameOnly InputMode;
 	SetInputMode(InputMode);
 }

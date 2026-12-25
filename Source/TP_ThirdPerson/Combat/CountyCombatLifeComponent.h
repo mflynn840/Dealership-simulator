@@ -44,6 +44,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Life|Development")
 	bool ResetLifeForDevelopment();
 
+	/** Restores alive state, capsule collision, walking mode, animations, and full health after paramedic revive or heir respawn. */
+	UFUNCTION(BlueprintCallable, Category="Life")
+	bool RestorePlayerAlive();
+
 protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Life|Development")
 	bool bDevelopmentAutoRespawn = false;

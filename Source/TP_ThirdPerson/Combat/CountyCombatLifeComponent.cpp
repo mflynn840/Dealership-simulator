@@ -185,6 +185,39 @@ bool UCountyCombatLifeComponent::ResetLifeForDevelopment()
 	return Health->ResetHealth();
 }
 
+bool UCountyCombatLifeComponent::RestorePlayerAlive()
+{
+	ACharacter* Character = Cast<ACharacter>(GetOwner());
+	UCountyHealthComponent* Health = HealthComponent.Get();
+	if (!Character)
+	{
+		return false;
+	}
+	if (UWorld* W = GetWorld())
+	{
+		W->GetTimerManager().ClearTimer(RespawnTimer);
+	}
+	RestoreAlivePresentation();
+	Character->SetActorEnableCollision(true);
+	Character->SetActorHiddenInGame(false);
+	if (UCapsuleComponent* Cap = Character->GetCapsuleComponent())
+	{
+		Cap->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+	}
+	if (UCharacterMovementComponent* Move = Character->GetCharacterMovement())
+	{
+		Move->SetMovementMode(MOVE_Walking);
+		Move->StopMovementImmediately();
+	}
+	if (USkeletalMeshComponent* Mesh = Character->GetMesh())
+	{
+		Mesh->bPauseAnims = false;
+	}
+	LifeState = ECountyCombatLifeState::Alive;
+	Character->ForceNetUpdate();
+	return Health ? Health->ResetHealth() : true;
+}
+
 void UCountyCombatLifeComponent::HandleDeath(const FCountyDamageEvent& FatalDamageEvent)
 {
 	if (!GetOwner() || !GetOwner()->HasAuthority() || LifeState == ECountyCombatLifeState::Dead)

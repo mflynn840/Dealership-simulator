@@ -3,6 +3,7 @@
 #include "Lifecycle/CountyPlayerLifeSubsystem.h"
 
 #include "Blueprint/WidgetTree.h"
+#include "Combat/CountyCombatLifeComponent.h"
 #include "Combat/CountyHealthComponent.h"
 #include "Combat/CountyPoliceDispatchSubsystem.h"
 #include "Combat/CountyRadioBroadcastSubsystem.h"
@@ -334,6 +335,11 @@ void UCountyPlayerLifeSubsystem::OpenLawyerRollUI(APlayerController* PC)
 	PC->SetShowMouseCursor(true);
 	FInputModeGameAndUI Mode;
 	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	Mode.SetHideCursorDuringCapture(false);
+	if (LawyerWidget)
+	{
+		Mode.SetWidgetToFocus(LawyerWidget->TakeWidget());
+	}
 	PC->SetInputMode(Mode);
 }
 
@@ -420,8 +426,8 @@ void UCountyPlayerLifeSubsystem::TriggerPlayerDeathPipeline(APlayerController* P
 		if (DeathWidget)
 		{
 			DeathWidget->UpdateDisplay(
-				TEXT("DOWNED — PARAMEDICS ARRIVING"),
-				FString::Printf(TEXT("Cause: %s\nParamedic Save Odds: %.0f%% (END %d + LCK %d)"),
+				TEXT("AMBULANCE / HOSPITAL DISPATCHED"),
+				FString::Printf(TEXT("Cause: %s\nParamedics en route — Save Odds: %.0f%% (END %d + LCK %d)"),
 					*CauseOfDeath, GetParamedicReviveChance() * 100.f, Dynasty.Stats.Endurance, Dynasty.Stats.Luck),
 				false);
 		}
@@ -436,7 +442,11 @@ void UCountyPlayerLifeSubsystem::AdvanceParamedicOutcome()
 	CleanupEmergencyActors();
 	if (bSaved && PC && PC->GetPawn())
 	{
-		if (UCountyHealthComponent* Hp = PC->GetPawn()->FindComponentByClass<UCountyHealthComponent>())
+		if (UCountyCombatLifeComponent* LifeComp = PC->GetPawn()->FindComponentByClass<UCountyCombatLifeComponent>())
+		{
+			LifeComp->RestorePlayerAlive();
+		}
+		else if (UCountyHealthComponent* Hp = PC->GetPawn()->FindComponentByClass<UCountyHealthComponent>())
 		{
 			Hp->ResetHealth();
 		}
@@ -446,19 +456,22 @@ void UCountyPlayerLifeSubsystem::AdvanceParamedicOutcome()
 		}
 		if (UCountyConstructionSubsystem* Con = GetWorld()->GetSubsystem<UCountyConstructionSubsystem>())
 		{
-			Con->DebitPlayer(45000, TEXT("County Paramedic Emergency Stabilization"));
+			Con->DebitPlayer(45000, TEXT("County Hospital Emergency Stabilization"));
 		}
 		if (DeathWidget) { DeathWidget->RemoveFromParent(); DeathWidget = nullptr; }
-		PC->SetIgnoreMoveInput(false);
-		PC->SetIgnoreLookInput(false);
+		PC->ResetIgnoreMoveInput();
+		PC->ResetIgnoreLookInput();
+		PC->FlushPressedKeys();
+		PC->SetShowMouseCursor(false);
+		PC->SetInputMode(FInputModeGameOnly());
 		DeathStage = ECountyDeathPipelineStage::Alive;
-		UE_LOG(LogTemp, Display, TEXT("CountyDynasty: Paramedics SAVED player ($450 bill)."));
+		UE_LOG(LogTemp, Display, TEXT("CountyDynasty: Hospital/Paramedics SAVED player ($450 bill); movement restored."));
 		return;
 	}
 	DeathStage = ECountyDeathPipelineStage::Morgue;
 	if (DeathWidget)
 	{
-		DeathWidget->UpdateDisplay(TEXT("COUNTY MORGUE"), TEXT("Paramedics could not revive you. Preparing estate funeral..."), false);
+		DeathWidget->UpdateDisplay(TEXT("COUNTY MORGUE"), TEXT("The hospital could not save you. Your body was transported to the County Morgue.\nPreparing funeral service..."), false);
 	}
 	GetWorld()->GetTimerManager().SetTimer(PipelineTimer, this, &UCountyPlayerLifeSubsystem::AdvanceToFuneral, 3.5f, false);
 }
@@ -500,10 +513,18 @@ void UCountyPlayerLifeSubsystem::ChooseStayInDynasty(APlayerController* PC)
 	if (DeathWidget) { DeathWidget->RemoveFromParent(); DeathWidget = nullptr; }
 	if (PC && PC->GetPawn())
 	{
-		if (UCountyHealthComponent* Hp = PC->GetPawn()->FindComponentByClass<UCountyHealthComponent>()) { Hp->ResetHealth(); }
+		if (UCountyCombatLifeComponent* LifeComp = PC->GetPawn()->FindComponentByClass<UCountyCombatLifeComponent>())
+		{
+			LifeComp->RestorePlayerAlive();
+		}
+		else if (UCountyHealthComponent* Hp = PC->GetPawn()->FindComponentByClass<UCountyHealthComponent>())
+		{
+			Hp->ResetHealth();
+		}
 		PC->GetPawn()->SetActorLocation(UCountyRadioBroadcastSubsystem::GetTownHallParkingLocation() + FVector(0, 0, 120.f));
-		PC->SetIgnoreMoveInput(false);
-		PC->SetIgnoreLookInput(false);
+		PC->ResetIgnoreMoveInput();
+		PC->ResetIgnoreLookInput();
+		PC->FlushPressedKeys();
 		PC->SetShowMouseCursor(false);
 		PC->SetInputMode(FInputModeGameOnly());
 	}
@@ -519,6 +540,14 @@ void UCountyPlayerLifeSubsystem::ChooseRerollBloodline(APlayerController* PC)
 	RollInheritance();
 	if (DeathWidget) { DeathWidget->RemoveFromParent(); DeathWidget = nullptr; }
 	DeathStage = ECountyDeathPipelineStage::Alive;
+	if (PC)
+	{
+		PC->ResetIgnoreMoveInput();
+		PC->ResetIgnoreLookInput();
+		PC->FlushPressedKeys();
+		PC->SetShowMouseCursor(false);
+		PC->SetInputMode(FInputModeGameOnly());
+	}
 	if (PC && PC->GetGameInstance())
 	{
 		if (UCountySaveSubsystem* Saves = PC->GetGameInstance()->GetSubsystem<UCountySaveSubsystem>())

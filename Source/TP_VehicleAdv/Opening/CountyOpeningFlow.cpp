@@ -370,6 +370,9 @@ void ATP_VehicleAdvPlayerController::CompleteOpeningTaxiRide()
 	Passenger->SetActorHiddenInGame(false);
 	Passenger->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 	Passenger->GetCharacterMovement()->StopMovementImmediately();
+	ResetIgnoreMoveInput();
+	ResetIgnoreLookInput();
+	FlushPressedKeys();
 	SetShowMouseCursor(false);
 	SetInputMode(FInputModeGameOnly());
 	if (ACountyOpeningSequence* Sequence = OpeningSequence.Get())
@@ -834,9 +837,13 @@ void ATP_VehicleAdvPlayerController::FinishMayorArrivalGreeting()
 		Cam->Destroy();
 		OpeningStageCamera = nullptr;
 	}
-	SetIgnoreMoveInput(false);
-	SetIgnoreLookInput(false);
+	// Zero UE's ignore-input reference counters (opening stages stack multiple SetIgnoreMoveInput(true) calls!).
+	ResetIgnoreMoveInput();
+	ResetIgnoreLookInput();
+	FlushPressedKeys();
 	SetOnFootMappingsActive(true);
+	SetShowMouseCursor(false);
+	SetInputMode(FInputModeGameOnly());
 	ReleaseIntroCamera();
 	if (CombatHUD)
 	{

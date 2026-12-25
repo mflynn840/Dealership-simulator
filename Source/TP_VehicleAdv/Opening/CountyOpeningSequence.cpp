@@ -987,16 +987,43 @@ void ACountyOpeningSequence::StartShot(int32 Index)
 		Voice = TEXT("VO_FuneralEulogy");
 		break;
 	case 3:
+	{
 		ApplyLightingMood(true);
 		PlaceVisitor(
 			LawyerInteriorOrigin + FVector(-140.f, -130.f, 92.f),
 			LawyerInteriorOrigin + FVector(0.f, 175.f, 148.f),
 			true);
-		ShowObjective(LOCTEXT("Lawyer", "Estate lawyer"), LOCTEXT("LawyerFirst",
-			"I’m sorry. Both your parents died before they could finish selling the old shop. The estate is settled."));
-		Voice = TEXT("VO_LawyerInheritance");
+		FString LawyerLine1 = TEXT("I'm sorry for your loss. Let's review your parents' estate — you have 3 rolls to finalize your inheritance, stats, and business.");
+		if (UCountyPlayerLifeSubsystem* Life = GetWorld() ? GetWorld()->GetSubsystem<UCountyPlayerLifeSubsystem>() : nullptr)
+		{
+			if (!Life->GetDynasty().bEstateConfirmed)
+			{
+				if (Life->GetDynasty().RollsRemaining >= 3 || Life->GetDynasty().InheritanceCents <= 0)
+				{
+					Life->RollInheritance();
+				}
+				Life->OpenLawyerRollUI(Viewer.Get());
+			}
+			const FCountyDynastyRecord& Dyn = Life->GetDynasty();
+			const int64 Dollars = Dyn.InheritanceCents / 100;
+			const FString BizLabel = Dyn.InheritedBusiness.Equals(TEXT("None"), ESearchCase::IgnoreCase)
+				? TEXT("no business (fresh start)")
+				: Dyn.InheritedBusiness;
+			LawyerLine1 = FString::Printf(TEXT("I'm sorry for your loss. Current draw: $%lld and %s. Use the Estate Roll card to reroll (%d left) or accept."),
+				Dollars, *BizLabel, Dyn.RollsRemaining);
+		}
+		ShowObjective(LOCTEXT("Lawyer", "Estate lawyer"), FText::FromString(LawyerLine1));
+		// Skip the stale hardcoded VO_LawyerInheritance clip (which always said "$250,000").
 		break;
+	}
 	case 4:
+		if (UCountyPlayerLifeSubsystem* Life = GetWorld() ? GetWorld()->GetSubsystem<UCountyPlayerLifeSubsystem>() : nullptr)
+		{
+			if (!Life->GetDynasty().bEstateConfirmed)
+			{
+				Life->ConfirmInheritance(Viewer.Get());
+			}
+		}
 		ApplyLightingMood(true);
 		Coach->SetActorHiddenInGame(false);
 		Coach->SetActorLocation(CoachSetOrigin + FVector(-2800.f, 0.f, 0.f));
@@ -1305,8 +1332,29 @@ void ACountyOpeningSequence::Tick(float DeltaSeconds)
 		if (!bAdvancedSubtitle && ShotTime >= 7.f)
 		{
 			bAdvancedSubtitle = true;
-			ShowObjective(LOCTEXT("Lawyer", "Estate lawyer"), LOCTEXT("LawyerSecond",
-				"They left you two hundred and fifty thousand dollars, and this key. You don’t have to decide what to do with it today."));
+			FString SecondLine = TEXT("Your estate is finalized. Your next chapter starts in Enterprise County.");
+			if (const UCountyPlayerLifeSubsystem* Life = GetWorld() ? GetWorld()->GetSubsystem<UCountyPlayerLifeSubsystem>() : nullptr)
+			{
+				const FCountyDynastyRecord& Dyn = Life->GetDynasty();
+				const int64 Dollars = Dyn.InheritanceCents / 100;
+				if (Dyn.InheritedBusiness == TEXT("Car Dealership (Lot 01)"))
+				{
+					SecondLine = FString::Printf(TEXT("They left you $%lld and the deed to Car Dealership (Lot 01) on Main Street. Mara has the keys ready."), Dollars);
+				}
+				else if (Dyn.InheritedBusiness == TEXT("Sunset Pines Motel"))
+				{
+					SecondLine = FString::Printf(TEXT("They left you $%lld and the deed to Sunset Pines Motel. Maeve at the front desk is expecting you."), Dollars);
+				}
+				else if (Dyn.InheritedBusiness == TEXT("Enterprise Diner & Kitchen"))
+				{
+					SecondLine = FString::Printf(TEXT("They left you $%lld and the deed to Enterprise Diner & Kitchen. Chef Marco is holding the keys."), Dollars);
+				}
+				else
+				{
+					SecondLine = FString::Printf(TEXT("The debts took the shop, leaving you $%lld for a fresh start. Work shifts to earn your own business—or reroll while you can."), Dollars);
+				}
+			}
+			ShowObjective(LOCTEXT("Lawyer", "Estate lawyer"), FText::FromString(SecondLine));
 		}
 		break;
 	}
@@ -1358,6 +1406,13 @@ void ACountyOpeningSequence::Tick(float DeltaSeconds)
 
 void ACountyOpeningSequence::FinishFilm()
 {
+	if (UCountyPlayerLifeSubsystem* Life = GetWorld() ? GetWorld()->GetSubsystem<UCountyPlayerLifeSubsystem>() : nullptr)
+	{
+		if (!Life->GetDynasty().bEstateConfirmed)
+		{
+			Life->ConfirmInheritance(Viewer.Get());
+		}
+	}
 	SetActorTickEnabled(false);
 	Shot = INDEX_NONE;
 	if (CinematicAirport)
