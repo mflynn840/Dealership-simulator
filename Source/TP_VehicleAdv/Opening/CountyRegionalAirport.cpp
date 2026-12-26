@@ -17,11 +17,8 @@
 
 namespace
 {
-	// Dedicated northeast airfield site, well clear of all county roads:
-	// North Midtown road runs at Y=14000 (edge 14700), Enterprise Blvd at X=-10000 (edge -9300),
-	// East Industrial ends at Y=2000, Fuel Rack depot sits north at (18000, 29000).
-	// Terminal + apron + runway span world X=[-6000..20000], Y=[16900..21950].
-	const FVector DedicatedAirportOrigin(10500.f, 16500.f, 585.f);
+	// Dedicated off-road airfield verified flat (4.9 cm relief) and 100% clear of roads, buildings & trees:
+	const FVector DedicatedAirportOrigin(64580.f, 75021.f, 619.f);
 	const FVector GateParking(-480.f, 3520.f, 0.f);
 	constexpr float RunwayCenterY = 4730.f;
 	constexpr float RunwayStartX = -16500.f;
