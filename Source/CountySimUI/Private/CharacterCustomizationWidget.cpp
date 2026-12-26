@@ -68,7 +68,7 @@ namespace CharacterCustomizationUI
 
 	const FPresetEntry PresetEntries[] = {
 		{TEXT("Marcus \u00B7 Logistics"), 0, 0, 8, 15, 15, 1, 0, 0, 0, 2, 0, 0, 0.72f, 0.48f, 0.72f, 0.45f, 0.50f, 0.10f},
-		{TEXT("Liam \u00B7 Foreman"),     0, 5, 9, 16, 16, 1, 0, 1, 3, 1, 0, 0, 0.66f, 0.44f, 0.58f, 0.48f, 0.50f, 0.12f},
+		{TEXT("Liam \u00B7 Foreman"),     0, 5, 7, 16, 16, 1, 0, 1, 3, 1, 0, 0, 0.66f, 0.44f, 0.58f, 0.48f, 0.50f, 0.12f},
 		{TEXT("Kenji \u00B7 Planner"),    0, 7, 7, 17, 17, 0, 0, 2, 0, 0, 0, 0, 0.54f, 0.38f, 0.52f, 0.50f, 0.50f, 0.05f},
 		{TEXT("Maya \u00B7 Energy"),      1, 6, 4, 18, 18, 1, 0, 3, 0, 0, 1, 0, 0.46f, 0.42f, 0.46f, 0.50f, 0.52f, 0.02f},
 		{TEXT("Hannah \u00B7 Mfg"),       1, 2, 6, 19, 19, 3, 0, 4, 4, 0, 1, 0, 0.44f, 0.40f, 0.42f, 0.48f, 0.50f, 0.04f},

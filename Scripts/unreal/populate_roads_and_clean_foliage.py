@@ -835,7 +835,7 @@ def ensure_regional_airport(
     _score, ax, ay, az, yaw_deg, relief = best
     # Seat base slightly above lowest runway area so nothing clips underground
     spawn_loc = unreal.Vector(ax, ay, az + 12.0)
-    spawn_rot = unreal.Rotator(0.0, yaw_deg, 0.0)
+    spawn_rot = unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw_deg)
 
     if existing is not None:
         existing.modify()
@@ -898,7 +898,13 @@ def _load_tree_meshes() -> list[tuple[unreal.StaticMesh, float, float]]:
         h = float(bbox.max.z) - float(bbox.min.z)
         if h < 100.0 or h > 3000.0:
             continue
-        target_h = random.uniform(620.0, 880.0) if "Big" in name else 740.0 if "Pine" in name else 660.0
+        # Prefer lush full-canopy leafy species (skip dead/twig sticks!)
+        if "juniper" in name.lower():
+            continue
+        width = max(float(bbox.max.x) - float(bbox.min.x), float(bbox.max.y) - float(bbox.min.y))
+        if width < h * 0.35:
+            continue
+        target_h = random.uniform(980.0, 1380.0) if "Big" in name else 1080.0 if "Pine" in name else 960.0
         catalog.append((mesh, float(bbox.min.z), target_h / h))
         seen.add(path)
 
@@ -919,7 +925,12 @@ def _load_tree_meshes() -> list[tuple[unreal.StaticMesh, float, float]]:
             bbox = mesh.get_bounding_box()
             h = float(bbox.max.z) - float(bbox.min.z)
             if 100.0 <= h <= 3000.0:
-                catalog.append((mesh, float(bbox.min.z), 700.0 / h))
+                if "juniper" in low:
+                    continue
+                width = max(float(bbox.max.x) - float(bbox.min.x), float(bbox.max.y) - float(bbox.min.y))
+                if width < h * 0.35:
+                    continue
+                catalog.append((mesh, float(bbox.min.z), 1050.0 / h))
                 seen.add(clean)
     return catalog
 
@@ -985,69 +996,91 @@ def expand_grounded_forest(
         for p in layout.get("points_of_interest", [])
     ]
     bldg_boxes = _collect_building_boxes_2d(all_actors)
-    bounds_m = layout["world"]["bounds_local_m"]
-    min_xm, max_xm = float(bounds_m["min_x"]) + 60.0, float(bounds_m["max_x"]) - 60.0
-    min_ym, max_ym = float(bounds_m["min_y"]) + 60.0, float(bounds_m["max_y"]) - 60.0
+    # Compute REAL loaded LandscapeStreamingProxy XY bounds so 100% of tree candidates hit ground!
+    land_min_x = float("inf")
+    land_max_x = float("-inf")
+    land_min_y = float("inf")
+    land_max_y = float("-inf")
+    for a in all_actors:
+        if "landscape" in a.get_class().get_name().lower():
+            org, ext = a.get_actor_bounds(False)
+            if ext.x > 500.0 and ext.y > 500.0:
+                land_min_x = min(land_min_x, float(org.x - ext.x))
+                land_max_x = max(land_max_x, float(org.x + ext.x))
+                land_min_y = min(land_min_y, float(org.y - ext.y))
+                land_max_y = max(land_max_y, float(org.y + ext.y))
+
+    if land_min_x < land_max_x and land_min_y < land_max_y:
+        # Inset 35m from outer Landscape cliff edge
+        min_xm = (land_min_x + 3500.0 - anchor[0]) / 100.0
+        max_xm = (land_max_x - 3500.0 - anchor[0]) / 100.0
+        min_ym = (land_min_y + 3500.0 - anchor[1]) / 100.0
+        max_ym = (land_max_y - 3500.0 - anchor[1]) / 100.0
+    else:
+        bounds_m = layout["world"]["bounds_local_m"]
+        min_xm, max_xm = float(bounds_m["min_x"]) + 60.0, float(bounds_m["max_x"]) - 60.0
+        min_ym, max_ym = float(bounds_m["min_y"]) + 60.0, float(bounds_m["max_y"]) - 60.0
     center_xm = (min_xm + max_xm) * 0.5
     center_ym = (min_ym + max_ym) * 0.5
 
     def valid_xy(wx: float, wy: float, road_clearance_cm: float) -> bool:
         if _min_edge_clearance_cm(wx, wy, segments) < road_clearance_cm:
             return False
-        if _point_in_airport_footprint(wx, wy, airport_pose, pad_cm=2200.0):
+        if _point_in_airport_footprint(wx, wy, airport_pose, pad_cm=2600.0):
+            return False
+        # Keep Town Hall front plaza & civic apron completely clear of trees
+        if -26800.0 <= wx <= -20600.0 and -2600.0 <= wy <= 2200.0:
             return False
         if _inside_any_box(wx, wy, bldg_boxes):
             return False
         for px, py in pois_cm:
-            if math.hypot(wx - px, wy - py) < 5200.0:
+            if math.hypot(wx - px, wy - py) < 2800.0:
                 return False
         for wb in waters:
             wcx = anchor[0] + float(wb["center_m"][0]) * 100.0
             wcy = anchor[1] + float(wb["center_m"][1]) * 100.0
-            rx = float(wb["radii_m"][0]) * 100.0 + 1800.0
-            ry = float(wb["radii_m"][1]) * 100.0 + 1800.0
+            rx = float(wb["radii_m"][0]) * 100.0 + 1400.0
+            ry = float(wb["radii_m"][1]) * 100.0 + 1400.0
             if ((wx - wcx) / rx) ** 2 + ((wy - wcy) / ry) ** 2 < 1.0:
                 return False
         return True
 
-    # Build candidate (wx, wy) across perimeter belt + open grass interior groves
+    # Build candidate (wx, wy) across dense perimeter forest + lush interior grass groves
     candidates: list[tuple[float, float]] = []
 
-    # 1. Dense perimeter woodland ring around the entire map border
-    perim_step_m = 46.0
+    # 1. Dense lush woodland ring framing the ENTIRE real 2km x 2km Landscape
+    perim_step_m = 22.0
     ym = min_ym
     while ym <= max_ym:
         xm = min_xm
         while xm <= max_xm:
             edge_dist = min(xm - min_xm, max_xm - xm, ym - min_ym, max_ym - ym)
-            rad_dist = math.hypot(xm - center_xm, ym - center_ym)
-            if edge_dist <= 360.0 or rad_dist >= 2050.0:
-                if rng.random() < 0.72:
-                    wx = anchor[0] + (xm + rng.uniform(-16.0, 16.0)) * 100.0
-                    wy = anchor[1] + (ym + rng.uniform(-16.0, 16.0)) * 100.0
-                    if valid_xy(wx, wy, road_clearance_cm=1100.0):
+            if edge_dist <= 360.0:
+                if rng.random() < 0.85:
+                    wx = anchor[0] + (xm + rng.uniform(-8.0, 8.0)) * 100.0
+                    wy = anchor[1] + (ym + rng.uniform(-8.0, 8.0)) * 100.0
+                    if valid_xy(wx, wy, road_clearance_cm=1000.0):
                         candidates.append((wx, wy))
             xm += perim_step_m
         ym += perim_step_m
 
-    # 2. Open grass fill & roadside tree groves across interior districts
-    interior_step_m = 68.0
+    # 2. Lush open grass groves & parkway trees across the entire interior
+    interior_step_m = 24.0
     ym = min_ym + 360.0
     while ym <= max_ym - 360.0:
         xm = min_xm + 360.0
         while xm <= max_xm - 360.0:
-            # Skip tight downtown core
-            if math.hypot(xm - 200.0, ym - 200.0) >= 340.0:
-                if rng.random() < 0.42:
-                    wx = anchor[0] + (xm + rng.uniform(-24.0, 24.0)) * 100.0
-                    wy = anchor[1] + (ym + rng.uniform(-24.0, 24.0)) * 100.0
-                    if valid_xy(wx, wy, road_clearance_cm=1300.0):
+            if math.hypot(xm - 150.0, ym - 150.0) >= 160.0:
+                if rng.random() < 0.68:
+                    wx = anchor[0] + (xm + rng.uniform(-9.0, 9.0)) * 100.0
+                    wy = anchor[1] + (ym + rng.uniform(-9.0, 9.0)) * 100.0
+                    if valid_xy(wx, wy, road_clearance_cm=1050.0):
                         candidates.append((wx, wy))
             xm += interior_step_m
         ym += interior_step_m
 
     rng.shuffle(candidates)
-    max_new_trees = 2400
+    max_new_trees = 4200
     candidates = candidates[:max_new_trees]
 
     # Ground EVERY single tree via downward line trace and bucket by (mesh_idx, cell)
@@ -1059,16 +1092,16 @@ def expand_grounded_forest(
 
     for wx, wy in candidates:
         gz, is_road, is_land, nz, _lbl = _trace_ground_at(world, wx, wy)
-        if gz is None or is_road or not is_land or nz < 0.72:
+        if gz is None or is_road or not is_land or nz < 0.65:
             skipped_trace += 1
             continue
         mesh_idx = rng.randrange(len(tree_catalog))
         _mesh, base_z, base_scale = tree_catalog[mesh_idx]
-        scale = base_scale * rng.uniform(0.84, 1.32)
+        scale = base_scale * rng.uniform(0.95, 1.48)
         tx = unreal.Transform()
-        # Sink roots 12 cm below hit point so ZERO trees ever float on slopes
-        tx.translation = unreal.Vector(wx, wy, gz - base_z * scale - 12.0)
-        tx.rotation = unreal.Rotator(0.0, rng.uniform(0.0, 359.9), 0.0).quaternion()
+        # Sink roots 18 cm below hit point so ZERO trees ever float on slopes
+        tx.translation = unreal.Vector(wx, wy, gz - base_z * scale - 18.0)
+        tx.rotation = unreal.Rotator(roll=0.0, pitch=0.0, yaw=rng.uniform(0.0, 359.9)).quaternion()
         tx.scale3d = unreal.Vector(scale, scale, scale * rng.uniform(0.95, 1.08))
         cx = math.floor((wx - anchor[0]) / cell_size_cm)
         cy = math.floor((wy - anchor[1]) / cell_size_cm)
@@ -1199,7 +1232,7 @@ def populate_road_props(
         actor = actor_sub.spawn_actor_from_class(
             unreal.StaticMeshActor,
             unreal.Vector(x, y, spawn_z),
-            unreal.Rotator(0.0, yaw_deg, 0.0),
+            unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw_deg),
         )
         if actor is None:
             return False

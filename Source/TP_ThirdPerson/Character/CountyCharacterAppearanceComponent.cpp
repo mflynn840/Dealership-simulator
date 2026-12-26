@@ -27,7 +27,7 @@ namespace CountyCharacterAppearance
 	constexpr TCHAR BodyMeshPath[] = TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanBase/SkeletalMeshes/SK_CountyHuman.SK_CountyHuman");
 	constexpr TCHAR RetargeterPath[] = TEXT("/Game/County/Characters/MakeHuman/Runtime/RTG_CountyHumanFromQuinn.RTG_CountyHumanFromQuinn");
 	constexpr TCHAR ClosedFrontShirtMeshPath[] = TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanShirt/SkeletalMeshes/SK_CountyHumanShirt.SK_CountyHumanShirt");
-	constexpr TCHAR HighPolyPantsMeshPath[] = TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanWoolPants/SkeletalMeshes/SK_CountyHumanWoolPants.SK_CountyHumanWoolPants");
+	constexpr TCHAR HighPolyPantsMeshPath[] = TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanJeans/SkeletalMeshes/SK_CountyHumanJeans.SK_CountyHumanJeans");
 
 	constexpr TCHAR HairMeshPaths[20][200] = {
 		TEXT("/Game/County/Characters/MakeHuman/Runtime/SK_CountyHumanAfro01/SkeletalMeshes/SK_CountyHumanAfro01.SK_CountyHumanAfro01"),
@@ -338,8 +338,8 @@ namespace CountyCharacterAppearance
 	constexpr FCharacterPresetDef CharacterPresets[] = {
 		// 0: Marcus · Logistics (Male, Skin 0, Hair Short02/buzz=8, Top P0=15, Pants P0=15, Boots=1, Dark Brown=0, Trimmed=2)
 		{TEXT("Marcus \u00B7 Logistics"), 0, 0, 8, 15, 15, 1, 0, 0, 0, 2, 0, 0, 0.72f, 0.48f, 0.72f, 0.45f, 0.50f, 0.10f},
-		// 1: Liam · Foreman (Male, Skin 1, Hair Short03=9, Top P1=16, Pants P1=16, Boots=1, Blue=3, Stubble=1)
-		{TEXT("Liam \u00B7 Foreman"),     0, 5, 9, 16, 16, 1, 0, 1, 3, 1, 0, 0, 0.66f, 0.44f, 0.58f, 0.48f, 0.50f, 0.12f},
+		// 1: Liam · Foreman (Male, Skin 1, Hair Short01=7 [no eye occlusion], Top P1=16, Pants P1=16, Boots=1, Blue=3, Stubble=1)
+		{TEXT("Liam \u00B7 Foreman"),     0, 5, 7, 16, 16, 1, 0, 1, 3, 1, 0, 0, 0.66f, 0.44f, 0.58f, 0.48f, 0.50f, 0.12f},
 		// 2: Kenji · Planner (Male, Skin 2, Hair Short01=7, Top P2=17, Pants P2=17, Shoes=0, Dark Brown=0, Facial Hair None=0)
 		{TEXT("Kenji \u00B7 Planner"),    0, 7, 7, 17, 17, 0, 0, 2, 0, 0, 0, 0, 0.54f, 0.38f, 0.52f, 0.50f, 0.50f, 0.05f},
 		// 3: Maya · Energy (Female, Skin 3, Hair Braid01=4, Top P3=18, Pants P3=18, Boots=1, Dark Brown=0, Makeup Natural=1)

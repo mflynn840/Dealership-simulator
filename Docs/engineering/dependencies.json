@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-18",
+  "updated": "2026-12-25",
   "engine": {
     "association": "5.9",
     "installed_version": "5.9.0-0+UE5",
@@ -805,7 +805,7 @@
         ]
       },
       "license_requirements": "Plugin under the Unreal Engine EULA. Source animation is Quaternius CC0 1.0 and has separate provenance records.",
-      "performance_considerations": "Retargeting is an editor/content operation. Runtime cost is the baked animation plus the seat component’s bounded limb IK.",
+      "performance_considerations": "Retargeting is an editor/content operation. Runtime cost is the baked animation plus the seat component\u2019s bounded limb IK.",
       "known_limitations": "The existence of retarget assets does not prove a good rendered seat fit; lit visibility, hands, feet and body posture remain visual acceptance gates.",
       "alternatives": [
         "Unreal Animation Blueprint retargeting",
@@ -1177,6 +1177,68 @@
       "adoption_status": "Approved for future implementation",
       "decision": "Critical for scalable world streaming and multiplayer; acquire before spawning refactor.",
       "project_enabled": false
+    },
+    {
+      "name": "SQLite Core",
+      "plugin_id": "SQLiteCore",
+      "exact_module_ids": [
+        "SQLiteCore"
+      ],
+      "installed_version": "1.0 (UE plugin descriptor; SQLite v3.47.1)",
+      "supported_unreal_versions": [
+        "5.9"
+      ],
+      "official_documentation": "https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Plugins/SQLiteCore?application_version=5.9",
+      "local_documentation": [
+        "Docs/plan/PRODUCTION_READINESS_MASTER_CHECKLIST.md"
+      ],
+      "descriptor": "Engine/Plugins/Runtime/Database/SQLiteCore/SQLiteCore.uplugin",
+      "installation_procedure": "Included in the configured Windows UE 5.9 installation under Engine/Plugins/Runtime/Database/SQLiteCore.",
+      "activation_procedure": "Explicitly enabled in EnterpriseCounty.uproject and linked privately by TP_ThirdPerson.",
+      "build_cs_dependencies": [
+        {
+          "file": "Source/TP_ThirdPerson/TP_ThirdPerson.Build.cs",
+          "modules": [
+            "SQLiteCore"
+          ]
+        }
+      ],
+      "relevant_headers_apis": [
+        "SQLiteDatabase.h",
+        "SQLitePreparedStatement.h",
+        "FSQLiteDatabase"
+      ],
+      "configuration": [
+        "Embedded durable store in Saved/CountyDB with synchronous=FULL and schema migrations",
+        "UE 5.9 SQLiteCore uses custom VFS (SQLITE_OS_OTHER=1) without shared-memory WAL; journal_mode honestly falls back to delete with full fsync"
+      ],
+      "intended_subsystem": "Durable transactional persistence for player economy, properties, businesses, quests, and checkpoints",
+      "integration_points": [
+        "Source/TP_ThirdPerson/Construction/CountyDurableStore.h",
+        "Source/TP_ThirdPerson/Construction/CountyDurableStore.cpp",
+        "Source/TP_ThirdPerson/Construction/CountyWave5Tests.cpp"
+      ],
+      "classification": "Runtime engine database plugin and dependency",
+      "platform_compatibility": {
+        "declared_restrictions": "None in installed descriptor",
+        "verified_here": [
+          "Win64 editor installation, module descriptor, and Wave 5 durable-store automation tests"
+        ],
+        "not_verified_here": [
+          "Dedicated Linux server multi-process concurrent access"
+        ]
+      },
+      "license_requirements": "Epic Unreal Engine EULA and SQLite public domain notice (Engine/Source/ThirdParty/Licenses/SQLite_v3.47.1.license).",
+      "performance_considerations": "Single-writer transactional commits with prepared statements; synchronous=FULL keeps durability without background daemon overhead.",
+      "known_limitations": [
+        "UE 5.9 custom SQLite VFS does not support WAL shared-memory mode, so journal_mode remains delete with synchronous=FULL."
+      ],
+      "alternatives": [
+        "JSON checkpoint files remain for lightweight backup export."
+      ],
+      "adoption_status": "Configured",
+      "decision": "Use the engine-bundled SQLiteCore plugin for durable local transactional storage.",
+      "project_enabled": true
     }
   ],
   "module_owners": [
@@ -1609,7 +1671,7 @@
   ],
   "asset_sources": [
     {
-      "name": "Bath Hygiene — Town Hall restroom fixtures",
+      "name": "Bath Hygiene \u2014 Town Hall restroom fixtures",
       "paths": [
         "Assets/Source/TownHall/",
         "Content/County/Environment/TownHall/Fixtures/"
@@ -1640,7 +1702,7 @@
       ],
       "adoption_status": "Rejected",
       "license_status": "Listing marks the asset free, says full commercial-use license, and exposes Fab Standard License; its visible License terms field is blank. Fab EULA governs. Integrated game use is described as allowed; source-format files must not be redistributed standalone. Keep in a private collaborator repository only for licensed collaborators working on this project.",
-      "provenance_action": "Retain for traceability only. Headless samples at 0–14 seconds showed a forward-leaning torso and extended arm; pelvis-to-crown measured 45.3 cm against the 62 cm posture regression threshold. Do not use as the static seated-driving base. Do not publish standalone source assets.",
+      "provenance_action": "Retain for traceability only. Headless samples at 0\u201314 seconds showed a forward-leaning torso and extended arm; pelvis-to-crown measured 45.3 cm against the 62 cm posture regression threshold. Do not use as the static seated-driving base. Do not publish standalone source assets.",
       "source_url": "https://www.fab.com/listings/d1194908-b29e-4377-ab01-281160b1aec7",
       "creator": "Animation Shopee",
       "version": "Fab listing; listing update/version not exposed",
@@ -1648,7 +1710,7 @@
       "permitted_use_and_redistribution": "Use in integrated game project according to listing and Fab Standard License. Do not redistribute raw source assets standalone. Record account acquisition and exact terms before any public distribution."
     },
     {
-      "name": "Quaternius Universal Animation Library Standard — Driving_Loop",
+      "name": "Quaternius Universal Animation Library Standard \u2014 Driving_Loop",
       "paths": [
         "Content/ThirdParty/Quaternius_UniversalAnimationLibrary/Universal_Animation_Library_Standard.zip",
         "Content/County/Animation/Quaternius/Quaternius_Driving_Loop/",
@@ -1662,7 +1724,7 @@
       "provenance_action": "Temporary active base in UVehicleSeatComponent. CC0 archive, hashes, attribution and retarget workflow are preserved. Retargeted head-to-pelvis height is about 64 cm, yet 2026-12-13 rendered captures show the buggy calf outboard and van head/body partly obscured. A Sitting_Idle_Loop candidate from the same archive was evaluated and rejected for unsuitable arm/leg placement; its temporary derived Unreal asset was removed. Require fresh lit fit, IK, steering and transition review before accepting any occupant pose."
     },
     {
-      "name": "Anderson Rohr Everyday Actions Pack 2 — 16_Driving candidate",
+      "name": "Anderson Rohr Everyday Actions Pack 2 \u2014 16_Driving candidate",
       "paths": [],
       "source_url": "https://andersonrohr.gumroad.com/l/mocap_pack7",
       "creator": "Anderson Rohr",
@@ -1672,7 +1734,7 @@
       "provenance_action": "Candidate only. Seller lists clip 16_Driving on a UE5 Manny skeleton. Not downloaded, hashed, imported, or tested in UE 5.9. If acquired, preserve the source terms, inspect/import only the needed driving clip in a disposable test copy, then validate skeleton, root motion, wheel/pedal contacts, both vehicles, and rendered posture before adoption."
     },
     {
-      "name": "Fab Free Animations Pack — SoerGame in-car clip sample",
+      "name": "Fab Free Animations Pack \u2014 SoerGame in-car clip sample",
       "paths": [],
       "source_url": "https://www.fab.com/listings/9e93d929-36e8-45f9-b925-325db1b9385d",
       "creator": "SoerGame",
@@ -1682,7 +1744,7 @@
       "provenance_action": "Free animation sample includes selected clips from the seller's In Car Animations collection, but does not identify the exact included car clips, skeleton, or seat-contact quality. Preview first; if acquired, inspect only the in-car clip in a disposable test copy and validate UE 5.9 import/retarget and visible fit before adoption."
     },
     {
-      "name": "Fab Free Animation Library — voxel vision car clips",
+      "name": "Fab Free Animation Library \u2014 voxel vision car clips",
       "paths": [],
       "source_url": "https://www.fab.com/listings/481ef75b-892b-424f-a213-f1cc058c9c19",
       "creator": "voxel vision",
@@ -1692,7 +1754,7 @@
       "provenance_action": "Seller lists two car animations, making this a direct free preview candidate. The exact poses, skeleton, loop quality, and UE 5.9 import/retarget behavior remain unverified. Compare the actual hands, pelvis and leg pose against both vehicle cockpits before adoption."
     },
     {
-      "name": "Fab Vehicle Variety Pack — Switchboard Studios local vehicle source",
+      "name": "Fab Vehicle Variety Pack \u2014 Switchboard Studios local vehicle source",
       "paths": [
         "Source/CountyGameplayContracts/Private/DealershipVehicleAssets.cpp",
         "Scripts/stage_local_fab_vehicle_assets.ps1"
@@ -1705,7 +1767,7 @@
       "provenance_action": "Local AssetToolset checks confirmed the configured skeletal meshes, physics assets, animation Blueprints and wheel classes load. Source applies six bodies through the existing County Chaos pawn. Real wheel behavior, cabin fit, paint response, visual review and cooked packaging are not verified."
     },
     {
-      "name": "Fab Vehicle Variety Pack Volume 2 — Switchboard Studios interior-fit candidate",
+      "name": "Fab Vehicle Variety Pack Volume 2 \u2014 Switchboard Studios interior-fit candidate",
       "paths": [],
       "source_url": "https://www.fab.com/listings/591e3b3f-9d49-4cd2-8e28-d471c1a10cab",
       "creator": "Switchboard Studios",
@@ -1715,7 +1777,7 @@
       "provenance_action": "Seller lists four drivable vehicles with interiors: sedan, delivery box truck, SUV, and campervan. Strong candidates for checking driver-space and footwell fit. The current description does not verify cabin dimensions, Chaos setup, or compatibility with the County vehicle/occupant interface; inspect and adapt in a test copy before use."
     },
     {
-      "name": "Fab City Sample Vehicles — Epic Games local vehicle source",
+      "name": "Fab City Sample Vehicles \u2014 Epic Games local vehicle source",
       "paths": [
         "Source/CountyGameplayContracts/Private/DealershipVehicleAssets.cpp",
         "Scripts/stage_local_fab_vehicle_assets.ps1"
@@ -1728,17 +1790,17 @@
       "provenance_action": "Local AssetToolset checks confirmed the configured skeletal chassis, physics assets, wheel classes, no-wheel static body meshes and shared vehicle animation load. Source applies them through the existing County Chaos pawn. Handling, cockpit fit, body-label review, visual acceptance and cooked packaging remain unverified."
     },
     {
-      "name": "Fab In Car Animations — SoerGame candidate",
+      "name": "Fab In Car Animations \u2014 SoerGame candidate",
       "paths": [],
       "source_url": "https://www.fab.com/listings/cdf95d19-0abc-4183-b913-2a822ca69442",
       "creator": "SoerGame",
       "version": "Fab listing checked 2026-12-13; no asset version exposed",
       "adoption_status": "Under evaluation",
       "license_status": "Paid Fab listing; exact selected license and item-specific terms are not exposed in the unauthenticated public page. Not acquired.",
-      "provenance_action": "Public listing describes 33 motion-captured in-car clips including driving and sitting in a car; Fab search metadata lists UE 5.3–5.9 and one 5-star review. Exact skeleton, clip preview quality, and UE 5.9 import/retarget behavior remain unverified. Check the user's library and license/price after Fab sign-in; do not purchase without explicit authorization."
+      "provenance_action": "Public listing describes 33 motion-captured in-car clips including driving and sitting in a car; Fab search metadata lists UE 5.3\u20135.9 and one 5-star review. Exact skeleton, clip preview quality, and UE 5.9 import/retarget behavior remain unverified. Check the user's library and license/price after Fab sign-in; do not purchase without explicit authorization."
     },
     {
-      "name": "Fab Drive Car — animo-mocap candidate",
+      "name": "Fab Drive Car \u2014 animo-mocap candidate",
       "paths": [],
       "source_url": "https://www.fab.com/listings/04cf0db9-0e23-4e5e-b8f6-163b30cb50e3",
       "creator": "animo-mocap",
@@ -1748,7 +1810,7 @@
       "provenance_action": "Public listing describes 42 humanoid mocap clips, including 38 in-car driving idle variants and four enter/exit transitions; rating is 2.3/5 from three reviews. Fab search metadata lists native UE support through 5.6, so UE 5.9 native compatibility is unverified; direct FBX/GLB import is a possible but untested path. Check terms and preview before any acquisition; do not purchase without explicit authorization."
     },
     {
-      "name": "Fab Car Interaction Animset Vol. 01 — evaluated candidate",
+      "name": "Fab Car Interaction Animset Vol. 01 \u2014 evaluated candidate",
       "paths": [],
       "source_url": "https://www.fab.com/listings/55c80a94-955e-468b-904f-9df6155be5dd",
       "creator": "SpectraMotions",
@@ -1758,7 +1820,7 @@
       "provenance_action": "Seller describes 109 animations, including 31 driving/riding clips and 7 mount/dismount transitions; no Animation Blueprints are included. Treat UE 5.9 compatibility as unverified. Check exact license and price while signed in and obtain explicit purchase authorization before acquisition."
     },
     {
-      "name": "AssetLoom Vehicle and Seated Animation Pack — evaluated candidate",
+      "name": "AssetLoom Vehicle and Seated Animation Pack \u2014 evaluated candidate",
       "paths": [],
       "source_url": "https://assetloom.io/assets/vehicle-and-seated-pack",
       "creator": "AssetLoom Studio",
@@ -1807,7 +1869,7 @@
       "provenance_action": "Use the six Acacia, five Juniper, and five Pine leafy meshes. County copies use generated LODs. The ten Pine and Juniper derivatives also replace older crossed-card placement references and supply the civic foliage generator. Preserve source meshes, attribution, and LODs."
     },
     {
-      "name": "European Forest Environment — selected trees and undergrowth",
+      "name": "European Forest Environment \u2014 selected trees and undergrowth",
       "paths": [
         "Content/German_Forest/",
         "Content/County/Environment/Trees/Meshes/",
@@ -1821,7 +1883,7 @@
       "provenance_action": "Use four broadleaf tree shapes at Big, Mid, and Small sizes, plus three grass clumps, three leafy bushes, and three rocks. Keep County-owned derivatives separate, generate LODs for trees, and omit demo maps, roads, and unrelated textures."
     },
     {
-      "name": "Roads 05 — Scanned Photogrammetry Materials",
+      "name": "Roads 05 \u2014 Scanned Photogrammetry Materials",
       "paths": [
         "Content/SM_Roads_05/"
       ],
@@ -1833,13 +1895,13 @@
       "provenance_action": "Only the selected scanned asphalt material and its dependencies are retained for map use. Preserve the source package and required credit."
     },
     {
-      "name": "Realistic Bush Flower — Verdant Worlds Vol.08",
+      "name": "Realistic Bush Flower \u2014 Verdant Worlds Vol.08",
       "paths": [
         "Content/Foliage_Vol01/"
       ],
       "source_url": "https://www.fab.com/listings/d28716d3-202b-4192-a82a-e18f95914295",
       "creator": "Toro Studio",
-      "version": "Fab listing asset pack; authored for UE 5.0–5.8 and opened in UE 5.9",
+      "version": "Fab listing asset pack; authored for UE 5.0\u20135.8 and opened in UE 5.9",
       "adoption_status": "Installed",
       "license_status": "CC BY 4.0; preserve required credit and source hashes recorded in Content/Foliage_Vol01/.",
       "provenance_action": "Use low-triangle shrub variants as native instanced foliage. Fab target-platform metadata lists Mac and Windows; Linux use needs separate verification."
@@ -1851,7 +1913,7 @@
       ],
       "source_url": "https://www.fab.com/listings/c6a42d9c-f2c5-4155-8ced-b1d6d1592f41",
       "creator": "Replex",
-      "version": "Ten Blueprint buildings, modular meshes and materials; source authored for UE 5.0–5.4 and opened in UE 5.9",
+      "version": "Ten Blueprint buildings, modular meshes and materials; source authored for UE 5.0\u20135.4 and opened in UE 5.9",
       "adoption_status": "Installed",
       "license_status": "CC BY 4.0; required credit and source hashes recorded in Content/Buildings04/.",
       "provenance_action": "Project-authored placements, walkable floors, interior partitions, furnishing and labels are planned for the map pass. Keep source meshes and blueprints intact."
@@ -2108,7 +2170,7 @@
         "AnimationSharingEd"
       ],
       "adoption_status": "Deferred",
-      "reason": "Evaluate for many characters sharing a small set of crowd poses; it is not a solution for the individually posed vehicle occupant. Installed UE 5.9 descriptor is present, while Epic’s currently indexed setup page is labeled UE 5.8; recheck version-specific APIs before adoption.",
+      "reason": "Evaluate for many characters sharing a small set of crowd poses; it is not a solution for the individually posed vehicle occupant. Installed UE 5.9 descriptor is present, while Epic\u2019s currently indexed setup page is labeled UE 5.8; recheck version-specific APIs before adoption.",
       "official_documentation": "https://dev.epicgames.com/documentation/unreal-engine/animation-sharing-plugin-in-unreal-engine?lang=en-US",
       "license_and_platform": "UE 5.9 plugin descriptor verified; official setup documentation currently labeled UE 5.8, so confirm compatibility before use."
     }
@@ -2241,7 +2303,7 @@
       "responsibility": "Automatic transmission and vehicle speed",
       "owner_framework": "Shared vehicle transmission profile applied to ChaosWheeledVehicleMovementComponent",
       "adoption_status": "Actively used",
-      "current_integration": "Shared six-speed automatic and automatic reverse with a 95 mph design target. Fresh 60-second W / 35-second S runs on the 24 km straight measured 95.0 mph grounded for the buggy and 95.1 mph for the van; both reached gears 1–6 and reverse motion with 4/4 ground contact during braking. Reports are in ignored Saved/VehicleReview/pass-2026-12-13-active-95mph/{buggy,van}. A 144.4 mph grounded sample came from the superseded 150 mph profile. Occupant fit, curves, rough terrain and packaged behavior remain unverified.",
+      "current_integration": "Shared six-speed automatic and automatic reverse with a 95 mph design target. Fresh 60-second W / 35-second S runs on the 24 km straight measured 95.0 mph grounded for the buggy and 95.1 mph for the van; both reached gears 1\u20136 and reverse motion with 4/4 ground contact during braking. Reports are in ignored Saved/VehicleReview/pass-2026-12-13-active-95mph/{buggy,van}. A 144.4 mph grounded sample came from the superseded 150 mph profile. Occupant fit, curves, rough terrain and packaged behavior remain unverified.",
       "reuse_rule": "Use automatic transmission for all current cars; data-drive ratios by measured tire radius, torque curve and mass. Treat target and achieved speed as separate fields.",
       "testing_requirements": [
         "all six forward gears and automatic up/down shifts under sustained input",
