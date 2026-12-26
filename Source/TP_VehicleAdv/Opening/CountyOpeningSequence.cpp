@@ -17,6 +17,7 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/SpotLightComponent.h"
@@ -189,6 +190,102 @@ namespace
 				Speaker->GetMesh()->SetAnimation(SeatedAnimation);
 				Speaker->GetMesh()->Play(true);
 			}
+		}
+	}
+
+	UMaterialInterface* MakeOpeningTint(UObject* Outer, UMaterialInterface* BaseMat, const FLinearColor& Color)
+	{
+		if (!BaseMat)
+		{
+			return nullptr;
+		}
+		if (UMaterialInstanceDynamic* Mat = UMaterialInstanceDynamic::Create(BaseMat, Outer))
+		{
+			Mat->SetVectorParameterValue(TEXT("Color"), Color);
+			Mat->SetVectorParameterValue(TEXT("BaseColor"), Color);
+			return Mat;
+		}
+		return BaseMat;
+	}
+
+	// Multi-part mahogany funeral casket with stepped base, domed vault lid, brass pilasters,
+	// swing-bar side handles, cream satin pillow/trim seam, nameplate, and draped church bier.
+	void BuildHardwoodCasket(AActor& Set, UStaticMesh* Cube, UStaticMesh* Cylinder, UStaticMesh* Sphere,
+		UStaticMesh* Flowers, UMaterialInterface* BasicMat, UMaterialInterface* FallbackWood,
+		UMaterialInterface* FallbackBrass, UMaterialInterface* FallbackCream, const float CenterX, const float CenterY)
+	{
+		UMaterialInterface* Mahogany = MakeOpeningTint(&Set, BasicMat, FLinearColor(0.145f, 0.036f, 0.020f, 1.f));
+		UMaterialInterface* MahoganyDark = MakeOpeningTint(&Set, BasicMat, FLinearColor(0.088f, 0.022f, 0.012f, 1.f));
+		UMaterialInterface* BrassMat = FallbackBrass ? FallbackBrass : MakeOpeningTint(&Set, BasicMat, FLinearColor(0.84f, 0.65f, 0.24f, 1.f));
+		UMaterialInterface* SatinCream = MakeOpeningTint(&Set, BasicMat, FLinearColor(0.95f, 0.90f, 0.80f, 1.f));
+		UMaterialInterface* BierCloth = MakeOpeningTint(&Set, BasicMat, FLinearColor(0.042f, 0.044f, 0.052f, 1.f));
+		UMaterialInterface* WoodUse = Mahogany ? Mahogany : FallbackWood;
+		UMaterialInterface* WoodDarkUse = MahoganyDark ? MahoganyDark : FallbackWood;
+		UMaterialInterface* CreamUse = SatinCream ? SatinCream : FallbackCream;
+		const FRotator AlongY(0.f, 0.f, 90.f);
+
+		// Draped church bier / catafalque with brass corner casters
+		ACountyRegionalAirport::AddMesh(Set, Cube, BierCloth, FVector(CenterX, CenterY, 17.f), FVector(0.76f, 1.72f, 0.30f));
+		ACountyRegionalAirport::AddMesh(Set, Cube, BrassMat, FVector(CenterX, CenterY, 32.f), FVector(0.79f, 1.76f, 0.025f));
+		for (const float CX : {-34.f, 34.f})
+		{
+			for (const float CY : {-80.f, 80.f})
+			{
+				ACountyRegionalAirport::AddMesh(Set, Cylinder, BrassMat, FVector(CenterX + CX, CenterY + CY, 2.5f), FVector(0.08f, 0.08f, 0.05f));
+			}
+		}
+
+		// Two-tier stepped mahogany plinth / lower base molding
+		ACountyRegionalAirport::AddMesh(Set, Cube, WoodDarkUse, FVector(CenterX, CenterY, 36.f), FVector(0.84f, 2.18f, 0.065f));
+		ACountyRegionalAirport::AddMesh(Set, Cube, WoodUse, FVector(CenterX, CenterY, 41.f), FVector(0.79f, 2.10f, 0.05f));
+		// Main hardwood casket shell + thin brass gasket seam trim
+		ACountyRegionalAirport::AddMesh(Set, Cube, WoodUse, FVector(CenterX, CenterY, 56.f), FVector(0.74f, 2.02f, 0.28f));
+		ACountyRegionalAirport::AddMesh(Set, Cube, WoodDarkUse, FVector(CenterX, CenterY, 71.f), FVector(0.80f, 2.12f, 0.055f));
+		// Cream satin interior liner peeking cleanly around the parted upper rim seam + head pillow contour
+		ACountyRegionalAirport::AddMesh(Set, Cube, CreamUse, FVector(CenterX, CenterY, 74.2f), FVector(0.75f, 2.04f, 0.024f));
+		ACountyRegionalAirport::AddMesh(Set, Sphere, CreamUse, FVector(CenterX, CenterY - 62.f, 75.5f), FVector(0.56f, 0.42f, 0.09f));
+		ACountyRegionalAirport::AddMesh(Set, Cube, BrassMat, FVector(CenterX, CenterY, 75.6f), FVector(0.815f, 2.135f, 0.014f));
+
+		// Domed hardwood cap vault (longitudinal barrel cylinder along Y + rounded ends + crown ridge)
+		ACountyRegionalAirport::AddMesh(Set, Cylinder, WoodUse, FVector(CenterX, CenterY, 76.f), FVector(0.76f, 0.34f, 1.98f), AlongY);
+		for (const float EndY : {-99.f, 99.f})
+		{
+			ACountyRegionalAirport::AddMesh(Set, Sphere, WoodUse, FVector(CenterX, CenterY + EndY, 76.f), FVector(0.76f, 0.16f, 0.34f));
+		}
+		ACountyRegionalAirport::AddMesh(Set, Cube, WoodDarkUse, FVector(CenterX, CenterY, 92.f), FVector(0.24f, 1.78f, 0.035f));
+
+		// Corner brass pilasters with plinths and decorative top finials
+		for (const float PX : {-38.f, 38.f})
+		{
+			for (const float PY : {-102.f, 102.f})
+			{
+				ACountyRegionalAirport::AddMesh(Set, Cylinder, BrassMat, FVector(CenterX + PX, CenterY + PY, 56.f), FVector(0.085f, 0.085f, 0.38f));
+				ACountyRegionalAirport::AddMesh(Set, Cube, BrassMat, FVector(CenterX + PX, CenterY + PY, 39.f), FVector(0.11f, 0.11f, 0.05f));
+				ACountyRegionalAirport::AddMesh(Set, Sphere, BrassMat, FVector(CenterX + PX, CenterY + PY, 77.f), FVector(0.09f, 0.09f, 0.09f));
+			}
+		}
+
+		// Brass swing-bar side handles (3 mounting lugs + full horizontal bar + capped ends) on both sides
+		for (const float SideSign : {-1.f, 1.f})
+		{
+			const float BarX = CenterX + SideSign * 42.5f;
+			ACountyRegionalAirport::AddMesh(Set, Cylinder, BrassMat, FVector(BarX, CenterY, 55.f), FVector(0.036f, 0.036f, 1.66f), AlongY);
+			for (const float EndCapY : {-84.f, 84.f})
+			{
+				ACountyRegionalAirport::AddMesh(Set, Sphere, BrassMat, FVector(BarX, CenterY + EndCapY, 55.f), FVector(0.052f));
+			}
+			for (const float LugY : {-62.f, 0.f, 62.f})
+			{
+				ACountyRegionalAirport::AddMesh(Set, Cube, BrassMat, FVector(CenterX + SideSign * 39.5f, CenterY + LugY, 58.f), FVector(0.065f, 0.08f, 0.065f));
+			}
+			// Brass engraved nameplate plaque centered on lower side molding
+			ACountyRegionalAirport::AddMesh(Set, Cube, BrassMat, FVector(CenterX + SideSign * 37.8f, CenterY, 48.f), FVector(0.015f, 0.34f, 0.085f));
+		}
+		// Front-facing brass nameplate plaque & floral spray atop foot-end of domed lid
+		ACountyRegionalAirport::AddMesh(Set, Cube, BrassMat, FVector(CenterX, CenterY - 102.f, 56.f), FVector(0.32f, 0.018f, 0.09f));
+		if (Flowers)
+		{
+			ACountyRegionalAirport::AddMesh(Set, Flowers, nullptr, FVector(CenterX, CenterY + 42.f, 94.f), FVector(0.42f, 0.38f, 0.25f));
 		}
 	}
 }
@@ -587,11 +684,7 @@ void ACountyOpeningSequence::BuildSets()
 		CabinLight->SetCastShadows(false);
 		CabinLight->RegisterComponent();
 
-		if (UStaticMesh* Deer = LoadObject<UStaticMesh>(nullptr,
-			TEXT("/Game/County/Opening/Wildlife/SM_OpeningWhiteTail.SM_OpeningWhiteTail")))
-		{
-			ACountyRegionalAirport::AddMesh(*AccidentDeer, Deer, nullptr, FVector::ZeroVector, FVector(1.05f));
-		}
+		BuildArticulatedDeer(*AccidentDeer);
 
 		// Continuous straight highway stretching into the distance (NO cliff straight ahead!)
 		// plus a steep wooded SIDE embankment dropping off Y < -440!
@@ -754,14 +847,11 @@ void ACountyOpeningSequence::BuildSets()
 		ChapelLight->SetCastShadows(false);
 		ChapelLight->RegisterComponent();
 	}
+	UMaterialInterface* BasicShapeMat = LoadObject<UMaterialInterface>(nullptr,
+		TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 	for (const float X : {-125.f, 125.f})
 	{
-		ACountyRegionalAirport::AddMesh(*Sets, Cube, Metal, FVector(X, 45, 17), FVector(.81, 1.71, .32));
-		ACountyRegionalAirport::AddMesh(*Sets, Cube, Wood, FVector(X, 45, 46), FVector(.74, 2.03, .34));
-		ACountyRegionalAirport::AddMesh(*Sets, Cube, Wood, FVector(X, 45, 67), FVector(.81, 2.13, .105));
-		ACountyRegionalAirport::AddMesh(*Sets, Cube, Brass, FVector(X, 45, 73), FVector(.81, 2.13, .011));
-		ACountyRegionalAirport::AddMesh(*Sets, Sphere, Wood, FVector(X, 45, 73), FVector(.8, 2.12, .36));
-		ACountyRegionalAirport::AddMesh(*Sets, Flowers, nullptr, FVector(X, 95, 89), FVector(.37, .32, .24));
+		BuildHardwoodCasket(*Sets, Cube, Cylinder, Sphere, Flowers, BasicShapeMat, Wood, Brass, White, X, 45.f);
 	}
 
 	// ---- SHOT 3A: Lawyer Exterior (Real Building in Bright Daylight) ----
@@ -892,17 +982,19 @@ void ACountyOpeningSequence::BuildSets()
 	{
 		// Blender-authored highway coach (1239 x 318 x 365 cm, +X forward, tires at Z=0).
 		ACountyRegionalAirport::AddMesh(*Coach, BusMesh, nullptr, FVector::ZeroVector, FVector(1.0f), FRotator::ZeroRotator, false);
-		// Add 6 spinning exterior tire rims matching the coach wheel wells so the Greyhound rolls physically!
+		// Add 6 spinning tire rims tucked cleanly INSIDE the ±127 cm coach hull wheel wells
+		// matching SM_CountyGreyhoundBus exact axle X positions (365, -255, -405) and wheel radius 51 cm!
 		if (UStaticMesh* TireWheel = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Vehicles/SportsCar/SM_SportsCar_Wheel.SM_SportsCar_Wheel")))
 		{
-			const float Axles[] = {365.f, -245.f, -385.f};
-			for (const float Ax : Axles)
+			struct FBusAxle { float X; float HalfTrack; };
+			const FBusAxle Axles[] = { {365.f, 108.f}, {-255.f, 104.f}, {-405.f, 108.f} };
+			for (const FBusAxle& Axle : Axles)
 			{
-				for (const float Side : {-158.f, 158.f})
+				for (const float Sign : {-1.f, 1.f})
 				{
-					const FRotator RimRot(0.f, Side < 0.f ? 180.f : 0.f, 0.f);
+					const FRotator RimRot(0.f, Sign < 0.f ? 180.f : 0.f, 0.f);
 					if (UStaticMeshComponent* BW = ACountyRegionalAirport::AddMesh(*Coach, TireWheel, nullptr,
-						FVector(Ax, Side, 52.f), FVector(1.28f), RimRot, false))
+						FVector(Axle.X, Sign * Axle.HalfTrack, 50.f), FVector(1.25f, 0.85f, 1.25f), RimRot, false))
 					{
 						BusWheels.Add(BW);
 					}
@@ -916,6 +1008,221 @@ void ACountyOpeningSequence::BuildSets()
 		ACountyRegionalAirport::AddMesh(*Coach, Cube, White, FVector(0, 0, 150), FVector(12, 2.5, 3));
 	}
 	Coach->SetActorHiddenInGame(true);
+}
+
+void ACountyOpeningSequence::BuildArticulatedDeer(AActor& DeerActor)
+{
+	USceneComponent* Root = DeerActor.GetRootComponent();
+	if (!Root)
+	{
+		return;
+	}
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UStaticMesh* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	UStaticMesh* Cylinder = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	UMaterialInterface* BasicMat = LoadObject<UMaterialInterface>(nullptr,
+		TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	if (!Cube || !Sphere || !Cylinder)
+	{
+		return;
+	}
+
+	UMaterialInterface* FurCoat = MakeOpeningTint(&DeerActor, BasicMat, FLinearColor(0.36f, 0.22f, 0.12f, 1.f));
+	UMaterialInterface* FurBelly = MakeOpeningTint(&DeerActor, BasicMat, FLinearColor(0.84f, 0.78f, 0.68f, 1.f));
+	UMaterialInterface* FurDark = MakeOpeningTint(&DeerActor, BasicMat, FLinearColor(0.08f, 0.06f, 0.05f, 1.f));
+	UMaterialInterface* TailWhite = MakeOpeningTint(&DeerActor, BasicMat, FLinearColor(0.95f, 0.94f, 0.90f, 1.f));
+	UMaterialInterface* AntlerBone = MakeOpeningTint(&DeerActor, BasicMat, FLinearColor(0.76f, 0.70f, 0.56f, 1.f));
+
+	auto AddPart = [&DeerActor](USceneComponent* Parent, UStaticMesh* Mesh, UMaterialInterface* Mat,
+		const FVector& Loc, const FVector& Scale, const FRotator& Rot = FRotator::ZeroRotator) -> UStaticMeshComponent*
+	{
+		UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(&DeerActor);
+		Comp->SetupAttachment(Parent);
+		Comp->SetStaticMesh(Mesh);
+		if (Mat)
+		{
+			Comp->SetMaterial(0, Mat);
+		}
+		Comp->SetRelativeLocationAndRotation(Loc, Rot);
+		Comp->SetRelativeScale3D(Scale);
+		Comp->SetCollisionProfileName(TEXT("NoCollision"));
+		Comp->SetCanEverAffectNavigation(false);
+		Comp->RegisterComponent();
+		return Comp;
+	};
+
+	DeerHipPivots.Reset();
+	DeerKneePivots.Reset();
+
+	// Root at ground Z=0, facing +X forward. Body pivot sits at shoulder/hip height (94 cm).
+	DeerBodyPivot = NewObject<USceneComponent>(&DeerActor, TEXT("DeerBodyPivot"));
+	DeerBodyPivot->SetupAttachment(Root);
+	DeerBodyPivot->SetRelativeLocation(FVector(0.f, 0.f, 94.f));
+	DeerBodyPivot->RegisterComponent();
+
+	// Muscular ribcage, tapered waist, hindquarters, and pale underside belly.
+	AddPart(DeerBodyPivot, Sphere, FurCoat, FVector(22.f, 0.f, 2.f), FVector(0.68f, 0.44f, 0.48f));
+	AddPart(DeerBodyPivot, Cylinder, FurCoat, FVector(-2.f, 0.f, 1.f), FVector(0.42f, 0.38f, 0.68f), FRotator(90.f, 0.f, 0.f));
+	AddPart(DeerBodyPivot, Sphere, FurCoat, FVector(-34.f, 0.f, 3.f), FVector(0.58f, 0.42f, 0.46f));
+	AddPart(DeerBodyPivot, Sphere, FurBelly, FVector(0.f, 0.f, -15.f), FVector(0.86f, 0.30f, 0.20f));
+
+	// Neck & Head pivot (+X forward).
+	DeerNeckPivot = NewObject<USceneComponent>(&DeerActor, TEXT("DeerNeckPivot"));
+	DeerNeckPivot->SetupAttachment(DeerBodyPivot);
+	DeerNeckPivot->SetRelativeLocation(FVector(42.f, 0.f, 14.f));
+	DeerNeckPivot->RegisterComponent();
+
+	AddPart(DeerNeckPivot, Cylinder, FurCoat, FVector(12.f, 0.f, 22.f), FVector(0.24f, 0.21f, 0.54f), FRotator(28.f, 0.f, 0.f));
+	AddPart(DeerNeckPivot, Sphere, FurBelly, FVector(18.f, 0.f, 18.f), FVector(0.18f, 0.14f, 0.34f), FRotator(28.f, 0.f, 0.f));
+	AddPart(DeerNeckPivot, Sphere, FurCoat, FVector(28.f, 0.f, 44.f), FVector(0.32f, 0.21f, 0.22f));
+	AddPart(DeerNeckPivot, Cylinder, FurCoat, FVector(45.f, 0.f, 39.f), FVector(0.13f, 0.11f, 0.26f), FRotator(78.f, 0.f, 0.f));
+	AddPart(DeerNeckPivot, Sphere, FurDark, FVector(56.f, 0.f, 36.f), FVector(0.08f, 0.08f, 0.065f));
+	for (const float Side : {-1.f, 1.f})
+	{
+		AddPart(DeerNeckPivot, Sphere, FurDark, FVector(34.f, Side * 8.5f, 47.f), FVector(0.045f));
+		AddPart(DeerNeckPivot, Sphere, FurCoat, FVector(19.f, Side * 12.f, 54.f), FVector(0.10f, 0.055f, 0.22f), FRotator(-24.f, 0.f, Side * 36.f));
+		// Branching ivory antlers
+		AddPart(DeerNeckPivot, Cylinder, AntlerBone, FVector(22.f, Side * 9.f, 64.f), FVector(0.028f, 0.028f, 0.34f), FRotator(-22.f, 0.f, Side * 34.f));
+		AddPart(DeerNeckPivot, Cylinder, AntlerBone, FVector(30.f, Side * 18.f, 76.f), FVector(0.022f, 0.022f, 0.24f), FRotator(28.f, 0.f, Side * 16.f));
+		AddPart(DeerNeckPivot, Cylinder, AntlerBone, FVector(20.f, Side * 22.f, 80.f), FVector(0.020f, 0.020f, 0.19f), FRotator(-14.f, 0.f, Side * 20.f));
+	}
+
+	// White-tail flag pivot (raises when startled!).
+	DeerTailPivot = NewObject<USceneComponent>(&DeerActor, TEXT("DeerTailPivot"));
+	DeerTailPivot->SetupAttachment(DeerBodyPivot);
+	DeerTailPivot->SetRelativeLocation(FVector(-56.f, 0.f, 6.f));
+	DeerTailPivot->RegisterComponent();
+	AddPart(DeerTailPivot, Sphere, TailWhite, FVector(-6.f, 0.f, -8.f), FVector(0.10f, 0.11f, 0.28f), FRotator(22.f, 0.f, 0.f));
+	AddPart(DeerTailPivot, Sphere, FurCoat, FVector(-8.5f, 0.f, -7.f), FVector(0.06f, 0.08f, 0.22f), FRotator(22.f, 0.f, 0.f));
+
+	// Four articulated legs (0=FL, 1=FR, 2=BL, 3=BR), each with Hip + Knee/Hock pivots down to ground Z=0.
+	const FVector HipOffsets[4] = {
+		FVector(36.f, -15.f, -6.f),
+		FVector(36.f,  15.f, -6.f),
+		FVector(-36.f, -16.f, -4.f),
+		FVector(-36.f,  16.f, -4.f),
+	};
+	for (int32 i = 0; i < 4; ++i)
+	{
+		const bool bHind = i >= 2;
+		const float UpperLen = bHind ? 47.f : 44.f;
+		const float LowerLen = bHind ? 43.f : 44.f;
+
+		USceneComponent* Hip = NewObject<USceneComponent>(&DeerActor, *FString::Printf(TEXT("DeerHip_%d"), i));
+		Hip->SetupAttachment(DeerBodyPivot);
+		Hip->SetRelativeLocation(HipOffsets[i]);
+		Hip->RegisterComponent();
+		AddPart(Hip, Cylinder, FurCoat, FVector(0.f, 0.f, -UpperLen * 0.5f),
+			FVector(bHind ? 0.15f : 0.11f, bHind ? 0.13f : 0.10f, UpperLen / 100.f));
+		AddPart(Hip, Sphere, FurCoat, FVector(0.f, 0.f, -UpperLen), FVector(bHind ? 0.10f : 0.085f));
+		DeerHipPivots.Add(Hip);
+
+		USceneComponent* Knee = NewObject<USceneComponent>(&DeerActor, *FString::Printf(TEXT("DeerKnee_%d"), i));
+		Knee->SetupAttachment(Hip);
+		Knee->SetRelativeLocation(FVector(0.f, 0.f, -UpperLen));
+		Knee->RegisterComponent();
+		AddPart(Knee, Cylinder, FurCoat, FVector(0.f, 0.f, -LowerLen * 0.5f),
+			FVector(0.068f, 0.062f, LowerLen / 100.f));
+		AddPart(Knee, Cube, FurDark, FVector(2.f, 0.f, -LowerLen), FVector(0.095f, 0.075f, 0.075f));
+		DeerKneePivots.Add(Knee);
+	}
+}
+
+void ACountyOpeningSequence::UpdateDeerAnimation(const float ShotFrac, const float DeltaSeconds, const FVector& RoadOrigin)
+{
+	if (!AccidentDeer || !DeerBodyPivot || !DeerNeckPivot || !DeerTailPivot || DeerHipPivots.Num() < 4 || DeerKneePivots.Num() < 4)
+	{
+		return;
+	}
+
+	// Natural crossing arc: emerging walk -> startled freeze looking into headlights -> darting gallop clear across lane.
+	float TargetY = 660.f;
+	float TargetX = 480.f;
+	float TargetYaw = -90.f; // local +X forward -> -90 faces -Y straight across the highway!
+	float NeckPitch = -16.f;
+	float NeckYaw = 0.f;
+	float TailRaise = 0.f;
+	float GaitEnergy = 0.f; // 0=stand, 0.5=walk, 1.0=gallop
+	bool bGallop = false;
+
+	if (ShotFrac < 0.34f)
+	{
+		TargetY = 660.f;
+		NeckPitch = -22.f + 5.f * FMath::Sin(ShotTime * 1.4f);
+		GaitEnergy = 0.f;
+	}
+	else if (ShotFrac < 0.42f)
+	{
+		// Calm cautious walk onto the road shoulder & right lane.
+		const float U = (ShotFrac - 0.34f) / 0.08f;
+		TargetY = FMath::Lerp(660.f, 165.f, FMath::SmoothStep(0.f, 1.f, U));
+		NeckPitch = -8.f;
+		GaitEnergy = 0.55f * FMath::Sin(FMath::Clamp(U, 0.f, 1.f) * PI * 0.85f + 0.15f);
+	}
+	else if (ShotFrac < 0.455f)
+	{
+		// Headlights hit the deer: natural deceleration into brief alerted freeze glancing toward the car (-X).
+		const float U = (ShotFrac - 0.42f) / 0.035f;
+		TargetY = FMath::Lerp(165.f, 118.f, 1.f - FMath::Square(1.f - U));
+		NeckPitch = FMath::Lerp(-8.f, 14.f, FMath::SmoothStep(0.f, 1.f, U));
+		NeckYaw = FMath::Lerp(0.f, 52.f, FMath::SmoothStep(0.f, 1.f, U));
+		TailRaise = FMath::Lerp(0.f, -58.f, FMath::SmoothStep(0.f, 1.f, U));
+		GaitEnergy = FMath::Lerp(0.45f, 0.f, U);
+	}
+	else
+	{
+		// Startled darting gallop across the asphalt toward the wooded -Y embankment!
+		const float U = FMath::Clamp((ShotFrac - 0.455f) / 0.11f, 0.f, 1.f);
+		const float PostU = FMath::Clamp((ShotFrac - 0.565f) / 0.25f, 0.f, 1.f);
+		TargetY = FMath::Lerp(118.f, -340.f, U * U) - PostU * 620.f;
+		TargetX = 480.f + (U * 65.f) + PostU * 140.f;
+		TargetYaw = -90.f + U * 12.f;
+		NeckPitch = FMath::Lerp(14.f, 6.f, FMath::Clamp(U * 2.f, 0.f, 1.f));
+		NeckYaw = FMath::Lerp(52.f, 0.f, FMath::Clamp(U * 2.2f, 0.f, 1.f));
+		TailRaise = -68.f;
+		GaitEnergy = FMath::Clamp(FMath::Min(U * 3.f, 1.f - PostU * 0.4f), 0.f, 1.f);
+		bGallop = true;
+	}
+
+	const float DeltaDist = FMath::Abs(TargetY - DeerLastY);
+	DeerLastY = TargetY;
+	// Match stride cycle strictly to real ground distance moved so hooves NEVER slide!
+	const float StrideCm = bGallop ? 215.f : 128.f;
+	DeerStridePhase += (DeltaDist / StrideCm) * UE_TWO_PI;
+
+	float GroundZ = 0.f;
+	if (TargetY < BankEdgeY)
+	{
+		GroundZ = GetSideBankZ(TargetY);
+	}
+	const float BounceAmp = bGallop ? 11.5f : 3.2f;
+	const float BodyBob = FMath::Abs(FMath::Sin(DeerStridePhase)) * BounceAmp * GaitEnergy;
+	const float BodyPitch = (bGallop ? 8.5f : 2.2f) * FMath::Cos(DeerStridePhase) * GaitEnergy;
+	const float BodyRoll = 2.8f * FMath::Sin(DeerStridePhase * 0.5f) * GaitEnergy;
+
+	AccidentDeer->SetActorLocationAndRotation(RoadOrigin + FVector(TargetX, TargetY, GroundZ), FRotator(0.f, TargetYaw, 0.f));
+	DeerBodyPivot->SetRelativeLocationAndRotation(FVector(0.f, 0.f, 94.f + BodyBob), FRotator(BodyPitch, 0.f, BodyRoll));
+	DeerNeckPivot->SetRelativeRotation(FRotator(NeckPitch + FMath::Sin(DeerStridePhase + 0.6f) * 6.f * GaitEnergy, NeckYaw, 0.f));
+	DeerTailPivot->SetRelativeRotation(FRotator(TailRaise + FMath::Sin(ShotTime * 9.f) * 5.f * GaitEnergy, 0.f, 0.f));
+
+	// Natural 4-beat diagonal walk offsets vs paired front/back gallop bounding offsets.
+	const float PhaseOffsets[4] = {
+		0.f,
+		bGallop ? 0.35f : PI,
+		bGallop ? PI + 0.15f : PI * 0.5f,
+		bGallop ? PI + 0.50f : PI * 1.5f,
+	};
+	const float HipSwingDeg = (bGallop ? 38.f : 24.f) * GaitEnergy;
+	for (int32 i = 0; i < 4; ++i)
+	{
+		const bool bHind = i >= 2;
+		const float P = DeerStridePhase + PhaseOffsets[i];
+		const float HipPitch = FMath::Sin(P) * HipSwingDeg;
+		const float LiftFactor = FMath::Max(0.f, FMath::Cos(P));
+		const float KneeBend = (bHind ? 28.f : -34.f) * LiftFactor * GaitEnergy;
+		DeerHipPivots[i]->SetRelativeRotation(FRotator(HipPitch, 0.f, 0.f));
+		DeerKneePivots[i]->SetRelativeRotation(FRotator(KneeBend, 0.f, 0.f));
+	}
 }
 
 void ACountyOpeningSequence::StartShot(int32 Index)
@@ -965,6 +1272,9 @@ void ACountyOpeningSequence::StartShot(int32 Index)
 		bCrashImpactPlayed = false;
 		bCrashBurstPlayed = false;
 		WheelSpinAngle = 0.f;
+		PoliceWheelSpinAngle = 0.f;
+		DeerStridePhase = 0.f;
+		DeerLastY = 660.f;
 		break;
 	case 1:
 		ApplyLightingMood(false);
@@ -1089,70 +1399,141 @@ void ACountyOpeningSequence::Tick(float DeltaSeconds)
 	case 0:
 	{
 		const FVector Road = AccidentRoad ? AccidentRoad->GetActorLocation() : CrashSetOrigin;
-		// Realistic deer collision + diagonal skid OFF THE SIDE of the intact straight road down the wooded bank!
-		const float Cruise = FMath::Clamp(T / .48f, 0.f, 1.f);
-		const float Skid = FMath::SmoothStep(0.f, 1.f, FMath::Clamp((T - .48f) / .16f, 0.f, 1.f));
-		const float BankFall = FMath::SmoothStep(0.f, 1.f, FMath::Clamp((T - .64f) / .24f, 0.f, 1.f));
+		// Realistic night driving -> spot deer -> hard brake/swerve fishtail yaw skid off the -Y road edge
+		// -> airborne crest -> continuous roll/tumble strictly flush on the 26-degree bank plane!
 		FVector CarLocal = FVector::ZeroVector;
+		FRotator CarRot = FRotator::ZeroRotator;
+		float SteerWheelDeg = 0.f;
 		if (AccidentCar && AccidentDeer && AccidentPolice)
 		{
-			if (T < .48f)
+			const float SlopeRad = FMath::DegreesToRadians(BankSlopeDeg);
+			const FVector SlopeNormal(0.f, FMath::Sin(SlopeRad), FMath::Cos(SlopeRad));
+
+			if (T < 0.48f)
 			{
-				WheelSpinAngle += DeltaSeconds * 760.f;
-				for (UStaticMeshComponent* W : AccidentCarWheels)
+				// Steady highway cruise (0..0.38) followed by hard braking nose-dive (0.38..0.48).
+				float CarX = 0.f;
+				float BrakePitch = 0.f;
+				float SpinRate = 1.0f;
+				if (T < 0.38f)
 				{
-					if (W)
+					const float U = T / 0.38f;
+					CarX = FMath::Lerp(-2600.f, 40.f, U);
+					BrakePitch = FMath::Sin(ShotTime * 9.f) * 0.25f;
+				}
+				else
+				{
+					const float U = (T - 0.38f) / 0.10f;
+					const float Decel = 1.f - 0.30f * U * U;
+					CarX = FMath::Lerp(40.f, 455.f, U * (1.f - 0.12f * U) / 0.88f);
+					BrakePitch = -3.4f * FMath::SmoothStep(0.f, 1.f, U);
+					SpinRate = Decel;
+				}
+				WheelSpinAngle += DeltaSeconds * 1120.f * SpinRate;
+				CarLocal = FVector(CarX, 0.f, 0.f);
+				CarRot = FRotator(BrakePitch, 0.f, 0.f);
+			}
+			else if (T < 0.60f)
+			{
+				// Violent swerve & fishtail yaw skid across asphalt right through the broken -Y guardrail!
+				const float Skid = (T - 0.48f) / 0.12f;
+				const float Smooth = FMath::SmoothStep(0.f, 1.f, Skid);
+				const float CarX = FMath::Lerp(455.f, 1060.f, Smooth);
+				const float CarY = FMath::Lerp(0.f, BankEdgeY - 30.f, Skid * Skid * (3.f - 2.f * Skid));
+				// Initial left cut then oversteer tail whip outward (+Y roll from hard left cornering!).
+				const float FishtailYaw = -62.f * Smooth + FMath::Sin(Skid * PI * 1.5f) * -14.f * Skid;
+				const float BodyRoll = 9.5f * FMath::Sin(Skid * PI * 0.85f);
+				const float DivePitch = FMath::Lerp(-3.4f, -4.6f, Smooth);
+				SteerWheelDeg = (Skid < 0.45f) ? -22.f : 18.f;
+				WheelSpinAngle += DeltaSeconds * 180.f * (1.f - Skid); // ABS / locked skid
+				CarLocal = FVector(CarX, CarY, 0.f);
+				CarRot = FRotator(DivePitch, FishtailYaw, BodyRoll);
+			}
+			else if (T < 0.68f)
+			{
+				// Airborne crest off the road lip following a true gravity parabola onto the 26-deg bank.
+				const float AirT = (T - 0.60f) / 0.08f;
+				const float CarX = FMath::Lerp(1060.f, 1220.f, AirT);
+				const float CarY = FMath::Lerp(BankEdgeY - 30.f, -860.f, AirT);
+				const float LandBankZ = GetSideBankZ(-860.f);
+				// Starts tangent near Z=0 with slight crest lift, drops onto slope contact at AirT=1.
+				const float ParabolicZ = FMath::Lerp(0.f, LandBankZ + 12.f, AirT * AirT) + 42.f * AirT * (1.f - AirT);
+				CarRot = FRotator(
+					FMath::Lerp(-4.6f, -15.f, AirT),
+					FMath::Lerp(-62.f, -92.f, AirT),
+					FMath::Lerp(4.f, -38.f, AirT * AirT));
+				// Keep rotated bounding box strictly above the bank surface at every instant.
+				const FRotationMatrix CarAxes(CarRot);
+				const FVector Fwd = CarAxes.GetUnitAxis(EAxis::X);
+				const FVector Right = CarAxes.GetUnitAxis(EAxis::Y);
+				const FVector Up = CarAxes.GetUnitAxis(EAxis::Z);
+				const float MinClearance =
+					195.f * FMath::Abs(FVector::DotProduct(Fwd, SlopeNormal)) +
+					90.f * FMath::Abs(FVector::DotProduct(Right, SlopeNormal)) +
+					62.f * FMath::Abs(FVector::DotProduct(Up, SlopeNormal));
+				const float SafeZ = GetSideBankZ(CarY) + MinClearance * 0.85f;
+				const float CenterZ = FMath::Max(ParabolicZ + 62.f, SafeZ);
+				CarLocal = FVector(CarX, CarY, CenterZ) - CarRot.RotateVector(FVector(0.f, 0.f, 62.f));
+			}
+			else
+			{
+				// Continuous multi-roll tumble down the actual 26-deg bank plane (zero float, zero clipping!).
+				const float RollT = FMath::Clamp((T - 0.68f) / 0.22f, 0.f, 1.f);
+				const float Decel = 1.f - FMath::Pow(1.f - RollT, 2.2f);
+				const float CarX = FMath::Lerp(1220.f, 1520.f, Decel);
+				const float CarY = FMath::Lerp(-860.f, -1860.f, Decel);
+				// 1.5 full downhill barrel rolls settling upside-down flush on the bank slope (-540 - 26 deg).
+				CarRot = FRotator(
+					FMath::Lerp(-15.f, -4.f, Decel) + FMath::Sin(RollT * PI * 3.f) * 9.f * (1.f - RollT),
+					FMath::Lerp(-92.f, -148.f, Decel),
+					FMath::Lerp(-38.f, -540.f - BankSlopeDeg, Decel));
+				const FRotationMatrix CarAxes(CarRot);
+				const FVector Fwd = CarAxes.GetUnitAxis(EAxis::X);
+				const FVector Right = CarAxes.GetUnitAxis(EAxis::Y);
+				const FVector Up = CarAxes.GetUnitAxis(EAxis::Z);
+				const float Clearance =
+					205.f * FMath::Abs(FVector::DotProduct(Fwd, SlopeNormal)) +
+					92.f * FMath::Abs(FVector::DotProduct(Right, SlopeNormal)) +
+					64.f * FMath::Abs(FVector::DotProduct(Up, SlopeNormal));
+				const float Bounce = FMath::Abs(FMath::Sin(RollT * PI * 2.5f)) * 46.f * FMath::Pow(1.f - RollT, 1.8f);
+				const FVector BankPoint(CarX, CarY, GetSideBankZ(CarY));
+				const FVector BodyCenter = BankPoint + SlopeNormal * (Clearance + Bounce);
+				CarLocal = BodyCenter - CarRot.RotateVector(FVector(0.f, 0.f, 64.f));
+			}
+
+			AccidentCar->SetActorLocationAndRotation(Road + CarLocal, CarRot);
+			// Keep all 4 wheels upright inside their wheel wells; front wheels steer during swerve.
+			for (int32 wi = 0; wi < AccidentCarWheels.Num(); ++wi)
+			{
+				if (UStaticMeshComponent* W = AccidentCarWheels[wi])
+				{
+					const bool bLeft = W->GetRelativeLocation().Y < 0.f;
+					const bool bFront = W->GetRelativeLocation().X > 0.f;
+					const float Yaw = (bLeft ? 180.f : 0.f) + (bFront ? SteerWheelDeg : 0.f);
+					W->SetRelativeRotation(FRotator(bLeft ? WheelSpinAngle : -WheelSpinAngle, Yaw, 0.f));
+				}
+			}
+
+			// Articulated white-tailed deer walking, freezing in headlights, then darting across lane.
+			UpdateDeerAnimation(T, DeltaSeconds, Road);
+
+			const float PoliceArrival = FMath::Clamp((T - 0.80f) / 0.20f, 0.f, 1.f);
+			const float PoliceEase = 1.f - FMath::Square(1.f - PoliceArrival);
+			const float PoliceX = FMath::Lerp(-3200.f, 260.f, PoliceEase);
+			AccidentPolice->SetActorHiddenInGame(PoliceArrival <= 0.f);
+			AccidentPolice->SetActorLocation(Road + FVector(PoliceX, -120.f, 0.f));
+			if (PoliceArrival > 0.f)
+			{
+				PoliceWheelSpinAngle = ((PoliceX + 3200.f) / SportsWheelRadiusCm) * 57.29578f;
+				for (UStaticMeshComponent* PW : AccidentPoliceWheels)
+				{
+					if (PW)
 					{
-						const float Yaw = W->GetRelativeLocation().Y < 0.f ? 180.f : 0.f;
-						W->SetRelativeRotation(FRotator(Yaw == 0.f ? -WheelSpinAngle : WheelSpinAngle, Yaw, 0.f));
+						const bool bLeft = PW->GetRelativeLocation().Y < 0.f;
+						PW->SetRelativeRotation(FRotator(bLeft ? PoliceWheelSpinAngle : -PoliceWheelSpinAngle, bLeft ? 180.f : 0.f, 0.f));
 					}
 				}
-				CarLocal = FVector(FMath::Lerp(-2600.f, 440.f, Cruise), 0.f, 0.f);
-				AccidentCar->SetActorLocationAndRotation(Road + CarLocal, FRotator::ZeroRotator);
 			}
-			else if (T < .64f)
-			{
-				// Hard swerve / fishtail sideways across the asphalt off the -Y road edge through broken guardrail!
-				CarLocal = FVector(FMath::Lerp(440.f, 1080.f, Skid), FMath::Lerp(0.f, BankEdgeY - 40.f, Skid), FMath::Sin(Skid * PI) * 14.f);
-				AccidentCar->SetActorLocationAndRotation(Road + CarLocal, FRotator(0.f, -52.f * Skid, -10.f * Skid));
-			}
-			else
-			{
-				// Tumble & slide down the steep wooded side bank strictly ABOVE GetSideBankZ(Y)!
-				const float X = FMath::Lerp(1080.f, 1460.f, BankFall);
-				const float Y = FMath::Lerp(BankEdgeY - 40.f, -1720.f, BankFall);
-				const float BankZ = GetSideBankZ(Y);
-				const float Arc = 110.f * FMath::Sin(FMath::Clamp(BankFall * 2.0f, 0.f, 1.f) * PI) * (1.f - BankFall);
-				CarLocal = FVector(X, Y, BankZ + 78.f + Arc);
-				AccidentCar->SetActorLocationAndRotation(Road + CarLocal,
-					FRotator(-8.f * BankFall, -58.f - 65.f * BankFall, -BankSlopeDeg - 160.f * BankFall));
-			}
-
-			// Deer dashes HEAD-FIRST (Yaw=180 faces -Y!) across the headlight beam into the car's path at (X=480, Y=0)!
-			if (T < .48f)
-			{
-				// Rhythmic galloping deer stride (leap arc + forward pitch + subtle lateral sway, NOT sliding!)
-				const float Run = FMath::Clamp((T - .34f) / .14f, 0.f, 1.f);
-				const float Phase = Run * PI * 6.5f;
-				const float DeerY = FMath::Lerp(580.f, 0.f, Run);
-				const float DeerHop = FMath::Abs(FMath::Sin(Phase)) * 34.f;
-				const float PitchGallop = FMath::Cos(Phase) * 14.f;
-				const float RollSway = FMath::Sin(Phase * 0.5f) * 5.5f;
-				AccidentDeer->SetActorLocationAndRotation(Road + FVector(480.f, DeerY, DeerHop), FRotator(PitchGallop, 180.f, RollSway));
-			}
-			else
-			{
-				// Actual deer strike knockback! Tumbled forward & onto the right shoulder, never backing up!
-				const float HitT = FMath::Clamp((T - .48f) / .12f, 0.f, 1.f);
-				const FVector DeerHitPos(FMath::Lerp(480.f, 960.f, HitT), FMath::Lerp(0.f, 220.f, HitT),
-					FMath::Sin(HitT * PI) * 145.f);
-				AccidentDeer->SetActorLocationAndRotation(Road + DeerHitPos,
-					FRotator(HitT * 65.f, 180.f + HitT * 95.f, HitT * 88.f));
-			}
-
-			const float PoliceArrival = FMath::Clamp((T - .80f) / .20f, 0.f, 1.f);
-			AccidentPolice->SetActorHiddenInGame(PoliceArrival <= 0.f);
-			AccidentPolice->SetActorLocation(Road + FVector(FMath::Lerp(-3200.f, 260.f, PoliceArrival), -120.f, 0.f));
 
 			if (!bCrashBurstPlayed && T >= .515f)
 			{
@@ -1363,7 +1744,7 @@ void ACountyOpeningSequence::Tick(float DeltaSeconds)
 		// Bright daytime Greyhound coach driving smoothly past the static bus shelter!
 		const float BusX = FMath::Lerp(-2800.f, 2200.f, Move);
 		Coach->SetActorLocation(CoachSetOrigin + FVector(BusX, 0.f, 0.f));
-		const float BusWheelDeg = (BusX / 52.f) * 57.29578f;
+		const float BusWheelDeg = (BusX / 49.1f) * 57.29578f;
 		for (UStaticMeshComponent* BW : BusWheels)
 		{
 			if (BW)

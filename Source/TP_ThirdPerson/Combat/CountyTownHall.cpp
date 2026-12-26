@@ -11,6 +11,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
 #include "Kismet/GameplayStatics.h"
+#include "Lifecycle/CountyGraphicsDirectorSubsystem.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Quests/CountyQuestSubsystem.h"
@@ -50,6 +51,11 @@ namespace
 	constexpr float DoorOpenInterpSpeed = 5.0f;
 	constexpr float DoorCloseInterpSpeed = 3.1f;
 	constexpr float DoorSoundTriggerAlpha = 0.06f;
+
+	constexpr float ClockDialCenterX = 100.0f;
+	constexpr float ClockDialCenterZ = 237.0f;
+	constexpr float ClockDialRadiusCm = 116.0f;
+	constexpr float ClockDefaultTimeHours = 10.5f;
 }
 
 float ACountyTownHall::GetPortalWorldY(const int32 PortalIndex)
@@ -67,7 +73,11 @@ ACountyTownHall::ACountyTownHall()
 	SetRootComponent(Root);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> BasicMat(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	static ConstructorHelpers::FObjectFinderOptional<UMaterialInterface> EmissiveMat(
+		TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial"));
 
 	static ConstructorHelpers::FObjectFinderOptional<UMaterialInterface> WalnutAsset(
 		TEXT("/Game/County/Environment/TownHall/MI_TownHall_Walnut.MI_TownHall_Walnut"));
@@ -201,6 +211,49 @@ ACountyTownHall::ACountyTownHall()
 	// Preserve legacy component pointers mapped to the Center Portal (Portal 1).
 	AutoDoorLeft = DoorPortals[1].LeftCollisionPanel;
 	AutoDoorRight = DoorPortals[1].RightCollisionPanel;
+
+	// Build working civic clock tower mounted atop the Town Hall East facade pediment.
+	UMaterialInterface* ClockStoneMat = nullptr;
+	UMaterialInterface* ClockHandMat = nullptr;
+	UMaterialInterface* ClockDialMat = nullptr;
+	if (BasicMat.Succeeded() && BasicMat.Object)
+	{
+		if (UMaterialInstanceDynamic* StoneMid = UMaterialInstanceDynamic::Create(BasicMat.Object, this, TEXT("TownHallClockStoneFallback")))
+		{
+			StoneMid->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.76f, 0.72f, 0.64f, 1.0f));
+			ClockStoneMat = StoneMid;
+		}
+		if (UMaterialInstanceDynamic* HandMid = UMaterialInstanceDynamic::Create(BasicMat.Object, this, TEXT("TownHallClockHandFallback")))
+		{
+			HandMid->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.03f, 0.03f, 0.035f, 1.0f));
+			ClockHandMat = HandMid;
+		}
+	}
+	if (EmissiveMat.Succeeded() && EmissiveMat.Get())
+	{
+		if (UMaterialInstanceDynamic* DialMid = UMaterialInstanceDynamic::Create(EmissiveMat.Get(), this, TEXT("TownHallClockDialEmissive")))
+		{
+			DialMid->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.55f, 1.50f, 1.32f, 1.0f));
+			ClockDialMat = DialMid;
+		}
+	}
+	else if (BasicMat.Succeeded() && BasicMat.Object)
+	{
+		if (UMaterialInstanceDynamic* DialMid = UMaterialInstanceDynamic::Create(BasicMat.Object, this, TEXT("TownHallClockDialFallback")))
+		{
+			DialMid->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.96f, 0.94f, 0.88f, 1.0f));
+			ClockDialMat = DialMid;
+		}
+	}
+	BuildClockTower(
+		Mesh,
+		CylinderMesh.Succeeded() ? CylinderMesh.Object : nullptr,
+		SphereMesh.Succeeded() ? SphereMesh.Object : nullptr,
+		ClockStoneMat,
+		ClockDialMat,
+		BrassMat,
+		ClockHandMat,
+		BronzeMat);
 }
 
 UStaticMeshComponent* ACountyTownHall::CreateDoorPart(
@@ -482,16 +535,210 @@ void ACountyTownHall::ApplyPortalWorldTransforms()
 	}
 }
 
+UStaticMeshComponent* ACountyTownHall::CreateClockPart(
+	const FString& PartName,
+	USceneComponent* Parent,
+	UStaticMesh* Mesh,
+	const FVector& RelLocation,
+	const FRotator& RelRotation,
+	const FVector& RelScale,
+	UMaterialInterface* Material)
+{
+	UStaticMeshComponent* Part = CreateDefaultSubobject<UStaticMeshComponent>(*PartName);
+	Part->SetupAttachment(Parent);
+	if (Mesh)
+	{
+		Part->SetStaticMesh(Mesh);
+	}
+	Part->SetRelativeLocationAndRotation(RelLocation, RelRotation);
+	Part->SetRelativeScale3D(RelScale);
+	Part->SetCollisionProfileName(TEXT("NoCollision"));
+	Part->SetGenerateOverlapEvents(false);
+	Part->SetCanEverAffectNavigation(false);
+	if (Material)
+	{
+		Part->SetMaterial(0, Material);
+	}
+	return Part;
+}
+
+void ACountyTownHall::BuildClockTower(
+	UStaticMesh* CubeMesh,
+	UStaticMesh* CylinderMesh,
+	UStaticMesh* SphereMesh,
+	UMaterialInterface* StoneMat,
+	UMaterialInterface* DialMat,
+	UMaterialInterface* BrassMat,
+	UMaterialInterface* HandMat,
+	UMaterialInterface* BronzeMat)
+{
+	ClockTowerRoot = CreateDefaultSubobject<USceneComponent>(TEXT("TownHallClockTowerRoot"));
+	ClockTowerRoot->SetupAttachment(Root);
+	ApplyClockTowerWorldTransform();
+
+	// Architectural pediment/tower housing resting solidly on Facade_Stone_Sign_Surround.
+	CreateClockPart(TEXT("ClockTower_BasePlinth"), ClockTowerRoot, CubeMesh,
+		FVector(0.0f, 0.0f, 28.0f), FRotator::ZeroRotator, FVector(1.20f, 4.40f, 0.56f), StoneMat);
+	CreateClockPart(TEXT("ClockTower_LowerMolding"), ClockTowerRoot, CubeMesh,
+		FVector(-5.0f, 0.0f, 66.0f), FRotator::ZeroRotator, FVector(1.40f, 4.00f, 0.22f), BronzeMat);
+	CreateClockPart(TEXT("ClockTower_Body"), ClockTowerRoot, CubeMesh,
+		FVector(-10.0f, 0.0f, ClockDialCenterZ), FRotator::ZeroRotator, FVector(2.20f, 3.40f, 3.20f), StoneMat);
+
+	// Flanking corner pilasters framing the illuminated East clock dial.
+	for (const float Side : { -1.0f, 1.0f })
+	{
+		const FString Tag = Side < 0.0f ? TEXT("S") : TEXT("N");
+		CreateClockPart(FString::Printf(TEXT("ClockTower_Pilaster_%s"), *Tag), ClockTowerRoot, CubeMesh,
+			FVector(96.0f, Side * 155.0f, ClockDialCenterZ), FRotator::ZeroRotator, FVector(0.26f, 0.34f, 3.20f), StoneMat);
+		CreateClockPart(FString::Printf(TEXT("ClockTower_PilasterCap_%s"), *Tag), ClockTowerRoot, CubeMesh,
+			FVector(98.0f, Side * 155.0f, 391.0f), FRotator::ZeroRotator, FVector(0.32f, 0.42f, 0.14f), BrassMat);
+		CreateClockPart(FString::Printf(TEXT("ClockTower_PilasterBase_%s"), *Tag), ClockTowerRoot, CubeMesh,
+			FVector(98.0f, Side * 155.0f, 84.0f), FRotator::ZeroRotator, FVector(0.32f, 0.42f, 0.16f), BronzeMat);
+	}
+
+	// Upper cornice, stepped cupola tiers, and brushed-brass spire finial.
+	CreateClockPart(TEXT("ClockTower_Cornice"), ClockTowerRoot, CubeMesh,
+		FVector(-10.0f, 0.0f, 409.0f), FRotator::ZeroRotator, FVector(2.60f, 3.92f, 0.24f), BronzeMat);
+	CreateClockPart(TEXT("ClockTower_Tier1"), ClockTowerRoot, CubeMesh,
+		FVector(-10.0f, 0.0f, 444.0f), FRotator::ZeroRotator, FVector(2.10f, 3.16f, 0.46f), StoneMat);
+	CreateClockPart(TEXT("ClockTower_Tier2"), ClockTowerRoot, CubeMesh,
+		FVector(-10.0f, 0.0f, 486.0f), FRotator::ZeroRotator, FVector(1.54f, 2.28f, 0.40f), StoneMat);
+	CreateClockPart(TEXT("ClockTower_SpireBase"), ClockTowerRoot, CubeMesh,
+		FVector(-10.0f, 0.0f, 514.0f), FRotator::ZeroRotator, FVector(0.76f, 0.76f, 0.16f), BrassMat);
+	CreateClockPart(TEXT("ClockTower_SpireRod"), ClockTowerRoot, CylinderMesh,
+		FVector(-10.0f, 0.0f, 560.0f), FRotator::ZeroRotator, FVector(0.12f, 0.12f, 0.88f), BrassMat);
+	CreateClockPart(TEXT("ClockTower_FinialOrb"), ClockTowerRoot, SphereMesh,
+		FVector(-10.0f, 0.0f, 608.0f), FRotator::ZeroRotator, FVector(0.28f, 0.28f, 0.28f), BrassMat);
+
+	// Backing brass bezel disc & softly illuminated white dial face facing East (+X).
+	const FRotator FaceEastRot(90.0f, 0.0f, 0.0f);
+	const float BezelBackScaleXY = (ClockDialRadiusCm + 10.0f) * 2.0f / 100.0f;
+	const float DialScaleXY = ClockDialRadiusCm * 2.0f / 100.0f;
+	CreateClockPart(TEXT("Clock_BezelBack"), ClockTowerRoot, CylinderMesh,
+		FVector(ClockDialCenterX + 1.0f, 0.0f, ClockDialCenterZ), FaceEastRot,
+		FVector(BezelBackScaleXY, BezelBackScaleXY, 0.10f), BrassMat);
+
+	ClockDialFaceMesh = CreateClockPart(TEXT("Clock_DialFace"), ClockTowerRoot, CylinderMesh,
+		FVector(ClockDialCenterX + 4.0f, 0.0f, ClockDialCenterZ), FaceEastRot,
+		FVector(DialScaleXY, DialScaleXY, 0.06f), DialMat);
+
+	// Raised 3D brushed-brass bezel ring segments around the dial perimeter.
+	constexpr int32 BezelSegments = 24;
+	constexpr float BezelRingRadiusCm = ClockDialRadiusCm + 5.0f;
+	for (int32 SegIdx = 0; SegIdx < BezelSegments; ++SegIdx)
+	{
+		const float AngleRad = (static_cast<float>(SegIdx) / static_cast<float>(BezelSegments)) * UE_TWO_PI;
+		const FVector RadialDir(0.0f, -FMath::Sin(AngleRad), FMath::Cos(AngleRad));
+		const FRotator SegRot = FRotationMatrix::MakeFromXZ(FVector::ForwardVector, RadialDir).Rotator();
+		const FVector SegPos = FVector(ClockDialCenterX + 6.5f, 0.0f, ClockDialCenterZ) + RadialDir * BezelRingRadiusCm;
+		CreateClockPart(FString::Printf(TEXT("Clock_BezelSeg_%02d"), SegIdx), ClockTowerRoot, CubeMesh,
+			SegPos, SegRot, FVector(0.11f, 0.34f, 0.11f), BrassMat);
+	}
+
+	// 12 crisp radial hour tick marks (cardinal 12/3/6/9 ticks emphasized).
+	constexpr float TickRadiusCm = 96.0f;
+	for (int32 HourIdx = 0; HourIdx < 12; ++HourIdx)
+	{
+		const bool bCardinal = (HourIdx % 3) == 0;
+		const float AngleRad = (static_cast<float>(HourIdx) / 12.0f) * UE_TWO_PI;
+		const FVector RadialDir(0.0f, -FMath::Sin(AngleRad), FMath::Cos(AngleRad));
+		const FRotator TickRot = FRotationMatrix::MakeFromXZ(FVector::ForwardVector, RadialDir).Rotator();
+		const float TickLenScale = bCardinal ? 0.24f : 0.16f;
+		const float TickWidthScale = bCardinal ? 0.075f : 0.045f;
+		const FVector TickPos = FVector(ClockDialCenterX + 8.5f, 0.0f, ClockDialCenterZ) + RadialDir * TickRadiusCm;
+		CreateClockPart(FString::Printf(TEXT("Clock_Tick_%02d"), HourIdx), ClockTowerRoot, CubeMesh,
+			TickPos, TickRot, FVector(0.03f, TickWidthScale, TickLenScale), HandMat);
+	}
+
+	// Hour & Minute hand pivots centered cleanly in front of the dial face (zero Z-fighting).
+	ClockHourHandPivot = CreateDefaultSubobject<USceneComponent>(TEXT("Clock_HourHandPivot"));
+	ClockHourHandPivot->SetupAttachment(ClockTowerRoot);
+	ClockHourHandPivot->SetRelativeLocation(FVector(ClockDialCenterX + 10.5f, 0.0f, ClockDialCenterZ));
+	CreateClockPart(TEXT("Clock_HourHandMesh"), ClockHourHandPivot, CubeMesh,
+		FVector(0.0f, 0.0f, 26.0f), FRotator::ZeroRotator, FVector(0.032f, 0.105f, 0.80f), HandMat);
+
+	ClockMinuteHandPivot = CreateDefaultSubobject<USceneComponent>(TEXT("Clock_MinuteHandPivot"));
+	ClockMinuteHandPivot->SetupAttachment(ClockTowerRoot);
+	ClockMinuteHandPivot->SetRelativeLocation(FVector(ClockDialCenterX + 14.0f, 0.0f, ClockDialCenterZ));
+	CreateClockPart(TEXT("Clock_MinuteHandMesh"), ClockMinuteHandPivot, CubeMesh,
+		FVector(0.0f, 0.0f, 37.0f), FRotator::ZeroRotator, FVector(0.028f, 0.068f, 1.10f), HandMat);
+
+	// Center brushed-brass boss cap pinning both hands.
+	CreateClockPart(TEXT("Clock_CenterCap"), ClockTowerRoot, SphereMesh,
+		FVector(ClockDialCenterX + 16.0f, 0.0f, ClockDialCenterZ), FRotator::ZeroRotator,
+		FVector(0.19f, 0.19f, 0.19f), BrassMat);
+
+	UpdateClockHands();
+}
+
+void ACountyTownHall::ApplyClockTowerWorldTransform()
+{
+	if (ClockTowerRoot)
+	{
+		ClockTowerRoot->SetAbsolute(true, true, true);
+		ClockTowerRoot->SetWorldLocationAndRotation(
+			FVector(ClockTowerWorldX, ClockTowerWorldY, ClockTowerBaseZ),
+			FRotator::ZeroRotator);
+		ClockTowerRoot->SetWorldScale3D(FVector::OneVector);
+	}
+}
+
+void ACountyTownHall::UpdateClockHands()
+{
+	float RawHours = ClockDefaultTimeHours;
+	if (const UWorld* World = GetWorld())
+	{
+		if (const UCountyGraphicsDirectorSubsystem* Graphics = World->GetSubsystem<UCountyGraphicsDirectorSubsystem>())
+		{
+			RawHours = Graphics->GetTimeOfDayHours();
+		}
+		else
+		{
+			// Smooth live fallback (1 in-game minute per real second starting at 10:30 AM)
+			RawHours = ClockDefaultTimeHours + static_cast<float>(World->GetTimeSeconds() / 60.0);
+		}
+	}
+
+	float WrappedHours = FMath::Fmod(RawHours, 24.0f);
+	if (WrappedHours < 0.0f)
+	{
+		WrappedHours += 24.0f;
+	}
+	DisplayedClockHours = WrappedHours;
+
+	const float Hour12 = FMath::Fmod(WrappedHours, 12.0f);
+	const float MinuteOfHour = FMath::Fmod(WrappedHours * 60.0f, 60.0f);
+
+	// Viewer faces West (-X) looking at East (+X) dial: UP=+Z, RIGHT=-Y, LEFT=+Y.
+	const float HourRad = (Hour12 / 12.0f) * UE_TWO_PI;
+	const float MinuteRad = (MinuteOfHour / 60.0f) * UE_TWO_PI;
+
+	if (ClockHourHandPivot)
+	{
+		const FVector HourUp(0.0f, -FMath::Sin(HourRad), FMath::Cos(HourRad));
+		ClockHourHandPivot->SetRelativeRotation(FRotationMatrix::MakeFromXZ(FVector::ForwardVector, HourUp).Rotator());
+	}
+	if (ClockMinuteHandPivot)
+	{
+		const FVector MinuteUp(0.0f, -FMath::Sin(MinuteRad), FMath::Cos(MinuteRad));
+		ClockMinuteHandPivot->SetRelativeRotation(FRotationMatrix::MakeFromXZ(FVector::ForwardVector, MinuteUp).Rotator());
+	}
+}
+
 void ACountyTownHall::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
 	ApplyPortalWorldTransforms();
+	ApplyClockTowerWorldTransform();
+	UpdateClockHands();
 }
 
 void ACountyTownHall::BeginPlay()
 {
 	Super::BeginPlay();
 	ApplyPortalWorldTransforms();
+	ApplyClockTowerWorldTransform();
+	UpdateClockHands();
 	if (UCountyRadioBroadcastSubsystem* RadioSubsystem = GetWorld() ? GetWorld()->GetSubsystem<UCountyRadioBroadcastSubsystem>() : nullptr)
 	{
 		SetResidentRegisteredVisual(RadioSubsystem->IsResidentRegistered());
@@ -609,6 +856,7 @@ void ACountyTownHall::Tick(const float DeltaSeconds)
 		MaxAlpha = FMath::Max(MaxAlpha, DoorPortals[PortalIdx].OpenAlpha);
 	}
 	DoorOpenAlpha = MaxAlpha;
+	UpdateClockHands();
 }
 
 void ACountyTownHall::SetResidentRegisteredVisual(const bool bRegistered)

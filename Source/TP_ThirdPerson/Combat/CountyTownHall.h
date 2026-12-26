@@ -12,7 +12,7 @@ class USoundBase;
 class UStaticMeshComponent;
 class UTextRenderComponent;
 
-/** Interactable Enterprise County Town Hall reception desk and automatic entrance doors. */
+/** Interactable Enterprise County Town Hall reception desk, automatic entrance doors, and working roof clock. */
 UCLASS()
 class TP_THIRDPERSON_API ACountyTownHall : public AActor, public ICountyInteractable
 {
@@ -44,12 +44,21 @@ public:
 	UFUNCTION(BlueprintPure, Category="EnterpriseCounty|TownHall")
 	float GetDoorOpenAlpha() const { return DoorOpenAlpha; }
 
+	/** Live 24-hour clock time currently displayed on the Town Hall tower clock hands. */
+	UFUNCTION(BlueprintPure, Category="EnterpriseCounty|TownHall")
+	float GetDisplayedClockHours() const { return DisplayedClockHours; }
+
 	/** Exact Town Hall East facade portal center coordinates from fit_out_town_hall.py. */
 	static constexpr float DoorPortalWorldX = -24942.0f;
 	static constexpr float DoorPortalFloorZ = 704.0f;
 	static constexpr int32 NumDoorPortals = 3;
 	static constexpr float DoorTriggerRadiusCm = 560.0f;
 	static constexpr float DoorManualInteractRadiusCm = 340.0f;
+
+	/** Town Hall clock tower mounting coordinates above Facade_Stone_Sign_Surround (fit_out_town_hall.py). */
+	static constexpr float ClockTowerWorldX = -24922.0f;
+	static constexpr float ClockTowerWorldY = -393.25f;
+	static constexpr float ClockTowerBaseZ = 1248.0f;
 
 	virtual FText GetInteractionPrompt_Implementation(AActor* Interactor) const override;
 	virtual bool Interact_Implementation(AActor* Interactor) override;
@@ -100,7 +109,28 @@ private:
 		class UMaterialInterface* Material,
 		bool bBlockingPanel);
 
+	void BuildClockTower(
+		class UStaticMesh* CubeMesh,
+		class UStaticMesh* CylinderMesh,
+		class UStaticMesh* SphereMesh,
+		class UMaterialInterface* StoneMat,
+		class UMaterialInterface* DialMat,
+		class UMaterialInterface* BrassMat,
+		class UMaterialInterface* HandMat,
+		class UMaterialInterface* BronzeMat);
+
+	UStaticMeshComponent* CreateClockPart(
+		const FString& PartName,
+		USceneComponent* Parent,
+		class UStaticMesh* Mesh,
+		const FVector& RelLocation,
+		const FRotator& RelRotation,
+		const FVector& RelScale,
+		class UMaterialInterface* Material);
+
 	void ApplyPortalWorldTransforms();
+	void ApplyClockTowerWorldTransform();
+	void UpdateClockHands();
 	void UpdateDoorPortalState(FSlidingDoorPortal& Portal, bool bShouldOpen, float DeltaSeconds);
 	bool IsInteractorAtDoorway(const AActor* Interactor) const;
 	static float GetPortalWorldY(int32 PortalIndex);
@@ -127,6 +157,18 @@ private:
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TObjectPtr<UStaticMeshComponent> AutoDoorRight;
 
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<USceneComponent> ClockTowerRoot;
+
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<UStaticMeshComponent> ClockDialFaceMesh;
+
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<USceneComponent> ClockHourHandPivot;
+
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<USceneComponent> ClockMinuteHandPivot;
+
 	UPROPERTY(Transient)
 	TObjectPtr<USoundBase> DoorOpenSound;
 
@@ -136,6 +178,9 @@ private:
 	FSlidingDoorPortal DoorPortals[NumDoorPortals];
 
 	float DoorOpenAlpha = 0.0f;
+
+	UPROPERTY(VisibleAnywhere, Category="EnterpriseCounty|TownHall")
+	float DisplayedClockHours = 10.5f;
 
 	UPROPERTY(VisibleAnywhere, Category="EnterpriseCounty|TownHall")
 	bool bForceDoorsOpen = false;

@@ -17,6 +17,7 @@ class UAudioComponent;
 class UBorder;
 class UButton;
 class UPointLightComponent;
+class USceneComponent;
 class UStaticMeshComponent;
 class UTextBlock;
 
@@ -57,6 +58,8 @@ protected:
 private:
 	void MakeOverlay(APlayerController& Player);
 	void BuildSets();
+	void BuildArticulatedDeer(AActor& DeerActor);
+	void UpdateDeerAnimation(float ShotFrac, float DeltaSeconds, const FVector& RoadOrigin);
 	void StartShot(int32 Index);
 	void ApplyLightingMood(bool bDaylight);
 
@@ -80,6 +83,16 @@ private:
 	TObjectPtr<AActor> HomeBathroom;
 	UPROPERTY()
 	TObjectPtr<AActor> LawyerBuilding;
+	UPROPERTY()
+	TObjectPtr<USceneComponent> DeerBodyPivot;
+	UPROPERTY()
+	TObjectPtr<USceneComponent> DeerNeckPivot;
+	UPROPERTY()
+	TObjectPtr<USceneComponent> DeerTailPivot;
+	UPROPERTY()
+	TArray<TObjectPtr<USceneComponent>> DeerHipPivots;
+	UPROPERTY()
+	TArray<TObjectPtr<USceneComponent>> DeerKneePivots;
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> BathroomPhone;
 	UPROPERTY()
@@ -132,6 +145,9 @@ private:
 	int32 Shot = INDEX_NONE;
 	float ShotTime = 0.f;
 	float WheelSpinAngle = 0.f;
+	float PoliceWheelSpinAngle = 0.f;
+	float DeerStridePhase = 0.f;
+	float DeerLastY = 580.f;
 	bool bPlayedGrief = false;
 	bool bAdvancedSubtitle = false;
 	bool bMotherDriveLinePlayed = false;

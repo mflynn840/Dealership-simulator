@@ -13,6 +13,7 @@
 #include "Animation/AnimSequenceBase.h"
 #include "Animation/Skeleton.h"
 #include "Camera/CameraComponent.h"
+#include "CollisionShape.h"
 #include "Components/SphereComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -514,6 +515,35 @@ bool ACountyFirearm::TryFireByController(
 		const float NoiseRange = Definition->GetModifiedNoiseRangeCm(Attachments);
 		const float Loudness = Attachments.Muzzle == ECountyMuzzleAttachment::Suppressor ? 0.35f : 1.0f;
 		CombatSubsystem->ReportNoise(FiringController->GetPawn(), MuzzleLocation, Loudness, NoiseRange, TEXT("firearm"));
+
+		// Ensure shooting directly at another player (PvP) always reports an incident to police dispatch,
+		// even if default PvP health damage is disabled on the target pawn.
+		APawn* FiringPawn = FiringController->GetPawn();
+		if (FiringPawn && FiringPawn->IsPlayerControlled() && GetWorld())
+		{
+			const float CheckRange = FMath::Max(4000.0f, Definition->EffectiveRangeCm);
+			const FVector SweepStart = MuzzleLocation + AimDirection * 25.0f;
+			const FVector SweepEnd = MuzzleLocation + AimDirection * CheckRange;
+			FCollisionQueryParams PvPParams(SCENE_QUERY_STAT(CountyFirearmPvPReport), false, FiringPawn);
+			PvPParams.AddIgnoredActor(this);
+			TArray<FHitResult> PvPHits;
+			GetWorld()->SweepMultiByChannel(
+				PvPHits, SweepStart, SweepEnd, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeSphere(36.0f), PvPParams);
+			for (const FHitResult& PvPHit : PvPHits)
+			{
+				APawn* TargetPawn = Cast<APawn>(PvPHit.GetActor());
+				if (TargetPawn && TargetPawn != FiringPawn && TargetPawn->IsPlayerControlled())
+				{
+					CombatSubsystem->ReportInjuryIncident(
+						TargetPawn,
+						FiringPawn,
+						PvPHit.ImpactPoint.IsZero() ? TargetPawn->GetActorLocation() : FVector(PvPHit.ImpactPoint),
+						FString::Printf(TEXT("pvp_shot_%u"), ++PvPShotSequence),
+						false);
+					break;
+				}
+			}
+		}
 	}
 	return true;
 }
@@ -768,26 +798,42 @@ void ACountyFirearm::UpdateAimingPresentation(
 		if (!bCanAim || !Definition)
 		{
 			SetActorRelativeTransform(GetHandAttachmentTransform());
-			UpdateWeaponPoseTargets(OwnerPawn, Definition && !bReloading && !bHolstering, true);
+			// Do NOT drive hand IK from a firearm attached as a child of hand_r:
+			// that creates a parent/child feedback loop that twists the arm and drifts the gun.
+			UpdateWeaponPoseTargets(OwnerPawn, false, true);
 			return;
 		}
 
-		// Align the mesh-authored grip point to the live hand socket while the weapon
-		// follows the controller's aim direction (including recoil pitch/kickback).
-		USceneComponent* HandParent = GetRootComponent() ? GetRootComponent()->GetAttachParent() : nullptr;
-		if (HandParent)
+		// Anchor the aimed weapon cleanly to the character's right shoulder/chest in actor space
+		// (never to hand_r itself, which causes a feedback loop and floats the gun above the head).
+		const bool bShoulderWeapon = Definition->Category != ECountyFirearmCategory::Handgun;
+		FRotator AimRotation = OwnerPawn->GetBaseAimRotation();
+		AimRotation.Pitch = FMath::Clamp(FRotator::NormalizeAxis(AimRotation.Pitch) + RecoilKickPitchDeg, -55.0f, 55.0f);
+		AimRotation.Roll = 0.0f;
+		const FVector ActorFwd = OwnerPawn->GetActorForwardVector().GetSafeNormal2D();
+		const FVector ActorRight = OwnerPawn->GetActorRightVector().GetSafeNormal2D();
+		const FVector ShoulderPivot = OwnerPawn->GetActorLocation()
+			+ ActorRight * (bShoulderWeapon ? 18.0f : 15.0f)
+			+ FVector(0.0f, 0.0f, bShoulderWeapon ? 34.0f : 30.0f);
+		const FVector AimDir = AimRotation.Vector().GetSafeNormal();
+		const float ForwardReach = bShoulderWeapon ? 32.0f : 36.0f;
+		const FVector RawGripLoc = Definition->RightHandGripTransform.GetLocation()
+			* Definition->WorldMeshScale * GetActorScale3D();
+		const FVector ClampedGripLoc(
+			FMath::Clamp(RawGripLoc.X, -25.0f, 25.0f),
+			FMath::Clamp(RawGripLoc.Y, -12.0f, 12.0f),
+			FMath::Clamp(RawGripLoc.Z, -18.0f, 18.0f));
+		const FVector KickOffset = -AimDir * (RecoilKickBackCm * 0.4f);
+		FVector WeaponLocation = ShoulderPivot + AimDir * ForwardReach - AimRotation.RotateVector(ClampedGripLoc) + KickOffset;
+		// Keep weapon firmly at shoulder/chest level — never let extreme pitch or bad grip offsets float it above the head.
+		const float MaxWeaponZ = OwnerPawn->GetActorLocation().Z + 62.0f;
+		const float MinWeaponZ = OwnerPawn->GetActorLocation().Z - 5.0f;
+		WeaponLocation.Z = FMath::Clamp(WeaponLocation.Z, MinWeaponZ, MaxWeaponZ);
+		if (WeaponLocation.ContainsNaN())
 		{
-			const FTransform HandTransform = HandParent->GetSocketTransform(
-				GetRootComponent()->GetAttachSocketName(), RTS_World);
-			FRotator AimRotation = OwnerPawn->GetBaseAimRotation();
-			AimRotation.Pitch += RecoilKickPitchDeg;
-			const FVector GripLocalLocation = Definition->RightHandGripTransform.GetLocation()
-				* Definition->WorldMeshScale * GetActorScale3D();
-			const FVector KickOffset = AimRotation.RotateVector(FVector(-RecoilKickBackCm * 0.4f, 0.0f, 0.0f));
-			const FVector WeaponLocation = HandTransform.GetLocation()
-				- AimRotation.RotateVector(GripLocalLocation) + KickOffset;
-			SetActorLocationAndRotation(WeaponLocation, AimRotation, false, nullptr, ETeleportType::TeleportPhysics);
+			WeaponLocation = ShoulderPivot + ActorFwd * ForwardReach;
 		}
+		SetActorLocationAndRotation(WeaponLocation, AimRotation, false, nullptr, ETeleportType::TeleportPhysics);
 		UpdateWeaponPoseTargets(OwnerPawn, true, true);
 		return;
 	}
@@ -801,7 +847,7 @@ void ACountyFirearm::UpdateAimingPresentation(
 			// The networked weapon remains attached to the hand for third-person
 			// observers. This local mesh follows the camera continuously in view space.
 			UpdateFirstPersonViewmodel(Camera, PresentationMesh, bCanAim, DeltaSeconds);
-			UpdateWeaponPoseTargets(OwnerPawn, !bReloading, bCanAim);
+			UpdateWeaponPoseTargets(OwnerPawn, !bReloading, true);
 		}
 	}
 }
@@ -972,21 +1018,30 @@ void ACountyFirearm::UpdateWeaponPoseTargets(APawn* OwnerPawn, const bool bUseTa
 		const FTransform MeshTransform = PresentationMesh->GetComponentTransform();
 		Targets.bEnabled = true;
 		Targets.bUseSupportHand = Definition->bUseSupportHand;
-		// Aim montages already author a weapon-specific wrist pose. Let that pose
-		// orient both hands while IK only moves them onto the imported weapon grips.
-		Targets.bOverrideLeftHandRotation = !bUseAimAnimationHandRotations;
-		Targets.bOverrideRightHandRotation = !bUseAimAnimationHandRotations;
-		Targets.RightHandTarget = MeshTransform.InverseTransformPosition(
-			WeaponTransform.TransformPosition(Definition->RightHandGripTransform.GetLocation()));
+		// Preserve natural anatomical wrist alignment via forearm IK delta so hands/arms never twist backwards.
+		Targets.bOverrideLeftHandRotation = false;
+		Targets.bOverrideRightHandRotation = false;
+		(void)bUseAimAnimationHandRotations;
+
+		const FVector WorldRightGrip = WeaponTransform.TransformPosition(Definition->RightHandGripTransform.GetLocation());
+		const FVector WorldLeftGrip = WeaponTransform.TransformPosition(Definition->LeftHandGripTransform.GetLocation());
+		Targets.RightHandTarget = MeshTransform.InverseTransformPosition(WorldRightGrip);
 		Targets.RightHandRotation = MeshTransform.InverseTransformRotation(
 			WeaponTransform.TransformRotation(Definition->RightHandGripTransform.GetRotation())).Rotator();
-		Targets.RightElbowPole = PresentationMesh->GetSocketTransform(TEXT("lowerarm_r"), RTS_Component).GetLocation();
 
-		Targets.LeftHandTarget = MeshTransform.InverseTransformPosition(
-			WeaponTransform.TransformPosition(Definition->LeftHandGripTransform.GetLocation()));
+		// Use stable anatomical world-space elbow poles derived from the actor frame
+		// (NEVER the current frame's lowerarm bone position, which causes sudden flips/twists!).
+		const FVector ActorOrigin = OwnerPawn->GetActorLocation() + FVector(0.0f, 0.0f, 34.0f);
+		const FVector ActorFwd = OwnerPawn->GetActorForwardVector().GetSafeNormal2D();
+		const FVector ActorRight = OwnerPawn->GetActorRightVector().GetSafeNormal2D();
+		const FVector RightPoleWorld = ActorOrigin + ActorRight * 58.0f - ActorFwd * 18.0f - FVector::UpVector * 28.0f;
+		const FVector LeftPoleWorld = ActorOrigin - ActorRight * 50.0f - ActorFwd * 10.0f - FVector::UpVector * 30.0f;
+		Targets.RightElbowPole = MeshTransform.InverseTransformPosition(RightPoleWorld);
+
+		Targets.LeftHandTarget = MeshTransform.InverseTransformPosition(WorldLeftGrip);
 		Targets.LeftHandRotation = MeshTransform.InverseTransformRotation(
 			WeaponTransform.TransformRotation(Definition->LeftHandGripTransform.GetRotation())).Rotator();
-		Targets.LeftElbowPole = PresentationMesh->GetSocketTransform(TEXT("lowerarm_l"), RTS_Component).GetLocation();
+		Targets.LeftElbowPole = MeshTransform.InverseTransformPosition(LeftPoleWorld);
 	}
 	RetargetAnim->SetWeaponPoseTargets(Targets);
 }

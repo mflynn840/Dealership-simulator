@@ -105,13 +105,27 @@ private:
 	bool bBeaconPhaseRed = true;
 	float EvasionSeconds = 0.0f;
 	FTimerHandle DispatchMonitorTimer;
+	FTimerHandle CruiserDriveTimer;
 	FTimerHandle TrafficMonitorTimer;
+
+	struct FCountyActiveCruiser
+	{
+		TWeakObjectPtr<AActor> Actor;
+		int32 PendingOfficers = 0;
+		bool bArrived = false;
+		float ElapsedSeconds = 0.0f;
+		float WheelSpinDeg = 0.0f;
+	};
+	TArray<FCountyActiveCruiser> ActiveCruisers;
 
 	UFUNCTION()
 	void HandleIncidentReported(const FCountyIncidentEvent& IncidentEvent);
 
 	void DispatchSquadAround(const FVector& IncidentLocation, AActor* Suspect, int32 OfficerCount);
+	void SpawnOfficersExitingCruiser(AActor* Cruiser, AActor* Suspect, int32 OfficerCount);
+	FVector FindGroundedRoadSpawn(const FVector& Anchor, float MinDistCm, float MaxDistCm, const FVector& PreferredDir) const;
 	FVector ResolveGroundLocation(const FVector& ApproxLocation) const;
+	void TickCruiserDriving();
 	void TickDispatchMonitor();
 	void TickTrafficMonitor();
 	void ClearTrafficStopOnly();

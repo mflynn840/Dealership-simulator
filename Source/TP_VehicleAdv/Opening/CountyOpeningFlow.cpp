@@ -13,6 +13,7 @@
 #include "ChaosWheeledVehicleMovementComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/PrimitiveComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Curves/CurveFloat.h"
@@ -24,6 +25,9 @@
 #include "Materials/MaterialInterface.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
+#include "Animation/AnimSequence.h"
+#include "Combat/CountyTownHall.h"
+#include "EngineUtils.h"
 #include "Opening/CountyOpeningSequence.h"
 #include "Opening/CountyRegionalAirport.h"
 #include "Quests/CountyQuestContact.h"
@@ -33,6 +37,62 @@
 #include "TP_VehicleAdvPawn.h"
 
 #define LOCTEXT_NAMESPACE "CountyOpeningFlow"
+
+namespace
+{
+	bool bMayorWasTickEnabled = false;
+	bool bMayorWalkAnimActive = false;
+	bool bMayorDoorsReleased = false;
+	FVector MayorLastWorldPos = FVector::ZeroVector;
+	TWeakObjectPtr<UAnimSequence> CachedMayorWalkAnim;
+	TWeakObjectPtr<UAnimSequence> CachedMayorIdleAnim;
+
+	void SetTownHallDoorsForced(UWorld* World, const bool bForceOpen)
+	{
+		if (!World)
+		{
+			return;
+		}
+		for (TActorIterator<ACountyTownHall> It(World); It; ++It)
+		{
+			It->SetForceDoorsOpen(bForceOpen);
+		}
+	}
+
+	bool TraceCharacterGroundZ(UWorld* World, const FVector& XYPos, const float HalfHeight,
+		const AActor* IgnoreA, const AActor* IgnoreB, const AActor* IgnoreC, float& OutZ)
+	{
+		if (!World)
+		{
+			return false;
+		}
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(CountyMayorGround), false);
+		if (IgnoreA) { Params.AddIgnoredActor(IgnoreA); }
+		if (IgnoreB) { Params.AddIgnoredActor(IgnoreB); }
+		if (IgnoreC) { Params.AddIgnoredActor(IgnoreC); }
+		FHitResult Hit;
+		if (World->LineTraceSingleByChannel(Hit, XYPos + FVector(0.f, 0.f, 350.f), XYPos - FVector(0.f, 0.f, 800.f), ECC_Visibility, Params))
+		{
+			OutZ = Hit.Location.Z + HalfHeight;
+			return true;
+		}
+		return false;
+	}
+
+	void EnsureMayorAnimsLoaded()
+	{
+		if (!CachedMayorWalkAnim.IsValid())
+		{
+			CachedMayorWalkAnim = LoadObject<UAnimSequence>(nullptr,
+				TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Walk/MF_Unarmed_Walk_Fwd.MF_Unarmed_Walk_Fwd"));
+		}
+		if (!CachedMayorIdleAnim.IsValid())
+		{
+			CachedMayorIdleAnim = LoadObject<UAnimSequence>(nullptr,
+				TEXT("/Game/Characters/Mannequins/Anims/Unarmed/MM_Idle.MM_Idle"));
+		}
+	}
+}
 
 bool ATP_VehicleAdvPlayerController::IsOpeningOverlayBlockingPlay() const
 {
@@ -638,8 +698,11 @@ void ATP_VehicleAdvPlayerController::UpdateTownAirportLanding(const float DeltaS
 	const float T = FMath::Clamp(OpeningStageTimer / LandingDuration, 0.0f, 1.0f);
 	Airport->SetAircraftApproach(T);
 	const FVector PlanePos = Airport->GetAircraftPosition();
-	const FVector Eye = PlanePos + FMath::Lerp(FVector(1250.f, -1350.f, 390.f), FVector(1050.f, -1100.f, 300.f), FMath::SmoothStep(0.f, 1.f, T));
-	const FVector Aim = PlanePos + FVector(0.f, 0.f, 220.f);
+	const float CamAlpha = FMath::SmoothStep(0.f, 1.f, T);
+	// Wide low runway-side tracking angle showcasing threshold stripes, centerline, flare, and touchdown!
+	const FVector EyeOffset = FMath::Lerp(FVector(1550.f, -1750.f, 340.f), FVector(1100.f, -1250.f, 280.f), CamAlpha);
+	const FVector Eye = PlanePos + EyeOffset;
+	const FVector Aim = PlanePos + FVector(0.f, 0.f, 185.f);
 	Cam->SetActorLocationAndRotation(Eye, (Aim - Eye).Rotation());
 	Cam->GetCameraComponent()->SetFieldOfView(54.0f);
 	if (T >= 1.0f)
@@ -756,13 +819,47 @@ void ATP_VehicleAdvPlayerController::BeginMayorArrivalGreeting()
 	{
 		App->SetCutsceneHeadVisible(true);
 	}
+	EnsureMayorAnimsLoaded();
+	// Open Town Hall automatic sliding doors so Mayor Evelyn Ward walks straight out cleanly!
+	SetTownHallDoorsForced(GetWorld(), true);
+	bMayorDoorsReleased = false;
+	bMayorWalkAnimActive = false;
+	bMayorWasTickEnabled = false;
+
 	if (ACountyQuestContact* Mayor = Quests->FindContact(TEXT("mayor")))
 	{
-		// Walk Mayor Evelyn Ward from inside Town Hall lobby out through the sliding front doors!
+		bMayorWasTickEnabled = Mayor->IsActorTickEnabled();
+		Mayor->SetActorTickEnabled(false);
+		const float HalfH = Mayor->GetCapsuleComponent() ? Mayor->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 88.f;
 		MayorStartLocation = UCountyRadioBroadcastSubsystem::GetTownHallDeskLocation() + FVector(220.0f, 0.0f, 0.0f);
-		MayorGreetLocation = Visitor->GetActorLocation() + (MayorStartLocation - Visitor->GetActorLocation()).GetSafeNormal2D() * 210.0f;
-		MayorGreetLocation.Z = Visitor->GetActorLocation().Z;
-		Mayor->SetActorLocationAndRotation(MayorStartLocation, (Visitor->GetActorLocation() - MayorStartLocation).GetSafeNormal2D().Rotation());
+		float StartGroundZ = MayorStartLocation.Z;
+		if (TraceCharacterGroundZ(GetWorld(), MayorStartLocation, HalfH, Mayor, Visitor, OpeningTaxi.Get(), StartGroundZ))
+		{
+			MayorStartLocation.Z = StartGroundZ;
+		}
+		const FVector ToStart = (MayorStartLocation - Visitor->GetActorLocation()).GetSafeNormal2D();
+		MayorGreetLocation = Visitor->GetActorLocation() + ToStart * 210.0f;
+		float GreetGroundZ = Visitor->GetActorLocation().Z;
+		if (TraceCharacterGroundZ(GetWorld(), MayorGreetLocation, HalfH, Mayor, Visitor, OpeningTaxi.Get(), GreetGroundZ))
+		{
+			MayorGreetLocation.Z = GreetGroundZ;
+		}
+		else
+		{
+			MayorGreetLocation.Z = Visitor->GetActorLocation().Z;
+		}
+		MayorLastWorldPos = MayorStartLocation;
+		const FRotator InitialFace = (MayorGreetLocation - MayorStartLocation).GetSafeNormal2D().Rotation();
+		Mayor->SetActorLocationAndRotation(MayorStartLocation, InitialFace, false, nullptr, ETeleportType::TeleportPhysics);
+		if (UCharacterMovementComponent* Move = Mayor->GetCharacterMovement())
+		{
+			Move->StopMovementImmediately();
+		}
+		if (CachedMayorWalkAnim.IsValid() && Mayor->GetMesh())
+		{
+			Mayor->GetMesh()->PlayAnimation(CachedMayorWalkAnim.Get(), true);
+			bMayorWalkAnimActive = true;
+		}
 	}
 	if (!OpeningStageCamera.IsValid())
 	{
@@ -794,16 +891,62 @@ void ATP_VehicleAdvPlayerController::UpdateMayorArrivalGreeting(const float Delt
 		FinishMayorArrivalGreeting();
 		return;
 	}
-	constexpr float GreetDuration = 7.5f;
+	constexpr float GreetDuration = 7.8f;
+	constexpr float WalkDuration = 2.9f;
 	OpeningStageTimer += DeltaSeconds;
-	const float WalkT = FMath::SmoothStep(0.0f, 1.0f, FMath::Clamp(OpeningStageTimer / 2.6f, 0.0f, 1.0f));
+	const float RawWalkT = FMath::Clamp(OpeningStageTimer / WalkDuration, 0.0f, 1.0f);
+	const float WalkT = FMath::SmoothStep(0.0f, 1.0f, RawWalkT);
 	FVector MayorPos = MayorGreetLocation;
 	if (Quests)
 	{
 		if (ACountyQuestContact* Mayor = Quests->FindContact(TEXT("mayor")))
 		{
-			MayorPos = FMath::Lerp(MayorStartLocation, MayorGreetLocation, WalkT);
-			Mayor->SetActorLocationAndRotation(MayorPos, (Visitor->GetActorLocation() - MayorPos).GetSafeNormal2D().Rotation());
+			const float HalfH = Mayor->GetCapsuleComponent() ? Mayor->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 88.f;
+			const FVector NextXY = FMath::Lerp(MayorStartLocation, MayorGreetLocation, WalkT);
+			MayorPos = NextXY;
+			float GroundZ = MayorLastWorldPos.Z;
+			if (TraceCharacterGroundZ(GetWorld(), NextXY, HalfH, Mayor, Visitor, OpeningTaxi.Get(), GroundZ))
+			{
+				MayorPos.Z = GroundZ;
+			}
+			const bool bStillWalking = (RawWalkT < 0.98f) && (FVector::Dist2D(MayorPos, MayorGreetLocation) > 12.0f);
+			const FVector Velocity = (DeltaSeconds > KINDA_SMALL_NUMBER && bStillWalking)
+				? (MayorPos - MayorLastWorldPos) / DeltaSeconds
+				: FVector::ZeroVector;
+			MayorLastWorldPos = MayorPos;
+
+			// Drive real velocity + grounded walk/idle animation (never sliding in T/idle pose!).
+			if (UCharacterMovementComponent* Move = Mayor->GetCharacterMovement())
+			{
+				Move->Velocity = Velocity;
+			}
+			EnsureMayorAnimsLoaded();
+			if (bStillWalking && !bMayorWalkAnimActive && CachedMayorWalkAnim.IsValid() && Mayor->GetMesh())
+			{
+				Mayor->GetMesh()->PlayAnimation(CachedMayorWalkAnim.Get(), true);
+				bMayorWalkAnimActive = true;
+			}
+			else if (!bStillWalking && bMayorWalkAnimActive && CachedMayorIdleAnim.IsValid() && Mayor->GetMesh())
+			{
+				Mayor->GetMesh()->PlayAnimation(CachedMayorIdleAnim.Get(), true);
+				bMayorWalkAnimActive = false;
+			}
+
+			// Release forced Town Hall doors once Mayor is well clear onto Civic Plaza.
+			const FVector DoorRef = UCountyRadioBroadcastSubsystem::GetTownHallDeskLocation() + FVector(308.0f, 0.0f, 0.0f);
+			if (!bMayorDoorsReleased && FVector::Dist2D(MayorPos, DoorRef) > 360.0f && RawWalkT > 0.55f)
+			{
+				SetTownHallDoorsForced(GetWorld(), false);
+				bMayorDoorsReleased = true;
+			}
+
+			// Smoothly face travel direction while walking out, then turn toward the player.
+			const FVector AimDir = (bStillWalking && Velocity.SizeSquared2D() > 100.f)
+				? FMath::Lerp(Velocity.GetSafeNormal2D(), (Visitor->GetActorLocation() - MayorPos).GetSafeNormal2D(), FMath::SmoothStep(0.65f, 1.0f, RawWalkT))
+				: (Visitor->GetActorLocation() - MayorPos).GetSafeNormal2D();
+			const FRotator TargetRot = AimDir.SizeSquared2D() > 0.01f ? AimDir.Rotation() : Mayor->GetActorRotation();
+			const FRotator SmoothRot = FMath::RInterpTo(Mayor->GetActorRotation(), FRotator(0.f, TargetRot.Yaw, 0.f), DeltaSeconds, 7.5f);
+			Mayor->SetActorLocationAndRotation(MayorPos, SmoothRot, false, nullptr, ETeleportType::None);
 		}
 	}
 	const FVector Mid = (Visitor->GetActorLocation() + MayorPos) * 0.5f + FVector(0.0f, 0.0f, 52.0f);
@@ -820,6 +963,26 @@ void ATP_VehicleAdvPlayerController::UpdateMayorArrivalGreeting(const float Delt
 
 void ATP_VehicleAdvPlayerController::FinishMayorArrivalGreeting()
 {
+	// Always release Town Hall doors & restore Mayor idle animation/tick cleanly.
+	SetTownHallDoorsForced(GetWorld(), false);
+	bMayorDoorsReleased = true;
+	if (UCountyQuestSubsystem* Quests = GetWorld() ? GetWorld()->GetSubsystem<UCountyQuestSubsystem>() : nullptr)
+	{
+		if (ACountyQuestContact* Mayor = Quests->FindContact(TEXT("mayor")))
+		{
+			EnsureMayorAnimsLoaded();
+			if (UCharacterMovementComponent* Move = Mayor->GetCharacterMovement())
+			{
+				Move->StopMovementImmediately();
+			}
+			if (CachedMayorIdleAnim.IsValid() && Mayor->GetMesh())
+			{
+				Mayor->GetMesh()->PlayAnimation(CachedMayorIdleAnim.Get(), true);
+			}
+			bMayorWalkAnimActive = false;
+			Mayor->SetActorTickEnabled(bMayorWasTickEnabled);
+		}
+	}
 	if (ATP_ThirdPersonCharacter* Visitor = Cast<ATP_ThirdPersonCharacter>(GetPawn()))
 	{
 		if (UCountyCharacterAppearanceComponent* App = Visitor->GetAppearanceComponent())

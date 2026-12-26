@@ -1004,7 +1004,32 @@ void ATP_VehicleAdvPlayerController::ApplyCharacterAppearance(const int32 BodyIn
 	}
 
 	const bool bOpening = OpeningStep == EOpeningStep::CharacterCreation;
-	if (Appearance->ApplyCustomizationIndices(BodyIndex, FaceIndex, HairIndex, ShirtIndex, PantsIndex, ShoesIndex, HatIndex, !bOpening, OutfitIndex))
+	bool bApplied = false;
+	if (UWorld* World = GetWorld())
+	{
+		for (TActorIterator<ACountyCharacterPreview> It(World); It; ++It)
+		{
+			if (const UCountyCharacterAppearanceComponent* PreviewApp = It->GetPreviewAppearanceComponent())
+			{
+				FCountyCharacterAppearance FullApp = PreviewApp->GetSavedAppearance();
+				FullApp.BodyPreset = static_cast<ECountyCharacterBodyPreset>(FMath::Clamp(BodyIndex, 0, 1));
+				FullApp.FacePresetId = UCountyCharacterAppearanceComponent::GetFacePresetIdForIndex(FaceIndex);
+				FullApp.HairStyleId = UCountyCharacterAppearanceComponent::GetHairStyleIdForIndex(HairIndex);
+				FullApp.ShirtStyleId = UCountyCharacterAppearanceComponent::GetShirtStyleIdForIndex(ShirtIndex);
+				FullApp.PantsStyleId = UCountyCharacterAppearanceComponent::GetPantsStyleIdForIndex(PantsIndex);
+				FullApp.ShoesStyleId = UCountyCharacterAppearanceComponent::GetShoesStyleIdForIndex(ShoesIndex);
+				FullApp.HatStyleId = UCountyCharacterAppearanceComponent::GetHatStyleIdForIndex(HatIndex);
+				FullApp.OutfitPreset = static_cast<ECountyCharacterOutfitPreset>(OutfitIndex);
+				bApplied = Appearance->RestoreSavedAppearance(FullApp);
+				break;
+			}
+		}
+	}
+	if (!bApplied)
+	{
+		bApplied = Appearance->ApplyCustomizationIndices(BodyIndex, FaceIndex, HairIndex, ShirtIndex, PantsIndex, ShoesIndex, HatIndex, !bOpening, OutfitIndex);
+	}
+	if (bApplied)
 	{
 		CharacterCustomizationWidget->SetSelection(
 			Appearance->GetBodyPresetIndex(), Appearance->GetFacePresetIndex(), Appearance->GetHairStyleIndex(),

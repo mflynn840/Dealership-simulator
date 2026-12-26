@@ -90,8 +90,21 @@ namespace
 			return false;
 		}
 
-		const float Reach = FVector::Distance(RootTransform.GetLocation(), EffectorTarget);
-		if (Reach < FMath::Abs(UpperLength - LowerLength) + 0.25f || Reach > UpperLength + LowerLength - 0.25f)
+		const float MinReach = FMath::Abs(UpperLength - LowerLength) + 1.0f;
+		const float MaxReach = (UpperLength + LowerLength) * 0.96f;
+		if (MinReach >= MaxReach)
+		{
+			return false;
+		}
+		FVector ClampedTarget = EffectorTarget;
+		const FVector ToTarget = EffectorTarget - RootTransform.GetLocation();
+		const float Reach = ToTarget.Size();
+		if (Reach > KINDA_SMALL_NUMBER && (Reach < MinReach || Reach > MaxReach))
+		{
+			const float ClampedReach = FMath::Clamp(Reach, MinReach, MaxReach);
+			ClampedTarget = RootTransform.GetLocation() + (ToTarget / Reach) * ClampedReach;
+		}
+		else if (Reach <= KINDA_SMALL_NUMBER)
 		{
 			return false;
 		}
@@ -99,16 +112,19 @@ namespace
 		const FQuat PreJointRot = JointTransform.GetRotation();
 		const FQuat PreEndRot = EndTransform.GetRotation();
 		AnimationCore::SolveTwoBoneIK(RootTransform, JointTransform, EndTransform,
-			JointTarget, EffectorTarget, false, 1.0, 1.0);
+			JointTarget, ClampedTarget, false, 1.0, 1.0);
 		if (bApplyEffectorRotation)
 		{
-			EndTransform.SetRotation(EffectorRotation.Quaternion());
+			EndTransform.SetRotation(EffectorRotation.Quaternion().GetNormalized());
 		}
 		else
 		{
 			// Keep wrist/hand naturally aligned with the solved forearm delta so hands never twist backwards.
-			const FQuat DeltaJoint = JointTransform.GetRotation() * PreJointRot.Inverse();
-			EndTransform.SetRotation((DeltaJoint * PreEndRot).GetNormalized());
+			const FQuat DeltaJoint = (JointTransform.GetRotation() * PreJointRot.Inverse()).GetNormalized();
+			if (!DeltaJoint.ContainsNaN())
+			{
+				EndTransform.SetRotation((DeltaJoint * PreEndRot).GetNormalized());
+			}
 		}
 		const TArray<FBoneTransform, TInlineAllocator<3>> BoneTransforms = {
 			FBoneTransform(RootIndex, RootTransform),
@@ -168,6 +184,18 @@ namespace
 				// the torso stays upright. Keep the seated gaze neutral by removing only
 				// that head-to-neck kink; the unseated animation remains untouched.
 				LevelSeatedHead(Output);
+			}
+			else if (MeleePoseTargets.bEnabled)
+			{
+				if (MeleePoseTargets.bUseSupportHand)
+				{
+					SolvePoseLimb(Output, TEXT("upperarm_l"), TEXT("lowerarm_l"), TEXT("hand_l"),
+						MeleePoseTargets.LeftElbowPole, MeleePoseTargets.LeftHandTarget,
+						MeleePoseTargets.LeftHandRotation, MeleePoseTargets.bOverrideLeftHandRotation);
+				}
+				SolvePoseLimb(Output, TEXT("upperarm_r"), TEXT("lowerarm_r"), TEXT("hand_r"),
+					MeleePoseTargets.RightElbowPole, MeleePoseTargets.RightHandTarget,
+					MeleePoseTargets.RightHandRotation, MeleePoseTargets.bOverrideRightHandRotation);
 			}
 			else if (WeaponPoseTargets.bEnabled)
 			{
@@ -237,6 +265,11 @@ namespace
 			WeaponPoseTargets = Targets;
 		}
 
+		void SetMeleePoseTargets(const FCountyWeaponPoseTargets& Targets)
+		{
+			MeleePoseTargets = Targets;
+		}
+
 		void SetPhonePoseTargets(const FCountyWeaponPoseTargets& Targets)
 		{
 			PhonePoseTargets = Targets;
@@ -273,6 +306,7 @@ namespace
 		FAnimNode_RetargetPoseFromMesh* Node = nullptr;
 		FCountyVehicleSeatPoseTargets SeatPoseTargets;
 		FCountyWeaponPoseTargets WeaponPoseTargets;
+		FCountyWeaponPoseTargets MeleePoseTargets;
 		FCountyWeaponPoseTargets PhonePoseTargets;
 		bool bNormalizeHandScale = true;
 		float NormalizedHandScale = 0.88f;
@@ -297,6 +331,11 @@ void UCountyCharacterRetargetAnimInstance::SetVehicleSeatPoseTargets(const FCoun
 void UCountyCharacterRetargetAnimInstance::SetWeaponPoseTargets(const FCountyWeaponPoseTargets& Targets)
 {
 	GetProxyOnGameThread<FCountyCharacterRetargetAnimInstanceProxy>().SetWeaponPoseTargets(Targets);
+}
+
+void UCountyCharacterRetargetAnimInstance::SetMeleePoseTargets(const FCountyWeaponPoseTargets& Targets)
+{
+	GetProxyOnGameThread<FCountyCharacterRetargetAnimInstanceProxy>().SetMeleePoseTargets(Targets);
 }
 
 void UCountyCharacterRetargetAnimInstance::SetPhonePoseTargets(const FCountyWeaponPoseTargets& Targets)

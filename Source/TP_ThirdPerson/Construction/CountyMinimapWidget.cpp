@@ -4,17 +4,36 @@
 #include "Quests/CountyQuestSubsystem.h"
 
 #include "Blueprint/WidgetTree.h"
+#include "CollisionQueryParams.h"
+#include "Combat/CountyHealthComponent.h"
+#include "Combat/CountyPoliceController.h"
 #include "Combat/CountyPoliceDispatchSubsystem.h"
 #include "Combat/CountyRadioBroadcastSubsystem.h"
 #include "Components/Border.h"
 #include "Components/SizeBox.h"
 #include "Construction/CountyConstructionSubsystem.h"
+#include "Engine/HitResult.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Layout/Clipping.h"
+#include "Rendering/DrawElementTypes.h"
 #include "Rendering/DrawElements.h"
+#include "Rendering/RenderingCommon.h"
 #include "Styling/CoreStyle.h"
+#include "Styling/SlateBrush.h"
+
+namespace
+{
+	struct FPoliceMapUnit
+	{
+		FVector WorldLocation = FVector::ZeroVector;
+		float YawDeg = 0.0f;
+		bool bCruiser = false;
+		bool bAlerted = false;
+	};
+}
 
 void UCountyMinimapWidget::EnsureRootWidget()
 {
@@ -105,6 +124,8 @@ int32 UCountyMinimapWidget::NativePaint(
 
 	const FSlateBrush* WhiteBrush = FCoreStyle::Get().GetBrush("GenericWhiteBox");
 	const FSlateFontInfo SmallFont = FCoreStyle::GetDefaultFontStyle("Bold", bFullCountyMap ? 10 : 8);
+	const FSlateRenderTransform& MapRenderTransform = AllottedGeometry.GetAccumulatedRenderTransform();
+	const FSlateResourceHandle& WhiteResource = WhiteBrush->GetRenderingResource();
 
 	// 1. Background & Frame
 	FSlateDrawElement::MakeBox(
@@ -118,9 +139,9 @@ int32 UCountyMinimapWidget::NativePaint(
 	APawn* Pawn = PC ? PC->GetPawn() : nullptr;
 	const FVector PlayerPos = Pawn ? Pawn->GetActorLocation() : FVector(-23750.0f, 1650.0f, 585.0f);
 	const float PlayerYaw = Pawn ? Pawn->GetActorRotation().Yaw : 180.0f;
+	const double RealTimeSec = World ? World->GetRealTimeSeconds() : 0.0;
 
-	// World-to-widget projection (North = -Y? Note in county layout, +Y=North Midtown(14000), -Y=South Industrial(-12000), -X=West TownHall(-26400), +X=East Range(20000)!)
-	// Put +X East to the right, +Y North upward on screen -> MapX = +X, MapY = -Y!
+	// World-to-widget projection (+X East right, +Y North up -> MapX = +X, MapY = -Y)
 	const FVector2D WorldCenter = bFullCountyMap ? FVector2D(-8000.0f, 1000.0f) : FVector2D(PlayerPos.X, PlayerPos.Y);
 	const float HalfSpanCm = bFullCountyMap ? 32000.0f : 14500.0f;
 
@@ -147,6 +168,104 @@ int32 UCountyMinimapWidget::NativePaint(
 			OutDrawElements, Layer,
 			AllottedGeometry.ToPaintGeometry(FVector2D(FMath::Max(2.0f, BoxSz.X), FMath::Max(2.0f, BoxSz.Y)), FSlateLayoutTransform(TopLeft)),
 			WhiteBrush, ESlateDrawEffect::None, Col);
+	};
+
+	auto DrawCircleDot = [&](const FVector2D& CenterPx, const float RadiusPx, const FLinearColor& Color, const int32 Layer)
+	{
+		if (RadiusPx <= 0.5f)
+		{
+			return;
+		}
+		constexpr int32 Segments = 14;
+		TArray<FSlateVertex> Verts;
+		TArray<SlateIndex> Indices;
+		Verts.Reserve(Segments + 1);
+		Indices.Reserve(Segments * 3);
+
+		const FColor VertexCol = Color.ToFColor(true);
+		const FVector2f Center2f(CenterPx);
+		const FVector2f UV(0.5f, 0.5f);
+		Verts.Add(FSlateVertex::Make<ESlateVertexRounding::Disabled>(MapRenderTransform, Center2f, UV, VertexCol));
+		for (int32 i = 0; i < Segments; ++i)
+		{
+			const float Angle = (static_cast<float>(i) / static_cast<float>(Segments)) * UE_TWO_PI;
+			const FVector2f RimPt(
+				Center2f.X + FMath::Cos(Angle) * RadiusPx,
+				Center2f.Y + FMath::Sin(Angle) * RadiusPx);
+			Verts.Add(FSlateVertex::Make<ESlateVertexRounding::Disabled>(MapRenderTransform, RimPt, UV, VertexCol));
+		}
+		for (int32 i = 0; i < Segments; ++i)
+		{
+			const SlateIndex NextIdx = static_cast<SlateIndex>(((i + 1) % Segments) + 1);
+			Indices.Add(0);
+			Indices.Add(static_cast<SlateIndex>(i + 1));
+			Indices.Add(NextIdx);
+		}
+		FSlateDrawElement::MakeCustomVerts(
+			OutDrawElements, static_cast<uint32>(Layer), WhiteResource,
+			Verts, Indices, nullptr, 0, 0, ESlateDrawEffect::None);
+	};
+
+	auto DrawVisionCone = [&](
+		const FVector& OriginWorld,
+		const float YawDeg,
+		const float RangeCm,
+		const float HalfAngleDeg,
+		const FLinearColor& InnerCol,
+		const FLinearColor& EdgeCol,
+		const int32 Layer)
+	{
+		const FVector2D OriginPx = WorldToLocal(OriginWorld.X, OriginWorld.Y);
+		const FVector2D RangePxVec = WorldSizeToLocal(RangeCm, RangeCm);
+		const float MaxPxRadius = FMath::Max(RangePxVec.X, RangePxVec.Y);
+		if (OriginPx.X + MaxPxRadius < -8.0f || OriginPx.Y + MaxPxRadius < -8.0f ||
+			OriginPx.X - MaxPxRadius > Size.X + 8.0f || OriginPx.Y - MaxPxRadius > Size.Y + 8.0f)
+		{
+			return;
+		}
+
+		constexpr int32 ArcSegments = 16;
+		TArray<FSlateVertex> Verts;
+		TArray<SlateIndex> Indices;
+		TArray<FVector2D> OutlinePts;
+		Verts.Reserve(ArcSegments + 2);
+		Indices.Reserve(ArcSegments * 3);
+		OutlinePts.Reserve(ArcSegments + 3);
+
+		const FColor InnerFColor = InnerCol.ToFColor(true);
+		const FLinearColor OuterFade(InnerCol.R, InnerCol.G, InnerCol.B, InnerCol.A * 0.25f);
+		const FColor OuterFColor = OuterFade.ToFColor(true);
+		const FVector2f UV(0.5f, 0.5f);
+
+		Verts.Add(FSlateVertex::Make<ESlateVertexRounding::Disabled>(MapRenderTransform, FVector2f(OriginPx), UV, InnerFColor));
+		OutlinePts.Add(OriginPx);
+
+		for (int32 i = 0; i <= ArcSegments; ++i)
+		{
+			const float Alpha = static_cast<float>(i) / static_cast<float>(ArcSegments);
+			const float WorldAngleDeg = YawDeg + FMath::Lerp(-HalfAngleDeg, HalfAngleDeg, Alpha);
+			const float Rad = FMath::DegreesToRadians(WorldAngleDeg);
+			const FVector2D TipPx = WorldToLocal(
+				OriginWorld.X + FMath::Cos(Rad) * RangeCm,
+				OriginWorld.Y + FMath::Sin(Rad) * RangeCm);
+			Verts.Add(FSlateVertex::Make<ESlateVertexRounding::Disabled>(MapRenderTransform, FVector2f(TipPx), UV, OuterFColor));
+			OutlinePts.Add(TipPx);
+		}
+		OutlinePts.Add(OriginPx);
+
+		for (int32 i = 0; i < ArcSegments; ++i)
+		{
+			Indices.Add(0);
+			Indices.Add(static_cast<SlateIndex>(i + 1));
+			Indices.Add(static_cast<SlateIndex>(i + 2));
+		}
+
+		FSlateDrawElement::MakeCustomVerts(
+			OutDrawElements, static_cast<uint32>(Layer), WhiteResource,
+			Verts, Indices, nullptr, 0, 0, ESlateDrawEffect::None);
+		FSlateDrawElement::MakeLines(
+			OutDrawElements, Layer + 1, AllottedGeometry.ToPaintGeometry(),
+			OutlinePts, ESlateDrawEffect::None, EdgeCol, true, bFullCountyMap ? 1.25f : 1.0f);
 	};
 
 	// 2. County Road Network
@@ -222,12 +341,177 @@ int32 UCountyMinimapWidget::NativePaint(
 		AllottedGeometry.ToPaintGeometry(FVector2D(60.0f, 16.0f), FSlateLayoutTransform(THPos + FVector2D(7.0f, -6.0f))),
 		TEXT("TOWN HALL"), SmallFont, ESlateDrawEffect::None, FLinearColor(1.0f, 0.86f, 0.25f, 1.0f));
 
-	// 6. Sheriff Cruisers
-	if (const UCountyPoliceDispatchSubsystem* Police = World ? World->GetSubsystem<UCountyPoliceDispatchSubsystem>() : nullptr)
+	// 6. Active Police Officers & Sheriff Cruisers (flashing Blue/Red dots + directional vision cones)
+	if (World)
 	{
-		for (const FVector& CLoc : Police->GetActiveCruiserLocations())
+		const UCountyPoliceDispatchSubsystem* Police = World->GetSubsystem<UCountyPoliceDispatchSubsystem>();
+		const ECountyTrafficStopState StopState = Police ? Police->GetTrafficStopState() : ECountyTrafficStopState::None;
+		const bool bGlobalPursuit = Police && (
+			Police->GetWantedLevel() > 0 ||
+			StopState == ECountyTrafficStopState::HostileShootout ||
+			StopState == ECountyTrafficStopState::Evading);
+		const bool bTrafficStopActive = StopState == ECountyTrafficStopState::PullOverOrdered ||
+			StopState == ECountyTrafficStopState::OfficerApproaching;
+
+		auto HasPlayerLOSInCone = [&](const FVector& UnitLoc, const float UnitYawDeg, const float RangeCm, const float HalfAngleDeg, const AActor* IgnoreActor) -> bool
 		{
-			DrawWorldBox(CLoc.X, CLoc.Y, 800.0f, 800.0f, FLinearColor(1.0f, 0.22f, 0.22f, 1.0f), BaseLayer + 6);
+			if (!IsValid(Pawn))
+			{
+				return false;
+			}
+			const FVector ToPlayer2D(PlayerPos.X - UnitLoc.X, PlayerPos.Y - UnitLoc.Y, 0.0f);
+			const float DistSq = ToPlayer2D.SizeSquared2D();
+			if (DistSq > RangeCm * RangeCm || DistSq < 1.0f)
+			{
+				return false;
+			}
+			const float Rad = FMath::DegreesToRadians(UnitYawDeg);
+			const FVector Fwd2D(FMath::Cos(Rad), FMath::Sin(Rad), 0.0f);
+			const float CosHalf = FMath::Cos(FMath::DegreesToRadians(HalfAngleDeg));
+			if (FVector::DotProduct(Fwd2D, ToPlayer2D.GetSafeNormal2D()) < CosHalf)
+			{
+				return false;
+			}
+			FCollisionQueryParams LOSParams(SCENE_QUERY_STAT(CountyMinimapPoliceLOS), true);
+			if (IsValid(IgnoreActor))
+			{
+				LOSParams.AddIgnoredActor(IgnoreActor);
+			}
+			FHitResult Hit;
+			const FVector Start = UnitLoc + FVector(0.0f, 0.0f, 80.0f);
+			const FVector End = PlayerPos + FVector(0.0f, 0.0f, 60.0f);
+			const bool bBlocked = World->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, LOSParams) &&
+				Hit.GetActor() != Pawn;
+			return !bBlocked;
+		};
+
+		TArray<FPoliceMapUnit> PoliceUnits;
+
+		// 6a. Dispatched Sheriff Officers (on foot)
+		for (TActorIterator<ACountyPoliceController> It(World); It; ++It)
+		{
+			ACountyPoliceController* Ctrl = *It;
+			if (!IsValid(Ctrl))
+			{
+				continue;
+			}
+			APawn* OfficerPawn = Ctrl->GetPawn();
+			if (!IsValid(OfficerPawn) || OfficerPawn->IsHidden())
+			{
+				continue;
+			}
+			if (const UCountyHealthComponent* Health = OfficerPawn->FindComponentByClass<UCountyHealthComponent>();
+				Health && Health->IsDead())
+			{
+				continue;
+			}
+			const FVector Loc = OfficerPawn->GetActorLocation();
+			const float YawDeg = OfficerPawn->GetActorRotation().Yaw;
+			const bool bHasTarget = IsValid(Ctrl->GetTargetSuspect());
+			const bool bAlerted = bGlobalPursuit || bHasTarget ||
+				HasPlayerLOSInCone(Loc, YawDeg, 4600.0f, 55.0f, OfficerPawn);
+			PoliceUnits.Add({ Loc, YawDeg, false, bAlerted });
+		}
+
+		// 6b. Active Sheriff Patrol / Traffic-Stop Cruisers (with exact forward yaw)
+		for (TActorIterator<AActor> It(World); It; ++It)
+		{
+			AActor* Actor = *It;
+			if (!IsValid(Actor) || Actor->IsHidden())
+			{
+				continue;
+			}
+			const USceneComponent* RootComp = Actor->GetRootComponent();
+			if (!RootComp || RootComp->GetFName() != TEXT("CruiserRoot"))
+			{
+				continue;
+			}
+			const FVector Loc = Actor->GetActorLocation();
+			const float YawDeg = Actor->GetActorRotation().Yaw;
+			const bool bAlerted = bGlobalPursuit || bTrafficStopActive ||
+				HasPlayerLOSInCone(Loc, YawDeg, 5600.0f, 55.0f, Actor);
+			PoliceUnits.Add({ Loc, YawDeg, true, bAlerted });
+		}
+
+		// 6c. Fallback for any cruiser reported by subsystem without a CruiserRoot match
+		if (Police)
+		{
+			for (const FVector& CLoc : Police->GetActiveCruiserLocations())
+			{
+				bool bMatched = false;
+				for (const FPoliceMapUnit& Existing : PoliceUnits)
+				{
+					if (Existing.bCruiser && FVector::DistSquared2D(Existing.WorldLocation, CLoc) <= FMath::Square(250.0f))
+					{
+						bMatched = true;
+						break;
+					}
+				}
+				if (!bMatched)
+				{
+					const float FallbackYaw = IsValid(Pawn)
+						? (PlayerPos - CLoc).Rotation().Yaw
+						: 0.0f;
+					PoliceUnits.Add({ CLoc, FallbackYaw, true, bGlobalPursuit || bTrafficStopActive });
+				}
+			}
+		}
+
+		// Draw vision cones underneath dots, then crisp flashing Blue & Red dots on top
+		const FLinearColor SirenRed(1.0f, 0.12f, 0.14f, 1.0f);
+		const FLinearColor SirenBlue(0.12f, 0.50f, 1.0f, 1.0f);
+		const FLinearColor PatrolConeFill(0.12f, 0.65f, 1.0f, 0.28f);
+		const FLinearColor PatrolConeEdge(0.28f, 0.88f, 1.0f, 0.72f);
+		const FLinearColor AlertConeFill(1.0f, 0.24f, 0.08f, 0.36f);
+		const FLinearColor AlertConeEdge(1.0f, 0.48f, 0.14f, 0.88f);
+
+		for (int32 UnitIdx = 0; UnitIdx < PoliceUnits.Num(); ++UnitIdx)
+		{
+			const FPoliceMapUnit& Unit = PoliceUnits[UnitIdx];
+			const float HalfAngleDeg = Unit.bAlerted ? 60.0f : 45.0f;
+			const float RangeCm = Unit.bAlerted
+				? (Unit.bCruiser ? 5800.0f : 4800.0f)
+				: (Unit.bCruiser ? 4600.0f : 3800.0f);
+			DrawVisionCone(
+				Unit.WorldLocation,
+				Unit.YawDeg,
+				RangeCm,
+				HalfAngleDeg,
+				Unit.bAlerted ? AlertConeFill : PatrolConeFill,
+				Unit.bAlerted ? AlertConeEdge : PatrolConeEdge,
+				BaseLayer + 5);
+
+			const FVector2D UnitPx = WorldToLocal(Unit.WorldLocation.X, Unit.WorldLocation.Y);
+			if (UnitPx.X < -16.0f || UnitPx.Y < -16.0f || UnitPx.X > Size.X + 16.0f || UnitPx.Y > Size.Y + 16.0f)
+			{
+				continue;
+			}
+
+			// Alternate Red/Blue siren phase using real-time seconds
+			const double FlashRateHz = Unit.bAlerted ? 5.5 : 2.8;
+			const bool bPhaseRed = FMath::Fmod(RealTimeSec * FlashRateHz + static_cast<double>(UnitIdx) * 0.37, 1.0) < 0.5;
+			const FLinearColor PrimaryCol = bPhaseRed ? SirenRed : SirenBlue;
+			const FLinearColor SecondaryCol = bPhaseRed ? SirenBlue : SirenRed;
+			const float DotRadius = Unit.bCruiser
+				? (bFullCountyMap ? 6.5f : 5.2f)
+				: (bFullCountyMap ? 5.0f : 4.2f);
+
+			// Pulsing siren halo + dark crisp rim + bright alternating dot
+			DrawCircleDot(UnitPx, DotRadius + 3.0f, FLinearColor(PrimaryCol.R, PrimaryCol.G, PrimaryCol.B, 0.32f), BaseLayer + 7);
+			DrawCircleDot(UnitPx, DotRadius + 1.2f, FLinearColor(0.03f, 0.04f, 0.06f, 0.92f), BaseLayer + 7);
+			DrawCircleDot(UnitPx, DotRadius, PrimaryCol, BaseLayer + 8);
+
+			// Cruisers display subtle opposite-phase side strobe pip so B/R identity reads immediately
+			if (Unit.bCruiser)
+			{
+				const float Rad = FMath::DegreesToRadians(Unit.YawDeg);
+				const FVector2D RightPx(FMath::Sin(Rad), FMath::Cos(Rad));
+				DrawCircleDot(UnitPx + RightPx * (DotRadius * 0.95f), DotRadius * 0.48f, SecondaryCol, BaseLayer + 8);
+			}
+			else
+			{
+				DrawCircleDot(UnitPx, DotRadius * 0.36f, FLinearColor(1.0f, 1.0f, 1.0f, 0.85f), BaseLayer + 8);
+			}
 		}
 	}
 
@@ -237,18 +521,18 @@ int32 UCountyMinimapWidget::NativePaint(
 	const FVector2D FwdDir(FMath::Cos(Rad), -FMath::Sin(Rad));
 	TArray<FVector2D> ArrowPts = { PPos, PPos + FwdDir * (bFullCountyMap ? 16.0f : 13.0f) };
 	FSlateDrawElement::MakeLines(
-		OutDrawElements, BaseLayer + 8, AllottedGeometry.ToPaintGeometry(),
+		OutDrawElements, BaseLayer + 9, AllottedGeometry.ToPaintGeometry(),
 		ArrowPts, ESlateDrawEffect::None, FLinearColor(0.25f, 1.0f, 0.95f, 1.0f), true, 2.5f);
 	FSlateDrawElement::MakeBox(
-		OutDrawElements, BaseLayer + 9,
+		OutDrawElements, BaseLayer + 10,
 		AllottedGeometry.ToPaintGeometry(FVector2D(8.0f, 8.0f), FSlateLayoutTransform(PPos - FVector2D(4.0f, 4.0f))),
 		WhiteBrush, ESlateDrawEffect::None, FLinearColor::White);
 
 	// Legend Header
 	FSlateDrawElement::MakeText(
-		OutDrawElements, BaseLayer + 10,
+		OutDrawElements, BaseLayer + 11,
 		AllottedGeometry.ToPaintGeometry(FVector2D(Size.X, 18.0f), FSlateLayoutTransform(FVector2D(6.0f, 4.0f))),
-		bFullCountyMap ? TEXT("ENTERPRISE COUNTY MAP [M] · Gold:Town Hall  Cyan:Guns  Orange:For Sale($10k)  Green:Owned  Trucks:Live")
+		bFullCountyMap ? TEXT("ENTERPRISE COUNTY MAP [M] · Gold:Town Hall  Cyan:Guns  Orange:For Sale($10k)  Green:Owned  Police:B/R Cones")
 		               : TEXT("COUNTY RADAR [M]"),
 		SmallFont, ESlateDrawEffect::None, FLinearColor(0.85f, 0.93f, 1.0f, 0.92f));
 
@@ -274,7 +558,7 @@ int32 UCountyMinimapWidget::NativePaint(
 				continue;
 			}
 			UsedLocations.Add(Cell);
-			FSlateDrawElement::MakeText(OutDrawElements, BaseLayer + 11,
+			FSlateDrawElement::MakeText(OutDrawElements, BaseLayer + 12,
 				AllottedGeometry.ToPaintGeometry(FVector2D(14, 18), FSlateLayoutTransform(Pos - FVector2D(4, 9))),
 				Marker.Label, MarkerFont, ESlateDrawEffect::None,
 				Marker.bDiscovery ? FLinearColor(0.40f, 0.93f, 1.0f) : FLinearColor(1.0f, 0.80f, 0.22f));
@@ -282,5 +566,5 @@ int32 UCountyMinimapWidget::NativePaint(
 	}
 
 	OutDrawElements.PopClip();
-	return BaseLayer + 12;
+	return BaseLayer + 13;
 }

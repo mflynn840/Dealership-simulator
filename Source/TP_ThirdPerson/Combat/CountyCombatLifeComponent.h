@@ -9,6 +9,7 @@
 class UCountyHealthComponent;
 class UAnimSequenceBase;
 class USkeletalMeshComponent;
+class UStaticMeshComponent;
 
 UENUM(BlueprintType)
 enum class ECountyCombatLifeState : uint8
@@ -26,6 +27,7 @@ class TP_THIRDPERSON_API UCountyCombatLifeComponent : public UActorComponent
 public:
 	UCountyCombatLifeComponent();
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	/** The collision rig used by projectile contact and local hit presentation. */
@@ -70,7 +72,18 @@ private:
 	TWeakObjectPtr<USkeletalMeshComponent> VisibleCharacterMesh;
 	FTransform InitialTransform;
 	FTransform MeshRelativeTransform;
+	FTransform DeathBaseMeshTransform;
+	FVector LastDeathDirection = FVector(-1.0f, 0.0f, 0.0f);
 	FTimerHandle RespawnTimer;
+	FTimerHandle DeathFallTimer;
+	FTimerHandle BloodPoolTimer;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> BloodPoolComponents;
+	float DeathTipProgress = 0.0f;
+	float DeathTipSign = -1.0f;
+	bool bDeathTippedOver = false;
+	float BloodPoolExpandProgress = 0.0f;
+	FVector BloodPoolTargetScale = FVector(1.35f, 1.15f, 0.008f);
 	double NextHitReactionTime = 0.0;
 	uint32 InjurySequence = 0;
 	FName PersistentNpcId;
@@ -85,5 +98,9 @@ private:
 	void OnRep_LifeState();
 
 	void StartDeathPresentation();
+	void StepDeathTipOver();
+	void SpawnBloodPool();
+	void StepBloodPoolExpand();
+	void ClearBloodPool();
 	void RestoreAlivePresentation();
 };

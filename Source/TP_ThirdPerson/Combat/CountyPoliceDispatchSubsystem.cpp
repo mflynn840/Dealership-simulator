@@ -208,8 +208,10 @@ void UCountyPoliceDispatchSubsystem::Deinitialize()
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(DispatchMonitorTimer);
+		World->GetTimerManager().ClearTimer(CruiserDriveTimer);
 		World->GetTimerManager().ClearTimer(TrafficMonitorTimer);
 	}
+	ActiveCruisers.Reset();
 	Super::Deinitialize();
 }
 
@@ -300,7 +302,11 @@ void UCountyPoliceDispatchSubsystem::HandleIncidentReported(const FCountyInciden
 	CurrentSuspect = Suspect;
 	EvasionSeconds = 0.0f;
 	const bool bFatal = IncidentEvent.Kind == TEXT("firearm_death");
-	WantedLevel = FMath::Clamp(WantedLevel + (bFatal ? 2 : 1), 1, 3);
+	const APawn* VictimPawn = Cast<APawn>(IncidentEvent.Victim);
+	const bool bPvPIncident = VictimPawn && VictimPawn->IsPlayerControlled()
+		&& IsValid(Suspect) && Suspect != VictimPawn;
+	const int32 DesiredBump = bFatal ? 2 : 1;
+	WantedLevel = FMath::Clamp(FMath::Max(WantedLevel + DesiredBump, (bPvPIncident && bFatal) ? 2 : 1), 1, 3);
 	BroadcastWantedState();
 
 	int32 LivingOfficers = 0;
@@ -311,8 +317,16 @@ void UCountyPoliceDispatchSubsystem::HandleIncidentReported(const FCountyInciden
 			++LivingOfficers;
 		}
 	}
+	int32 PendingInCruisers = 0;
+	for (const FCountyActiveCruiser& Unit : ActiveCruisers)
+	{
+		if (Unit.Actor.IsValid() && !Unit.bArrived)
+		{
+			PendingInCruisers += Unit.PendingOfficers;
+		}
+	}
 	const int32 DesiredOfficers = WantedLevel >= 2 ? 3 : 2;
-	const int32 SpawnCount = FMath::Max(0, DesiredOfficers - LivingOfficers);
+	const int32 SpawnCount = FMath::Max(0, DesiredOfficers - (LivingOfficers + PendingInCruisers));
 	if (SpawnCount > 0)
 	{
 		DispatchSquadAround(IncidentEvent.Location, Suspect, SpawnCount);
@@ -321,44 +335,118 @@ void UCountyPoliceDispatchSubsystem::HandleIncidentReported(const FCountyInciden
 	if (!World->GetTimerManager().IsTimerActive(DispatchMonitorTimer))
 	{
 		World->GetTimerManager().SetTimer(
-			DispatchMonitorTimer, this, &UCountyPoliceDispatchSubsystem::TickDispatchMonitor, 0.35f, true);
+			DispatchMonitorTimer, this, &UCountyPoliceDispatchSubsystem::TickDispatchMonitor, 0.28f, true);
+	}
+	if (!World->GetTimerManager().IsTimerActive(CruiserDriveTimer))
+	{
+		World->GetTimerManager().SetTimer(
+			CruiserDriveTimer, this, &UCountyPoliceDispatchSubsystem::TickCruiserDriving, 0.033f, true);
 	}
 }
 
-void UCountyPoliceDispatchSubsystem::DispatchSquadAround(const FVector& IncidentLocation, AActor* Suspect, const int32 OfficerCount)
+FVector UCountyPoliceDispatchSubsystem::FindGroundedRoadSpawn(
+	const FVector& Anchor,
+	const float MinDistCm,
+	const float MaxDistCm,
+	const FVector& PreferredDir) const
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return Anchor + PreferredDir.GetSafeNormal2D() * MinDistCm;
+	}
+	const FVector BaseDir = PreferredDir.IsNearlyZero() ? FVector::ForwardVector : PreferredDir.GetSafeNormal2D();
+	FVector BestRoadPos = FVector::ZeroVector;
+	bool bFoundRoad = false;
+	FVector BestFlatPos = FVector::ZeroVector;
+	bool bFoundFlat = false;
+	float BestRoadScore = -MAX_flt;
+
+	// Sample 12 bearings between 300-500 ft (9,000-15,000 cm), preferring real grounded roads with clear sky above.
+	static const float AngleOffsetsDeg[] = { 0.f, 25.f, -25.f, 55.f, -55.f, 90.f, -90.f, 125.f, -125.f, 155.f, -155.f, 180.f };
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(CountyPoliceRoadSpawn), true);
+	for (const float OffsetDeg : AngleOffsetsDeg)
+	{
+		const FVector Dir = BaseDir.RotateAngleAxis(OffsetDeg, FVector::UpVector).GetSafeNormal2D();
+		for (const float Dist : { FMath::Lerp(MinDistCm, MaxDistCm, 0.35f), FMath::Lerp(MinDistCm, MaxDistCm, 0.85f) })
+		{
+			const FVector ProbeXY = Anchor + Dir * Dist;
+			FHitResult Hit;
+			if (!World->LineTraceSingleByChannel(Hit, ProbeXY + FVector(0.f, 0.f, 6000.f), ProbeXY - FVector(0.f, 0.f, 6000.f), ECC_WorldStatic, Params))
+			{
+				continue;
+			}
+			if (Hit.ImpactNormal.Z < 0.85f)
+			{
+				continue;
+			}
+			// Ensure clear headroom above the spawn spot so we never spawn inside buildings or under roofs.
+			FHitResult CeilingHit;
+			if (World->LineTraceSingleByChannel(CeilingHit, Hit.ImpactPoint + FVector(0.f, 0.f, 45.f), Hit.ImpactPoint + FVector(0.f, 0.f, 420.f), ECC_WorldStatic, Params))
+			{
+				continue;
+			}
+			const FString ActorName = Hit.GetActor() ? Hit.GetActor()->GetName() : FString();
+			const FString CompName = Hit.GetComponent() ? Hit.GetComponent()->GetName() : FString();
+			const FString Combined = (ActorName + TEXT(" ") + CompName).ToLower();
+			const bool bIsRoad = Combined.Contains(TEXT("road")) || Combined.Contains(TEXT("highway"))
+				|| Combined.Contains(TEXT("street")) || Combined.Contains(TEXT("asphalt"))
+				|| Combined.Contains(TEXT("avenue")) || Combined.Contains(TEXT("lane"))
+				|| Combined.Contains(TEXT("pavement")) || Combined.Contains(TEXT("drive"));
+			if (bIsRoad)
+			{
+				const float AlignmentBonus = 180.0f - FMath::Abs(OffsetDeg);
+				if (AlignmentBonus > BestRoadScore)
+				{
+					BestRoadScore = AlignmentBonus;
+					BestRoadPos = Hit.ImpactPoint;
+					bFoundRoad = true;
+				}
+			}
+			else if (!bFoundFlat)
+			{
+				BestFlatPos = Hit.ImpactPoint;
+				bFoundFlat = true;
+			}
+		}
+	}
+	if (bFoundRoad)
+	{
+		return BestRoadPos;
+	}
+	if (bFoundFlat)
+	{
+		return BestFlatPos;
+	}
+	return ResolveGroundLocation(Anchor + BaseDir * MinDistCm);
+}
+
+void UCountyPoliceDispatchSubsystem::SpawnOfficersExitingCruiser(AActor* Cruiser, AActor* Suspect, const int32 OfficerCount)
 {
 	UWorld* World = GetWorld();
 	UClass* OfficerClass = LoadClass<ATP_ThirdPersonCharacter>(nullptr, SheriffCharClassPath);
 	UCountyFirearmDefinition* HandgunDef = LoadObject<UCountyFirearmDefinition>(nullptr, SheriffHandgunPath);
 	UCountyFirearmDefinition* RifleDef = LoadObject<UCountyFirearmDefinition>(nullptr, SheriffRiflePath);
-	if (!World || !OfficerClass)
+	if (!World || !OfficerClass || !IsValid(Cruiser))
 	{
 		return;
 	}
 
-	const FVector Anchor = IsValid(Suspect) ? Suspect->GetActorLocation() : IncidentLocation;
-	const float BaseAngleDeg = FMath::FRandRange(0.0f, 360.0f);
-	const FVector CruiserDir(FMath::Cos(FMath::DegreesToRadians(BaseAngleDeg)), FMath::Sin(FMath::DegreesToRadians(BaseAngleDeg)), 0.0f);
-	const FVector CruiserPos = ResolveGroundLocation(Anchor + CruiserDir * 2400.0f);
-	if (DispatchedCruisers.Num() < 2)
-	{
-		const FRotator CruiserYaw(0.0f, (-CruiserDir).Rotation().Yaw, 0.0f);
-		if (AActor* Cruiser = SpawnCruiserProp(World, CruiserPos, CruiserYaw, RedLights, BlueLights))
-		{
-			DispatchedCruisers.Add(Cruiser);
-		}
-	}
+	const FVector Anchor = IsValid(Suspect) ? Suspect->GetActorLocation() : Cruiser->GetActorLocation();
+	const FVector Right = Cruiser->GetActorRightVector().GetSafeNormal2D();
+	const FVector Fwd = Cruiser->GetActorForwardVector().GetSafeNormal2D();
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 
 	for (int32 Index = 0; Index < OfficerCount; ++Index)
 	{
-		const float OffsetAngle = BaseAngleDeg + (Index - 0.5f) * 24.0f;
-		const FVector OffsetDir(FMath::Cos(FMath::DegreesToRadians(OffsetAngle)), FMath::Sin(FMath::DegreesToRadians(OffsetAngle)), 0.0f);
-		const FVector SpawnLoc = ResolveGroundLocation(Anchor + OffsetDir * 2150.0f) + FVector(0.0f, 0.0f, 95.0f);
-		const FRotator SpawnRot(0.0f, (Anchor - SpawnLoc).Rotation().Yaw, 0.0f);
+		const float SideSign = (Index % 2 == 0) ? -1.0f : 1.0f;
+		const float Longitudinal = (Index >= 2) ? -135.0f : -15.0f;
+		const FVector DoorPos = ResolveGroundLocation(
+			Cruiser->GetActorLocation() + Right * (SideSign * 155.0f) + Fwd * Longitudinal) + FVector(0.0f, 0.0f, 95.0f);
+		const FRotator SpawnRot(0.0f, (Anchor - DoorPos).Rotation().Yaw, 0.0f);
 
-		FActorSpawnParameters SpawnParams;
-		SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-		ATP_ThirdPersonCharacter* Deputy = World->SpawnActor<ATP_ThirdPersonCharacter>(OfficerClass, SpawnLoc, SpawnRot, SpawnParams);
+		ATP_ThirdPersonCharacter* Deputy = World->SpawnActor<ATP_ThirdPersonCharacter>(OfficerClass, DoorPos, SpawnRot, SpawnParams);
 		if (!Deputy)
 		{
 			continue;
@@ -373,7 +461,7 @@ void UCountyPoliceDispatchSubsystem::DispatchSquadAround(const FVector& Incident
 			Appearance->ApplyCustomizationIndices(0, 0, 7, 3, 2, 1, 5, false, 0);
 		}
 
-		ACountyPoliceController* AI = World->SpawnActor<ACountyPoliceController>(ACountyPoliceController::StaticClass(), SpawnLoc, SpawnRot);
+		ACountyPoliceController* AI = World->SpawnActor<ACountyPoliceController>(ACountyPoliceController::StaticClass(), DoorPos, SpawnRot);
 		if (AI)
 		{
 			AI->Possess(Deputy);
@@ -383,7 +471,7 @@ void UCountyPoliceDispatchSubsystem::DispatchSquadAround(const FVector& Incident
 		UCountyFirearmDefinition* ChosenDef = (WantedLevel >= 2 && RifleDef) ? RifleDef : (HandgunDef ? HandgunDef : RifleDef);
 		if (ChosenDef)
 		{
-			ACountyFirearm* Weapon = World->SpawnActor<ACountyFirearm>(ACountyFirearm::StaticClass(), SpawnLoc, SpawnRot, SpawnParams);
+			ACountyFirearm* Weapon = World->SpawnActor<ACountyFirearm>(ACountyFirearm::StaticClass(), DoorPos, SpawnRot, SpawnParams);
 			if (Weapon)
 			{
 				Weapon->SetDefinition(ChosenDef);
@@ -395,6 +483,116 @@ void UCountyPoliceDispatchSubsystem::DispatchSquadAround(const FVector& Incident
 			}
 		}
 		DispatchedOfficers.Add(Deputy);
+	}
+	UE_LOG(LogTemp, Display, TEXT("CountyPolice: %d Sheriff deputy/deputies exited cruiser at %s."), OfficerCount, *Cruiser->GetActorLocation().ToCompactString());
+}
+
+void UCountyPoliceDispatchSubsystem::DispatchSquadAround(const FVector& IncidentLocation, AActor* Suspect, const int32 OfficerCount)
+{
+	UWorld* World = GetWorld();
+	if (!World || OfficerCount <= 0)
+	{
+		return;
+	}
+
+	// Spawn Sheriff patrol cruiser 300-500 ft (9,000-15,000 cm) away on a grounded road/clear spot!
+	// Officers stay seated inside the cruiser until it drives up, brakes cleanly within 40-60 ft, and stops.
+	const FVector Anchor = IsValid(Suspect) ? Suspect->GetActorLocation() : IncidentLocation;
+	const float BaseAngleDeg = FMath::FRandRange(0.0f, 360.0f);
+	const FVector PreferredDir(FMath::Cos(FMath::DegreesToRadians(BaseAngleDeg)), FMath::Sin(FMath::DegreesToRadians(BaseAngleDeg)), 0.0f);
+	const FVector CruiserPos = FindGroundedRoadSpawn(Anchor, 9000.0f, 15000.0f, PreferredDir);
+	const FRotator CruiserYaw(0.0f, (Anchor - CruiserPos).Rotation().Yaw, 0.0f);
+
+	if (DispatchedCruisers.Num() < 2)
+	{
+		if (AActor* Cruiser = SpawnCruiserProp(World, CruiserPos, CruiserYaw, RedLights, BlueLights))
+		{
+			DispatchedCruisers.Add(Cruiser);
+			FCountyActiveCruiser Unit;
+			Unit.Actor = Cruiser;
+			Unit.PendingOfficers = OfficerCount;
+			Unit.bArrived = false;
+			ActiveCruisers.Add(Unit);
+			UE_LOG(LogTemp, Display, TEXT("CountyPolice: Dispatched Sheriff cruiser %.0f ft away (carrying %d officers)."),
+				FVector::Dist2D(Anchor, CruiserPos) / 30.48f, OfficerCount);
+			return;
+		}
+	}
+	// If max cruisers are already deployed, reinforce from an existing cruiser's doors (or nearest road spot).
+	for (const TWeakObjectPtr<AActor>& Existing : DispatchedCruisers)
+	{
+		if (Existing.IsValid())
+		{
+			SpawnOfficersExitingCruiser(Existing.Get(), Suspect, OfficerCount);
+			return;
+		}
+	}
+}
+
+void UCountyPoliceDispatchSubsystem::TickCruiserDriving()
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	AActor* Suspect = CurrentSuspect.Get();
+	const bool bHasLivingSuspect = IsValid(Suspect)
+		&& (!Suspect->FindComponentByClass<UCountyHealthComponent>() || !Suspect->FindComponentByClass<UCountyHealthComponent>()->IsDead());
+	if (!bHasLivingSuspect)
+	{
+		World->GetTimerManager().ClearTimer(CruiserDriveTimer);
+		return;
+	}
+
+	constexpr float DeltaSeconds = 0.033f;
+	constexpr float StopDistanceCm = 1500.0f; // 49 ft (center of 40-60 ft standoff range)
+	bool bAnyDriving = false;
+
+	for (FCountyActiveCruiser& Unit : ActiveCruisers)
+	{
+		AActor* Cruiser = Unit.Actor.Get();
+		if (!IsValid(Cruiser) || Unit.bArrived)
+		{
+			continue;
+		}
+		bAnyDriving = true;
+		Unit.ElapsedSeconds += DeltaSeconds;
+
+		const FVector CurrentPos = Cruiser->GetActorLocation();
+		const FVector SuspectPos = Suspect->GetActorLocation();
+		const float DistToSuspect = FVector::Dist2D(CurrentPos, SuspectPos);
+		if (DistToSuspect <= 1800.0f || Unit.ElapsedSeconds >= 18.0f)
+		{
+			// Brake cleanly and have officers exit the cruiser onto the ground!
+			Unit.bArrived = true;
+			const int32 Exiting = FMath::Max(1, Unit.PendingOfficers);
+			Unit.PendingOfficers = 0;
+			SpawnOfficersExitingCruiser(Cruiser, Suspect, Exiting);
+			continue;
+		}
+
+		FVector ToSuspect = (SuspectPos - CurrentPos).GetSafeNormal2D();
+		// Light obstacle-avoidance whisker trace so the cruiser steers around buildings while approaching.
+		FCollisionQueryParams ObstacleParams(SCENE_QUERY_STAT(CountyCruiserSteer), true, Cruiser);
+		ObstacleParams.AddIgnoredActor(Suspect);
+		FHitResult ForwardHit;
+		const FVector BumperPos = CurrentPos + FVector(0.f, 0.f, 80.f) + ToSuspect * 260.f;
+		if (World->LineTraceSingleByChannel(ForwardHit, BumperPos, BumperPos + ToSuspect * 700.f, ECC_WorldStatic, ObstacleParams)
+			&& ForwardHit.ImpactNormal.Z < 0.7f)
+		{
+			const FVector Side = FVector::CrossProduct(FVector::UpVector, ToSuspect).GetSafeNormal2D();
+			ToSuspect = (ToSuspect + Side * 0.9f).GetSafeNormal2D();
+		}
+
+		const FVector TargetPos = CurrentPos + ToSuspect * FMath::Max(0.0f, DistToSuspect - StopDistanceCm + 400.0f);
+		const float ApproachSpeed = FMath::Clamp((DistToSuspect - 1200.0f) * 1.9f, 380.0f, 2150.0f);
+		GroundAndOrientCruiser(Cruiser, TargetPos, DeltaSeconds, ApproachSpeed, Suspect);
+	}
+
+	if (!bAnyDriving)
+	{
+		World->GetTimerManager().ClearTimer(CruiserDriveTimer);
 	}
 }
 
@@ -696,7 +894,7 @@ void UCountyPoliceDispatchSubsystem::EvaluateVehicleTrafficStep(AActor* VehicleA
 			OverSpeedLimitSeconds = 0.0f;
 
 			const FVector BackDir = -VehicleActor->GetActorForwardVector().GetSafeNormal2D();
-			const FVector CruiserLoc = ResolveGroundLocation(VehicleActor->GetActorLocation() + BackDir * 1250.0f);
+			const FVector CruiserLoc = FindGroundedRoadSpawn(VehicleActor->GetActorLocation(), 9000.0f, 12000.0f, BackDir);
 			const FRotator CruiserYaw(0.0f, (VehicleActor->GetActorLocation() - CruiserLoc).Rotation().Yaw, 0.0f);
 			if (!TrafficStopCruiser.IsValid())
 			{
@@ -739,36 +937,49 @@ void UCountyPoliceDispatchSubsystem::EvaluateVehicleTrafficStep(AActor* VehicleA
 		}
 		if (SpeedMPH <= 4.5f)
 		{
-			StoppedForStopSeconds += DeltaSeconds;
-			TrafficStopStatusText = FText::FromString(TEXT("HOLD STILL — DEPUTY STEPPING OUT OF CRUISER..."));
-			if (StoppedForStopSeconds >= 0.9f && TrafficStopCruiser.IsValid())
+			const float CruiserDist = TrafficStopCruiser.IsValid()
+				? FVector::Dist2D(TrafficStopCruiser->GetActorLocation(), VehicleActor->GetActorLocation())
+				: 0.0f;
+			if (CruiserDist > 2100.0f)
 			{
-				UClass* OfficerClass = LoadClass<ATP_ThirdPersonCharacter>(nullptr, SheriffCharClassPath);
-				if (OfficerClass)
+				TrafficStopStatusText = FText::FromString(TEXT("HOLD STILL — SHERIFF CRUISER APPROACHING..."));
+			}
+			else
+			{
+				StoppedForStopSeconds += DeltaSeconds;
+				TrafficStopStatusText = FText::FromString(TEXT("HOLD STILL — DEPUTY STEPPING OUT OF CRUISER..."));
+				if (StoppedForStopSeconds >= 0.9f && TrafficStopCruiser.IsValid())
 				{
-					const FVector DoorPos = ResolveGroundLocation(
-						TrafficStopCruiser->GetActorLocation() - TrafficStopCruiser->GetActorRightVector() * 145.0f) + FVector(0, 0, 95.f);
-					const FRotator FaceCar(0.f, (VehicleActor->GetActorLocation() - DoorPos).Rotation().Yaw, 0.f);
-					FActorSpawnParameters SP;
-					SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-					if (ATP_ThirdPersonCharacter* Deputy = World->SpawnActor<ATP_ThirdPersonCharacter>(OfficerClass, DoorPos, FaceCar, SP))
+					UClass* OfficerClass = LoadClass<ATP_ThirdPersonCharacter>(nullptr, SheriffCharClassPath);
+					if (OfficerClass)
 					{
-						if (UCountyCharacterAppearanceComponent* App = Deputy->GetAppearanceComponent())
+						const FVector DoorPos = ResolveGroundLocation(
+							TrafficStopCruiser->GetActorLocation() - TrafficStopCruiser->GetActorRightVector() * 145.0f) + FVector(0, 0, 95.f);
+						const FRotator FaceCar(0.f, (VehicleActor->GetActorLocation() - DoorPos).Rotation().Yaw, 0.f);
+						FActorSpawnParameters SP;
+						SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+						if (ATP_ThirdPersonCharacter* Deputy = World->SpawnActor<ATP_ThirdPersonCharacter>(OfficerClass, DoorPos, FaceCar, SP))
 						{
-							App->ApplyCustomizationIndices(0, 0, 7, 3, 2, 1, 5, false, 0);
+							if (UCountyCharacterAppearanceComponent* App = Deputy->GetAppearanceComponent())
+							{
+								App->ApplyCustomizationIndices(0, 0, 7, 3, 2, 1, 5, false, 0);
+							}
+							TrafficStopOfficer = Deputy;
 						}
-						TrafficStopOfficer = Deputy;
 					}
+					TrafficStopState = ECountyTrafficStopState::OfficerApproaching;
+					OfficerExitWaitSeconds = 0.0f;
 				}
-				TrafficStopState = ECountyTrafficStopState::OfficerApproaching;
-				OfficerExitWaitSeconds = 0.0f;
 			}
 		}
 		else
 		{
 			StoppedForStopSeconds = 0.0f;
+			const float CruiserDist = TrafficStopCruiser.IsValid()
+				? FVector::Dist2D(TrafficStopCruiser->GetActorLocation(), VehicleActor->GetActorLocation())
+				: 0.0f;
 			const bool bHighSpeedFlee = (SpeedMPH > Zone.SpeedLimitMPH + 25.0f && TrafficStopElapsedSeconds >= 2.2f);
-			if (TrafficStopElapsedSeconds >= 12.0f || bHighSpeedFlee)
+			if ((CruiserDist <= 2600.0f && TrafficStopElapsedSeconds >= 12.0f) || bHighSpeedFlee)
 			{
 				EscalateTrafficStopToShootout(VehicleActor,
 					FText::FromString(TEXT("EVADING TRAFFIC STOP — SHOTS FIRED / PURSUIT ACTIVE!")));
@@ -831,7 +1042,9 @@ void UCountyPoliceDispatchSubsystem::ClearWantedState()
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(DispatchMonitorTimer);
+		World->GetTimerManager().ClearTimer(CruiserDriveTimer);
 	}
+	ActiveCruisers.Reset();
 	for (const TWeakObjectPtr<AActor>& Cruiser : DispatchedCruisers)
 	{
 		if (Cruiser.IsValid())

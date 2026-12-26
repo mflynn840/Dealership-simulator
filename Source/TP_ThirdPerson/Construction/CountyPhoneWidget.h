@@ -14,6 +14,8 @@ class UCanvasPanelSlot;
 class UEditableTextBox;
 class UScrollBox;
 class UTextBlock;
+class UTexture2D;
+class UWidget;
 class UHorizontalBox;
 class UVerticalBox;
 struct FCountyMarketplaceRequest;
@@ -53,7 +55,8 @@ private:
 		Plots,
 		Blueprints,
 		Orders,
-		Quests
+		Quests,
+		Skills
 	};
 
 	void BuildWidgetTree();
@@ -63,6 +66,9 @@ private:
 	void ApplyDeviceScreenMode();
 	bool IsSearchable() const;
 	bool MatchesSearch(const FString& Text) const;
+	UTexture2D* LoadPhoneTexture(const FString& AssetPath);
+	UWidget* MakeVisualBadge(const FString& AssetPath, const FString& FallbackMark,
+		const FLinearColor& FallbackColor, float Width, float Height, float CornerRadius = 9.0f);
 	void ReviewMarketplacePurchase(FCountyMarketplaceRequest Request);
 	void BeginConfirmation(const FText& Title, const FText& Details, TFunction<bool(FText&)> Commit);
 	void CancelConfirmation();
@@ -103,6 +109,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> FeedbackText;
 	UPROPERTY(Transient) TObjectPtr<UVerticalBox> DynamicListBox;
 	UPROPERTY(Transient) TArray<TObjectPtr<UCountyUiClickAction>> ActionRefs;
+	UPROPERTY(Transient) TMap<FString, TObjectPtr<UTexture2D>> TextureCache;
 
 	EPhoneTab CurrentTab = EPhoneTab::Home;
 	TMap<EPhoneTab, FString> SearchByApp;
@@ -115,6 +122,7 @@ private:
 	bool bDeviceScreenMode = false;
 	float RaiseProgress = 0.0f;
 	int32 SelectedPlotIndex = 0;
+	int32 SelectedSkillFilter = INDEX_NONE;
 	FCountyMaterialCost CartMaterials;
 	TArray<ECountyMachineKind> CartMachines;
 	bool bCanSkipQuestDialogue = false;

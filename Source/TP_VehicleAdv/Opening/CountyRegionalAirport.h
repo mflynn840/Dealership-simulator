@@ -23,6 +23,8 @@ public:
 	FVector ToWorld(const FVector& Local) const { return GetActorTransform().TransformPosition(Local); }
 	FVector GetGateArrival() const { return ToWorld(FVector(690, 2940, 175)); }
 	FVector GetMirror() const { return ToWorld(FVector(545, 2174, 162)); }
+	FVector GetRunwayCenter() const { return ToWorld(FVector(-3500.f, 4730.f, 4.f)); }
+	static float GetRunwaySurfaceLocalZ() { return 4.f; }
 	bool IsAtMirror(const FVector& Position) const;
 	void UpdateMirror(APawn* Visitor);
 	void SetAircraftApproach(float Progress);
@@ -68,4 +70,5 @@ private:
 	void BuildAirfield();
 	void BuildAircraft();
 	void Box(const FVector& Center, const FVector& Size, UMaterialInterface* Material, bool bCollision = true);
+	void BoxRot(const FVector& Center, const FVector& Size, const FRotator& Rotation, UMaterialInterface* Material, bool bCollision = false);
 };

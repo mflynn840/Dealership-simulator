@@ -93,6 +93,10 @@ void ACountyPoliceController::Tick(const float DeltaSeconds)
 	{
 		if (SuspectHealth->IsDead())
 		{
+			if (ACountyFirearm* Weapon = ResolveWeapon())
+			{
+				Weapon->UpdateAimingPresentation(Officer, false, false, DeltaSeconds);
+			}
 			return;
 		}
 	}
@@ -107,8 +111,10 @@ void ACountyPoliceController::Tick(const float DeltaSeconds)
 		HorizontalDir = Officer->GetActorForwardVector();
 	}
 
-	const FRotator AimRotation = (SuspectLocation + FVector(0.0f, 0.0f, 35.0f)
-		- (OfficerLocation + FVector(0.0f, 0.0f, 60.0f))).Rotation();
+	FRotator AimRotation = (SuspectLocation + FVector(0.0f, 0.0f, 35.0f)
+		- (OfficerLocation + FVector(0.0f, 0.0f, 38.0f))).Rotation();
+	AimRotation.Pitch = FMath::Clamp(FRotator::NormalizeAxis(AimRotation.Pitch), -45.0f, 45.0f);
+	AimRotation.Roll = 0.0f;
 	SetControlRotation(AimRotation);
 	Officer->SetActorRotation(FRotator(0.0f, AimRotation.Yaw, 0.0f));
 	if (UCharacterMovementComponent* Movement = Officer->GetCharacterMovement())

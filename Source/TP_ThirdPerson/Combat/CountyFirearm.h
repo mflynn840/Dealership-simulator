@@ -194,6 +194,7 @@ private:
 	float FirstPersonAimAlpha = 0.0f;
 	float RecoilKickBackCm = 0.0f;
 	float RecoilKickPitchDeg = 0.0f;
+	uint32 PvPShotSequence = 0;
 
 	UFUNCTION()
 	void OnRep_WeaponRuntimeState();

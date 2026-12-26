@@ -4,10 +4,12 @@
 
 #include "Animation/AnimSequence.h"
 #include "Character/CountyCharacterAppearanceComponent.h"
+#include "Components/MeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "CountySimUI/CharacterCustomizationWidget.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
@@ -23,7 +25,7 @@ namespace
 	constexpr int32 PreviewHeight = 1024;
 	const FVector PreviewLocation(0.0, 0.0, 100000.0);
 	const FVector FullCameraOffset(400.0, 82.0, 14.0);
-	const FVector FaceCameraOffset(240.0, 26.0, 4.0);
+	const FVector FaceCameraOffset(210.0, 20.0, 3.0);
 }
 
 ACountyCharacterPreview::ACountyCharacterPreview()
@@ -84,6 +86,11 @@ ACountyCharacterPreview::ACountyCharacterPreview()
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> GameIdle(
 		TEXT("/Game/Characters/Mannequins/Anims/Unarmed/MM_Idle.MM_Idle"));
 	IdlePose = GameIdle.Object;
+}
+
+UCountyCharacterAppearanceComponent* ACountyCharacterPreview::GetPreviewAppearanceComponent() const
+{
+	return PreviewBody ? PreviewBody->GetAppearanceComponent() : nullptr;
 }
 
 ACountyCharacterPreview* ACountyCharacterPreview::CreateFor(UCharacterCustomizationWidget* Widget)
@@ -154,51 +161,132 @@ bool ACountyCharacterPreview::Initialize(UCharacterCustomizationWidget& Widget)
 	Widget.OnPreviewClosed.AddUObject(this, &ACountyCharacterPreview::HandlePreviewClosed);
 	Widget.OnPreviewFocusChanged.AddUObject(this, &ACountyCharacterPreview::HandleFocusChanged);
 	Widget.OnPresetApplied.AddUObject(this, &ACountyCharacterPreview::HandlePresetSelected);
+	Widget.OnDetailAppearanceChanged.AddUObject(this, &ACountyCharacterPreview::HandleDetailAppearanceChanged);
+	Widget.OnFaceMorphChanged.AddUObject(this, &ACountyCharacterPreview::HandleFaceMorphChanged);
+	Widget.OnBodyShapeChanged.AddUObject(this, &ACountyCharacterPreview::HandleBodyShapeChanged);
+	Widget.OnPreviewSpinRequested.AddUObject(this, &ACountyCharacterPreview::HandleSpinRequested);
+
 	Widget.PublishPreviewSelection();
 	Widget.SetPreviewTexture(RenderTarget);
 	return true;
 }
 
+void ACountyCharacterPreview::RefreshShowOnlyMeshes()
+{
+	if (!Capture || !PreviewBody)
+	{
+		return;
+	}
+	Capture->ClearShowOnlyComponents();
+	TInlineComponentArray<UMeshComponent*> Meshes(PreviewBody);
+	for (UMeshComponent* Mesh : Meshes)
+	{
+		if (!Mesh)
+		{
+			continue;
+		}
+		Mesh->SetLightingChannels(false, true, false);
+		Mesh->SetVisibleInSceneCaptureOnly(true);
+		Mesh->SetCastShadow(false);
+		if (USkeletalMeshComponent* SkelMesh = Cast<USkeletalMeshComponent>(Mesh))
+		{
+			SkelMesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+		}
+		Capture->ShowOnlyComponent(Mesh);
+	}
+}
+
 void ACountyCharacterPreview::HandleFocusChanged(const int32 FocusMode)
 {
 	ActiveFocusMode = FocusMode;
-	UpdateCameraTarget(0.0f, true);
+	UpdateCameraTarget(0.0f, CurrentFocusPos.IsNearlyZero());
 }
 
 void ACountyCharacterPreview::HandlePresetSelected(const int32 PresetIndex)
 {
-	if (UCountyCharacterAppearanceComponent* Appearance = PreviewBody ? PreviewBody->GetAppearanceComponent() : nullptr)
+	if (UCountyCharacterAppearanceComponent* Appearance = GetPreviewAppearanceComponent())
 	{
 		Appearance->ApplyCharacterPreset(PresetIndex, false);
+		Appearance->SetCutsceneHeadVisible(true);
+		RefreshShowOnlyMeshes();
+		UpdateCameraTarget(0.0f, false);
+		if (Capture)
+		{
+			Capture->CaptureScene();
+		}
 	}
+}
+
+void ACountyCharacterPreview::HandleDetailAppearanceChanged(
+	const int32 SkinIdx,
+	const int32 EyeIdx,
+	const int32 FacialHairIdx,
+	const int32 MakeupIdx,
+	const int32 PiercingIdx)
+{
+	if (UCountyCharacterAppearanceComponent* Appearance = GetPreviewAppearanceComponent())
+	{
+		Appearance->ApplyDetailAppearance(SkinIdx, EyeIdx, FacialHairIdx, MakeupIdx, PiercingIdx, false);
+		Appearance->SetCutsceneHeadVisible(true);
+		RefreshShowOnlyMeshes();
+		if (Capture)
+		{
+			Capture->CaptureScene();
+		}
+	}
+}
+
+void ACountyCharacterPreview::HandleFaceMorphChanged(const FName MorphBaseName, const float SignedValue)
+{
+	if (UCountyCharacterAppearanceComponent* Appearance = GetPreviewAppearanceComponent())
+	{
+		Appearance->SetFacialMorphValue(MorphBaseName, SignedValue);
+		if (Capture)
+		{
+			Capture->CaptureScene();
+		}
+	}
+}
+
+void ACountyCharacterPreview::HandleBodyShapeChanged(
+	const float Height01,
+	const float BodyFat01,
+	const float Muscularity01,
+	const float Proportions01,
+	const float Chest01,
+	const float AgeMature01)
+{
+	if (UCountyCharacterAppearanceComponent* Appearance = GetPreviewAppearanceComponent())
+	{
+		Appearance->SetBodyShapeValues(Height01, BodyFat01, Muscularity01, Proportions01, Chest01, AgeMature01, false);
+		if (Capture)
+		{
+			Capture->CaptureScene();
+		}
+	}
+}
+
+void ACountyCharacterPreview::HandleSpinRequested(const float DeltaYawDegrees)
+{
+	TargetPreviewYaw += DeltaYawDegrees;
 }
 
 void ACountyCharacterPreview::UpdateAppearance(int32 Body, int32 Face, int32 Hair, int32 Shirt, int32 Pants, int32 Shoes, int32 Hat, int32 Outfit)
 {
-	UCountyCharacterAppearanceComponent* Appearance = PreviewBody ? PreviewBody->GetAppearanceComponent() : nullptr;
+	UCountyCharacterAppearanceComponent* Appearance = GetPreviewAppearanceComponent();
 	if (!Appearance || !Appearance->ApplyCustomizationIndices(Body, Face, Hair, Shirt, Pants, Shoes, Hat, false, Outfit))
 	{
 		return;
 	}
 	Appearance->SetCutsceneHeadVisible(true);
-	Capture->ClearShowOnlyComponents();
-	TInlineComponentArray<USkeletalMeshComponent*> Meshes(PreviewBody);
-	for (USkeletalMeshComponent* Mesh : Meshes)
-	{
-		Mesh->SetLightingChannels(false, true, false);
-		Mesh->SetVisibleInSceneCaptureOnly(true);
-		Mesh->SetCastShadow(false);
-		Mesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
-		Capture->ShowOnlyComponent(Mesh);
-	}
-
+	RefreshShowOnlyMeshes();
 	UpdateCameraTarget(0.0f, CurrentFocusPos.IsNearlyZero());
 	Capture->CaptureScene();
 }
 
 void ACountyCharacterPreview::UpdateCameraTarget(const float DeltaSeconds, const bool bSnap)
 {
-	UCountyCharacterAppearanceComponent* Appearance = PreviewBody ? PreviewBody->GetAppearanceComponent() : nullptr;
+	UCountyCharacterAppearanceComponent* Appearance = GetPreviewAppearanceComponent();
 	USkeletalMeshComponent* BodyMesh = Appearance ? Appearance->GetPresentationMesh() : nullptr;
 	if (!BodyMesh)
 	{
@@ -213,13 +301,13 @@ void ACountyCharacterPreview::UpdateCameraTarget(const float DeltaSeconds, const
 	const FVector BoundsMax = BodyMesh->Bounds.GetBox().Max;
 	const float Height = FMath::Max(100.0f, BoundsMax.Z - BoundsMin.Z);
 
-	if (ActiveFocusMode == 1) // FACE ZOOM!
+	if (ActiveFocusMode == 1) // Tight FACE ZOOM for Modify Face (eyes, makeup, facial hair, 3D piercings!)
 	{
 		const int32 HeadIdx = BodyMesh->GetBoneIndex(TEXT("head"));
 		TargetFocus = (HeadIdx != INDEX_NONE)
-			? BodyMesh->GetBoneLocation(TEXT("head")) + FVector(0.0f, 0.0f, 11.0f)
+			? BodyMesh->GetBoneLocation(TEXT("head")) + FVector(0.0f, 0.0f, 10.0f)
 			: FVector(BodyMesh->Bounds.Origin.X, BodyMesh->Bounds.Origin.Y, BoundsMax.Z - Height * 0.11f);
-		TargetWidth = 36.0f;
+		TargetWidth = 30.0f;
 		Offset = FaceCameraOffset;
 	}
 	else if (ActiveFocusMode == 2) // Upper body / shirt
@@ -257,6 +345,11 @@ void ACountyCharacterPreview::Tick(float DeltaSeconds)
 	if (Widget && Widget->IsInViewport())
 	{
 		bWasDisplayed = true;
+		if (PreviewBody && !FMath::IsNearlyEqual(CurrentPreviewYaw, TargetPreviewYaw, 0.05f))
+		{
+			CurrentPreviewYaw = FMath::FInterpTo(CurrentPreviewYaw, TargetPreviewYaw, DeltaSeconds, 10.0f);
+			PreviewBody->SetActorRotation(FRotator(0.0f, CurrentPreviewYaw, 0.0f));
+		}
 		UpdateCameraTarget(DeltaSeconds, false);
 		Capture->CaptureSceneDeferred();
 	}
@@ -279,6 +372,10 @@ void ACountyCharacterPreview::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		Widget->OnPreviewClosed.RemoveAll(this);
 		Widget->OnPreviewFocusChanged.RemoveAll(this);
 		Widget->OnPresetApplied.RemoveAll(this);
+		Widget->OnDetailAppearanceChanged.RemoveAll(this);
+		Widget->OnFaceMorphChanged.RemoveAll(this);
+		Widget->OnBodyShapeChanged.RemoveAll(this);
+		Widget->OnPreviewSpinRequested.RemoveAll(this);
 		Widget->SetPreviewTexture(nullptr);
 	}
 	if (IsValid(PreviewBody) && EndPlayReason == EEndPlayReason::Destroyed)

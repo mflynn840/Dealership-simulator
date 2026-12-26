@@ -14,6 +14,8 @@
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/EditableTextBox.h"
+#include "Components/Image.h"
+#include "Components/ProgressBar.h"
 #include "Components/SizeBox.h"
 #include "Components/UniformGridPanel.h"
 #include "Components/UniformGridSlot.h"
@@ -28,8 +30,12 @@
 #include "Construction/CountyConstructionSubsystem.h"
 #include "Construction/CountyMarketplaceTypes.h"
 #include "Construction/CountyPhoneActionHelper.h"
+#include "Engine/GameInstance.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "InputCoreTypes.h"
+#include "Lifecycle/CountyPlayerProgressionAndNeeds.h"
+#include "Misc/PackageName.h"
 #include "Styling/CoreStyle.h"
 
 namespace
@@ -38,6 +44,11 @@ namespace
 	const FLinearColor PhoneMuted(0.49f, 0.61f, 0.70f);
 	const FLinearColor PhonePanel(0.016f, 0.026f, 0.045f);
 	const FLinearColor PhoneButton(0.065f, 0.110f, 0.170f);
+	const FLinearColor PhoneCardBg(0.036f, 0.056f, 0.088f);
+	const FLinearColor PhoneCardLockedBg(0.030f, 0.034f, 0.044f);
+	const FLinearColor PhoneWarnAmber(0.98f, 0.74f, 0.28f);
+	const FLinearColor PhoneErrRed(0.98f, 0.42f, 0.36f);
+	const FLinearColor PhoneOkGreen(0.32f, 0.86f, 0.56f);
 	constexpr float DeviceWidth = 396.0f;
 	constexpr float DeviceHeight = 736.0f;
 
@@ -58,8 +69,360 @@ namespace
 		Style.SetNormal(FSlateRoundedBoxBrush(Color, 9.0f));
 		Style.SetHovered(FSlateRoundedBoxBrush(Hover, 9.0f, FLinearColor(0.42f, 0.61f, 0.72f), 1.0f));
 		Style.SetPressed(FSlateRoundedBoxBrush(FLinearColor(Color.R * 0.70f, Color.G * 0.70f, Color.B * 0.70f), 9.0f));
+		Style.SetDisabled(FSlateRoundedBoxBrush(FLinearColor(0.055f, 0.068f, 0.088f), 9.0f, FLinearColor(0.18f, 0.22f, 0.27f), 1.0f));
 		Style.SetNormalPadding(Padding).SetPressedPadding(Padding);
 		Button.SetStyle(Style);
+	}
+
+	UBorder* MakePhoneCard(UWidgetTree& Tree, const FLinearColor& Bg, const FLinearColor& BorderCol, const FMargin& Padding = FMargin(8.0f, 6.0f))
+	{
+		UBorder* Card = Tree.ConstructWidget<UBorder>();
+		Card->SetBrush(FSlateRoundedBoxBrush(Bg, 10.0f, BorderCol, 1.0f));
+		Card->SetPadding(Padding);
+		return Card;
+	}
+
+	UBorder* MakeRequirementBadge(UWidgetTree& Tree, const FString& Text, bool bIsError)
+	{
+		const FLinearColor Tone = bIsError ? PhoneErrRed : PhoneWarnAmber;
+		const FLinearColor Bg(Tone.R * 0.14f, Tone.G * 0.12f, Tone.B * 0.10f, 0.95f);
+		UBorder* Badge = Tree.ConstructWidget<UBorder>();
+		Badge->SetBrush(FSlateRoundedBoxBrush(Bg, 6.0f, FLinearColor(Tone.R, Tone.G, Tone.B, 0.70f), 1.0f));
+		Badge->SetPadding(FMargin(6.0f, 2.0f));
+		UTextBlock* Label = MakePhoneText(Tree, FText::FromString(Text), 10, Tone, true);
+		Badge->SetContent(Label);
+		return Badge;
+	}
+
+	FString FormatUsd(const int64 Cents)
+	{
+		return FText::AsCurrencyBase(Cents, TEXT("USD")).ToString();
+	}
+
+	FString MaterialThumbKey(const ECountyMaterialType Type)
+	{
+		switch (Type)
+		{
+		case ECountyMaterialType::Concrete: return TEXT("mat_concrete");
+		case ECountyMaterialType::Lumber: return TEXT("mat_lumber");
+		case ECountyMaterialType::Steel: return TEXT("mat_steel");
+		case ECountyMaterialType::Fasteners: return TEXT("mat_fasteners");
+		case ECountyMaterialType::Glass: return TEXT("mat_glass");
+		case ECountyMaterialType::Cladding: return TEXT("mat_cladding");
+		default: return TEXT("mat_concrete");
+		}
+	}
+
+	FString MachineThumbKey(const ECountyMachineKind Kind)
+	{
+		switch (Kind)
+		{
+		case ECountyMachineKind::UtilityPanel: return TEXT("mach_utility_panel");
+		case ECountyMachineKind::WaterNode: return TEXT("mach_water_node");
+		case ECountyMachineKind::StorageRack: return TEXT("mach_storage_rack");
+		case ECountyMachineKind::PosTerminal: return TEXT("mach_pos_terminal");
+		case ECountyMachineKind::Workbench: return TEXT("mach_workbench");
+		case ECountyMachineKind::LumberCutter: return TEXT("mach_lumber_cutter");
+		case ECountyMachineKind::GoodsPacker: return TEXT("mach_goods_packer");
+		case ECountyMachineKind::KitchenStation: return TEXT("mach_kitchen_station");
+		case ECountyMachineKind::BotanicalPlanter: return TEXT("mach_botanical_planter");
+		case ECountyMachineKind::SynthesisStation: return TEXT("mach_synthesis_station");
+		case ECountyMachineKind::CuringRack: return TEXT("mach_curing_rack");
+		case ECountyMachineKind::AirScrubber: return TEXT("mach_air_scrubber");
+		case ECountyMachineKind::FuelPump: return TEXT("mach_fuel_pump");
+		case ECountyMachineKind::RepairLift: return TEXT("mach_repair_lift");
+		case ECountyMachineKind::WasherDryer: return TEXT("mach_washer_dryer");
+		case ECountyMachineKind::ArcadeCabinet: return TEXT("mach_arcade_cabinet");
+		case ECountyMachineKind::ClinicExamBed: return TEXT("mach_clinic_exam_bed");
+		case ECountyMachineKind::WarehouseRack: return TEXT("mach_warehouse_rack");
+		default: return TEXT("mach_workbench");
+		}
+	}
+
+	FString ItemThumbKey(const FString& ItemId)
+	{
+		return ItemId.Replace(TEXT("."), TEXT("_"));
+	}
+
+	FString PlotThumbKey(const FString& PlotId)
+	{
+		return PlotId.ToLower();
+	}
+
+	FString ThumbAssetPath(const FString& Key)
+	{
+		return FString::Printf(TEXT("/Game/County/Phone/Thumbs/T_Thumb_%s.T_Thumb_%s"), *Key, *Key);
+	}
+
+	FString IconAssetPath(const TCHAR* Name)
+	{
+		return FString::Printf(TEXT("/Game/County/Phone/Icons/T_Icon_%s.T_Icon_%s"), Name, Name);
+	}
+
+	bool PlayerOwnsBusinessType(const UCountyConstructionSubsystem& Sys, const ECountyBusinessType Type)
+	{
+		for (const FCountyPlotState& Plot : Sys.GetPlots())
+		{
+			if (Plot.bOwned && Plot.Business.BusinessType == Type)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	bool PlayerOwnsAnyPlot(const UCountyConstructionSubsystem& Sys)
+	{
+		for (const FCountyPlotState& Plot : Sys.GetPlots())
+		{
+			if (Plot.bOwned)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	bool GetMachineLockReason(const UCountyConstructionSubsystem& Sys, const FCountyPlotState& ActivePlot,
+		const ECountyMachineKind Kind, FString& OutReason, bool& bOutIsPolicyOrBusiness)
+	{
+		bOutIsPolicyOrBusiness = false;
+		if (!ActivePlot.bOwned)
+		{
+			OutReason = FString::Printf(TEXT("Locked: Requires owned plot (%s)"), *ActivePlot.DisplayName);
+			bOutIsPolicyOrBusiness = true;
+			return true;
+		}
+		switch (Kind)
+		{
+		case ECountyMachineKind::SynthesisStation:
+		case ECountyMachineKind::CuringRack:
+			if (!Sys.GetWorldPolicy().bAllowRestrictedLab)
+			{
+				OutReason = TEXT("Locked: Restricted Lab policy disabled");
+				bOutIsPolicyOrBusiness = true;
+				return true;
+			}
+			if (!PlayerOwnsBusinessType(Sys, ECountyBusinessType::SynthesisLab))
+			{
+				OutReason = TEXT("Locked: Requires Synthesis Lab business");
+				bOutIsPolicyOrBusiness = true;
+				return true;
+			}
+			break;
+		case ECountyMachineKind::BotanicalPlanter:
+			if (!PlayerOwnsBusinessType(Sys, ECountyBusinessType::BotanicalCoop) && !PlayerOwnsBusinessType(Sys, ECountyBusinessType::Farm))
+			{
+				OutReason = TEXT("Locked: Requires Farm or Botanical Co-op");
+				bOutIsPolicyOrBusiness = true;
+				return true;
+			}
+			break;
+		case ECountyMachineKind::FuelPump:
+			if (!PlayerOwnsBusinessType(Sys, ECountyBusinessType::GasStation))
+			{
+				OutReason = TEXT("Locked: Requires Gas Station business");
+				bOutIsPolicyOrBusiness = true;
+				return true;
+			}
+			break;
+		case ECountyMachineKind::RepairLift:
+			if (!PlayerOwnsBusinessType(Sys, ECountyBusinessType::CarDealership))
+			{
+				OutReason = TEXT("Locked: Requires Car Dealership");
+				bOutIsPolicyOrBusiness = true;
+				return true;
+			}
+			break;
+		case ECountyMachineKind::KitchenStation:
+			if (!PlayerOwnsBusinessType(Sys, ECountyBusinessType::Restaurant))
+			{
+				OutReason = TEXT("Locked: Requires Restaurant / Diner");
+				bOutIsPolicyOrBusiness = true;
+				return true;
+			}
+			break;
+		case ECountyMachineKind::WasherDryer:
+			if (!PlayerOwnsBusinessType(Sys, ECountyBusinessType::Laundromat))
+			{
+				OutReason = TEXT("Locked: Requires Laundromat");
+				bOutIsPolicyOrBusiness = true;
+				return true;
+			}
+			break;
+		case ECountyMachineKind::ArcadeCabinet:
+			if (!PlayerOwnsBusinessType(Sys, ECountyBusinessType::Arcade))
+			{
+				OutReason = TEXT("Locked: Requires Arcade business");
+				bOutIsPolicyOrBusiness = true;
+				return true;
+			}
+			break;
+		case ECountyMachineKind::ClinicExamBed:
+			if (!PlayerOwnsBusinessType(Sys, ECountyBusinessType::DoctorsOffice))
+			{
+				OutReason = TEXT("Locked: Requires Doctor's Office");
+				bOutIsPolicyOrBusiness = true;
+				return true;
+			}
+			break;
+		case ECountyMachineKind::WarehouseRack:
+			if (!PlayerOwnsBusinessType(Sys, ECountyBusinessType::Factory) && !PlayerOwnsBusinessType(Sys, ECountyBusinessType::ContractorBuilder))
+			{
+				OutReason = TEXT("Locked: Requires Factory or Contractor");
+				bOutIsPolicyOrBusiness = true;
+				return true;
+			}
+			break;
+		default:
+			break;
+		}
+		return false;
+	}
+
+	bool GetCatalogItemLockReason(const UCountyConstructionSubsystem& Sys, const FCountyCatalogItemSpec& Item,
+		FString& OutReason, bool& bOutHardLock)
+	{
+		bOutHardLock = true;
+		if (Item.ItemId == TEXT("item.water_supply") || Item.ItemId == TEXT("item.fuel"))
+		{
+			OutReason = TEXT("Locked: Order from Utility / Fuel Supplier");
+			return true;
+		}
+		if (Item.ItemId == TEXT("item.crop_output"))
+		{
+			OutReason = TEXT("Locked: Requires Botanical Co-op license");
+			return true;
+		}
+		if (Item.ItemId.StartsWith(TEXT("item.contraband_")))
+		{
+			if (!Sys.GetWorldPolicy().bAllowRestrictedLab)
+			{
+				OutReason = TEXT("Locked: Restricted Lab policy disabled");
+			}
+			else if (!PlayerOwnsBusinessType(Sys, ECountyBusinessType::SynthesisLab))
+			{
+				OutReason = TEXT("Locked: Requires Synthesis Lab business");
+			}
+			else
+			{
+				OutReason = TEXT("Locked: Not sold through public retail");
+			}
+			return true;
+		}
+		if (Item.ItemId == TEXT("item.medical_supply") && !PlayerOwnsBusinessType(Sys, ECountyBusinessType::DoctorsOffice))
+		{
+			OutReason = TEXT("Locked: Requires Doctor's Office");
+			return true;
+		}
+		if (Item.ItemId == TEXT("item.arcade_part") && !PlayerOwnsBusinessType(Sys, ECountyBusinessType::Arcade))
+		{
+			OutReason = TEXT("Locked: Requires Arcade business");
+			return true;
+		}
+		if (Item.ItemId == TEXT("item.detergent") && !PlayerOwnsBusinessType(Sys, ECountyBusinessType::Laundromat))
+		{
+			OutReason = TEXT("Locked: Requires Laundromat");
+			return true;
+		}
+		if (Item.ItemId == TEXT("item.seed_food") && !PlayerOwnsBusinessType(Sys, ECountyBusinessType::Farm) && !PlayerOwnsBusinessType(Sys, ECountyBusinessType::BotanicalCoop))
+		{
+			OutReason = TEXT("Locked: Requires Farm or Botanical Co-op");
+			return true;
+		}
+		bOutHardLock = false;
+		return false;
+	}
+
+	bool GetVehicleLockReason(const UCountyConstructionSubsystem& Sys, const UCountyPlayerProgressionSubsystem* Prog,
+		const FCountyDealershipCarSpec& Car, FString& OutReason, bool& bOutIsError)
+	{
+		bOutIsError = false;
+		if (Car.bSpecialOrder)
+		{
+			if (!PlayerOwnsAnyPlot(Sys))
+			{
+				OutReason = TEXT("Locked: Fleet orders require an owned Business Plot");
+				bOutIsError = true;
+				return true;
+			}
+			if (Prog && Prog->GetSkillLevel(ECountySkillType::Driving) < 3)
+			{
+				OutReason = FString::Printf(TEXT("Locked: Requires Driving Lv 3 (currently Lv %d)"), Prog->GetSkillLevel(ECountySkillType::Driving));
+				bOutIsError = true;
+				return true;
+			}
+		}
+		if (Sys.GetPlayerBalanceCents() < Car.PriceCents)
+		{
+			OutReason = FString::Printf(TEXT("Requires %s (have %s)"), *FormatUsd(Car.PriceCents), *FormatUsd(Sys.GetPlayerBalanceCents()));
+			return true;
+		}
+		return false;
+	}
+
+	FLinearColor GetSkillColor(const ECountySkillType Skill)
+	{
+		switch (Skill)
+		{
+		case ECountySkillType::Driving: return FLinearColor(0.24f, 0.64f, 0.98f);
+		case ECountySkillType::Wrenching: return FLinearColor(0.95f, 0.56f, 0.22f);
+		case ECountySkillType::Sales: return FLinearColor(0.24f, 0.80f, 0.52f);
+		case ECountySkillType::Culinary: return FLinearColor(0.96f, 0.42f, 0.34f);
+		case ECountySkillType::Hospitality: return FLinearColor(0.88f, 0.44f, 0.78f);
+		case ECountySkillType::Farming: return FLinearColor(0.46f, 0.84f, 0.34f);
+		case ECountySkillType::Law: return FLinearColor(0.48f, 0.58f, 0.94f);
+		case ECountySkillType::Rhetoric: return FLinearColor(0.98f, 0.74f, 0.28f);
+		case ECountySkillType::Athletics: return FLinearColor(0.96f, 0.34f, 0.48f);
+		case ECountySkillType::Finance: return FLinearColor(0.24f, 0.82f, 0.84f);
+		default: return FLinearColor(0.42f, 0.68f, 0.96f);
+		}
+	}
+
+	const TCHAR* GetSkillMonogram(const ECountySkillType Skill)
+	{
+		switch (Skill)
+		{
+		case ECountySkillType::Driving: return TEXT("DR");
+		case ECountySkillType::Wrenching: return TEXT("WR");
+		case ECountySkillType::Sales: return TEXT("SL");
+		case ECountySkillType::Culinary: return TEXT("CU");
+		case ECountySkillType::Hospitality: return TEXT("HS");
+		case ECountySkillType::Farming: return TEXT("FM");
+		case ECountySkillType::Law: return TEXT("LW");
+		case ECountySkillType::Rhetoric: return TEXT("RH");
+		case ECountySkillType::Athletics: return TEXT("AT");
+		case ECountySkillType::Finance: return TEXT("FN");
+		default: return TEXT("SK");
+		}
+	}
+
+	const TCHAR* GetMasteryLabel(const ECountySkillMasteryRank Rank)
+	{
+		switch (Rank)
+		{
+		case ECountySkillMasteryRank::Novice: return TEXT("Novice");
+		case ECountySkillMasteryRank::Apprentice: return TEXT("Apprentice");
+		case ECountySkillMasteryRank::Journeyman: return TEXT("Journeyman");
+		case ECountySkillMasteryRank::Expert: return TEXT("Expert");
+		case ECountySkillMasteryRank::Master: return TEXT("Master");
+		case ECountySkillMasteryRank::Grandmaster: return TEXT("Grandmaster");
+		default: return TEXT("Novice");
+		}
+	}
+
+	const TCHAR* GetRpgStatLabel(const ECountyNeedRpgStat Stat)
+	{
+		switch (Stat)
+		{
+		case ECountyNeedRpgStat::Strength: return TEXT("STR");
+		case ECountyNeedRpgStat::Intelligence: return TEXT("INT");
+		case ECountyNeedRpgStat::Charm: return TEXT("CHM");
+		case ECountyNeedRpgStat::Luck: return TEXT("LCK");
+		case ECountyNeedRpgStat::Dexterity: return TEXT("DEX");
+		case ECountyNeedRpgStat::Endurance: return TEXT("END");
+		default: return TEXT("STAT");
+		}
 	}
 }
 
@@ -625,6 +988,51 @@ void UCountyPhoneWidget::OnAnswerMentorCall()
 	}
 }
 
+UTexture2D* UCountyPhoneWidget::LoadPhoneTexture(const FString& AssetPath)
+{
+	if (AssetPath.IsEmpty())
+	{
+		return nullptr;
+	}
+	if (const TObjectPtr<UTexture2D>* Cached = TextureCache.Find(AssetPath))
+	{
+		return Cached->Get();
+	}
+	UTexture2D* Loaded = nullptr;
+	const FString PackageName = FPackageName::ObjectPathToPackageName(AssetPath);
+	if (FPackageName::DoesPackageExist(PackageName))
+	{
+		Loaded = LoadObject<UTexture2D>(nullptr, *AssetPath);
+	}
+	TextureCache.Add(AssetPath, Loaded);
+	return Loaded;
+}
+
+UWidget* UCountyPhoneWidget::MakeVisualBadge(const FString& AssetPath, const FString& FallbackMark,
+	const FLinearColor& FallbackColor, const float Width, const float Height, const float CornerRadius)
+{
+	USizeBox* Box = WidgetTree->ConstructWidget<USizeBox>();
+	Box->SetWidthOverride(Width);
+	Box->SetHeightOverride(Height);
+	if (UTexture2D* Tex = LoadPhoneTexture(AssetPath))
+	{
+		UImage* Img = WidgetTree->ConstructWidget<UImage>();
+		Img->SetBrushFromTexture(Tex, false);
+		Img->SetDesiredSizeOverride(FVector2D(Width, Height));
+		Box->AddChild(Img);
+		return Box;
+	}
+	UBorder* Swatch = WidgetTree->ConstructWidget<UBorder>();
+	Swatch->SetBrush(FSlateRoundedBoxBrush(FallbackColor, CornerRadius, FLinearColor(1.0f, 1.0f, 1.0f, 0.16f), 1.0f));
+	Swatch->SetHorizontalAlignment(HAlign_Center);
+	Swatch->SetVerticalAlignment(VAlign_Center);
+	UTextBlock* Label = MakePhoneText(*WidgetTree, FText::FromString(FallbackMark), Height >= 46.0f ? 13 : 11, PhoneInk, true);
+	Label->SetJustification(ETextJustify::Center);
+	Swatch->SetContent(Label);
+	Box->AddChild(Swatch);
+	return Box;
+}
+
 void UCountyPhoneWidget::RebuildTabContents()
 {
 	if (!DynamicListBox || !WidgetTree)
@@ -640,19 +1048,22 @@ void UCountyPhoneWidget::RebuildTabContents()
 	{
 		EPhoneTab App;
 		FText Name;
+		FText Subtitle;
+		const TCHAR* IconName;
 		const TCHAR* Mark;
 		FLinearColor Color;
 	};
 	const FPhoneApp Apps[] = {
-		{ EPhoneTab::BuildMart, NSLOCTEXT("CountyPhone", "AppBuildMart", "BuildMart"), TEXT("BM"), FLinearColor(0.25f, 0.13f, 0.055f) },
-		{ EPhoneTab::Plots, NSLOCTEXT("CountyPhone", "AppRealty", "County Realty"), TEXT("CR"), FLinearColor(0.055f, 0.18f, 0.13f) },
-		{ EPhoneTab::Dealership, NSLOCTEXT("CountyPhone", "AppAuto", "AutoMarket"), TEXT("AM"), FLinearColor(0.065f, 0.15f, 0.22f) },
-		{ EPhoneTab::Catalog, NSLOCTEXT("CountyPhone", "AppMarket", "Marketplace"), TEXT("MK"), FLinearColor(0.20f, 0.10f, 0.19f) },
-		{ EPhoneTab::Businesses, NSLOCTEXT("CountyPhone", "AppBusiness", "Business Manager"), TEXT("BS"), FLinearColor(0.04f, 0.14f, 0.18f) },
-		{ EPhoneTab::Employees, NSLOCTEXT("CountyPhone", "AppStaff", "Staff"), TEXT("HR"), FLinearColor(0.13f, 0.091f, 0.22f) },
-		{ EPhoneTab::Blueprints, NSLOCTEXT("CountyPhone", "AppBlueprints", "Blueprints"), TEXT("BP"), FLinearColor(0.09f, 0.15f, 0.29f) },
-		{ EPhoneTab::Orders, NSLOCTEXT("CountyPhone", "AppOrders", "Orders & Ledger"), TEXT("OR"), FLinearColor(0.22f, 0.15f, 0.07f) },
-		{ EPhoneTab::Quests, NSLOCTEXT("CountyPhone", "AppMissions", "Missions"), TEXT("MS"), FLinearColor(0.22f, 0.09f, 0.10f) }
+		{ EPhoneTab::BuildMart,  NSLOCTEXT("CountyPhone", "AppBuildMart", "BuildMart"),       NSLOCTEXT("CountyPhone", "SubBuildMart", "Materials & gear"),      TEXT("BuildMart"),   TEXT("BM"), FLinearColor(0.28f, 0.14f, 0.055f) },
+		{ EPhoneTab::Plots,      NSLOCTEXT("CountyPhone", "AppRealty", "County Realty"),      NSLOCTEXT("CountyPhone", "SubRealty", "Buy lots & bays"),          TEXT("Realty"),      TEXT("CR"), FLinearColor(0.055f, 0.20f, 0.14f) },
+		{ EPhoneTab::Dealership, NSLOCTEXT("CountyPhone", "AppAuto", "AutoMarket"),           NSLOCTEXT("CountyPhone", "SubAuto", "Cars & fleet trucks"),        TEXT("AutoMarket"),  TEXT("AM"), FLinearColor(0.065f, 0.16f, 0.26f) },
+		{ EPhoneTab::Catalog,    NSLOCTEXT("CountyPhone", "AppMarket", "Marketplace"),        NSLOCTEXT("CountyPhone", "SubMarket", "Goods & supplies"),         TEXT("Marketplace"), TEXT("MK"), FLinearColor(0.22f, 0.095f, 0.21f) },
+		{ EPhoneTab::Businesses, NSLOCTEXT("CountyPhone", "AppBusiness", "Businesses"),       NSLOCTEXT("CountyPhone", "SubBusiness", "Run & expand shops"),     TEXT("Businesses"),  TEXT("BS"), FLinearColor(0.045f, 0.16f, 0.21f) },
+		{ EPhoneTab::Employees,  NSLOCTEXT("CountyPhone", "AppStaff", "Staff"),               NSLOCTEXT("CountyPhone", "SubStaff", "Hire, pay & morale"),        TEXT("Staff"),       TEXT("HR"), FLinearColor(0.15f, 0.095f, 0.26f) },
+		{ EPhoneTab::Blueprints, NSLOCTEXT("CountyPhone", "AppBlueprints", "Blueprints"),     NSLOCTEXT("CountyPhone", "SubBlueprints", "Templates & builds"),   TEXT("Blueprints"),  TEXT("BP"), FLinearColor(0.09f, 0.16f, 0.32f) },
+		{ EPhoneTab::Orders,     NSLOCTEXT("CountyPhone", "AppOrders", "Orders & Ledger"),    NSLOCTEXT("CountyPhone", "SubOrders", "Deliveries & cash"),        TEXT("Orders"),      TEXT("OR"), FLinearColor(0.24f, 0.16f, 0.065f) },
+		{ EPhoneTab::Quests,     NSLOCTEXT("CountyPhone", "AppMissions", "Missions"),         NSLOCTEXT("CountyPhone", "SubMissions", "Quests & stories"),       TEXT("Quests"),      TEXT("MS"), FLinearColor(0.25f, 0.09f, 0.11f) },
+		{ EPhoneTab::Skills,     NSLOCTEXT("CountyPhone", "AppSkills", "Skills"),             NSLOCTEXT("CountyPhone", "SubSkills", "10 skills & perk tree"),    TEXT("Skills"),      TEXT("SK"), FLinearColor(0.11f, 0.14f, 0.30f) }
 	};
 
 	const bool bHome = CurrentTab == EPhoneTab::Home;
@@ -693,33 +1104,49 @@ void UCountyPhoneWidget::RebuildTabContents()
 	if (bHome)
 	{
 		UUniformGridPanel* Launcher = WidgetTree->ConstructWidget<UUniformGridPanel>();
-		Launcher->SetSlotPadding(FMargin(3.0f));
+		Launcher->SetSlotPadding(FMargin(4.0f));
 		DynamicListBox->AddChildToVerticalBox(Launcher);
-		const auto AddTile = [&](int32 Index, const FText& Label, const TCHAR* Mark, const FLinearColor& Tone, TFunction<void()> Action)
+		const auto AddTile = [&](int32 Index, const FText& Label, const FText& Subtitle,
+			const TCHAR* IconName, const TCHAR* Mark, const FLinearColor& Tone, TFunction<void()> Action)
 		{
 			UButton* Tile = WidgetTree->ConstructWidget<UButton>();
-			StylePhoneButton(*Tile, Tone, FMargin(10.0f));
+			StylePhoneButton(*Tile, Tone, FMargin(9.0f, 9.0f));
 			Bind(*Tile, MoveTemp(Action));
 			UVerticalBox* TileContent = WidgetTree->ConstructWidget<UVerticalBox>();
 			Tile->AddChild(TileContent);
-			TileContent->AddChildToVerticalBox(MakePhoneText(*WidgetTree, FText::FromString(Mark), 19, PhoneInk, true))
-				->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 5.0f));
-			TileContent->AddChildToVerticalBox(MakePhoneText(*WidgetTree, Label, 12, PhoneInk, true));
-			Launcher->AddChildToUniformGrid(Tile, Index / 3, Index % 3)->SetHorizontalAlignment(HAlign_Fill);
+
+			UWidget* LogoWidget = MakeVisualBadge(IconAssetPath(IconName), Mark, FMath::Lerp(Tone, FLinearColor::White, 0.16f), 46.0f, 46.0f, 11.0f);
+			if (UVerticalBoxSlot* IconSlot = TileContent->AddChildToVerticalBox(LogoWidget))
+			{
+				IconSlot->SetHorizontalAlignment(HAlign_Center);
+				IconSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 6.0f));
+			}
+			UTextBlock* TitleLabel = MakePhoneText(*WidgetTree, Label, 12, PhoneInk, true);
+			TitleLabel->SetJustification(ETextJustify::Center);
+			TileContent->AddChildToVerticalBox(TitleLabel)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 2.0f));
+
+			UTextBlock* SubLabel = MakePhoneText(*WidgetTree, Subtitle, 9, FLinearColor(0.76f, 0.84f, 0.92f));
+			SubLabel->SetJustification(ETextJustify::Center);
+			TileContent->AddChildToVerticalBox(SubLabel);
+
+			Launcher->AddChildToUniformGrid(Tile, Index / 2, Index % 2)->SetHorizontalAlignment(HAlign_Fill);
 			return TileContent;
 		};
 
 		for (int32 Index = 0; Index < UE_ARRAY_COUNT(Apps); ++Index)
 		{
 			const FPhoneApp& App = Apps[Index];
-			UVerticalBox* Tile = AddTile(Index, App.Name, App.Mark, App.Color, [this, Id = App.App]() { OpenApp(Id); });
+			UVerticalBox* Tile = AddTile(Index, App.Name, App.Subtitle, App.IconName, App.Mark, App.Color,
+				[this, Id = App.App]() { OpenApp(Id); });
 			if (App.App == EPhoneTab::Orders)
 			{
-				OrdersBadge = MakePhoneText(*WidgetTree, FText::GetEmpty(), 10, FLinearColor(0.97f, 0.81f, 0.44f), true);
-				Tile->AddChildToVerticalBox(OrdersBadge);
+				OrdersBadge = MakePhoneText(*WidgetTree, FText::GetEmpty(), 9, PhoneWarnAmber, true);
+				OrdersBadge->SetJustification(ETextJustify::Center);
+				Tile->AddChildToVerticalBox(OrdersBadge)->SetPadding(FMargin(0.0f, 2.0f, 0.0f, 0.0f));
 			}
 		}
-		AddTile(UE_ARRAY_COUNT(Apps), NSLOCTEXT("CountyPhone", "AppLAN", "Play LAN"), TEXT("LN"), PhoneButton,
+		AddTile(UE_ARRAY_COUNT(Apps), NSLOCTEXT("CountyPhone", "AppLAN", "Play LAN"),
+			NSLOCTEXT("CountyPhone", "SubLAN", "Host or join friends"), TEXT("LAN"), TEXT("LN"), PhoneButton,
 			[this]() { OnLanRequested.Broadcast(); });
 		RefreshUI();
 		return;
@@ -744,8 +1171,13 @@ void UCountyPhoneWidget::RebuildTabContents()
 	}
 
 	UCountyConstructionSubsystem* Sys = GetWorld() ? GetWorld()->GetSubsystem<UCountyConstructionSubsystem>() : nullptr;
+	UCountyPlayerProgressionSubsystem* Prog = GetGameInstance() ? GetGameInstance()->GetSubsystem<UCountyPlayerProgressionSubsystem>() : nullptr;
+	if (Prog)
+	{
+		Prog->EnsureInitialized();
+	}
 	const bool bHasPlot = Sys && !Sys->GetPlots().IsEmpty();
-	if (!bHasPlot && CurrentTab != EPhoneTab::Quests)
+	if (!bHasPlot && CurrentTab != EPhoneTab::Quests && CurrentTab != EPhoneTab::Skills)
 	{
 		DynamicListBox->AddChildToVerticalBox(MakePhoneText(*WidgetTree,
 			NSLOCTEXT("CountyPhone", "AppUnavailable", "This app is unavailable in this world."), 14, PhoneMuted));
@@ -753,13 +1185,17 @@ void UCountyPhoneWidget::RebuildTabContents()
 	}
 	const FCountyPlotState EmptyPlot;
 	const FCountyPlotState& ActivePlot = bHasPlot ? Sys->GetPlots()[SelectedPlotIndex % Sys->GetPlots().Num()] : EmptyPlot;
-	const auto ReviewButton = [&](const FString& Label, FCountyMarketplaceRequest Request) -> UButton*
+	const auto ReviewButton = [&](const FString& Label, FCountyMarketplaceRequest Request, const bool bForceDisabled = false, const FString& ForcedReason = FString()) -> UButton*
 	{
 		const FCountyMarketplaceQuote Quote = Sys->QuoteMarketplacePurchase(GetOwningPlayer(), Request);
-		UButton* Button = MakeDynamicButton(Label, FLinearColor(0.17f, 0.45f, 0.28f),
+		const bool bEnabled = !bForceDisabled && Quote.bAvailable;
+		UButton* Button = MakeDynamicButton(Label, bEnabled ? FLinearColor(0.17f, 0.45f, 0.28f) : FLinearColor(0.14f, 0.16f, 0.20f),
 			[this, Request = MoveTemp(Request)]() { ReviewMarketplacePurchase(Request); });
-		// The action is a quote review. It explains current funds, capacity or access failures without submitting a purchase.
-		Button->SetToolTipText(Quote.bAvailable ? FText::AsCurrencyBase(Quote.TotalCents, TEXT("USD")) : FText::FromString(Quote.Error));
+		Button->SetIsEnabled(bEnabled);
+		const FString TipText = bForceDisabled && !ForcedReason.IsEmpty()
+			? ForcedReason
+			: (Quote.bAvailable ? FormatUsd(Quote.TotalCents) : Quote.Error);
+		Button->SetToolTipText(FText::FromString(TipText));
 		return Button;
 	};
 	int32 MatchingListings = 0;
@@ -887,66 +1323,133 @@ void UCountyPhoneWidget::RebuildTabContents()
 	}
 	else if (CurrentTab == EPhoneTab::BuildMart)
 	{
+		const int64 CashCents = Sys->GetPlayerBalanceCents();
+		const int64 CartCents = CalculateCartTotal();
 		AddRowHeader(TEXT("BUILDMART HARDWARE · BUILDING MATERIALS"), FLinearColor(0.98f, 0.54f, 0.16f, 1.0f));
 		for (int32 i = 0; i < static_cast<int32>(ECountyMaterialType::Count); ++i)
 		{
 			const ECountyMaterialType T = static_cast<ECountyMaterialType>(i);
-			const int64 Price = UCountyConstructionSubsystem::GetMaterialUnitPriceCents(T) / 100;
+			const int64 UnitCents = UCountyConstructionSubsystem::GetMaterialUnitPriceCents(T);
+			const int64 Price = UnitCents / 100;
 			const int32 InCart = CartMaterials.GetByType(T);
 			const int32 OnPlot = ActivePlot.MaterialStock.GetByType(T);
+			const bool bPlotLocked = !ActivePlot.bOwned;
+			const bool bCanAdd5 = !bPlotLocked && (CartCents + UnitCents * 5 <= CashCents);
+			const bool bCanAdd20 = !bPlotLocked && (CartCents + UnitCents * 20 <= CashCents);
+			const bool bDimCard = bPlotLocked || (!bCanAdd5 && InCart == 0);
 
-			UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-			if (UVerticalBoxSlot* RS = DynamicListBox->AddChildToVerticalBox(Row))
+			UBorder* Card = MakePhoneCard(*WidgetTree,
+				bDimCard ? PhoneCardLockedBg : PhoneCardBg,
+				bDimCard ? FLinearColor(0.32f, 0.24f, 0.18f, 0.65f) : FLinearColor(0.24f, 0.34f, 0.44f, 0.55f));
+			Card->SetRenderOpacity(bDimCard ? 0.58f : 1.0f);
+			DynamicListBox->AddChildToVerticalBox(Card)->SetPadding(FMargin(0.0f, 3.0f));
+
+			UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
+			Card->SetContent(Row);
+			Row->AddChildToHorizontalBox(MakeVisualBadge(
+				ThumbAssetPath(MaterialThumbKey(T)), TEXT("MAT"), FLinearColor(0.32f, 0.20f, 0.10f), 68.0f, 44.0f, 7.0f))
+				->SetPadding(FMargin(0.0f, 0.0f, 8.0f, 0.0f));
+
+			UVerticalBox* InfoCol = WidgetTree->ConstructWidget<UVerticalBox>();
+			if (UHorizontalBoxSlot* IS = Row->AddChildToHorizontalBox(InfoCol))
 			{
-				RS->SetPadding(FMargin(0.0f, 3.0f));
+				IS->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+				IS->SetVerticalAlignment(VAlign_Center);
 			}
-			UTextBlock* Txt = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-			Txt->SetText(FText::FromString(FString::Printf(
-				TEXT("%s ($%lld)  ·  Plot Stock: %d   [Cart: %d]"),
-				*UCountyConstructionSubsystem::GetMaterialDisplayName(T), Price, OnPlot, InCart)));
-			Txt->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 12));
-			Txt->SetAutoWrapText(true);
-			Txt->SetColorAndOpacity(FSlateColor(FLinearColor::White));
-			if (UHorizontalBoxSlot* TS = Row->AddChildToHorizontalBox(Txt))
+			InfoCol->AddChildToVerticalBox(MakePhoneText(*WidgetTree,
+				FText::FromString(FString::Printf(TEXT("%s ($%lld)"), *UCountyConstructionSubsystem::GetMaterialDisplayName(T), Price)),
+				12, PhoneInk, true));
+			InfoCol->AddChildToVerticalBox(MakePhoneText(*WidgetTree,
+				FText::FromString(FString::Printf(TEXT("Plot Stock: %d  ·  Cart: %d"), OnPlot, InCart)),
+				10, PhoneMuted));
+
+			if (bPlotLocked)
 			{
-				TS->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-				TS->SetVerticalAlignment(VAlign_Center);
+				InfoCol->AddChildToVerticalBox(MakeRequirementBadge(*WidgetTree,
+					FString::Printf(TEXT("Locked: Buy plot %s first"), *ActivePlot.DisplayName), true))
+					->SetPadding(FMargin(0.0f, 3.0f, 0.0f, 0.0f));
 			}
-			Row->AddChildToHorizontalBox(MakeDynamicButton(TEXT("+5"), FLinearColor(0.24f, 0.45f, 0.28f, 1.0f), [this, T]() { AdjustMaterialCart(T, 5); }));
-			Row->AddChildToHorizontalBox(MakeDynamicButton(TEXT("+20"), FLinearColor(0.90f, 0.42f, 0.08f, 1.0f), [this, T]() { AdjustMaterialCart(T, 20); }));
-			Row->AddChildToHorizontalBox(MakeDynamicButton(TEXT("-5"), FLinearColor(0.40f, 0.22f, 0.22f, 1.0f), [this, T]() { AdjustMaterialCart(T, -5); }));
+			else if (!bCanAdd5 && InCart == 0)
+			{
+				InfoCol->AddChildToVerticalBox(MakeRequirementBadge(*WidgetTree,
+					FString::Printf(TEXT("Requires %s for +5"), *FormatUsd(UnitCents * 5)), false))
+					->SetPadding(FMargin(0.0f, 3.0f, 0.0f, 0.0f));
+			}
+
+			UWrapBox* Btns = WidgetTree->ConstructWidget<UWrapBox>();
+			Btns->SetInnerSlotPadding(FVector2D(3.0f, 3.0f));
+			InfoCol->AddChildToVerticalBox(Btns)->SetPadding(FMargin(0.0f, 4.0f, 0.0f, 0.0f));
+			UButton* B5 = MakeDynamicButton(TEXT("+5"), FLinearColor(0.24f, 0.45f, 0.28f, 1.0f), [this, T]() { AdjustMaterialCart(T, 5); });
+			B5->SetIsEnabled(bCanAdd5);
+			Btns->AddChildToWrapBox(B5);
+			UButton* B20 = MakeDynamicButton(TEXT("+20"), FLinearColor(0.90f, 0.42f, 0.08f, 1.0f), [this, T]() { AdjustMaterialCart(T, 20); });
+			B20->SetIsEnabled(bCanAdd20);
+			Btns->AddChildToWrapBox(B20);
+			UButton* BM5 = MakeDynamicButton(TEXT("-5"), FLinearColor(0.40f, 0.22f, 0.22f, 1.0f), [this, T]() { AdjustMaterialCart(T, -5); });
+			BM5->SetIsEnabled(InCart > 0);
+			Btns->AddChildToWrapBox(BM5);
 		}
 
-		AddRowHeader(TEXT("BUILDMART · MACHINES, UTILITIES & SPECIAL OPS EQUIPMENT"), FLinearColor(0.32f, 0.85f, 0.98f, 1.0f));
+		AddRowHeader(TEXT("BUILDMART · MACHINES, UTILITIES & SPECIAL OPS"), FLinearColor(0.32f, 0.85f, 0.98f, 1.0f));
 		for (int32 m = 0; m <= static_cast<int32>(ECountyMachineKind::WarehouseRack); ++m)
 		{
 			const ECountyMachineKind MK = static_cast<ECountyMachineKind>(m);
-			const int64 Price = ACountyPlacedMachine::GetMachinePriceCents(MK) / 100;
+			const int64 PriceCents = ACountyPlacedMachine::GetMachinePriceCents(MK);
+			const int64 Price = PriceCents / 100;
 			int32 InCart = 0;
 			for (const ECountyMachineKind CM : CartMachines) if (CM == MK) ++InCart;
 			const int32* OnPlotPtr = ActivePlot.MachineStock.Find(MK);
 			const int32 OnPlot = OnPlotPtr ? *OnPlotPtr : 0;
 
-			UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-			if (UVerticalBoxSlot* RS = DynamicListBox->AddChildToVerticalBox(Row))
+			FString LockReason;
+			bool bHardLock = false;
+			bool bLocked = GetMachineLockReason(*Sys, ActivePlot, MK, LockReason, bHardLock);
+			if (!bLocked && CartCents + PriceCents > CashCents)
 			{
-				RS->SetPadding(FMargin(0.0f, 2.0f));
+				bLocked = true;
+				LockReason = FString::Printf(TEXT("Requires %s (have %s)"), *FormatUsd(PriceCents), *FormatUsd(CashCents));
 			}
-			UTextBlock* Txt = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-			Txt->SetText(FText::FromString(FString::Printf(
-				TEXT("%s ($%lld)  ·  Plot Credit:%d  [Cart:%d]"),
-				*ACountyPlacedMachine::GetMachineDisplayName(MK), Price, OnPlot, InCart)));
-			Txt->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 12));
-			Txt->SetAutoWrapText(true);
-			Txt->SetColorAndOpacity(FSlateColor(MK >= ECountyMachineKind::BotanicalPlanter
-				? FLinearColor(0.95f, 0.65f, 0.98f, 1.0f)
-				: FLinearColor(0.90f, 0.95f, 1.0f, 1.0f)));
-			if (UHorizontalBoxSlot* TS = Row->AddChildToHorizontalBox(Txt))
+
+			UBorder* Card = MakePhoneCard(*WidgetTree,
+				bLocked ? PhoneCardLockedBg : PhoneCardBg,
+				bLocked ? FLinearColor(0.38f, 0.22f, 0.18f, 0.65f) : (MK >= ECountyMachineKind::BotanicalPlanter
+					? FLinearColor(0.56f, 0.28f, 0.66f, 0.55f) : FLinearColor(0.22f, 0.36f, 0.48f, 0.55f)));
+			Card->SetRenderOpacity(bLocked ? 0.56f : 1.0f);
+			DynamicListBox->AddChildToVerticalBox(Card)->SetPadding(FMargin(0.0f, 3.0f));
+
+			UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
+			Card->SetContent(Row);
+			Row->AddChildToHorizontalBox(MakeVisualBadge(
+				ThumbAssetPath(MachineThumbKey(MK)), TEXT("EQ"), FLinearColor(0.14f, 0.24f, 0.38f), 68.0f, 44.0f, 7.0f))
+				->SetPadding(FMargin(0.0f, 0.0f, 8.0f, 0.0f));
+
+			UVerticalBox* InfoCol = WidgetTree->ConstructWidget<UVerticalBox>();
+			if (UHorizontalBoxSlot* IS = Row->AddChildToHorizontalBox(InfoCol))
 			{
-				TS->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-				TS->SetVerticalAlignment(VAlign_Center);
+				IS->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+				IS->SetVerticalAlignment(VAlign_Center);
 			}
-			Row->AddChildToHorizontalBox(MakeDynamicButton(TEXT("+ Add"), FLinearColor(0.18f, 0.48f, 0.72f, 1.0f), [this, MK]() { ToggleMachineCart(MK); }));
+			InfoCol->AddChildToVerticalBox(MakePhoneText(*WidgetTree,
+				FText::FromString(FString::Printf(TEXT("%s ($%lld)"), *ACountyPlacedMachine::GetMachineDisplayName(MK), Price)),
+				11, MK >= ECountyMachineKind::BotanicalPlanter ? FLinearColor(0.95f, 0.68f, 0.98f) : PhoneInk, true));
+			InfoCol->AddChildToVerticalBox(MakePhoneText(*WidgetTree,
+				FText::FromString(FString::Printf(TEXT("Plot Credit: %d  ·  Cart: %d"), OnPlot, InCart)),
+				10, PhoneMuted));
+			if (bLocked)
+			{
+				InfoCol->AddChildToVerticalBox(MakeRequirementBadge(*WidgetTree, LockReason, bHardLock))
+					->SetPadding(FMargin(0.0f, 3.0f, 0.0f, 0.0f));
+			}
+
+			UButton* AddBtn = MakeDynamicButton(bLocked ? TEXT("Locked") : TEXT("+ Add"),
+				bLocked ? FLinearColor(0.16f, 0.18f, 0.22f) : FLinearColor(0.18f, 0.48f, 0.72f, 1.0f),
+				[this, MK]() { ToggleMachineCart(MK); });
+			AddBtn->SetIsEnabled(!bLocked);
+			if (UHorizontalBoxSlot* BS = Row->AddChildToHorizontalBox(AddBtn))
+			{
+				BS->SetVerticalAlignment(VAlign_Center);
+				BS->SetPadding(FMargin(6.0f, 0.0f, 0.0f, 0.0f));
+			}
 		}
 	}
 	else if (CurrentTab == EPhoneTab::Businesses)
@@ -1316,18 +1819,46 @@ void UCountyPhoneWidget::RebuildTabContents()
 			}
 			++MatchingListings;
 			const bool bOwned = Sys->GetOwnedVehicleIds().Contains(Car.CarId);
-			DynamicListBox->AddChildToVerticalBox(MakePhoneText(*WidgetTree, FText::FromString(Car.DisplayName), 15, PhoneInk, true))
-				->SetPadding(FMargin(0.0f, 12.0f, 0.0f, 3.0f));
-			DynamicListBox->AddChildToVerticalBox(MakePhoneText(*WidgetTree, FText::Format(
-				NSLOCTEXT("CountyPhone", "VehicleListing", "{0}  ·  {1} hp  ·  {2}{3}{4}"), FText::FromString(Car.Category),
+			FString LockReason;
+			bool bIsErr = false;
+			const bool bLocked = GetVehicleLockReason(*Sys, Prog, Car, LockReason, bIsErr);
+
+			UBorder* Card = MakePhoneCard(*WidgetTree,
+				bLocked ? PhoneCardLockedBg : PhoneCardBg,
+				bOwned ? FLinearColor(0.24f, 0.72f, 0.44f, 0.70f)
+					: (bLocked ? FLinearColor(0.42f, 0.24f, 0.18f, 0.65f) : FLinearColor(0.22f, 0.42f, 0.62f, 0.60f)));
+			Card->SetRenderOpacity(bLocked ? 0.56f : 1.0f);
+			DynamicListBox->AddChildToVerticalBox(Card)->SetPadding(FMargin(0.0f, 4.0f));
+
+			UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
+			Card->SetContent(Row);
+			Row->AddChildToHorizontalBox(MakeVisualBadge(
+				ThumbAssetPath(Car.CarId), TEXT("CAR"), FLinearColor(0.12f, 0.22f, 0.36f), 88.0f, 56.0f, 8.0f))
+				->SetPadding(FMargin(0.0f, 0.0f, 9.0f, 0.0f));
+
+			UVerticalBox* InfoCol = WidgetTree->ConstructWidget<UVerticalBox>();
+			if (UHorizontalBoxSlot* IS = Row->AddChildToHorizontalBox(InfoCol))
+			{
+				IS->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+				IS->SetVerticalAlignment(VAlign_Center);
+			}
+			InfoCol->AddChildToVerticalBox(MakePhoneText(*WidgetTree, FText::FromString(Car.DisplayName), 13, PhoneInk, true));
+			InfoCol->AddChildToVerticalBox(MakePhoneText(*WidgetTree, FText::Format(
+				NSLOCTEXT("CountyPhone", "VehicleListing", "{0} · {1} hp · {2}{3}{4}"), FText::FromString(Car.Category),
 				FText::AsNumber(Car.Horsepower), FText::AsCurrencyBase(Car.PriceCents, TEXT("USD")),
-				bOwned ? NSLOCTEXT("CountyPhone", "VehicleOwned", "  ·  Owned") : FText::GetEmpty(),
-				Car.bSpecialOrder ? NSLOCTEXT("CountyPhone", "VehicleSpecialOrder", "  ·  County fleet contract order") : FText::GetEmpty()), 12, PhoneMuted));
+				bOwned ? NSLOCTEXT("CountyPhone", "VehicleOwned", " · Owned") : FText::GetEmpty(),
+				Car.bSpecialOrder ? NSLOCTEXT("CountyPhone", "VehicleSpecialOrder", " · Fleet") : FText::GetEmpty()), 10, PhoneMuted));
+			if (bLocked)
+			{
+				InfoCol->AddChildToVerticalBox(MakeRequirementBadge(*WidgetTree, LockReason, bIsErr))
+					->SetPadding(FMargin(0.0f, 3.0f, 0.0f, 0.0f));
+			}
+
 			FCountyMarketplaceRequest Request;
 			Request.Kind = ECountyMarketplaceListingKind::Vehicle;
 			Request.ListingId = Car.CarId;
-			DynamicListBox->AddChildToVerticalBox(ReviewButton(TEXT("Review purchase"), MoveTemp(Request)))
-				->SetPadding(FMargin(0.0f, 6.0f, 0.0f, 5.0f));
+			InfoCol->AddChildToVerticalBox(ReviewButton(bLocked ? TEXT("Locked") : TEXT("Review purchase"), MoveTemp(Request), bLocked, LockReason))
+				->SetPadding(FMargin(0.0f, 5.0f, 0.0f, 0.0f));
 		}
 	}
 	else if (CurrentTab == EPhoneTab::Catalog)
@@ -1341,26 +1872,59 @@ void UCountyPhoneWidget::RebuildTabContents()
 			}
 			++MatchingListings;
 			const int32 OwnedQuantity = Sys->GetOwnedCatalogInventory().FindRef(Item.ItemId);
-			DynamicListBox->AddChildToVerticalBox(MakePhoneText(*WidgetTree, FText::FromString(Item.DisplayName), 15, PhoneInk, true))
-				->SetPadding(FMargin(0.0f, 12.0f, 0.0f, 3.0f));
-			DynamicListBox->AddChildToVerticalBox(MakePhoneText(*WidgetTree, FText::Format(
-				NSLOCTEXT("CountyPhone", "CatalogListing", "{0}  ·  {1} / {2}  ·  Owned {3}\n{4}"), FText::FromString(Item.Category),
+			FString LockReason;
+			bool bHardLock = false;
+			bool bLocked = GetCatalogItemLockReason(*Sys, Item, LockReason, bHardLock);
+			if (!bLocked && Sys->GetPlayerBalanceCents() < Item.UnitPriceCents)
+			{
+				bLocked = true;
+				LockReason = FString::Printf(TEXT("Requires %s (have %s)"), *FormatUsd(Item.UnitPriceCents), *FormatUsd(Sys->GetPlayerBalanceCents()));
+			}
+
+			UBorder* Card = MakePhoneCard(*WidgetTree,
+				bLocked ? PhoneCardLockedBg : PhoneCardBg,
+				bLocked ? FLinearColor(0.42f, 0.22f, 0.24f, 0.65f) : FLinearColor(0.40f, 0.26f, 0.42f, 0.55f));
+			Card->SetRenderOpacity(bLocked ? 0.55f : 1.0f);
+			DynamicListBox->AddChildToVerticalBox(Card)->SetPadding(FMargin(0.0f, 4.0f));
+
+			UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
+			Card->SetContent(Row);
+			Row->AddChildToHorizontalBox(MakeVisualBadge(
+				ThumbAssetPath(ItemThumbKey(Item.ItemId)), TEXT("ITEM"), FLinearColor(0.24f, 0.14f, 0.28f), 74.0f, 48.0f, 7.0f))
+				->SetPadding(FMargin(0.0f, 0.0f, 9.0f, 0.0f));
+
+			UVerticalBox* InfoCol = WidgetTree->ConstructWidget<UVerticalBox>();
+			if (UHorizontalBoxSlot* IS = Row->AddChildToHorizontalBox(InfoCol))
+			{
+				IS->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+				IS->SetVerticalAlignment(VAlign_Center);
+			}
+			InfoCol->AddChildToVerticalBox(MakePhoneText(*WidgetTree, FText::FromString(Item.DisplayName), 13, PhoneInk, true));
+			InfoCol->AddChildToVerticalBox(MakePhoneText(*WidgetTree, FText::Format(
+				NSLOCTEXT("CountyPhone", "CatalogListing", "{0} · {1} / {2} · Owned {3}\n{4}"), FText::FromString(Item.Category),
 				FText::AsCurrencyBase(Item.UnitPriceCents, TEXT("USD")), FText::FromString(Item.TradeUnit),
-				FText::AsNumber(OwnedQuantity), FText::FromString(Item.Tags)), 12, PhoneMuted));
+				FText::AsNumber(OwnedQuantity), FText::FromString(Item.Tags)), 10, PhoneMuted));
+			if (bLocked)
+			{
+				InfoCol->AddChildToVerticalBox(MakeRequirementBadge(*WidgetTree, LockReason, bHardLock))
+					->SetPadding(FMargin(0.0f, 3.0f, 0.0f, 0.0f));
+			}
 
 			FCountyMarketplaceRequest Request;
 			Request.Kind = ECountyMarketplaceListingKind::CatalogItem;
 			Request.ListingId = Item.ItemId;
 			UWrapBox* PurchaseOptions = WidgetTree->ConstructWidget<UWrapBox>();
 			PurchaseOptions->SetInnerSlotPadding(FVector2D(4.0f));
-			DynamicListBox->AddChildToVerticalBox(PurchaseOptions)->SetPadding(FMargin(0.0f, 6.0f, 0.0f, 5.0f));
-			PurchaseOptions->AddChildToWrapBox(ReviewButton(TEXT("Review ×1"), Request));
+			InfoCol->AddChildToVerticalBox(PurchaseOptions)->SetPadding(FMargin(0.0f, 5.0f, 0.0f, 0.0f));
+			PurchaseOptions->AddChildToWrapBox(ReviewButton(bLocked ? TEXT("Locked") : TEXT("Review ×1"), Request, bLocked, LockReason));
 			Request.Quantity = 10;
-			PurchaseOptions->AddChildToWrapBox(ReviewButton(TEXT("Review ×10"), Request));
+			const bool bLock10 = bLocked || Sys->GetPlayerBalanceCents() < Item.UnitPriceCents * 10;
+			const FString Reason10 = bLocked ? LockReason : FString::Printf(TEXT("Requires %s"), *FormatUsd(Item.UnitPriceCents * 10));
+			PurchaseOptions->AddChildToWrapBox(ReviewButton(TEXT("Review ×10"), Request, bLock10, Reason10));
 			if (ActivePlot.bOwned && UCountyConstructionSubsystem::IsMarketplaceDeliveryMaterial(Item.ItemId))
 			{
 				Request.DestinationPlotId = ActivePlot.PlotId;
-				PurchaseOptions->AddChildToWrapBox(ReviewButton(TEXT("Deliver ×10"), MoveTemp(Request)));
+				PurchaseOptions->AddChildToWrapBox(ReviewButton(TEXT("Deliver ×10"), MoveTemp(Request), bLock10, Reason10));
 			}
 		}
 	}
@@ -1377,20 +1941,63 @@ void UCountyPhoneWidget::RebuildTabContents()
 				continue;
 			}
 			++MatchingListings;
-			DynamicListBox->AddChildToVerticalBox(MakePhoneText(*WidgetTree, FText::FromString(Plot.DisplayName), 15, PhoneInk, true))
-				->SetPadding(FMargin(0.0f, 12.0f, 0.0f, 3.0f));
+
+			FString PlotLockReason;
+			bool bPlotHardLock = false;
+			bool bPlotLocked = false;
+			if (!Plot.bOwned)
+			{
+				if (Business == ECountyBusinessType::SynthesisLab && !Sys->GetWorldPolicy().bAllowRestrictedLab)
+				{
+					bPlotLocked = true;
+					bPlotHardLock = true;
+					PlotLockReason = TEXT("Locked: Restricted Lab policy disabled");
+				}
+				else if (Sys->GetPlayerBalanceCents() < Plot.PriceCents)
+				{
+					bPlotLocked = true;
+					PlotLockReason = FString::Printf(TEXT("Requires %s (have %s)"), *FormatUsd(Plot.PriceCents), *FormatUsd(Sys->GetPlayerBalanceCents()));
+				}
+			}
+
+			UBorder* Card = MakePhoneCard(*WidgetTree,
+				bPlotLocked ? PhoneCardLockedBg : PhoneCardBg,
+				Plot.bOwned ? FLinearColor(0.24f, 0.72f, 0.44f, 0.72f)
+					: (bPlotLocked ? FLinearColor(0.42f, 0.24f, 0.18f, 0.65f) : FLinearColor(0.20f, 0.46f, 0.36f, 0.60f)));
+			Card->SetRenderOpacity(bPlotLocked ? 0.58f : 1.0f);
+			DynamicListBox->AddChildToVerticalBox(Card)->SetPadding(FMargin(0.0f, 4.0f));
+
+			UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
+			Card->SetContent(Row);
+			Row->AddChildToHorizontalBox(MakeVisualBadge(
+				ThumbAssetPath(PlotThumbKey(Plot.PlotId)), TEXT("LOT"), FLinearColor(0.10f, 0.26f, 0.20f), 88.0f, 56.0f, 8.0f))
+				->SetPadding(FMargin(0.0f, 0.0f, 9.0f, 0.0f));
+
+			UVerticalBox* InfoCol = WidgetTree->ConstructWidget<UVerticalBox>();
+			if (UHorizontalBoxSlot* IS = Row->AddChildToHorizontalBox(InfoCol))
+			{
+				IS->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+				IS->SetVerticalAlignment(VAlign_Center);
+			}
+			InfoCol->AddChildToVerticalBox(MakePhoneText(*WidgetTree, FText::FromString(Plot.DisplayName), 13, PhoneInk, true));
 			const FText PriceOrStatus = Plot.bOwned
-				? (Plot.bDeliveryBayUpgraded ? NSLOCTEXT("CountyPhone", "CoveredBay", "Owned · Covered delivery bay")
-					: NSLOCTEXT("CountyPhone", "BasicBay", "Owned · Basic delivery pad"))
+				? (Plot.bDeliveryBayUpgraded ? NSLOCTEXT("CountyPhone", "CoveredBay", "Owned · Covered bay")
+					: NSLOCTEXT("CountyPhone", "BasicBay", "Owned · Basic pad"))
 				: FText::AsCurrencyBase(Plot.PriceCents, TEXT("USD"));
-			DynamicListBox->AddChildToVerticalBox(MakePhoneText(*WidgetTree, FText::Format(
-				NSLOCTEXT("CountyPhone", "PlotListing", "{0}  ·  {1} m × {2} m\n{3}  ·  {4}\nStored materials {5}"),
+			InfoCol->AddChildToVerticalBox(MakePhoneText(*WidgetTree, FText::Format(
+				NSLOCTEXT("CountyPhone", "PlotListing", "{0} · {1}m×{2}m · {3}\n{4} · Stored {5}"),
 				FText::FromString(Plot.ZoneType), FText::AsNumber(FMath::RoundToInt(Plot.SizeCm.X / 100.0)),
 				FText::AsNumber(FMath::RoundToInt(Plot.SizeCm.Y / 100.0)), FText::FromString(BusinessName),
-				PriceOrStatus, FText::AsNumber(Plot.MaterialStock.TotalUnits())), 12, PhoneMuted));
+				PriceOrStatus, FText::AsNumber(Plot.MaterialStock.TotalUnits())), 10, PhoneMuted));
+			if (bPlotLocked)
+			{
+				InfoCol->AddChildToVerticalBox(MakeRequirementBadge(*WidgetTree, PlotLockReason, bPlotHardLock))
+					->SetPadding(FMargin(0.0f, 3.0f, 0.0f, 0.0f));
+			}
+
 			UWrapBox* PlotActions = WidgetTree->ConstructWidget<UWrapBox>();
 			PlotActions->SetInnerSlotPadding(FVector2D(4.0f));
-			DynamicListBox->AddChildToVerticalBox(PlotActions)->SetPadding(FMargin(0.0f, 6.0f, 0.0f, 5.0f));
+			InfoCol->AddChildToVerticalBox(PlotActions)->SetPadding(FMargin(0.0f, 5.0f, 0.0f, 0.0f));
 
 			const FString PlotId = Plot.PlotId;
 			if (!Plot.bOwned)
@@ -1406,18 +2013,27 @@ void UCountyPhoneWidget::RebuildTabContents()
 				Request.Kind = ECountyMarketplaceListingKind::DevelopmentPlot;
 				Request.ListingId = PlotId;
 				Request.BusinessType = Business;
-				PlotActions->AddChildToWrapBox(ReviewButton(TEXT("Review purchase"), MoveTemp(Request)));
+				PlotActions->AddChildToWrapBox(ReviewButton(bPlotLocked ? TEXT("Locked") : TEXT("Review purchase"), MoveTemp(Request), bPlotLocked, PlotLockReason));
 			}
 			else if (!Plot.bDeliveryBayUpgraded)
 			{
-				PlotActions->AddChildToWrapBox(MakeDynamicButton(TEXT("Upgrade bay · $5,000"), FLinearColor(0.88f, 0.45f, 0.10f, 1.0f),
+				const bool bCanUpgradeBay = Sys->GetPlayerBalanceCents() >= 500000;
+				if (!bCanUpgradeBay)
+				{
+					InfoCol->AddChildToVerticalBox(MakeRequirementBadge(*WidgetTree,
+						FString::Printf(TEXT("Bay upgrade requires $5,000 (have %s)"), *FormatUsd(Sys->GetPlayerBalanceCents())), false))
+						->SetPadding(FMargin(0.0f, 2.0f, 0.0f, 0.0f));
+				}
+				UButton* UpgBtn = MakeDynamicButton(TEXT("Upgrade bay · $5,000"), FLinearColor(0.88f, 0.45f, 0.10f, 1.0f),
 					[this, Sys, PlotId, Index]()
 					{
 						SelectedPlotIndex = Index;
 						const bool bUpdated = Sys->UpgradeDeliveryBay(PlotId);
 						SetFeedback(FText::FromString(Sys->GetLastStatusBanner()), bUpdated);
 						RebuildTabContents();
-					}));
+					});
+				UpgBtn->SetIsEnabled(bCanUpgradeBay);
+				PlotActions->AddChildToWrapBox(UpgBtn);
 			}
 		}
 	}
@@ -1425,48 +2041,322 @@ void UCountyPhoneWidget::RebuildTabContents()
 	{
 		AddRowHeader(TEXT("BUILDING BLUEPRINTS (CON-04)"), FLinearColor(0.42f, 0.78f, 1.0f, 1.0f));
 		const FString PlotId = ActivePlot.PlotId;
-		DynamicListBox->AddChildToVerticalBox(MakeDynamicButton(
+		UButton* SaveBtn = MakeDynamicButton(
 			FString::Printf(TEXT("+ Save Current Structure on %s as Blueprint"), *ActivePlot.DisplayName),
 			FLinearColor(0.22f, 0.50f, 0.80f, 1.0f),
 			[this, Sys, PlotId]() {
 				Sys->SavePlotAsBlueprint(PlotId, FString());
 				RebuildTabContents();
-			}));
+			});
+		SaveBtn->SetIsEnabled(ActivePlot.bOwned);
+		DynamicListBox->AddChildToVerticalBox(SaveBtn)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 6.0f));
 
 		for (const FCountyBuildingTemplate& BP : Sys->GetBlueprints())
 		{
 			const FCountyMaterialCost BOM = UCountyConstructionSubsystem::ComputeTemplateMaterialCost(BP);
-			UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-			if (UVerticalBoxSlot* RS = DynamicListBox->AddChildToVerticalBox(Row))
+			bool bHasMaterials = ActivePlot.bOwned;
+			if (bHasMaterials)
 			{
-				RS->SetPadding(FMargin(0.0f, 5.0f));
+				for (int32 mi = 0; mi < static_cast<int32>(ECountyMaterialType::Count); ++mi)
+				{
+					const ECountyMaterialType MT = static_cast<ECountyMaterialType>(mi);
+					if (ActivePlot.MaterialStock.GetByType(MT) < BOM.GetByType(MT))
+					{
+						bHasMaterials = false;
+						break;
+					}
+				}
 			}
-			UTextBlock* Txt = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-			Txt->SetText(FText::FromString(FString::Printf(
-				TEXT("%s (%s · %d modules, %d machines)\nBOM: Conc %d · Lum %d · Fast %d · Glass %d · Clad %d"),
-				*BP.DisplayName, *BP.Category, BP.Modules.Num(), BP.Machines.Num(),
-				BOM.Concrete, BOM.Lumber, BOM.Fasteners, BOM.Glass, BOM.Cladding)));
-			Txt->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", 12));
-			Txt->SetAutoWrapText(true);
-			Txt->SetColorAndOpacity(FSlateColor(FLinearColor::White));
-			if (UHorizontalBoxSlot* TS = Row->AddChildToHorizontalBox(Txt))
+
+			UBorder* Card = MakePhoneCard(*WidgetTree,
+				bHasMaterials ? PhoneCardBg : PhoneCardLockedBg,
+				bHasMaterials ? FLinearColor(0.28f, 0.52f, 0.82f, 0.65f) : FLinearColor(0.32f, 0.28f, 0.36f, 0.55f));
+			DynamicListBox->AddChildToVerticalBox(Card)->SetPadding(FMargin(0.0f, 4.0f));
+
+			UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
+			Card->SetContent(Row);
+			Row->AddChildToHorizontalBox(MakeVisualBadge(
+				ThumbAssetPath(TEXT("blueprint_default")), TEXT("BP"), FLinearColor(0.10f, 0.20f, 0.42f), 74.0f, 48.0f, 7.0f))
+				->SetPadding(FMargin(0.0f, 0.0f, 9.0f, 0.0f));
+
+			UVerticalBox* InfoCol = WidgetTree->ConstructWidget<UVerticalBox>();
+			if (UHorizontalBoxSlot* IS = Row->AddChildToHorizontalBox(InfoCol))
 			{
-				TS->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+				IS->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+				IS->SetVerticalAlignment(VAlign_Center);
 			}
+			InfoCol->AddChildToVerticalBox(MakePhoneText(*WidgetTree,
+				FText::FromString(FString::Printf(TEXT("%s (%s)"), *BP.DisplayName, *BP.Category)), 12, PhoneInk, true));
+			InfoCol->AddChildToVerticalBox(MakePhoneText(*WidgetTree,
+				FText::FromString(FString::Printf(TEXT("%d mod · %d mach | C%d L%d F%d G%d Cl%d"),
+					BP.Modules.Num(), BP.Machines.Num(),
+					BOM.Concrete, BOM.Lumber, BOM.Fasteners, BOM.Glass, BOM.Cladding)), 10, PhoneMuted));
+			if (!ActivePlot.bOwned)
+			{
+				InfoCol->AddChildToVerticalBox(MakeRequirementBadge(*WidgetTree, TEXT("Locked: Requires owned plot"), true))
+					->SetPadding(FMargin(0.0f, 2.0f, 0.0f, 0.0f));
+			}
+			else if (!bHasMaterials)
+			{
+				InfoCol->AddChildToVerticalBox(MakeRequirementBadge(*WidgetTree, TEXT("Missing materials — tap Order BOM"), false))
+					->SetPadding(FMargin(0.0f, 2.0f, 0.0f, 0.0f));
+			}
+
+			UWrapBox* BpBtns = WidgetTree->ConstructWidget<UWrapBox>();
+			BpBtns->SetInnerSlotPadding(FVector2D(4.0f));
+			InfoCol->AddChildToVerticalBox(BpBtns)->SetPadding(FMargin(0.0f, 4.0f, 0.0f, 0.0f));
 			const FString TId = BP.TemplateId;
-			Row->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Order BOM"), FLinearColor(0.90f, 0.42f, 0.08f, 1.0f), [this, BOM, BP]() {
+			BpBtns->AddChildToWrapBox(MakeDynamicButton(TEXT("Order BOM"), FLinearColor(0.90f, 0.42f, 0.08f, 1.0f), [this, BOM, BP]() {
 				CartMaterials = BOM;
 				CartMachines.Reset();
 				for (const FCountyTemplateMachineSpec& M : BP.Machines) CartMachines.Add(M.MachineKind);
 				OpenApp(EPhoneTab::BuildMart);
 				SetFeedback(NSLOCTEXT("CountyPhone", "BlueprintCart", "Blueprint materials added to your BuildMart cart."), true);
 			}));
-			Row->AddChildToHorizontalBox(MakeDynamicButton(TEXT("Build Now"), FLinearColor(0.18f, 0.62f, 0.34f, 1.0f), [this, Sys, PlotId, TId]() {
+			UButton* BuildBtn = MakeDynamicButton(TEXT("Build Now"), FLinearColor(0.18f, 0.62f, 0.34f, 1.0f), [this, Sys, PlotId, TId]() {
 				FString Reason;
-				Sys->ApplyBlueprintToPlot(PlotId, TId, Reason);
-				if (FeedbackText) FeedbackText->SetText(FText::FromString(Reason));
+				const bool bOk = Sys->ApplyBlueprintToPlot(PlotId, TId, Reason);
+				SetFeedback(FText::FromString(Reason), bOk);
 				RebuildTabContents();
-			}));
+			});
+			BuildBtn->SetIsEnabled(bHasMaterials);
+			BpBtns->AddChildToWrapBox(BuildBtn);
+		}
+	}
+	else if (CurrentTab == EPhoneTab::Skills)
+	{
+		if (!Prog)
+		{
+			DynamicListBox->AddChildToVerticalBox(MakePhoneText(*WidgetTree,
+				NSLOCTEXT("CountyPhone", "NoProgression", "Player progression system is unavailable in this world."), 13, PhoneMuted));
+			return;
+		}
+
+		// Summary card: Perk points, total levels, wellness & respec
+		const int32 AvailPts = Prog->GetAvailablePerkPoints();
+		const int32 SpentPts = Prog->GetSpentPerkPoints();
+		const int32 TotalLv = Prog->GetTotalSkillLevels();
+		const float Wellness = Prog->GetOverallWellnessScore();
+		UBorder* SummaryCard = MakePhoneCard(*WidgetTree, FLinearColor(0.06f, 0.10f, 0.18f), FLinearColor(0.32f, 0.56f, 0.92f, 0.72f), FMargin(10.0f, 8.0f));
+		DynamicListBox->AddChildToVerticalBox(SummaryCard)->SetPadding(FMargin(0.0f, 4.0f, 0.0f, 8.0f));
+		UVerticalBox* SumBox = WidgetTree->ConstructWidget<UVerticalBox>();
+		SummaryCard->SetContent(SumBox);
+		SumBox->AddChildToVerticalBox(MakePhoneText(*WidgetTree,
+			FText::FromString(FString::Printf(TEXT("Skill Points: %d available  ·  %d spent"), AvailPts, SpentPts)),
+			14, PhoneWarnAmber, true));
+		SumBox->AddChildToVerticalBox(MakePhoneText(*WidgetTree,
+			FText::FromString(FString::Printf(TEXT("Total Skill Levels: %d / 200  ·  Wellness: %d%%"),
+				TotalLv, FMath::RoundToInt(Wellness))), 11, PhoneInk));
+
+		if (SpentPts > 0)
+		{
+			const int64 RespecFee = Prog->ComputeRespecFeeCents(false);
+			FString RespecErr;
+			const bool bCanRespec = Prog->CanRespecPerks(RespecErr) && (!Sys || Sys->GetPlayerBalanceCents() >= RespecFee);
+			if (!bCanRespec && RespecErr.IsEmpty() && Sys)
+			{
+				RespecErr = FString::Printf(TEXT("Respec requires %s"), *FormatUsd(RespecFee));
+			}
+			UButton* RespecBtn = MakeDynamicButton(
+				FString::Printf(TEXT("Respec All Perks (%s)"), *FormatUsd(RespecFee)),
+				FLinearColor(0.46f, 0.24f, 0.20f),
+				[this, Prog, Sys, RespecFee]()
+				{
+					const int64 Cash = Sys ? Sys->GetPlayerBalanceCents() : 0;
+					const FCountyPerkRespecResult Result = Prog->RespecAllPerks(Cash, false);
+					if (Result.bSuccess && Sys && Result.FeeCents > 0)
+					{
+						Sys->DebitPlayer(Result.FeeCents, TEXT("Perk Respec"));
+					}
+					SetFeedback(Result.bSuccess
+						? FText::FromString(FString::Printf(TEXT("Refunded %d perk points (%d perks reset)."), Result.PerkPointsRefunded, Result.PerksRemoved))
+						: FText::FromString(Result.FailureReason), Result.bSuccess);
+					RebuildTabContents();
+				});
+			RespecBtn->SetIsEnabled(bCanRespec);
+			if (!bCanRespec && !RespecErr.IsEmpty())
+			{
+				SumBox->AddChildToVerticalBox(MakeRequirementBadge(*WidgetTree, RespecErr, false))
+					->SetPadding(FMargin(0.0f, 3.0f, 0.0f, 0.0f));
+			}
+			SumBox->AddChildToVerticalBox(RespecBtn)->SetPadding(FMargin(0.0f, 5.0f, 0.0f, 0.0f));
+		}
+
+		// Filter strip
+		AddRowHeader(TEXT("10 CORE SKILLS (LEVEL 1–20)"), FLinearColor(0.48f, 0.82f, 1.0f));
+		UWrapBox* FilterRow = WidgetTree->ConstructWidget<UWrapBox>();
+		FilterRow->SetInnerSlotPadding(FVector2D(4.0f, 4.0f));
+		DynamicListBox->AddChildToVerticalBox(FilterRow)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 6.0f));
+		UButton* AllBtn = MakeDynamicButton(SelectedSkillFilter == INDEX_NONE ? TEXT("[All Skills]") : TEXT("All Skills"),
+			SelectedSkillFilter == INDEX_NONE ? FLinearColor(0.24f, 0.56f, 0.86f) : PhoneButton,
+			[this]() { SelectedSkillFilter = INDEX_NONE; RebuildTabContents(); });
+		FilterRow->AddChildToWrapBox(AllBtn);
+
+		const TArray<FCountySkillDefinition> SkillDefs = Prog->GetAllSkillDefinitions();
+		for (int32 s = 0; s < SkillDefs.Num(); ++s)
+		{
+			const FCountySkillDefinition& Def = SkillDefs[s];
+			const FCountySkillProgress Progress = Prog->GetSkillProgress(Def.Skill);
+			const int64 XpReq = UCountyPlayerProgressionSubsystem::GetXpRequiredForNextLevel(Progress.Level);
+			const float XpAlpha = XpReq > 0 ? FMath::Clamp(static_cast<float>(Progress.CurrentLevelXp) / static_cast<float>(XpReq), 0.0f, 1.0f) : 1.0f;
+			const FLinearColor Accent = GetSkillColor(Def.Skill);
+			const bool bFocused = (SelectedSkillFilter == static_cast<int32>(Def.Skill));
+			const int32 SpeedBonusPct = FMath::RoundToInt((1.0f - Prog->GetSkillWorkDurationMultiplier(Def.Skill)) * 100.0f);
+
+			UBorder* SkillCard = MakePhoneCard(*WidgetTree,
+				bFocused ? FLinearColor(0.06f, 0.12f, 0.22f) : PhoneCardBg,
+				bFocused ? Accent : FLinearColor(Accent.R * 0.45f, Accent.G * 0.45f, Accent.B * 0.45f, 0.65f));
+			DynamicListBox->AddChildToVerticalBox(SkillCard)->SetPadding(FMargin(0.0f, 3.0f));
+
+			UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
+			SkillCard->SetContent(Row);
+			Row->AddChildToHorizontalBox(MakeVisualBadge(
+				FString(), GetSkillMonogram(Def.Skill), Accent * 0.65f, 38.0f, 38.0f, 9.0f))
+				->SetPadding(FMargin(0.0f, 0.0f, 8.0f, 0.0f));
+
+			UVerticalBox* InfoCol = WidgetTree->ConstructWidget<UVerticalBox>();
+			if (UHorizontalBoxSlot* IS = Row->AddChildToHorizontalBox(InfoCol))
+			{
+				IS->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+				IS->SetVerticalAlignment(VAlign_Center);
+			}
+			InfoCol->AddChildToVerticalBox(MakePhoneText(*WidgetTree,
+				FText::FromString(FString::Printf(TEXT("%s  ·  Lv %d / 20  [%s]"),
+					*Def.DisplayName.ToString(), Progress.Level, GetMasteryLabel(Progress.MasteryRank))),
+				12, PhoneInk, true));
+
+			UProgressBar* XpBar = WidgetTree->ConstructWidget<UProgressBar>();
+			XpBar->SetPercent(XpAlpha);
+			XpBar->SetFillColorAndOpacity(Accent);
+			FProgressBarStyle BarStyle;
+			BarStyle.SetBackgroundImage(FSlateRoundedBoxBrush(FLinearColor(0.04f, 0.06f, 0.10f), 4.0f));
+			BarStyle.SetFillImage(FSlateRoundedBoxBrush(FLinearColor::White, 4.0f));
+			XpBar->SetWidgetStyle(BarStyle);
+			USizeBox* BarSize = WidgetTree->ConstructWidget<USizeBox>();
+			BarSize->SetHeightOverride(8.0f);
+			BarSize->AddChild(XpBar);
+			InfoCol->AddChildToVerticalBox(BarSize)->SetPadding(FMargin(0.0f, 3.0f, 0.0f, 2.0f));
+
+			const FString XpText = XpReq > 0
+				? FString::Printf(TEXT("%lld / %lld XP  ·  %s/%s  ·  -%d%% time"),
+					Progress.CurrentLevelXp, XpReq, GetRpgStatLabel(Def.PrimaryStat), GetRpgStatLabel(Def.SecondaryStat), SpeedBonusPct)
+				: FString::Printf(TEXT("MAX LEVEL  ·  %s/%s  ·  -%d%% time"),
+					GetRpgStatLabel(Def.PrimaryStat), GetRpgStatLabel(Def.SecondaryStat), SpeedBonusPct);
+			InfoCol->AddChildToVerticalBox(MakePhoneText(*WidgetTree, FText::FromString(XpText), 9, PhoneMuted));
+
+			const int32 SkillIdx = static_cast<int32>(Def.Skill);
+			UButton* FocusBtn = MakeDynamicButton(bFocused ? TEXT("Shown") : TEXT("Tree"),
+				bFocused ? Accent * 0.65f : PhoneButton,
+				[this, SkillIdx, bFocused]() { SelectedSkillFilter = bFocused ? INDEX_NONE : SkillIdx; RebuildTabContents(); });
+			if (UHorizontalBoxSlot* BS = Row->AddChildToHorizontalBox(FocusBtn))
+			{
+				BS->SetVerticalAlignment(VAlign_Center);
+				BS->SetPadding(FMargin(6.0f, 0.0f, 0.0f, 0.0f));
+			}
+		}
+
+		// Interactive Perk / Skill Tree
+		AddRowHeader(TEXT("SKILL TREE & UNLOCKABLE PERKS"), FLinearColor(0.56f, 0.94f, 0.72f));
+		for (const FCountySkillDefinition& Def : SkillDefs)
+		{
+			if (SelectedSkillFilter != INDEX_NONE && SelectedSkillFilter != static_cast<int32>(Def.Skill))
+			{
+				continue;
+			}
+			TArray<FCountyPerkDefinition> Perks = Prog->GetPerksForSkill(Def.Skill);
+			if (Perks.IsEmpty())
+			{
+				continue;
+			}
+			Perks.Sort([](const FCountyPerkDefinition& A, const FCountyPerkDefinition& B)
+			{
+				return A.Tier != B.Tier ? A.Tier < B.Tier : A.RequiredSkillLevel < B.RequiredSkillLevel;
+			});
+
+			const FLinearColor Accent = GetSkillColor(Def.Skill);
+			DynamicListBox->AddChildToVerticalBox(MakePhoneText(*WidgetTree,
+				FText::FromString(FString::Printf(TEXT("%s Branch (Lv %d)"), *Def.DisplayName.ToString(), Prog->GetSkillLevel(Def.Skill))),
+				12, Accent, true))->SetPadding(FMargin(0.0f, 8.0f, 0.0f, 3.0f));
+
+			for (const FCountyPerkDefinition& Perk : Perks)
+			{
+				const bool bUnlocked = Prog->IsPerkUnlocked(Perk.PerkId);
+				FString LockReason;
+				const bool bCanUnlock = !bUnlocked && Prog->CanUnlockPerk(Perk.PerkId, LockReason);
+
+				const FLinearColor BorderColor = bUnlocked
+					? FLinearColor(0.24f, 0.82f, 0.50f, 0.85f)
+					: (bCanUnlock ? FLinearColor(0.32f, 0.68f, 0.98f, 0.85f) : FLinearColor(0.32f, 0.24f, 0.24f, 0.55f));
+				UBorder* PerkCard = MakePhoneCard(*WidgetTree,
+					bUnlocked ? FLinearColor(0.04f, 0.14f, 0.09f) : (bCanUnlock ? FLinearColor(0.05f, 0.10f, 0.19f) : PhoneCardLockedBg),
+					BorderColor, FMargin(8.0f, 6.0f));
+				PerkCard->SetRenderOpacity((bUnlocked || bCanUnlock) ? 1.0f : 0.58f);
+				DynamicListBox->AddChildToVerticalBox(PerkCard)->SetPadding(FMargin(FMath::Max(0, Perk.Tier - 1) * 10.0f, 2.0f, 0.0f, 2.0f));
+
+				UHorizontalBox* PRow = WidgetTree->ConstructWidget<UHorizontalBox>();
+				PerkCard->SetContent(PRow);
+				UVerticalBox* PInfo = WidgetTree->ConstructWidget<UVerticalBox>();
+				if (UHorizontalBoxSlot* PIS = PRow->AddChildToHorizontalBox(PInfo))
+				{
+					PIS->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+					PIS->SetVerticalAlignment(VAlign_Center);
+				}
+
+				const FString TierPrefix = FString::Printf(TEXT("T%d · %s"), Perk.Tier, *Perk.DisplayName.ToString());
+				PInfo->AddChildToVerticalBox(MakePhoneText(*WidgetTree, FText::FromString(TierPrefix), 11,
+					bUnlocked ? PhoneOkGreen : PhoneInk, true));
+				PInfo->AddChildToVerticalBox(MakePhoneText(*WidgetTree, Perk.Description, 10, PhoneMuted));
+
+				FString PrereqLine = FString::Printf(TEXT("Req: %s Lv %d · %d pt"),
+					*Def.DisplayName.ToString(), Perk.RequiredSkillLevel, Perk.PerkPointCost);
+				if (!Perk.PrerequisitePerkId.IsNone())
+				{
+					FCountyPerkDefinition PrereqDef;
+					if (Prog->GetPerkDefinition(Perk.PrerequisitePerkId, PrereqDef))
+					{
+						PrereqLine += FString::Printf(TEXT(" · Prereq: %s"), *PrereqDef.DisplayName.ToString());
+					}
+				}
+				if (bUnlocked)
+				{
+					PInfo->AddChildToVerticalBox(MakePhoneText(*WidgetTree, FText::FromString(TEXT("UNLOCKED")), 9, PhoneOkGreen, true))
+						->SetPadding(FMargin(0.0f, 2.0f, 0.0f, 0.0f));
+				}
+				else if (!bCanUnlock)
+				{
+					PInfo->AddChildToVerticalBox(MakeRequirementBadge(*WidgetTree,
+						LockReason.IsEmpty() ? PrereqLine : LockReason, true))
+						->SetPadding(FMargin(0.0f, 2.0f, 0.0f, 0.0f));
+				}
+				else
+				{
+					PInfo->AddChildToVerticalBox(MakePhoneText(*WidgetTree, FText::FromString(PrereqLine), 9, FLinearColor(0.56f, 0.80f, 1.0f)));
+				}
+
+				if (!bUnlocked)
+				{
+					const FName PerkId = Perk.PerkId;
+					const FString PerkTitle = Perk.DisplayName.ToString();
+					UButton* UnlockBtn = MakeDynamicButton(
+						bCanUnlock ? FString::Printf(TEXT("Unlock\n(%d pt)"), Perk.PerkPointCost) : TEXT("Locked"),
+						bCanUnlock ? FLinearColor(0.18f, 0.56f, 0.88f) : FLinearColor(0.15f, 0.17f, 0.21f),
+						[this, Prog, PerkId, PerkTitle]()
+						{
+							FString Err;
+							const bool bOk = Prog->UnlockPerk(PerkId, Err);
+							SetFeedback(bOk
+								? FText::FromString(FString::Printf(TEXT("Unlocked perk: %s"), *PerkTitle))
+								: FText::FromString(Err), bOk);
+							RebuildTabContents();
+						});
+					UnlockBtn->SetIsEnabled(bCanUnlock);
+					if (UHorizontalBoxSlot* PBS = PRow->AddChildToHorizontalBox(UnlockBtn))
+					{
+						PBS->SetVerticalAlignment(VAlign_Center);
+						PBS->SetPadding(FMargin(6.0f, 0.0f, 0.0f, 0.0f));
+					}
+				}
+			}
 		}
 	}
 	else // Orders & Wallet Ledger

@@ -10,7 +10,9 @@
 class ACountyFirearm;
 class ATP_ThirdPersonCharacter;
 class UCameraComponent;
+class USceneComponent;
 class USpringArmComponent;
+class UStaticMeshComponent;
 struct FCountySavedEquipment;
 
 UENUM(BlueprintType)
@@ -53,6 +55,7 @@ class TP_THIRDPERSON_API UCountyEquipmentComponent : public UActorComponent
 public:
 	UCountyEquipmentComponent();
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	UPROPERTY(BlueprintAssignable, Category="Equipment|Events")
@@ -220,12 +223,36 @@ private:
 	UFUNCTION()
 	void OnRep_MeleeWeapon();
 
+	UFUNCTION(Client, Reliable)
+	void ClientPlayMeleeSwing(ECountyMeleeWeapon Weapon, int32 SwingVariant, float Duration);
+
 	void PerformMeleeAttack();
+	void StartMeleeSwingPresentation(ECountyMeleeWeapon Weapon, int32 SwingVariant, float Duration);
+	void UpdateMeleeSwingPresentation();
+	void FinishMeleeSwingPresentation();
 	void RefreshMeleeVisualAttachment();
 	void ClearMeleeVisuals();
+	void EnsureFirstPersonMeleeVisuals(ATP_ThirdPersonCharacter* Character, ECountyMeleeWeapon Weapon);
+	void ClearFirstPersonMeleeVisuals();
+	void UpdateMeleeArmIK(ATP_ThirdPersonCharacter* Character, ECountyMeleeWeapon Weapon, int32 SwingVariant, float Alpha);
+	void ClearMeleeArmIK(ATP_ThirdPersonCharacter* Character);
 	double NextMeleeAttackTime = 0.0;
+	int32 MeleeSwingCounter = 0;
+	bool bMeleeSwingActive = false;
+	ECountyMeleeWeapon ActiveSwingWeapon = ECountyMeleeWeapon::Unarmed;
+	int32 ActiveSwingVariant = 0;
+	float MeleeSwingElapsed = 0.0f;
+	float MeleeSwingDuration = 0.34f;
+	FTimerHandle MeleeSwingTimer;
+	FTimerHandle MeleeHitStopTimer;
+	TWeakObjectPtr<ATP_ThirdPersonCharacter> MeleeSwingCharacter;
+	TArray<FTransform> MeleeBasePartTransforms;
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> MeleeVisualParts;
+	UPROPERTY(Transient)
+	TObjectPtr<USceneComponent> FirstPersonMeleePivot;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> FirstPersonMeleeParts;
 
 	UFUNCTION(Server, Reliable)
 	void ServerSetSprintingRequested(bool bRequested);
